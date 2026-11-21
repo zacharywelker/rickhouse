@@ -132,6 +132,8 @@ export type SheetColumn = {
   identity?: boolean;
   /** Shown whenever its group is, and cannot be hidden in the Fields picker: a new label cannot be saved without it. */
   always?: boolean;
+  /** Shown whenever its group is, unless exactly one category is filtered, when it can be hidden. */
+  hideWithOneCategory?: boolean;
   /** The form section it belongs to ("Rum detail", "Vintage"…): the Fields picker groups by it. */
   section?: string;
   /** A caption over this column and its neighbours that share it (the three age boxes under "Age"). */
@@ -170,7 +172,7 @@ const BY_HAND: ReadonlyArray<SheetColumn> = [
     cell: (r) => (r.draft && r.label.brand === "" ? { text: r.bottle ? "Add a bottle" : "Add a label", muted: true } : { text: r.label.brand, ...(r.draft?.brandIsNew ? { badge: "new" } : {}) }),
   },
   { id: "name", label: "Label", group: "label", identity: true, cell: (r) => (r.draft && r.label.name === "" ? DASH : { text: r.label.name, ...(r.draft?.labelIsNew && r.draft.labelChosen ? { badge: "new" } : {}) }) },
-  { id: "category", label: "Category", group: "label", always: true, cell: (r) => (r.label.category === "" ? DASH : { text: r.label.category }) },
+  { id: "category", label: "Category", group: "label", hideWithOneCategory: true, cell: (r) => (r.label.category === "" ? DASH : { text: r.label.category }) },
   { id: "sizeMl", label: "Size", group: "value", align: "right", cell: (r, c) => sizeCell(r, c) },
   { id: "proof", label: "Proof", group: "value", align: "right", cell: (r, c) => proofCell(r, c) },
   { id: "abv", label: "ABV", group: "value", align: "right", cell: (r, c) => abvCell(r, c) },
@@ -253,10 +255,10 @@ export function normaliseView(view: Partial<SheetView> | null | undefined): Shee
  * own columns follow them; with Bottles off, only the label's, and the count of bottles on each label. A
  * column the person has hidden stays hidden.
  */
-export function columnsFor(view: SheetView, hidden: ReadonlySet<string>): SheetColumn[] {
+export function columnsFor(view: SheetView, hidden: ReadonlySet<string>, oneCategory = false): SheetColumn[] {
   return SHEET_COLUMNS.filter((column) => {
     if (column.identity) return true;
-    if (column.always) return column.group === "label" ? view.labels : column.group === "bottle" ? view.bottles : true;
+    if (column.always || (column.hideWithOneCategory && !oneCategory)) return column.group === "label" ? view.labels : column.group === "bottle" ? view.bottles : true;
     if (hidden.has(column.with ?? column.id)) return false;
     if (column.group === "value") return true;
     if (column.group === "label") return view.labels && (!column.labelsOnly || !view.bottles);

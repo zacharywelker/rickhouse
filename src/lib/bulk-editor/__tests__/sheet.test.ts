@@ -31,7 +31,7 @@ describe("normaliseView", () => {
 });
 
 describe("columnsFor", () => {
-  const ids = (view: { labels: boolean; bottles: boolean }, hidden: ReadonlySet<string> = new Set()) => columnsFor(view, hidden).map((c) => c.id);
+  const ids = (view: { labels: boolean; bottles: boolean }, hidden: ReadonlySet<string> = new Set(), oneCategory = false) => columnsFor(view, hidden, oneCategory).map((c) => c.id);
 
   it("always shows Brand and Label, even when they are hidden", () => {
     expect(ids({ labels: true, bottles: true }, new Set(["brand", "name"])).slice(0, 2)).toEqual(["brand", "name"]);
@@ -63,6 +63,18 @@ describe("columnsFor", () => {
 
   it("keeps a column the person hid hidden", () => {
     expect(ids({ labels: true, bottles: true }, new Set(["finishes"]))).not.toContain("finishes");
+  });
+
+  it("keeps Category shown unless one category is filtered", () => {
+    const both = { labels: true, bottles: true };
+    expect(ids(both, new Set(["category"]), false)).toContain("category");
+    expect(ids(both, new Set(["category"]), true)).not.toContain("category");
+    expect(ids(both, new Set(), true)).toContain("category");
+  });
+
+  it("leaves Category out with Labels off, whether one category is filtered or not", () => {
+    expect(ids({ labels: false, bottles: true }, new Set(), true)).not.toContain("category");
+    expect(ids({ labels: false, bottles: true }, new Set(), false)).not.toContain("category");
   });
 });
 
