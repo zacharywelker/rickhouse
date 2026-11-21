@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
-export type PickerColumn = { id: string; label: string; /** Always shown; cannot be switched off. */ locked?: boolean };
+export type PickerColumn = { id: string; label: string; /** Always shown; cannot be switched off. */ locked?: boolean; lockedNote?: string };
 export type PickerGroup = { id: string; title: string; columns: ReadonlyArray<PickerColumn> };
 
 /**
@@ -119,7 +119,7 @@ export function ColumnPicker({
                         >
                           {column.label}
                         </Label>
-                        {column.locked ? <span className="text-xs text-muted-foreground">Always</span> : null}
+                        {column.locked ? <span className="text-xs text-muted-foreground">{column.lockedNote ?? "Always"}</span> : null}
                       </li>
                     );
                   })}

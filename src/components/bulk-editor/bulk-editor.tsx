@@ -569,7 +569,15 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
   );
   const categoryInfo = React.useMemo(() => Object.fromEntries(categories.map((c) => [c.id, { name: c.name, group: groups[c.id] ?? "other", ...(c.slug ? { slug: c.slug } : {}) }])), [categories, groups]);
 
-  const columns = React.useMemo(() => columnsFor(view, hidden), [view, hidden]);
+  const [find, setFind] = React.useState<Find>(NO_FIND);
+  const oneCategoryId = find.categoryIds.length === 1 ? find.categoryIds[0]! : null;
+  const columns = React.useMemo(() => columnsFor(view, hidden, oneCategoryId !== null), [view, hidden, oneCategoryId]);
+  const pickerGroups = React.useMemo(() => PICKER_GROUPS.map((group) => ({
+    ...group,
+    columns: group.columns.map((c) => c.id === "category"
+      ? { ...c, locked: oneCategoryId === null, lockedNote: "Filter to one category to hide" }
+      : c),
+  })), [oneCategoryId]);
   /** Bottles moved to another label, and the label cells a person has triple-clicked open. Neither is saved yet. */
   const [moves, setMoves] = React.useState<Moves>({});
   const [unlocked, setUnlocked] = React.useState<Unlocked>(new Set());
@@ -589,7 +597,6 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
   const [deleteAsk, setDeleteAsk] = React.useState<DeleteIds | null>(null);
   const askedDelete = React.useRef(false);
   const toggleSelected = React.useCallback((key: string) => setSelected((prev) => { const next = new Set(prev); if (!next.delete(key)) next.add(key); return next; }), []);
-  const [find, setFind] = React.useState<Find>(NO_FIND);
   const [touched, setTouched] = React.useState<ReadonlySet<string>>(new Set());
   const touch = (key: string) => setTouched((prev) => (prev.has(key) ? prev : new Set(prev).add(key)));
   // The values a row had when the sheet loaded, which the sort places it by. Kept across the reloads that follow a save,
@@ -2089,9 +2096,10 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
         </div>
         <ColumnPicker
           label="Fields"
-          groups={PICKER_GROUPS}
+          groups={pickerGroups}
           visible={new Set(SHEET_COLUMNS.filter((c) => !hidden.has(c.id)).map((c) => c.id))}
-          onChange={(next) => setHidden(new Set(SHEET_COLUMNS.filter((c) => !c.identity && !c.always && !next.has(c.id)).map((c) => c.id)))}
+          onChange={(next) => setHidden(new Set(SHEET_COLUMNS.filter((c) => !c.identity && !c.always &&
+            (c.id === "category" && oneCategoryId === null ? hidden.has(c.id) : !next.has(c.id))).map((c) => c.id)))}
           presets={PICKER_PRESETS}
         />
         {Object.keys(widths).length > 0 ? (
