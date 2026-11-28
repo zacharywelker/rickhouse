@@ -15,4 +15,10 @@ describe("vintageDefaultsNote", () => {
     expect(vintageDefaultsNote({ ageYears: "1" }, money)).toContain("1 year.");
     expect(vintageDefaultsNote({ proof: "", ageYears: "", msrp: null }, money)).toBeNull();
   });
+
+  it("skips a value that is not a plain number, so a half-typed or scientific entry cannot reach the formatter", () => {
+    const strict = (value: string) => { if (!/^\d+(\.\d+)?$/.test(value)) throw new SyntaxError(value); return `$${value}`; };
+    expect(vintageDefaultsNote({ msrp: "1e2", proof: "1e2", ageYears: "." }, strict)).toBeNull();
+    expect(vintageDefaultsNote({ msrp: "1e2", proof: "90" }, strict)).toBe("A blank box uses the label's: 90 proof.");
+  });
 });
