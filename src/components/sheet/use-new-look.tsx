@@ -40,7 +40,23 @@ export function setNewLook(on: boolean): void {
   for (const listener of listeners) listener();
 }
 
+/** While any data-sheet form is mounted in the new look, <html> says so, so the popovers and menus that render outside the form (in a portal) can be drawn to match (globals.css, `[data-look="new"]`). */
+let mounted = 0;
 export function useNewLook(): boolean {
+  const on = useNewLookValue();
+  React.useEffect(() => {
+    if (!on) return;
+    mounted += 1;
+    document.documentElement.dataset.look = "new";
+    return () => {
+      mounted -= 1;
+      if (mounted === 0) delete document.documentElement.dataset.look;
+    };
+  }, [on]);
+  return on;
+}
+
+function useNewLookValue(): boolean {
   return React.useSyncExternalStore(
     (listener) => {
       listeners.add(listener);

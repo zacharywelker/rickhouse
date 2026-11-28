@@ -4,6 +4,7 @@ import { formatSize } from "@/lib/expressions/sizes";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { NewLookToggle, useNewLook } from "@/components/sheet/use-new-look";
+import { BARE_INPUT, CHIP, CHIP_LABEL } from "@/components/sheet/chip-styles";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -389,7 +390,7 @@ export function CatalogBottle({
 
   /** "1 The label" / "2 The bottle in your hand" as the data sheet draws them: one line, the note inline. */
   const sheetHeading = (n: string, text: string, sub?: React.ReactNode) => (
-    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+    <div className={cn("flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1", n === "2" && "pt-3")}>
       <h2 className="text-base font-semibold leading-tight">
         <span className="mr-1.5 font-sans tabular-nums text-muted-foreground">{n}</span>{text}
         {sub ? <span className="ml-2 font-sans text-xs font-normal text-muted-foreground">{sub}</span> : null}
@@ -415,9 +416,9 @@ export function CatalogBottle({
         {note}
       </div>
     ) : null}
-    <form ref={formRef} onSubmit={submit} className="flex flex-col gap-8" noValidate>
-      {/* A new label's form carries the switch itself; the search start and a chosen label show no label form, so the switch is here. */}
-      {phase.kind === "search" || (phase.kind === "existing" && !phase.editing) ? <NewLookToggle /> : null}
+    <form ref={formRef} onSubmit={submit} className={cn("flex flex-col", sheetLook ? "gap-5" : "gap-8")} noValidate>
+      {/* The new look carries the switch in its title bar; the old look shows it here while there is no label form (which has its own). */}
+      {!sheetLook && (phase.kind === "search" || (phase.kind === "existing" && !phase.editing)) ? <NewLookToggle /> : null}
       <Section>
         {sheetLook ? sheetHeading("1", "The label", phase.kind === "search" ? "· search everything on the bottle in your hand: brand, name, distillery, a barcode, or a TTB ID" : phase.kind === "new" ? newLabelSub : undefined) : (
         <SectionHeader>
@@ -447,6 +448,7 @@ export function CatalogBottle({
                 onPick={pick}
                 onNew={startNew}
                 inputRef={searchRef}
+                sheet={sheetLook}
               />
             </div>
           ) : null}
@@ -484,6 +486,7 @@ export function CatalogBottle({
       {phase.kind === "new" || (phase.kind === "existing" && phase.editing) ? (
         <div className={cn("flex flex-col gap-6", !sheetLook && "border-l-2 border-border pl-4 sm:pl-6")}>
           <ExpressionFields
+            lookToggle={!sheetLook}
             values={labelValues}
             onChange={(name, value) =>
               setLabelValues((prev) =>
@@ -584,9 +587,9 @@ export function CatalogBottle({
             <SectionHeader>
               <SectionTitle>Bottle photos</SectionTitle>
             </SectionHeader>
-            <SectionContent className="flex flex-wrap gap-3">
+            <SectionContent className={sheetLook ? "flex flex-wrap items-center gap-1.5 pb-1" : "flex flex-wrap gap-3"}>
               {photos.map((photo, i) => (
-                <div key={photo.url} className="relative size-28 border border-border bg-muted">
+                <div key={photo.url} className={cn("relative border bg-muted", sheetLook ? "size-14 border-foreground" : "size-28 border-border")}>
                   <Image src={photo.url} alt={`Photo ${i + 1}`} fill unoptimized className="object-contain p-1" />
                   {i === 0 ? (
                     <span className="absolute bottom-0 left-0 bg-foreground px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-background">
@@ -599,13 +602,14 @@ export function CatalogBottle({
                     aria-label={`Remove photo ${i + 1}`}
                     className="absolute right-1 top-1 bg-background/90 p-0.5 hover:text-destructive"
                   >
-                    <X className="size-4" />
+                    <X className={sheetLook ? "size-3" : "size-4"} />
                   </button>
                 </div>
               ))}
-              <label className="flex size-28 cursor-pointer flex-col items-center justify-center gap-1 border border-dashed border-border text-sm text-muted-foreground hover:border-foreground hover:text-foreground focus-within:ring-2 focus-within:ring-ring">
-                <ImagePlus className="size-5" />
-                Add photos
+              <label className={sheetLook
+                ? "inline-flex h-[25px] cursor-pointer items-center gap-1 border border-dashed border-foreground px-2 text-[12px] leading-none text-muted-foreground hover:text-foreground focus-within:ring-2 focus-within:ring-ring"
+                : "flex size-28 cursor-pointer flex-col items-center justify-center gap-1 border border-dashed border-border text-sm text-muted-foreground hover:border-foreground hover:text-foreground focus-within:ring-2 focus-within:ring-ring"}>
+                {sheetLook ? "+ Add photos" : <><ImagePlus className="size-5" />Add photos</>}
                 <input
                   type="file"
                   accept="image/*"
@@ -617,6 +621,17 @@ export function CatalogBottle({
                   }}
                 />
               </label>
+              {sheetLook ? (
+                // A chip, not a form row: the link is one short input beside the photos, kept to the page's width.
+                <label className={cn(CHIP, "min-w-0 max-w-full")}>
+                  <span className={CHIP_LABEL}>Or a link</span>
+                  <input
+                    id="photo-link" type="url" inputMode="url" placeholder="https://" aria-label="Or a link to a photo"
+                    value={photoLink} onChange={(event) => setPhotoLink(event.target.value)}
+                    className={cn(BARE_INPUT, "w-[200px] max-w-full")}
+                  />
+                </label>
+              ) : (
               <div className="flex w-full flex-col gap-1.5">
                 <Label htmlFor="photo-link">Or a link to a photo</Label>
                 <Input
@@ -629,6 +644,7 @@ export function CatalogBottle({
                   className="max-w-md"
                 />
               </div>
+              )}
             </SectionContent>
           </Section>
         </>
@@ -641,7 +657,7 @@ export function CatalogBottle({
       ) : null}
 
       <div className={cn("flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end", sheetLook && "order-first sticky top-0 z-30 -mx-1 border-b border-border bg-background/95 px-1 py-2 sm:justify-between")}>
-        {sheetLook && title ? <h1 className="text-2xl font-semibold leading-none">{title}</h1> : null}
+        {sheetLook && title ? <div className="flex flex-wrap items-baseline gap-x-3"><h1 className="text-2xl font-semibold leading-none">{title}</h1><NewLookToggle className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground" /></div> : null}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
         {popup ? (
           <Button type="button" variant="outline" onClick={popup.close}>

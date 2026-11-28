@@ -49,6 +49,7 @@ import { CHIP_LABELS, PER_SPIRIT_SECTIONS, SHEET_LAYOUT, SHEET_MORE } from "@/li
 import { ChipField } from "@/components/sheet/chips";
 import { MoreLine, SheetRow } from "@/components/sheet/sheet-row";
 import { NewLookToggle, useNewLook } from "@/components/sheet/use-new-look";
+import { BOX_INPUT } from "@/components/sheet/chip-styles";
 import { withDerivedDesignation } from "@/lib/expressions/derived-designation";
 import type { LinkedRow } from "./ordered-picker";
 import { RegionPicker } from "./region-picker";
@@ -141,11 +142,14 @@ export function ExpressionFields({
   idPrefix = "expression",
   photoSlot,
   spread = null,
+  lookToggle = true,
 }: {
   values: Record<string, FieldValue>;
   onChange: (name: string, value: FieldValue) => void;
   /** Drawn at the left of Identity, with the fields beside it: New Label's photo box. */
   photoSlot?: React.ReactNode;
+  /** False where the page already carries the look switch (the Add page puts it in its title bar). */
+  lookToggle?: boolean;
   /** Proofs this label's releases and bottles span, for a cask-strength label, whose own proof is not one number. */
   spread?: ProofSpread | null;
   links: LabelLinks;
@@ -546,7 +550,7 @@ export function ExpressionFields({
           {sectionIds.includes("label") && kind === "pisco" ? <SheetRow label="Style">{piscoNote}</SheetRow> : null}
           {sectionIds.includes("label") ? <MoreLine items={moreItems} /> : null}
         </div>
-        {extra ? <div className="shrink-0 border-t-2 border-foreground pt-2 sm:w-[100px]" style={{ "--photo-frame": categoryColor(options.categoryId?.find((option) => option.value === Number(values.categoryId))?.label ?? "").hex } as React.CSSProperties}>{extra}</div> : null}
+        {extra ? <div className="shrink-0 border-t-2 border-foreground pt-[14px] sm:w-[100px]" style={{ "--photo-frame": categoryColor(options.categoryId?.find((option) => option.value === Number(values.categoryId))?.label ?? "").hex } as React.CSSProperties}>{extra}</div> : null}
       </div>
     );
   };
@@ -572,7 +576,7 @@ export function ExpressionFields({
       <input type="hidden" name="ageYearsSource" value={String(values.ageYearsSource ?? "entered")} />
       <input type="hidden" name="originCountryManual" value={values.originCountryManual === true ? "true" : "false"} />
       <input type="hidden" name="originRegionManual" value={values.originRegionManual === true ? "true" : "false"} />
-      <NewLookToggle />
+      {lookToggle ? <NewLookToggle className="-mb-4 self-end text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground" /> : null}
       {EXPRESSION_SECTIONS.map((section) => {
         if (!sectionVisible(section, fieldGroup, values)) return null;
         // The data-sheet look draws the sections it has a layout for as rows (the rest keep the form's own look until their slice).
@@ -713,17 +717,25 @@ export function PhotoBox({
   if (newLook) {
     // The data-sheet look: the one photo slot, small, at the right of the first rows (the photo flow itself is phase 5).
     return (
-      <div className="flex flex-col items-start gap-1.5">
+      <div className="flex w-full flex-col items-start gap-1.5">
         <button type="button" onClick={() => inputRef.current?.click()} aria-label={file ? "Replace photo" : "Add photo"} style={{ backgroundColor: "var(--photo-frame, #FC9350)" }} className="relative flex h-[134px] w-[100px] flex-col items-center justify-center overflow-hidden border border-foreground p-1.5 text-center text-[11px] text-foreground shadow-[2px_2px_0_rgba(20,33,61,0.18)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           {chosen ? null : <><span className="text-2xl leading-none">+</span><span>Photo or link</span></>}
           <PhotoPreview file={file} link={link.trim()} />
         </button>
-        <div className="flex gap-3 text-xs">
+        <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 whitespace-nowrap text-[11px]">
           <button type="button" aria-expanded={linking} onClick={() => setLinking((on) => !on)} className="underline underline-offset-2 text-muted-foreground hover:text-foreground">From a link</button>
           {chosen ? <button type="button" onClick={() => { onFile(null); onLink(""); if (inputRef.current) inputRef.current.value = ""; }} className="underline underline-offset-2 text-muted-foreground hover:text-foreground">Remove</button> : null}
         </div>
         <input ref={inputRef} id="expression-photo" type="file" accept="image/*" className="sr-only" aria-label="Upload label photo" onChange={(event) => { onFile(event.target.files?.[0] ?? null); if (event.target.files?.[0]) onLink(""); }} />
-        {linking || link.trim() !== "" ? <Input id="expression-photo-link" type="url" inputMode="url" placeholder="https://" aria-label="Or a link" value={link} onChange={(event) => { onLink(event.target.value); if (event.target.value.trim() !== "") { onFile(null); if (inputRef.current) inputRef.current.value = ""; } }} className="h-8 w-44 text-xs" /> : null}
+        {linking || link.trim() !== "" ? (
+          // Inside the 100px column (a link is pasted, not read), so nothing overlaps the rows beside it.
+          <input
+            id="expression-photo-link" type="url" inputMode="url" placeholder="Paste a link" aria-label="Or a link" value={link} autoFocus={linking && link.trim() === ""}
+            onChange={(event) => { onLink(event.target.value); if (event.target.value.trim() !== "") { onFile(null); if (inputRef.current) inputRef.current.value = ""; } }}
+            onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); setLinking(false); } }}
+            className={`${BOX_INPUT} w-full min-w-0 px-1.5 text-[11px]`}
+          />
+        ) : null}
       </div>
     );
   }

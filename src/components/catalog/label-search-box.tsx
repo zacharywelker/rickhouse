@@ -53,6 +53,7 @@ export function LabelSearchBox({
   onPick,
   onNew,
   inputRef,
+  sheet = false,
 }: {
   query: string;
   onQueryChange: (query: string) => void;
@@ -65,6 +66,8 @@ export function LabelSearchBox({
   onPick: (hit: CatalogHit) => void;
   onNew: () => void;
   inputRef?: React.Ref<HTMLInputElement>;
+  /** The data-sheet look: a boxed 30px input, chips for the categories, 12px rows with the open one inverted, a dashed new-label row. */
+  sheet?: boolean;
 }) {
   const listId = React.useId();
   const groups = React.useMemo(() => (search ? groupsOf(search, query) : []), [search, query]);
@@ -122,9 +125,9 @@ export function LabelSearchBox({
   const facetTotal = facets.reduce((sum, facet) => sum + facet.count, 0);
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className={cn("flex flex-col", sheet ? "gap-2 border-t-2 border-foreground pt-2" : "gap-3")}>
       <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Search className={cn("pointer-events-none absolute top-1/2 -translate-y-1/2 text-muted-foreground", sheet ? "left-2 size-3.5" : "left-3 size-4")} />
         <Input
           ref={inputRef}
           type="search"
@@ -143,10 +146,10 @@ export function LabelSearchBox({
           }}
           onKeyDown={onKeyDown}
           placeholder="Brand, label, distillery, barcode or TTB ID"
-          className="h-12 pl-9 text-base"
+          className={sheet ? "h-[30px] rounded-none border-foreground bg-card pl-7 text-[13px] font-medium shadow-none" : "h-12 pl-9 text-base"}
         />
         {searching ? (
-          <Loader2 className="absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
+          <Loader2 className={cn("absolute top-1/2 -translate-y-1/2 animate-spin text-muted-foreground", sheet ? "right-2 size-3.5" : "right-3 size-4")} />
         ) : null}
       </div>
 
@@ -161,10 +164,10 @@ export function LabelSearchBox({
                 aria-pressed={pressed}
                 onClick={() => onCategoryChange(pressed ? null : facet.id)}
                 className={cn(
-                  "border px-2.5 py-1 text-sm transition-colors",
+                  sheet ? "h-[25px] border px-2 text-[12px] leading-none transition-colors" : "border px-2.5 py-1 text-sm transition-colors",
                   pressed
                     ? "border-foreground bg-foreground text-background"
-                    : "border-border text-muted-foreground hover:border-foreground hover:text-foreground",
+                    : sheet ? "border-foreground bg-card text-foreground hover:bg-muted" : "border-border text-muted-foreground hover:border-foreground hover:text-foreground",
                 )}
               >
                 {facet.name} <span className="tabular-nums opacity-70">{facet.count}</span>
@@ -174,10 +177,10 @@ export function LabelSearchBox({
         </div>
       ) : null}
 
-      <div id={listId} role="listbox" aria-label="Labels" className="max-h-[26rem] overflow-y-auto border-y border-border">
+      <div id={listId} role="listbox" aria-label="Labels" className={cn("max-h-[26rem] overflow-y-auto", sheet ? "" : "border-y border-border")}>
         {groups.map((group) => (
           <div key={group.heading} role="group" aria-label={group.heading}>
-            <p className="sticky top-0 z-10 bg-background pb-1 pt-3 text-xs uppercase tracking-wide text-muted-foreground">
+            <p className={cn("sticky top-0 z-10 bg-background text-muted-foreground", sheet ? "pb-0.5 pt-2.5 text-[10px] uppercase tracking-[0.06em]" : "pb-1 pt-3 text-xs uppercase tracking-wide")}>
               {group.heading}
             </p>
             {group.hits.map(({ hit, index: i }) => {
@@ -191,20 +194,21 @@ export function LabelSearchBox({
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => choose({ kind: "hit", hit })}
                   className={cn(
-                    "flex cursor-pointer flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-t border-border px-2 py-2.5 first-of-type:border-t-0",
-                    active === i && "bg-muted",
+                    "flex cursor-pointer flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-t border-border first-of-type:border-t-0",
+                    sheet ? "px-2 py-1.5 text-[13px]" : "px-2 py-2.5",
+                    active === i && (sheet ? "bg-foreground text-background" : "bg-muted"),
                   )}
                 >
                   <span className="font-medium">
-                    {hit.brand} <span className="text-accent">{hit.name}</span>
+                    {hit.brand} <span className={sheet && active === i ? "" : "text-accent"}>{hit.name}</span>
                   </span>
-                  <span className="text-sm text-muted-foreground">
+                  <span className={cn(sheet ? "text-[12px]" : "text-sm", sheet && active === i ? "text-background/80" : "text-muted-foreground")}>
                     {[hit.category, hit.proof ? `${formatNumeric(hit.proof)} proof` : null, bottlesLine(hit.bottles)]
                       .filter(Boolean)
                       .join(" · ")}
                   </span>
                   {hit.group === "distillery" && hit.distilleries.length > 0 ? (
-                    <span className="w-full text-xs text-muted-foreground">{hit.distilleries.join(", ")}</span>
+                    <span className={cn("w-full text-xs", sheet && active === i ? "text-background/80" : "text-muted-foreground")}>{hit.distilleries.join(", ")}</span>
                   ) : null}
                 </div>
               );
@@ -230,11 +234,13 @@ export function LabelSearchBox({
           onMouseDown={(event) => event.preventDefault()}
           onClick={onNew}
           className={cn(
-            "mt-1 flex cursor-pointer items-center gap-2 border-t border-foreground px-2 py-2.5 text-primary",
-            active === rows.length - 1 && "bg-muted",
+            "mt-1 flex cursor-pointer items-center gap-2",
+            sheet
+              ? cn("border border-dashed border-foreground px-2 py-1.5 text-[12px]", active === rows.length - 1 ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground")
+              : cn("border-t border-foreground px-2 py-2.5 text-primary", active === rows.length - 1 && "bg-muted"),
           )}
         >
-          <Plus className="size-4 shrink-0" />
+          <Plus className={sheet ? "size-3 shrink-0" : "size-4 shrink-0"} />
           <span>{newLabelText}</span>
         </div>
       </div>

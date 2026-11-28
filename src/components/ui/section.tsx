@@ -14,15 +14,15 @@ export function Section({ className, ...props }: React.HTMLAttributes<HTMLElemen
 }
 
 export function SectionHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("flex flex-col gap-1 pb-4 pt-3", className)} {...props} />;
+  return <div data-slot="section-header" className={cn("flex flex-col gap-1 pb-4 pt-3", className)} {...props} />;
 }
 
 export function SectionTitle({ className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) {
-  return <h2 className={cn("text-xl leading-tight tracking-tight", className)} {...props} />;
+  return <h2 data-slot="section-title" className={cn("text-xl leading-tight tracking-tight", className)} {...props} />;
 }
 
 export function SectionDescription({ className, ...props }: React.HTMLAttributes<HTMLParagraphElement>) {
-  return <p className={cn("text-sm text-muted-foreground", className)} {...props} />;
+  return <p data-slot="section-description" className={cn("text-sm text-muted-foreground", className)} {...props} />;
 }
 
 export function SectionContent({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {

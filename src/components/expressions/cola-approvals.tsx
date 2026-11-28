@@ -107,7 +107,7 @@ export function ColaApprovals(props: Props) {
     <section className={cn("flex flex-col gap-5", className)}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
         <div>
-          <h2 className="text-xl leading-tight tracking-tight">Label approvals</h2>
+          <h2 data-slot="section-title" className="text-xl leading-tight tracking-tight">Label approvals</h2>
           {labelMode ? (
             <p className="text-sm text-muted-foreground">
               TTB&rsquo;s certificates of label approval, one per proof, size or relabel. Saved as you add them.
@@ -270,7 +270,7 @@ export function PendingColas({
       <input type="hidden" name="ttbIds" value={JSON.stringify(pending.map((cola) => cola.ttbId))} />
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
         <div>
-          <h2 className="text-xl leading-tight tracking-tight">Label approvals</h2>
+          <h2 data-slot="section-title" className="text-xl leading-tight tracking-tight">Label approvals</h2>
           <p className="text-sm text-muted-foreground">
             TTB&rsquo;s certificates of label approval. Picked ones are attached, with their label art, when you create
             the label.

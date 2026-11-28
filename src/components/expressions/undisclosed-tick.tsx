@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { X } from "lucide-react";
+import { BARE_INPUT, CHIP, CHIP_LABEL } from "@/components/sheet/chip-styles";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -84,7 +85,61 @@ export function UndisclosedTick({
       </label>
       )}
 
-      {ticked ? (
+      {ticked && sheet ? (
+        // The data-sheet look: the place is three chips and an Add chip, in the add bar's own type.
+        <div className="flex flex-col gap-1.5 border border-dashed border-foreground p-2" onKeyDown={(event) => {
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          addLocation();
+        }}>
+          {added.length > 0 ? (
+            <ul className="flex flex-wrap gap-1.5" aria-label="Undisclosed locations">
+              {added.map((row) => (
+                <li key={row.id} className={`${CHIP} gap-1 pr-1`}>
+                  {row.label}
+                  <button type="button" className="text-muted-foreground hover:text-foreground" aria-label={`Remove ${row.label}`} onClick={() => onChange(rows.filter((item) => item.id !== row.id))}>
+                    <X className="size-3" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <label className={CHIP}>
+              <span className={CHIP_LABEL}>Country</span>
+              <input id={`${idPrefix}-country`} aria-label="Country" placeholder="USA" value={draft.country} onChange={(event) => update({ ...draft, country: event.target.value })} className={`${BARE_INPUT} w-[76px]`} />
+            </label>
+            <label className={CHIP}>
+              <span className={CHIP_LABEL}>States</span>
+              <input
+                id={`${idPrefix}-state`} aria-label="States or provinces" placeholder="KY, IN, TN" value={draft.states}
+                list={normalizeCountry(draft.country) === HOME_COUNTRY ? `${idPrefix}-state-list` : undefined}
+                onChange={(event) => update({ ...draft, states: event.target.value })} className={`${BARE_INPUT} w-[110px]`}
+              />
+              <datalist id={`${idPrefix}-state-list`}>
+                {Object.values(US_STATES).map((name) => <option key={name} value={name} />)}
+              </datalist>
+            </label>
+            <label className={CHIP}>
+              <span className={CHIP_LABEL}>City</span>
+              <input
+                id={`${idPrefix}-city`} aria-label="City" placeholder="Optional" value={draft.city}
+                disabled={draft.states.split(",").filter((state) => state.trim()).length > 1}
+                onChange={(event) => update({ ...draft, city: event.target.value })} className={`${BARE_INPUT} w-[90px]`}
+              />
+            </label>
+            <button
+              type="button" disabled={pending.length === 0} onClick={addLocation}
+              className="inline-flex h-[25px] items-center border border-foreground bg-card px-2 text-[12px] font-semibold leading-none disabled:border-dashed disabled:bg-transparent disabled:font-normal disabled:text-muted-foreground"
+            >
+              Add location
+            </button>
+          </div>
+          {pending.length > 0 ? <p className="text-[11px] text-muted-foreground">{pending.map((row) => row.label).join(" · ")}</p> : null}
+        </div>
+      ) : null}
+
+      {ticked && !sheet ? (
         <div className="flex flex-col gap-3 border border-border bg-muted/30 p-3">
           {added.length > 0 ? (
             <ul className="flex flex-wrap gap-1.5" aria-label="Undisclosed locations">
