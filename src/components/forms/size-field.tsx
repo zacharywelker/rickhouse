@@ -3,7 +3,8 @@
 import * as React from "react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { BARE_INPUT, CHIP, CHIP_LABEL } from "@/components/sheet/chip-styles";
+import { BARE_INPUT, CHIP } from "@/components/sheet/chip-styles";
+import { ChipMenu } from "@/components/sheet/chip-menu";
 import { formatSize } from "@/lib/expressions/sizes";
 import type { FieldValue } from "@/lib/forms/values";
 
@@ -42,22 +43,15 @@ export function SizeField({
   if (chip) {
     return (
       <div className="flex items-center gap-2">
-        <label className={cn(CHIP, error && "border-destructive")}>
-          <span className={CHIP_LABEL}>Size</span>
-          <select
-            id={id} value={selected} aria-invalid={error ? true : undefined}
-            onChange={(e) => {
-              if (e.target.value === "other") { setOtherOpen(true); return; }
-              setOtherOpen(false);
-              onChange(e.target.value);
-            }}
-            className="min-w-0 border-0 bg-transparent p-0 text-[12px] font-semibold outline-none"
-          >
-            {blankLabel !== undefined ? <option value="">{blankLabel}</option> : null}
-            {presets.map((ml) => <option key={ml} value={String(ml)}>{formatSize(ml)}</option>)}
-            <option value="other">Other size…</option>
-          </select>
-        </label>
+        <ChipMenu
+          id={id} label="Size" value={selected} error={error}
+          options={[...(blankLabel !== undefined ? [{ value: "", label: blankLabel }] : []), ...presets.map((ml) => ({ value: String(ml), label: formatSize(ml) })), { value: "other", label: "Other size…" }]}
+          onChange={(next) => {
+            if (next === "other") { setOtherOpen(true); return; }
+            setOtherOpen(false);
+            onChange(next);
+          }}
+        />
         {other ? (
           <label className={CHIP}>
             <input

@@ -31,7 +31,7 @@ test("the new look draws rows with chips, and a dashed + chip for an empty optio
   await openNewForm(page);
   await pick(page, "Category", "Bourbon");
   for (const label of ["Name", "Strength", "Size and price", "Age"]) await expect(page.getByText(label, { exact: true }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Back to the old look" })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-look", "new");
   const add = page.getByRole("button", { name: "Add UPC" });
   await expect(add).toBeVisible();
   await add.click();
@@ -44,27 +44,24 @@ test("the new look draws rows with chips, and a dashed + chip for an empty optio
   await expect(page.getByRole("button", { name: "Add UPC" })).toBeVisible();
 });
 
-test("a toggle chip is a real checkbox, and the old look is one click away", async ({ page }) => {
+test("a toggle chip is a real checkbox", async ({ page }) => {
   await openNewForm(page);
   await pick(page, "Category", "Bourbon");
   const cask = page.getByLabel("Cask Strength");
   await expect(cask).not.toBeChecked();
   await page.getByText("Cask Strength", { exact: true }).click();
   await expect(cask).toBeChecked();
-  await page.getByRole("button", { name: "Back to the old look" }).click();
-  await expect(page.getByRole("button", { name: "Try the new look" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add UPC" })).toHaveCount(0);
-  await expect(page.getByLabel("UPC / Barcode")).toBeVisible();
+  // There is no switch back any more.
+  await expect(page.getByRole("button", { name: /old look|new look/i })).toHaveCount(0);
 });
 
 test("a spirit's own facts are chips too: an unset class is a + chip that opens a select", async ({ page }) => {
   await openNewForm(page);
   await pick(page, "Category", "Tequila");
   await page.getByRole("button", { name: "Add Tequila Class" }).click();
-  const select = page.getByLabel("Tequila Class");
-  await expect(select).toBeFocused();
-  await select.selectOption("reposado");
-  await expect(select).toHaveValue("reposado");
+  // The "+" chip opens the sheet's own menu at once.
+  await page.getByRole("option", { name: /^Reposado/ }).click();
+  await expect(page.locator('input[name="tequilaClass"]')).toHaveValue("reposado");
 });
 
 test("a label made in the new look saves what was typed, and opens the same in either look", async ({ page }) => {

@@ -24,9 +24,9 @@ import { specForKind } from "@/lib/expressions/kind-options";
 import type { FieldSpec } from "@/lib/admin/types";
 import { AgeFields } from "./age-fields";
 import { ChipField } from "@/components/sheet/chips";
-import { CHIP, CHIP_LABEL } from "@/components/sheet/chip-styles";
+import { ChipMenu } from "@/components/sheet/chip-menu";
 import { MoreLine, SheetRow } from "@/components/sheet/sheet-row";
-import { NewLookToggle, useNewLook } from "@/components/sheet/use-new-look";
+import { useNewLook } from "@/components/sheet/use-new-look";
 import { BOTTLE_CHIP_LABELS, BOTTLE_SHEET_MORE, BOTTLE_SHEET_ROWS } from "@/lib/expressions/bottle-sheet-layout";
 import { releaseUnit } from "@/lib/bottles/terminology";
 import { bottleFieldNotUsed, type LabelFacts } from "@/lib/expressions/bottle-applicability";
@@ -342,21 +342,14 @@ export function BottleFields({
     if (!spec || spec.kind !== "select" || !stillApplies(spec)) return null;
     const options = openedLevel ? spec.options.map((option) => (option.value === "owned" ? { ...option, label: "Sealed" } : option)) : spec.options;
     return (
-      <label key="status" className={CHIP}>
-        <span className={CHIP_LABEL}>Status</span>
-        <select
-          id={`${idPrefix}-status`} name="status" value={String(values.status ?? "owned")}
-          onChange={(event) => {
-            const next = event.target.value;
-            onChange("status", next);
-            if (openedLevel && next === "owned") openedLevel.onChange(SEALED);
-            if (openedLevel && next === "open") openedLevel.onChange({ ...openedLevel.value, isOpen: true });
-          }}
-          className="min-w-0 border-0 bg-transparent p-0 text-[12px] font-semibold outline-none"
-        >
-          {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
-      </label>
+      <ChipMenu
+        key="status" id={`${idPrefix}-status`} name="status" label="Status" value={String(values.status ?? "owned")} options={options}
+        onChange={(next) => {
+          onChange("status", next);
+          if (openedLevel && next === "owned") openedLevel.onChange(SEALED);
+          if (openedLevel && next === "open") openedLevel.onChange({ ...openedLevel.value, isOpen: true });
+        }}
+      />
     );
   };
   // A row stays closed only when nothing in it will be posted: closed rows are not mounted, so a saved value there would be erased by the next save.
@@ -378,6 +371,7 @@ export function BottleFields({
       <div key="opened-level" className="shrink-0 border-t-2 border-foreground pt-2 sm:w-[168px]">
         <OpenedLevel
           {...openedLevel}
+          sheet
           fieldGroup={fieldGroup}
           onChange={(next) => {
             openedLevel.onChange(next);
@@ -525,7 +519,6 @@ export function BottleForm({
 
   return (
     <form action={formAction} className="flex flex-col gap-6">
-      <NewLookToggle />
       {duplicateSourceId !== null ? <input type="hidden" name="duplicateSourceId" value={duplicateSourceId} /> : null}
       {duplicateSourceId !== null ? <input type="hidden" name="copyPhotos" value={copyPhotos ? "1" : "0"} /> : null}
       {duplicateSourceId !== null ? <input type="hidden" name="duplicateTagIds" value={JSON.stringify(copiedTagIds)} /> : null}

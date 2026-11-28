@@ -135,3 +135,65 @@ test("marking a bottle killed takes its Undo away", async ({ page }) => {
   await page.getByRole("button", { name: "Mark killed", exact: true }).click();
   await expect(page.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
 });
+
+test("a date is a chip with the sheet's own calendar, and typing the date still works", async ({ page }) => {
+  await page.goto("/bottles/add?look=new");
+  await page.getByRole("combobox", { name: "Find the label" }).fill("Zzz Polish");
+  await page.getByRole("option", { name: /^New label/ }).click();
+  await page.getByRole("button", { name: "Add Distilled / filled date" }).click();
+  await page.locator("label", { hasText: "Distilled / filled date" }).getByRole("button", { name: "Open calendar" }).click();
+  await page.getByRole("button", { name: "Today" }).click();
+  await expect(page.getByLabel("Distilled / filled date", { exact: true })).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+  await page.getByLabel("Distilled / filled date", { exact: true }).fill("2019-03-04");
+  await expect(page.getByLabel("Distilled / filled date", { exact: true })).toHaveValue("2019-03-04");
+});
+
+test("the size is the sheet's own menu, and the vintage rows are chips", async ({ page }) => {
+  await page.goto("/bottles/add?look=new");
+  await page.getByRole("combobox", { name: "Find the label" }).fill("Zzz Polish");
+  await page.getByRole("option", { name: /^New label/ }).click();
+  await page.getByRole("combobox", { name: "Size" }).click();
+  await expect(page.locator('[data-slot="popover-content"] [cmdk-item]').first()).toBeVisible();
+  await page.getByRole("option", { name: "1 L" }).click().catch(() => page.keyboard.press("Escape"));
+  await page.getByRole("button", { name: "Add a vintage" }).click();
+  const name = page.getByLabel("Name", { exact: false }).last();
+  expect(Math.round((await name.boundingBox())?.height ?? 99)).toBeLessThan(26);
+});
+
+test("a chosen label is read back as the sheet's rows, and Still lives under How it's made", async ({ page }) => {
+  await page.goto("/bottles/add?look=new");
+  await page.getByRole("combobox", { name: "Find the label" }).fill("Pursuit");
+  await page.getByRole("combobox", { name: "Find the label" }).press("Enter");
+  await expect(page.getByText(/You have \d+ bottle/)).toBeVisible();
+  await expect(page.getByText("Distilled by", { exact: true }).first()).toBeVisible();
+  await page.goto("/bottles/add?look=new");
+  await page.getByRole("combobox", { name: "Find the label" }).fill("Zzz Polish");
+  await page.getByRole("option", { name: /^New label/ }).click();
+  await expect(page.getByRole("button", { name: "Still", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "How it's made", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Add Still Type" })).toBeVisible();
+});
+
+test("Cask Strength has no note under it", async ({ page }) => {
+  await page.goto("/bottles/add?look=new");
+  await page.getByRole("combobox", { name: "Find the label" }).fill("Zzz Polish");
+  await page.getByRole("option", { name: /^New label/ }).click();
+  await page.locator("label", { hasText: "Cask Strength" }).first().click();
+  await expect(page.locator("p", { hasText: /^Cask Strength$/ })).toHaveCount(0);
+});
+
+test("chips in a row sit level: the label boxes and the menus on the Name row are one height and one line", async ({ page }) => {
+  await page.goto("/bottles/add?look=new");
+  await page.getByRole("combobox", { name: "Find the label" }).fill("Zzz Polish");
+  await page.getByRole("option", { name: /^New label/ }).click();
+  const boxes = await Promise.all([
+    page.getByRole("combobox", { name: /^Brand/ }).first().boundingBox(),
+    page.locator("#expression-name").boundingBox(),
+    page.getByRole("combobox", { name: /^Category/ }).first().boundingBox(),
+    page.getByRole("combobox", { name: "Size" }).boundingBox(),
+  ]);
+  const [brand, nameBox, category] = boxes;
+  expect(Math.abs((brand?.y ?? 0) - (nameBox?.y ?? 99))).toBeLessThan(1);
+  expect(Math.abs((brand?.y ?? 0) - (category?.y ?? 99))).toBeLessThan(1);
+  expect(Math.round(boxes[3]?.height ?? 0)).toBe(25);
+});

@@ -31,7 +31,8 @@ test("a Scotch label keeps its rare fields under More", async ({ page }) => {
   await openNewForm(page);
   await pick(page, "Category", "Scotch Whisky");
   await expect(page.getByText("More:", { exact: false }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Still", exact: true })).toBeVisible();
+  // Still is a field of How it's made now, not a link of its own.
+  await expect(page.getByRole("button", { name: "Still", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "How it's made", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Description", exact: true })).toBeVisible();
 
@@ -47,30 +48,32 @@ test("a mezcal's Production row presets how it was made", async ({ page }) => {
   await openNewForm(page);
   await pick(page, "Category", "Mezcal");
   await page.getByRole("button", { name: "Add Production", exact: true }).click();
-  await page.getByRole("combobox", { name: "Production", exact: true }).selectOption("ancestral");
+  await page.getByRole("option", { name: /Ancestral/ }).click();
 
   const addCooking = page.getByRole("button", { name: "Add Cooking Method", exact: true });
   if (await addCooking.count()) await addCooking.click();
-  await expect(page.getByRole("combobox", { name: "Cooking Method", exact: true })).toHaveValue("pit");
+  await expect(page.locator('input[name="cookingMethod"]')).toHaveValue("pit");
 
   await expect(page.getByText("Flavor", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Add Flavor", exact: true })).toBeVisible();
 
   await expect(page.getByRole("button", { name: "Still", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("combobox", { name: "Still Type", exact: true })).toHaveValue("clay-pot");
+  await expect(page.locator('input[name="stillType"]')).toHaveValue("clay-pot");
 });
 
 test("a Calvados label has an appellation in the Age row and asks for a vintage year only for a Millésime", async ({ page }) => {
   await openNewForm(page);
   await pick(page, "Category", "Calvados");
   await page.getByRole("button", { name: "Add Appellation", exact: true }).click();
-  await page.getByRole("combobox", { name: "Appellation", exact: true }).selectOption("pays-d-auge");
-  await expect(page.getByRole("combobox", { name: "Still Type", exact: true })).toHaveValue("pot");
+  await page.getByRole("option", { name: /Pays d.Auge/ }).click();
+  await expect(page.locator('input[name="stillType"]')).toHaveValue("pot");
   await expect(page.getByLabel("Vintage Year", { exact: true })).toHaveCount(0);
 
   const addAge = page.getByRole("button", { name: "Add Age Designation", exact: true });
+  // The "+" chip opens its menu at once; a chip that is already there opens on a click.
   if (await addAge.count()) await addAge.click();
-  await page.getByRole("combobox", { name: "Age Designation", exact: true }).selectOption("Millésime");
+  else await page.getByRole("combobox", { name: "Age Designation", exact: true }).click();
+  await page.getByRole("option", { name: /^Millésime/ }).click();
   const addVintage = page.getByRole("button", { name: "Add Vintage Year", exact: true });
   await expect(addVintage).toBeVisible();
   await addVintage.click();
@@ -102,7 +105,6 @@ test("an agave's Additive Free is in the Production row and a whiskey's is under
   await expect(
     page.getByLabel("Additive Free", { exact: true }).or(page.getByRole("button", { name: "Add Additive Free", exact: true })),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "How it's made", exact: true })).toHaveCount(0);
 
   await openNewForm(page);
   await pick(page, "Category", "Canadian Whisky");
@@ -112,10 +114,10 @@ test("an agave's Additive Free is in the Production row and a whiskey's is under
 test("a liqueur's dairy starts as its kind's default in the new look, and a pisco says what it is worked out to be", async ({ page }) => {
   await openNewForm(page);
   await pick(page, "Category", "Cream Liqueur");
-  await expect(page.getByRole("combobox", { name: "Dairy", exact: true })).toHaveValue("dairy");
+  await expect(page.locator('input[name="dairyStatus"]')).toHaveValue("dairy");
   await openNewForm(page);
   await pick(page, "Category", "Chocolate Liqueur");
-  await expect(page.getByRole("combobox", { name: "Dairy", exact: true })).toHaveValue("non-dairy");
+  await expect(page.locator('input[name="dairyStatus"]')).toHaveValue("non-dairy");
   await openNewForm(page);
   await pick(page, "Category", "Pisco");
   await expect(page.getByText("Link a Peruvian or Chilean distillery")).toBeVisible();
