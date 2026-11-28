@@ -370,21 +370,22 @@ export function BottleFields({
   const renderSheet = () => {
     const rows = BOTTLE_SHEET_ROWS.map((row) => {
       const cells = row.items.map((item) => (item === "@status" ? statusCell() : sheetCell(item)));
-      const level = row.items.includes("@status") && openedLevel && statusCell() !== null ? (
-        <div key="opened-level" className="basis-full">
-          <OpenedLevel
-            {...openedLevel}
-            fieldGroup={fieldGroup}
-            onChange={(next) => {
-              openedLevel.onChange(next);
-              if (values.status === "owned" || values.status === "open") onChange("status", next.isOpen ? "open" : "owned");
-            }}
-          />
-        </div>
-      ) : null;
       if (cells.every((cell) => cell === null)) return null;
-      return <SheetRow key={row.label} label={row.label}>{cells}{level}</SheetRow>;
+      return <SheetRow key={row.label} label={row.label}>{cells}</SheetRow>;
     });
+    // The gauge sits at the right, beside Bought, Which one and More, the way a photo is wrapped in a page: the rows run on its left.
+    const gauge = openedLevel && statusCell() !== null ? (
+      <div key="opened-level" className="shrink-0 border-t-2 border-foreground pt-2 sm:w-[168px]">
+        <OpenedLevel
+          {...openedLevel}
+          fieldGroup={fieldGroup}
+          onChange={(next) => {
+            openedLevel.onChange(next);
+            if (values.status === "owned" || values.status === "open") onChange("status", next.isOpen ? "open" : "owned");
+          }}
+        />
+      </div>
+    ) : null;
     const more = BOTTLE_SHEET_MORE.flatMap((item) => {
       const cells = item.fields.map((name) => sheetCell(name));
       if (cells.every((cell) => cell === null)) return [];
@@ -397,9 +398,12 @@ export function BottleFields({
       }];
     });
     return (
-      <div className="flex min-w-0 flex-col border-t-2 border-foreground pt-2">
-        {rows}
-        <MoreLine items={more} />
+      <div className="flex min-w-0 flex-col sm:flex-row sm:gap-3.5">
+        <div className="flex min-w-0 flex-1 flex-col border-t-2 border-foreground pt-2">
+          {rows}
+          <MoreLine items={more} />
+        </div>
+        {gauge}
       </div>
     );
   };

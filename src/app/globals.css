@@ -352,3 +352,69 @@
     transform: scale(1);
   }
 }
+
+/* ---------------------------------------------------------------------------------------------------------------
+   The data-sheet look (src/components/sheet/use-new-look.tsx sets data-look="new" on <html> while a form shows it).
+   Menus and popovers render in a portal, outside the form, so they are drawn from here: 1px ink border, no radius, a
+   hard offset shadow, 12px type, the same chevron on every closed menu. Unlayered on purpose: it must beat utilities.
+   --------------------------------------------------------------------------------------------------------------- */
+[data-look="new"] [data-slot="popover-content"] {
+  border-color: var(--foreground);
+  box-shadow: 2px 2px 0 rgba(20, 33, 61, 0.18);
+  min-width: max(var(--radix-popover-trigger-width), 220px);
+  font-size: 12px;
+}
+[data-look="new"] [data-slot="popover-content"] input {
+  height: 30px;
+  font-size: 12px;
+}
+[data-look="new"] [data-slot="popover-content"] [cmdk-list] {
+  padding: 0;
+}
+[data-look="new"] [data-slot="popover-content"] [cmdk-item] {
+  padding: 5px 10px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--border);
+}
+[data-look="new"] [data-slot="popover-content"] [cmdk-item]:last-child {
+  border-bottom: 0;
+}
+[data-look="new"] [data-slot="popover-content"] [cmdk-item][data-selected="true"] {
+  background: var(--foreground);
+  color: var(--background);
+}
+[data-look="new"] [data-slot="popover-content"] [cmdk-item][data-selected="true"] * {
+  color: inherit;
+}
+[data-look="new"] [data-slot="popover-content"] [cmdk-group-heading] {
+  padding: 6px 10px 2px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+[data-look="new"] [data-slot="popover-content"] [cmdk-empty] {
+  padding: 10px;
+  font-size: 12px;
+}
+/* A native menu cannot be restyled once it is open, but its closed face can match the combobox chips: no browser chevron, the same two-way arrow. */
+[data-look="new"] .sheet-chip select {
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  padding-right: 14px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23171717' stroke-opacity='.6' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E") no-repeat right center / 10px;
+}
+/* Sections inside a data-sheet form: the mockup's 16px headings and 12px notes, not the old 24px ones. */
+[data-look="new"] form [data-slot="section-header"] {
+  padding: 8px 0 6px;
+  gap: 2px;
+}
+[data-look="new"] form [data-slot="section-title"] {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0;
+}
+[data-look="new"] form [data-slot="section-description"] {
+  font-size: 12px;
+  line-height: 1.35;
+}

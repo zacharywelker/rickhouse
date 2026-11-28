@@ -152,7 +152,7 @@ export function ReferenceCombobox({
               className={cn(
                 chip === "bar" ? "h-full flex-1 justify-start gap-1 border-0 bg-transparent px-0 text-[12px] font-normal text-muted-foreground hover:bg-transparent hover:text-foreground"
                   : chip && (swatch || chipLabel) ? "h-[25px] flex-none justify-between gap-1.5 border-foreground bg-card px-2 text-[12px] font-semibold"
-                  : chip ? "h-7 w-[130px] flex-none justify-between gap-1 border-foreground bg-card px-[7px] text-[13px] font-medium"
+                  : chip ? "h-[25px] w-[130px] flex-none justify-between gap-1 border-foreground bg-card px-2 text-[12px] font-medium"
                   : "h-10 flex-1 justify-between font-normal",
                 !selected && "text-muted-foreground",
                 invalid && "border-destructive",

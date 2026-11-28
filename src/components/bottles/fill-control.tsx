@@ -66,6 +66,8 @@ export function FillControl({
   const [answering, setAnswering] = React.useState(false);
   // Unticking Opened on a bottle under full asks first, since sealing puts the level back to full.
   const [askSeal, setAskSeal] = React.useState(false);
+  // Where the level was before this visit's first change, so one click (or Ctrl/Cmd+Z) puts it back.
+  const [undo, setUndo] = React.useState<{ pct: number; open: boolean } | null>(null);
   const nudge = useFillNudge();
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   // Set when the level really moved, so letting go of the dial dismisses the nudge only after a change.
@@ -80,6 +82,8 @@ export function FillControl({
   const sealed = isSealedBottle({ status: status as BottleStatus, isOpen: open, fillPct: pct });
   // The flag alone misses a bottle whose status says open or whose level is under full; the dial already counts those.
   const opened = open || effectiveBottleStatus({ status: status as BottleStatus, isOpen: open, fillPct: pct }) === "open";
+  // Undo stays while anything differs from before this visit: the level, or the opened state a first change stamped (back at 100% a bottle is still open).
+  const canUndo = undo !== null && (undo.pct !== pct || undo.open !== opened);
 
   // The local copies move at once while a save is in flight; a refresh that
   // brings new props wins.
@@ -99,7 +103,7 @@ export function FillControl({
   }, [fillPct]);
 
   const commit = React.useCallback(
-    (next: number) => {
+    (next: number, quiet = false) => {
       wanted.current = next;
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(async () => {
@@ -116,7 +120,7 @@ export function FillControl({
           setError(null);
           router.refresh();
           // Reaching empty is the moment to ask, not on every drag frame.
-          if (next === 0 && !killed) setAskKill(true);
+          if (next === 0 && !killed && !quiet) setAskKill(true);
           return;
         }
         // Not saved: show what the server still has, unless the dial has already moved on to a newer level.
@@ -135,8 +139,25 @@ export function FillControl({
     if (value === pct) return;
     // The prompt stays until the dial is let go: removing it mid-drag would shift the dial under the pointer.
     moved.current = true;
+    setUndo((prev) => prev ?? { pct, open: opened });
     setPct(value);
     commit(value);
+  }
+
+  /** Puts the level back to where it was before this visit's changes. A bottle that was sealed is resealed, which also clears the opened date the first change stamped. */
+  function undoLevel() {
+    if (!undo) return;
+    const back = undo;
+    setUndo(null);
+    if (!back.open && back.pct >= 100) {
+      seal();
+      return;
+    }
+    moved.current = false;
+    nudge.dismiss();
+    setPct(back.pct);
+    // Not "empty, mark it killed?": this is a step back, not a new level.
+    commit(back.pct, true);
   }
 
   function settle() {
@@ -207,7 +228,15 @@ export function FillControl({
   }
 
   return (
-    <div className="flex flex-col items-center gap-4 border-t border-foreground pt-5">
+    <div
+      className="flex flex-col items-center gap-4 border-t border-foreground pt-5"
+      onKeyDown={(event) => {
+        if (canUndo && event.key.toLowerCase() === "z" && (event.metaKey || event.ctrlKey) && !event.shiftKey) {
+          event.preventDefault();
+          undoLevel();
+        }
+      }}
+    >
       {/*
        * A fuel dial, not a percentage box or a row of buttons (DESIGN.md §21):
        * the level is visual, and nobody knows their bottle is at 63%. Tap or
@@ -229,6 +258,11 @@ export function FillControl({
           {fillReadout(pct, sealed)}
           {saving ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Saving" /> : null}
         </p>
+        {canUndo && undo ? (
+          <button type="button" onClick={undoLevel} className="text-xs text-muted-foreground underline decoration-dotted underline-offset-2 hover:text-foreground">
+            Undo · back to {undo.open || undo.pct < 100 ? `${undo.pct}%` : "sealed"}
+          </button>
+        ) : null}
       </div>
 
       <div className="flex w-full flex-col gap-3">
@@ -342,6 +376,8 @@ export function FillControl({
               onClick={() => {
                 setKilling(true);
                 void killBottleAction(bottleId).then(() => {
+                  // A killed bottle is not given its old level back.
+                  setUndo(null);
                   setKilling(false);
                   setAskKill(false);
                   router.refresh();
