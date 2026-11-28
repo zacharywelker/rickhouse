@@ -82,6 +82,8 @@ export function FillControl({
   const sealed = isSealedBottle({ status: status as BottleStatus, isOpen: open, fillPct: pct });
   // The flag alone misses a bottle whose status says open or whose level is under full; the dial already counts those.
   const opened = open || effectiveBottleStatus({ status: status as BottleStatus, isOpen: open, fillPct: pct }) === "open";
+  // Undo stays while anything differs from before this visit: the level, or the opened state a first change stamped (back at 100% a bottle is still open).
+  const canUndo = undo !== null && (undo.pct !== pct || undo.open !== opened);
 
   // The local copies move at once while a save is in flight; a refresh that
   // brings new props wins.
@@ -229,7 +231,7 @@ export function FillControl({
     <div
       className="flex flex-col items-center gap-4 border-t border-foreground pt-5"
       onKeyDown={(event) => {
-        if (undo && undo.pct !== pct && event.key.toLowerCase() === "z" && (event.metaKey || event.ctrlKey) && !event.shiftKey) {
+        if (canUndo && event.key.toLowerCase() === "z" && (event.metaKey || event.ctrlKey) && !event.shiftKey) {
           event.preventDefault();
           undoLevel();
         }
@@ -256,7 +258,7 @@ export function FillControl({
           {fillReadout(pct, sealed)}
           {saving ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Saving" /> : null}
         </p>
-        {undo && undo.pct !== pct ? (
+        {canUndo && undo ? (
           <button type="button" onClick={undoLevel} className="text-xs text-muted-foreground underline decoration-dotted underline-offset-2 hover:text-foreground">
             Undo · back to {undo.open || undo.pct < 100 ? `${undo.pct}%` : "sealed"}
           </button>
@@ -374,6 +376,8 @@ export function FillControl({
               onClick={() => {
                 setKilling(true);
                 void killBottleAction(bottleId).then(() => {
+                  // A killed bottle is not given its old level back.
+                  setUndo(null);
                   setKilling(false);
                   setAskKill(false);
                   router.refresh();

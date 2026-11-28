@@ -88,7 +88,8 @@ export function UndisclosedTick({
       {ticked && sheet ? (
         // The data-sheet look: the place is three chips and an Add chip, in the add bar's own type.
         <div className="flex flex-col gap-1.5 border border-dashed border-foreground p-2" onKeyDown={(event) => {
-          if (event.key !== "Enter") return;
+          // Only a draft input: Enter on a Remove button removes, as a button does.
+          if (event.key !== "Enter" || !(event.target instanceof HTMLInputElement)) return;
           event.preventDefault();
           addLocation();
         }}>

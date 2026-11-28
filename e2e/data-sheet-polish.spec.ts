@@ -52,6 +52,20 @@ test("the menus open drawn to match: a ruled box with the highlighted row invert
   expect(await menu.locator("[cmdk-item]").first().evaluate((el) => getComputedStyle(el).fontSize)).toBe("12px");
 });
 
+test("Enter on a place's Remove button removes it instead of adding the draft", async ({ page }) => {
+  await page.goto("/bottles/add?look=new");
+  await page.getByRole("combobox", { name: "Find the label" }).fill("Zzz Polish");
+  await page.getByRole("option", { name: /^New label/ }).click();
+  await page.getByText("or not disclosed (pick the place)").click();
+  await page.getByLabel("States or provinces").fill("KY");
+  await page.getByRole("button", { name: "Add location" }).click();
+  await expect(page.getByRole("list", { name: "Undisclosed locations" })).toContainText("Kentucky");
+  await page.getByLabel("States or provinces").fill("TN");
+  await page.getByRole("button", { name: /^Remove .*Kentucky/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("list", { name: "Undisclosed locations" })).toHaveCount(0);
+});
+
 test("the photo link fits in its column and the undisclosed place is chips", async ({ page }) => {
   await page.goto("/bottles/add?look=new");
   await page.getByRole("combobox", { name: "Find the label" }).fill("Zzz Polish");
@@ -93,5 +107,31 @@ test("the bottle page's fill level can be undone, and Ctrl+Z does the same", asy
   await again.press("ArrowLeft");
   await expect(page.getByRole("button", { name: /^Undo/ })).toBeVisible();
   await again.press("Control+z");
+  await expect(page.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
+});
+
+test("Undo stays while the bottle is still open, even back at 100%", async ({ page }) => {
+  await page.goto("/bottles/1");
+  const gauge = page.getByRole("slider", { name: "Fill level" });
+  await gauge.focus();
+  await gauge.press("ArrowLeft");
+  await expect(page.getByRole("button", { name: /^Undo/ })).toBeVisible();
+  // Let the level save, then go back to full by hand: the bottle is open now, so it is not what it was.
+  await page.waitForTimeout(1200);
+  await gauge.press("End");
+  await expect(page.getByRole("button", { name: /^Undo/ })).toBeVisible();
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect(page.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
+  await page.waitForTimeout(800);
+  await page.reload();
+  await expect(page.getByLabel("Opened", { exact: true })).not.toBeChecked();
+});
+
+test("marking a bottle killed takes its Undo away", async ({ page }) => {
+  await page.goto("/bottles/1");
+  const gauge = page.getByRole("slider", { name: "Fill level" });
+  await gauge.focus();
+  await gauge.press("Home");
+  await page.getByRole("button", { name: "Mark killed", exact: true }).click();
   await expect(page.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
 });
