@@ -48,7 +48,7 @@ import { categoryColor } from "@/lib/bottles/category-palette";
 import { CHIP_LABELS, PER_SPIRIT_SECTIONS, SHEET_LAYOUT, SHEET_MORE } from "@/lib/expressions/sheet-layout";
 import { ChipField } from "@/components/sheet/chips";
 import { MoreLine, SheetRow } from "@/components/sheet/sheet-row";
-import { NewLookToggle, useNewLook } from "@/components/sheet/use-new-look";
+import { useNewLook } from "@/components/sheet/use-new-look";
 import { BOX_INPUT } from "@/components/sheet/chip-styles";
 import { withDerivedDesignation } from "@/lib/expressions/derived-designation";
 import type { LinkedRow } from "./ordered-picker";
@@ -142,14 +142,11 @@ export function ExpressionFields({
   idPrefix = "expression",
   photoSlot,
   spread = null,
-  lookToggle = true,
 }: {
   values: Record<string, FieldValue>;
   onChange: (name: string, value: FieldValue) => void;
   /** Drawn at the left of Identity, with the fields beside it: New Label's photo box. */
   photoSlot?: React.ReactNode;
-  /** False where the page already carries the look switch (the Add page puts it in its title bar). */
-  lookToggle?: boolean;
   /** Proofs this label's releases and bottles span, for a cask-strength label, whose own proof is not one number. */
   spread?: ProofSpread | null;
   links: LabelLinks;
@@ -537,7 +534,8 @@ export function ExpressionFields({
           {layout.map((row) => {
             const cells = row.items.map((name) => cellFor(name, renderChip, "row"));
             if (cells.every((cell) => cell === null)) return null;
-            const notes = rowNotes(row.items);
+            // "Cask Strength" under the toggle that says it is no news; a spread of proofs is.
+            const notes = rowNotes(row.items).filter((note) => note !== "Cask Strength");
             return (
               <SheetRow key={row.label} label={rowLabel(row)}>
                 {cells}
@@ -576,7 +574,6 @@ export function ExpressionFields({
       <input type="hidden" name="ageYearsSource" value={String(values.ageYearsSource ?? "entered")} />
       <input type="hidden" name="originCountryManual" value={values.originCountryManual === true ? "true" : "false"} />
       <input type="hidden" name="originRegionManual" value={values.originRegionManual === true ? "true" : "false"} />
-      {lookToggle ? <NewLookToggle className="-mb-4 self-end text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground" /> : null}
       {EXPRESSION_SECTIONS.map((section) => {
         if (!sectionVisible(section, fieldGroup, values)) return null;
         // The data-sheet look draws the sections it has a layout for as rows (the rest keep the form's own look until their slice).
@@ -834,6 +831,7 @@ export function ExpressionForm({
   /** The proofs this label's bottles carry, for the range a cask-strength label shows in place of one proof. */
   bottleProofs?: string[];
 }) {
+  const newLook = useNewLook();
   const router = useRouter();
   const popup = usePopup();
   const [values, setValues] = React.useState<Record<string, FieldValue>>(() => ({ ...initialLabelValues(initialValues, categoryGroups), ageYearsSource: initialValues?.ageYearsSource === "derived" ? "derived" : "entered", originCountryManual: initialValues?.originCountryManual === true, originRegionManual: initialValues?.originRegionManual === true }));
@@ -940,6 +938,7 @@ export function ExpressionForm({
             idPrefix="expression-otherName"
             addLabel="Add an older name"
             columns={OTHER_NAME_COLUMNS}
+            sheet={newLook}
             initialRows={otherNameRows(parseOtherNames(initialOtherNames).names)}
             toText={otherNamesRowsText}
             error={fieldErrors.otherNames}
@@ -963,6 +962,7 @@ export function ExpressionForm({
             idPrefix="expression-release"
             addLabel="Add a vintage"
             columns={RELEASE_COLUMNS}
+            sheet={newLook}
             initialRows={initialReleases}
             toText={(rows) => JSON.stringify(rows)}
             removeWarning={(row) => releaseImpact[row.id ?? ""] ?? null}

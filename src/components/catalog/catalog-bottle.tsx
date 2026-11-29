@@ -3,7 +3,8 @@
 import { formatSize } from "@/lib/expressions/sizes";
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { NewLookToggle, useNewLook } from "@/components/sheet/use-new-look";
+import { useNewLook } from "@/components/sheet/use-new-look";
+import { SheetRow } from "@/components/sheet/sheet-row";
 import { BARE_INPUT, CHIP, CHIP_LABEL } from "@/components/sheet/chip-styles";
 import Link from "next/link";
 import Image from "next/image";
@@ -417,8 +418,6 @@ export function CatalogBottle({
       </div>
     ) : null}
     <form ref={formRef} onSubmit={submit} className={cn("flex flex-col", sheetLook ? "gap-5" : "gap-8")} noValidate>
-      {/* The new look carries the switch in its title bar; the old look shows it here while there is no label form (which has its own). */}
-      {!sheetLook && (phase.kind === "search" || (phase.kind === "existing" && !phase.editing)) ? <NewLookToggle /> : null}
       <Section>
         {sheetLook ? sheetHeading("1", "The label", phase.kind === "search" ? "· search everything on the bottle in your hand: brand, name, distillery, a barcode, or a TTB ID" : phase.kind === "new" ? newLabelSub : undefined) : (
         <SectionHeader>
@@ -455,6 +454,7 @@ export function CatalogBottle({
 
           {phase.kind === "existing" ? (
             <ChosenLabel
+              sheet={sheetLook}
               label={phase.label}
               editing={phase.editing}
               onChange={backToSearch}
@@ -486,7 +486,6 @@ export function CatalogBottle({
       {phase.kind === "new" || (phase.kind === "existing" && phase.editing) ? (
         <div className={cn("flex flex-col gap-6", !sheetLook && "border-l-2 border-border pl-4 sm:pl-6")}>
           <ExpressionFields
-            lookToggle={!sheetLook}
             values={labelValues}
             onChange={(name, value) =>
               setLabelValues((prev) =>
@@ -522,6 +521,7 @@ export function CatalogBottle({
                   idPrefix="catalog-vintage"
                   addLabel="Add a vintage"
                   columns={RELEASE_COLUMNS}
+                  sheet={sheetLook}
                   // The editor starts from what is held here, so it shows the same rows that would be saved if it is unmounted
                   // (the category switched to vodka and back) and mounted again.
                   initialRows={vintageRows}
@@ -657,19 +657,19 @@ export function CatalogBottle({
       ) : null}
 
       <div className={cn("flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end", sheetLook && "order-first sticky top-0 z-30 -mx-1 border-b border-border bg-background/95 px-1 py-2 sm:justify-between")}>
-        {sheetLook && title ? <div className="flex flex-wrap items-baseline gap-x-3"><h1 className="text-2xl font-semibold leading-none">{title}</h1><NewLookToggle className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground" /></div> : null}
+        {sheetLook && title ? <h1 className="text-[11px] font-medium uppercase leading-none tracking-[0.06em] text-muted-foreground">{title}</h1> : null}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
         {popup ? (
-          <Button type="button" variant="outline" onClick={popup.close}>
+          <Button type="button" variant="outline" onClick={popup.close} className={sheetLook ? BAR_BUTTON : undefined}>
             Cancel
           </Button>
         ) : (
-          <Button type="button" variant="outline" asChild>
+          <Button type="button" variant="outline" asChild className={sheetLook ? BAR_BUTTON : undefined}>
             <Link href="/bottles">Cancel</Link>
           </Button>
         )}
         {phase.kind !== "search" ? (
-          <Button type="submit" disabled={saving}>
+          <Button type="submit" disabled={saving} className={sheetLook ? BAR_BUTTON : undefined}>
             {saving ? <Loader2 className="size-4 animate-spin" /> : null}
             {phase.kind === "new" ? "Save label and bottle" : "Save bottle"}
           </Button>
@@ -681,6 +681,9 @@ export function CatalogBottle({
   );
 }
 
+/** The title bar's buttons in the sheet's measure: 25px, 12px type, like a chip. */
+const BAR_BUTTON = "h-[25px] px-3 text-[12px]";
+
 /** A chosen label, read back so you can see it is the right one before going on. */
 function ChosenLabel({
   label,
@@ -688,7 +691,9 @@ function ChosenLabel({
   onChange,
   onEdit,
   onStopEditing,
+  sheet = false,
 }: {
+  sheet?: boolean;
   label: CatalogLabel;
   editing: boolean;
   onChange: () => void;
@@ -701,6 +706,43 @@ function ChosenLabel({
     label.age,
     formatSize(label.sizeMl),
   ].filter(Boolean);
+
+  if (sheet) {
+    // The data-sheet look: the same rows as the form below it, read only. The label's name, its specs as chips, the buttons as chips.
+    const readChip = "inline-flex h-[25px] items-center whitespace-nowrap border border-foreground bg-card px-2 text-[12px] leading-none";
+    const buttonChip = "inline-flex h-[25px] items-center whitespace-nowrap border border-foreground bg-card px-2 text-[12px] font-semibold leading-none hover:bg-foreground hover:text-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+    return (
+      <div className="flex flex-col border-t-2 border-foreground pt-2">
+        <SheetRow label="Label">
+          <span className="text-[13px] font-semibold">{label.brand} {label.name}</span>
+          {specs.map((spec) => <span key={String(spec)} className={readChip}>{spec}</span>)}
+          <span className="ml-auto flex flex-wrap gap-1.5">
+            <button type="button" className={buttonChip} onClick={editing ? onStopEditing : onEdit}>{editing ? "Keep the label as it was" : "Edit label details"}</button>
+            <button type="button" className={buttonChip} onClick={onChange}>Choose another</button>
+          </span>
+        </SheetRow>
+        {!editing && label.distilleries.length > 0 ? (
+          <SheetRow label="Distilled by">
+            <span className="text-[12px]">
+              {label.distilleries.map((d, i) => (
+                <React.Fragment key={d.name}>{i > 0 ? ", " : null}{d.inferred ? <Inferred>{d.name}</Inferred> : d.name}</React.Fragment>
+              ))}
+            </span>
+          </SheetRow>
+        ) : null}
+        {!editing && label.mashbills.length > 0 ? <SheetRow label="Mashbill"><span className="text-[12px]">{label.mashbills.join("; ")}</span></SheetRow> : null}
+        {!editing && label.finishes.length > 0 ? <SheetRow label="Finish"><span className="text-[12px]">{label.finishes.join(", ")}</span></SheetRow> : null}
+        <p className="py-[7px] text-[12px] text-muted-foreground">
+          {editing
+            ? "Changes here are saved to the label with this bottle, and reach every bottle of it. "
+            : label.bottles === 0
+              ? "None of this label on your shelf yet. "
+              : `You have ${label.bottles === 1 ? "1 bottle" : `${label.bottles} bottles`} of this. `}
+          <Link href={`/expressions/${label.id}`} className="text-foreground underline underline-offset-2 hover:no-underline" target="_blank">Open the label</Link>
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-3">

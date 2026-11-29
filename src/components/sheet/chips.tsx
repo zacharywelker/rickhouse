@@ -4,6 +4,8 @@ import * as React from "react";
 import { useCurrencySymbol, useMoneyStep } from "@/components/currency-context";
 import { capDecimals, padDecimals } from "@/lib/decimals";
 import { chipKind } from "@/lib/expressions/chip-kind";
+import { ChipMenu } from "./chip-menu";
+import { DateChip } from "./date-chip";
 import { ADD_CHIP, BARE_INPUT, BOX_INPUT, CHIP, CHIP_LABEL, INPUT_WIDTHS, TOGGLE } from "./chip-styles";
 import { cn } from "@/lib/utils";
 import type { FieldSpec } from "@/lib/admin/types";
@@ -78,23 +80,23 @@ export function ChipField({ spec, idPrefix, value, onChange, error, locked = fal
   if (spec.kind === "select") {
     return (
       <div className="flex flex-col gap-1">
-        <label className={cn(CHIP, error && "border-destructive")}>
-          {bare ? null : <span className={CHIP_LABEL}>{spec.label}</span>}
-          <select
-            id={id} name={spec.name} ref={(node) => { input.current = node; }}
-            value={String(value ?? "")} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined}
-            onChange={(event) => onChange(event.target.value)}
-            onBlur={() => { if (value === "" || value === null || value === undefined) setOpened(false); }}
-            className="min-w-0 border-0 bg-transparent p-0 text-[12px] font-semibold outline-none"
-          >
-            {spec.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-          </select>
-        </label>
+        <ChipMenu
+          id={id} name={spec.name} label={spec.label} value={String(value ?? "")} options={spec.options} bare={bare} error={error}
+          defaultOpen={kind === "add-select"} onChange={onChange}
+        />
         <ErrorText id={errorId} error={error} />
       </div>
     );
   }
-  if (spec.kind !== "text" && spec.kind !== "number" && spec.kind !== "date") return <>{onField()}</>;
+  if (spec.kind === "date") {
+    return (
+      <div className="flex flex-col gap-1">
+        <DateChip id={id} name={spec.name} label={spec.label} value={String(value ?? "")} onChange={onChange} error={Boolean(error)} errorId={error ? errorId : undefined} inputRef={(node) => { input.current = node; }} />
+        <ErrorText id={errorId} error={error} />
+      </div>
+    );
+  }
+  if (spec.kind !== "text" && spec.kind !== "number") return <>{onField()}</>;
   if (bare) {
     // A boxed input with no label (the Name row's label name): the value says what it is.
     return (
@@ -117,7 +119,7 @@ export function ChipField({ spec, idPrefix, value, onChange, error, locked = fal
         {money ? <span aria-hidden="true" className="text-sm text-muted-foreground">{symbol}</span> : null}
         <input
           id={id} name={spec.name} ref={(node) => { input.current = node; }}
-          type={spec.kind === "number" ? "number" : spec.kind === "date" ? "date" : "text"}
+          type={spec.kind === "number" ? "number" : "text"}
           value={String(value ?? "")}
           onChange={(event) => onChange(money ? capDecimals(event.target.value, 2) : event.target.value)}
           onBlur={() => {

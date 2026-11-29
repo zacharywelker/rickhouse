@@ -6,6 +6,7 @@ import type { FieldGroup } from "@/db/schema";
 import { fillReadout } from "@/lib/bottles/fill-state";
 import { clampPct } from "@/lib/bottles/geometry";
 import { FillGauge } from "./fill-gauge";
+import { DateChip } from "@/components/sheet/date-chip";
 
 /** Where a bottle being added is in its life. Strings and numbers, as the form actions parse them. */
 export type OpenedLevelValue = { isOpen: boolean; fillPct: number; dateOpened: string };
@@ -18,11 +19,14 @@ export function OpenedLevel({
   onChange,
   fieldGroup,
   error,
+  sheet = false,
 }: {
   value: OpenedLevelValue;
   onChange: (next: OpenedLevelValue) => void;
   fieldGroup?: FieldGroup;
   error?: string | undefined;
+  /** The data-sheet look: the opened-on date is a chip with the sheet's calendar. */
+  sheet?: boolean;
 }) {
   const sealed = !value.isOpen && value.fillPct >= 100;
   return (
@@ -51,7 +55,10 @@ export function OpenedLevel({
           Opened
         </Label>
       </div>
-      {value.isOpen ? (
+      {value.isOpen && sheet ? (
+        <DateChip id="new-bottle-date-opened" label="Opened on" value={value.dateOpened} max={new Date().toISOString().slice(0, 10)} onChange={(next) => onChange({ ...value, dateOpened: next })} />
+      ) : null}
+      {value.isOpen && !sheet ? (
         <div className="flex w-full items-center justify-between gap-2 text-xs text-muted-foreground">
           <label htmlFor="new-bottle-date-opened">Opened on</label>
           <input

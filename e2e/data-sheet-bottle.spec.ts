@@ -52,7 +52,7 @@ test("More opens a row, and a row with a value is already open", async ({ page }
   await page.waitForURL((url) => !url.pathname.endsWith("/edit"));
   await page.goto("/bottles/1/edit?look=new");
   // The server renders the old look first; the new one appears once the page has loaded.
-  await expect(page.getByRole("button", { name: "Back to the old look", exact: true })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-look", "new");
   await expect(page.getByRole("button", { name: "Single barrel", exact: true })).toHaveCount(0);
   await expect(page.locator('input[name="isSingleBarrel"]')).toBeChecked();
 });
@@ -70,12 +70,13 @@ test("Save is pinned at the top", async ({ page }) => {
   expect(after?.y ?? -1).toBeGreaterThanOrEqual(0);
 });
 
-test("the label picker and the old look still work", async ({ page }) => {
+test("the old forms are still there behind ?look=old, and the new look is the default", async ({ page }) => {
   await page.goto("/bottles/1/edit?look=old");
   await expect(page.getByRole("heading", { name: "Edit bottle" })).toBeVisible();
   await expect(page.getByLabel("Price Paid", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Try the new look", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Back to the old look", exact: true })).toBeVisible();
+  await page.goto("/bottles/1/edit?look=new");
+  await expect(page.locator("html")).toHaveAttribute("data-look", "new");
+  await expect(page.getByRole("button", { name: "Back to the old look" })).toHaveCount(0);
 });
 
 test("the Add bottle page takes the new look: a chosen label's bottle is rows, Save is pinned, and it saves", async ({ page }) => {
@@ -85,7 +86,7 @@ test("the Add bottle page takes the new look: a chosen label's bottle is rows, S
   await expect(page.getByRole("option", { name: /Double Oak Spirit/ })).toBeVisible();
   await search.press("Enter");
   await expect(page.getByText(/You have \d+ bottle/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Back to the old look", exact: true })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-look", "new");
   await page.getByRole("button", { name: "Add Price", exact: true }).click();
   await page.getByLabel("Price", { exact: true }).fill("74.99");
   await page.getByRole("button", { name: "Single barrel", exact: true }).click();
@@ -105,7 +106,7 @@ test("an override that only lives in a closed row survives an unrelated save", a
   await page.getByRole("button", { name: "Save bottle", exact: true }).click();
   await page.waitForURL((url) => !url.pathname.endsWith("/edit"));
   await page.goto("/bottles/1/edit?look=new");
-  await expect(page.getByRole("button", { name: "Back to the old look", exact: true })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-look", "new");
   await expect(page.locator('input[name="ageMonths"]')).toHaveValue("7");
   await page.getByRole("button", { name: "Save bottle", exact: true }).click();
   await page.waitForURL((url) => !url.pathname.endsWith("/edit"));
@@ -120,14 +121,14 @@ test("text chips offer the history suggestions", async ({ page }) => {
   await page.getByRole("button", { name: "Save bottle", exact: true }).click();
   await page.waitForURL((url) => !url.pathname.endsWith("/edit"));
   await page.goto("/bottles/1/edit?look=new");
-  await expect(page.getByRole("button", { name: "Back to the old look", exact: true })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-look", "new");
   await expect(page.locator('input[name="location"]')).toHaveAttribute("list", /suggestions$/);
   await expect(page.locator('datalist[id$="location-suggestions"] option[value="Basement shelf 3"]')).toHaveCount(1);
 });
 
 test("the one-page Add bottle in the new look: search first, then a numbered sheet with the title in the pinned bar", async ({ page }) => {
   await page.goto("/bottles/add?look=new");
-  await expect(page.getByRole("button", { name: "Back to the old look", exact: true })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-look", "new");
   // Search-first, as ever: no Save until a label is chosen or a new one started, and the title is in the bar.
   await expect(page.getByRole("heading", { level: 1, name: "Add a bottle" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: /1\s*The label/ })).toBeVisible();

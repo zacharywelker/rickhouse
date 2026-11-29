@@ -418,3 +418,59 @@
   font-size: 12px;
   line-height: 1.35;
 }
+
+/* Dialogs opened from a data-sheet form (the TTB approvals search, a new distillery, a new finish): the same ruled box, small
+   headings, 25px fields and buttons. They share the app's Dialog, so this restyles what is inside it, not each dialog. */
+[data-look="new"] [data-slot="dialog-content"] {
+  border-color: var(--foreground);
+  box-shadow: 3px 3px 0 rgba(20, 33, 61, 0.18);
+}
+[data-look="new"] [data-slot="dialog-content"] h2 {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0;
+}
+[data-look="new"] [data-slot="dialog-content"] p,
+[data-look="new"] [data-slot="dialog-content"] [id$="-description"] {
+  font-size: 12px;
+}
+[data-look="new"] [data-slot="dialog-content"] > div[class*="p-6"] {
+  padding: 12px 16px;
+}
+[data-look="new"] [data-slot="dialog-content"] label:not(:has(input[type="checkbox"], input[type="radio"])) {
+  font-size: 10px;
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted-foreground);
+}
+[data-look="new"] [data-slot="dialog-content"] input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"]),
+[data-look="new"] [data-slot="dialog-content"] select,
+[data-look="new"] [data-slot="dialog-content"] button[class*="h-10"],
+[data-look="new"] [data-slot="dialog-content"] button[class*="h-9"] {
+  height: 25px;
+  padding: 0 8px;
+  font-size: 12px;
+  line-height: 1;
+  border: 1px solid var(--foreground);
+  border-radius: 0;
+  background-color: var(--card);
+  box-shadow: none;
+}
+[data-look="new"] [data-slot="dialog-content"] button[type="submit"][class*="h-10"],
+[data-look="new"] [data-slot="dialog-content"] button[class*="bg-primary"] {
+  background-color: var(--foreground);
+  color: var(--background);
+}
+[data-look="new"] [data-slot="dialog-content"] button[disabled] {
+  border-style: dashed;
+  background-color: transparent;
+  color: var(--muted-foreground);
+}
+[data-look="new"] [data-slot="dialog-content"] select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 18px;
+  background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23171717' stroke-opacity='.6' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E") no-repeat right 5px center / 10px;
+}

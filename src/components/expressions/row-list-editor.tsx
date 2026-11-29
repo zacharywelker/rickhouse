@@ -16,6 +16,10 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { ProofAbvFields } from "./proof-abv-field";
 import { withStatementAge } from "@/lib/expressions/whiskey-age";
+import { ADD_CHIP, BARE_INPUT, CHIP, CHIP_LABEL } from "@/components/sheet/chip-styles";
+
+/** Input widths inside a row's chips in the data-sheet look, by column. */
+const SHEET_WIDTHS: Record<string, string> = { name: "w-[150px]", year: "w-[40px]", yearFrom: "w-[40px]", yearTo: "w-[40px]", ageYears: "w-[28px]", ageMonths: "w-[28px]", ageDays: "w-[28px]", ageStatement: "w-[84px]", msrp: "w-[56px]" };
 
 export type RowColumn = {
   key: string;
@@ -51,7 +55,10 @@ export function RowListEditor({
   onChange,
   validateChange,
   savesAtOnce,
+  sheet = false,
 }: {
+  /** The data-sheet look: each row is a line of chips (a label and a dotted-underline input each), the add button a dashed chip. */
+  sheet?: boolean;
   name: string;
   idPrefix: string;
   addLabel: string;
@@ -143,7 +150,40 @@ export function RowListEditor({
     <div ref={container} className="flex flex-col gap-2">
       <input type="hidden" name={name} value={toText(filled)} />
       {changeError ? <p role="alert" className="text-xs text-destructive">{changeError}</p> : null}
-      {rows.map((row, index) => (
+      {rows.map((row, index) => sheet ? (
+        <div key={row._id} data-row-id={row._id} onKeyDown={(event) => onEnter(event, row._id)} className="flex flex-wrap items-center gap-1.5 border-b border-border py-1.5 first:pt-0">
+          {columns.map((column) => {
+            const id = `${idPrefix}-${row._id}-${column.key}`;
+            if (column.kind === "proofAbv") {
+              return (
+                <ProofAbvFields key={column.key} idPrefix={`${idPrefix}-${row._id}`} value={row[column.key] ?? ""} onChange={(next) => set(row._id, column.key, String(next ?? ""))} name={null} hint={false} chip />
+              );
+            }
+            return (
+              <label key={column.key} className={CHIP}>
+                <span className={CHIP_LABEL}>{column.label}</span>
+                <input
+                  id={id} autoFocus={column.key === columns[0]!.key && row._id === addedId} value={row[column.key] ?? ""}
+                  onChange={(event) => set(row._id, column.key, event.target.value)}
+                  placeholder={column.placeholder} inputMode={column.inputMode} pattern={column.pattern} title={column.title}
+                  aria-invalid={error ? true : undefined} className={cn(BARE_INPUT, SHEET_WIDTHS[column.key] ?? "w-[70px]")}
+                />
+              </label>
+            );
+          })}
+          <button
+            type="button" tabIndex={-1} aria-label={`Remove ${row[columns[0]!.key] || "this row"}`}
+            onClick={() => {
+              const message = removeWarning?.(row) ?? null;
+              if (message) setConfirming({ id: row._id, message });
+              else remove(row._id);
+            }}
+            className="inline-flex size-[25px] items-center justify-center border border-dashed border-foreground text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <X className="size-3" />
+          </button>
+        </div>
+      ) : (
         <div
           key={row._id}
           data-row-id={row._id}
@@ -207,6 +247,18 @@ export function RowListEditor({
         </div>
       ))}
       <div>
+        {sheet ? (
+          <button
+            type="button" aria-label={addLabel} className={ADD_CHIP}
+            onClick={() => {
+              const row: Row = { _id: String(nextId.current++) };
+              setRows((prev) => [...prev, row]);
+              setAddedId(row._id);
+            }}
+          >
+            + {addLabel}
+          </button>
+        ) : (
         <Button
           type="button"
           variant="ghost"
@@ -221,6 +273,7 @@ export function RowListEditor({
           <Plus className="size-4" />
           {addLabel}
         </Button>
+        )}
       </div>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
 

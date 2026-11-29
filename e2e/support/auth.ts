@@ -27,6 +27,10 @@ export async function fillSignIn(page: Page, login: string, password: string): P
 
 export async function signIn(page: Page, username = ADMIN.username, password = PASSWORD): Promise<void> {
   await asFreshClient(page);
+  // The data-sheet look is the default now; the older specs still drive the old forms, so they ask for them (a spec that wants the new look says ?look=new).
+  await page.addInitScript(() => {
+    try { window.localStorage.setItem("rickhouse.newLook", "0"); } catch { /* storage blocked */ }
+  });
   await page.goto("/login");
   await fillSignIn(page, username, password);
   await expect(page).toHaveURL("/bottles");

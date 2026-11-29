@@ -36,8 +36,7 @@ export type MoreItem = { id: string; label: string; fields: ReadonlyArray<string
 
 /** Regions, Vintage and TTB approval are not here yet (they come with the tables slice). */
 export const SHEET_MORE: ReadonlyArray<MoreItem> = [
-  { id: "still", label: "Still", fields: ["stillType"] },
-  { id: "process", label: "How it's made", fields: ["isNonChillFiltered", "isChillFiltered", "isAdditiveFree", "entryProof", "peatStatus", "colorAdded", "charLevel", "cooperageId"] },
+  { id: "process", label: "How it's made", fields: ["stillType", "isNonChillFiltered", "isChillFiltered", "isAdditiveFree", "entryProof", "peatStatus", "colorAdded", "charLevel", "cooperageId"] },
   { id: "description", label: "Description", fields: ["description"] },
 ];
 

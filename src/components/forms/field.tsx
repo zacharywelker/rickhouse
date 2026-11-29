@@ -79,13 +79,15 @@ export function Field({
   return (
     <div
       className={cn(
-        "flex flex-col gap-1.5",
+        // In the data sheet the chip is the whole field (its label is for screen readers), so there is no gap to leave for the label.
+        "flex flex-col",
+        chip ? "gap-0" : "gap-1.5",
         chip && spec.kind !== "textarea" ? "w-auto" : spec.width ? FIELD_WIDTHS[spec.width] : spec.span === "half" ? "sm:col-span-1" : "col-span-full",
       )}
     >
       {/* The asterisk sits outside the <label> so the label's text is exactly
           the field name, for screen readers and for tests. */}
-      <div className="flex items-center gap-1">
+      <div className={cn("flex items-center gap-1", chip && "sr-only")}>
         <Label id={`${inputId}-label`} htmlFor={inputId} className={chip ? "sr-only" : undefined}>
           {spec.label}
         </Label>
