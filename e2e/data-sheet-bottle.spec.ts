@@ -42,7 +42,8 @@ test("a price typed in the new look saves and opens the same in the old look", a
 test("More opens a row, and a row with a value is already open", async ({ page }) => {
   await page.goto("/bottles/1/edit?look=new");
   await page.getByRole("button", { name: "Single barrel", exact: true }).click();
-  const checkbox = page.getByLabel(/single barrel/i).first();
+  // By name, not label: the row is a group captioned "Single barrel" now, and a label query matches that too.
+  const checkbox = page.locator('input[name="isSingleBarrel"]');
   await expect(checkbox).toBeVisible();
   await expect(page.getByRole("button", { name: "Single barrel", exact: true })).toHaveCount(0);
   // The checkbox is sr-only; its chip label is what the user clicks.

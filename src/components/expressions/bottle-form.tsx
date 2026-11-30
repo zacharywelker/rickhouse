@@ -508,6 +508,48 @@ export function BottleForm({
   }, [saved, createdId, bottleId, router, popup]);
 
   const fieldErrors = !state.ok && state.fieldErrors ? state.fieldErrors : {};
+  const formRef = React.useRef<HTMLFormElement>(null);
+  const bannerRef = React.useRef<HTMLParagraphElement>(null);
+  // A save that fails leaves the focused Add button disabled-then-enabled, which drops focus to the page. Put it where the problem is:
+  // on the first field marked invalid, or on the message when the problem is not a field's. Each failed save is a new `state`.
+  React.useEffect(() => {
+    if (state.ok) return;
+    const firstInvalid = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    (firstInvalid ?? bannerRef.current)?.focus();
+  }, [state]);
+  // The message says which fields, since each field's own "Required." does not say whose it is when it is read on its own.
+  const fieldLabel = (name: string) =>
+    BOTTLE_CHIP_LABELS[name] ?? [...BOTTLE_FIELDS, ...BOTTLE_STATE_SECTION.fields].find((field) => field.name === name)?.label ?? name;
+  const failedFields = Object.keys(fieldErrors);
+  const banner = !state.ok && state.error ? (
+    // With fields to point at, focus goes to the first of them and its own error is read: the message is for the eye, not a second alert.
+    <p
+      ref={bannerRef}
+      tabIndex={-1}
+      role={failedFields.length > 0 ? undefined : "alert"}
+      className="border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {failedFields.length > 0 ? `Not saved. Check ${failedFields.map(fieldLabel).join(", ")}.` : state.error}
+    </p>
+  ) : null;
+  // First in the page, where the bar is drawn (sticky, at the top), so the Tab order is the order you see it in.
+  const actions = (
+    <div className={cn("flex flex-col-reverse gap-2 sm:flex-row sm:justify-end", newLook && "sticky top-0 z-30 -mx-1 border-b border-border bg-background/95 px-1 py-2")}>
+      {popup ? (
+        <Button type="button" variant="outline" onClick={popup.close}>
+          Cancel
+        </Button>
+      ) : (
+        <Button type="button" variant="outline" asChild>
+          <Link href={bottleId ? `/bottles/${bottleId}` : "/bottles"}>Cancel</Link>
+        </Button>
+      )}
+      <Button type="submit" disabled={pending}>
+        {pending ? <Loader2 className="size-4 animate-spin" /> : null}
+        {bottleId ? "Save bottle" : "Add bottle"}
+      </Button>
+    </div>
+  );
   // Changing the label drops a version or release picked for the previous one.
   const set = (name: string, value: FieldValue) =>
     setValues((prev) => {
@@ -521,7 +563,8 @@ export function BottleForm({
     });
 
   return (
-    <form action={formAction} className="flex flex-col gap-6">
+    <form ref={formRef} action={formAction} className="flex flex-col gap-6">
+      {newLook ? <>{actions}{banner}</> : null}
       {duplicateSourceId !== null ? <input type="hidden" name="duplicateSourceId" value={duplicateSourceId} /> : null}
       {duplicateSourceId !== null ? <input type="hidden" name="copyPhotos" value={copyPhotos ? "1" : "0"} /> : null}
       {duplicateSourceId !== null ? <input type="hidden" name="duplicateTagIds" value={JSON.stringify(copiedTagIds)} /> : null}
@@ -567,30 +610,7 @@ export function BottleForm({
         </SectionContent>
       </Section> : null}
 
-      {!state.ok && state.error ? (
-        <p
-          role="alert"
-          className="border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-        >
-          {state.error}
-        </p>
-      ) : null}
-
-      <div className={cn("flex flex-col-reverse gap-2 sm:flex-row sm:justify-end", newLook && "order-first sticky top-0 z-30 -mx-1 border-b border-border bg-background/95 px-1 py-2")}>
-        {popup ? (
-          <Button type="button" variant="outline" onClick={popup.close}>
-            Cancel
-          </Button>
-        ) : (
-          <Button type="button" variant="outline" asChild>
-            <Link href={bottleId ? `/bottles/${bottleId}` : "/bottles"}>Cancel</Link>
-          </Button>
-        )}
-        <Button type="submit" disabled={pending}>
-          {pending ? <Loader2 className="size-4 animate-spin" /> : null}
-          {bottleId ? "Save bottle" : "Add bottle"}
-        </Button>
-      </div>
+      {newLook ? null : <>{banner}{actions}</>}
     </form>
   );
 }

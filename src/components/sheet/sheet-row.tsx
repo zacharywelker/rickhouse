@@ -3,9 +3,11 @@ import { cn } from "@/lib/utils";
 
 /** One row of the data sheet (the mockup's `.r`): a 10px small-caps label in a 104px column, the chips beside it, a hairline under. */
 export function SheetRow({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
+  const labelId = React.useId();
+  // A group named by its caption, so a screen reader hears "Bought, group" on entering the row and not a loose run of chips.
   return (
-    <div className={cn("grid items-start gap-x-2.5 gap-y-1 border-b border-border py-1.5 sm:grid-cols-[104px_minmax(0,1fr)]", className)}>
-      <div className="pt-[7px] text-[10px] uppercase leading-[1.35] tracking-[0.06em] text-muted-foreground">{label}</div>
+    <div role="group" aria-labelledby={labelId} className={cn("grid items-start gap-x-2.5 gap-y-1 border-b border-border py-1.5 sm:grid-cols-[104px_minmax(0,1fr)]", className)}>
+      <div id={labelId} className="pt-[7px] text-[10px] uppercase leading-[1.35] tracking-[0.06em] text-muted-foreground">{label}</div>
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">{children}</div>
     </div>
   );
@@ -23,7 +25,7 @@ export function MoreLine({ items }: { items: ReadonlyArray<{ id: string; label: 
         <div className="flex flex-wrap gap-x-3.5 gap-y-1 py-[7px] text-[12px] text-muted-foreground">
           <span>More:</span>
           {links.map((item) => (
-            <button key={item.id} type="button" onClick={() => setShown((prev) => new Set(prev).add(item.id))} className="text-foreground underline">{item.label}</button>
+            <button key={item.id} type="button" onClick={() => setShown((prev) => new Set(prev).add(item.id))} className="text-foreground underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">{item.label}</button>
           ))}
         </div>
       ) : null}

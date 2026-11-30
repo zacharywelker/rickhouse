@@ -41,7 +41,8 @@ test("a Scotch label keeps its rare fields under More", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Production", exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Description", exact: true }).click();
-  await expect(page.getByLabel("Description", { exact: true })).toBeVisible();
+  // By name: the row is a group captioned "Description" now, and a label query matches that as well as the box.
+  await expect(page.locator('textarea[name="description"]')).toBeVisible();
 });
 
 test("a mezcal's Production row presets how it was made", async ({ page }) => {

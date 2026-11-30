@@ -47,7 +47,7 @@ export function UserMenu({ name, username, content }: { name: string; username: 
         {firstName(name, username)}
         <ChevronDown className="size-3.5" aria-hidden />
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-64 py-3">
+      <PopoverContent aria-label="Account menu" align="end" className="w-64 py-3">
         {content}
       </PopoverContent>
     </Popover>

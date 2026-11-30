@@ -45,7 +45,7 @@ export function OpenedLevel({
       <p className="h-6 text-base font-medium" aria-hidden="true">
         {fillReadout(value.fillPct, sealed)}
       </p>
-      <div className="flex w-full items-center gap-2">
+      <div className="flex w-full items-center gap-2 pointer-coarse:min-h-11">
         <Checkbox
           id="new-bottle-open"
           checked={value.isOpen}

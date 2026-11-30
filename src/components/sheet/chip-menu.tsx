@@ -52,7 +52,7 @@ export function ChipMenu({
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button
-            id={id} type="button" role="combobox" aria-label={label} aria-haspopup="listbox" aria-controls={listId} aria-expanded={open} aria-invalid={error ? true : undefined}
+            id={id} type="button" role="combobox" aria-label={label} aria-haspopup="listbox" aria-controls={listId} aria-expanded={open} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : undefined}
             className={cn(CHIP, "cursor-pointer", error && "border-destructive", className)}
           >
             {bare ? null : <span className={CHIP_LABEL}>{label}</span>}
@@ -60,7 +60,7 @@ export function ChipMenu({
             <ChevronsUpDown className="size-3 shrink-0 opacity-60" aria-hidden="true" />
           </button>
         </PopoverTrigger>
-        <PopoverContent className="w-auto p-0" style={{ minWidth: "var(--radix-popover-trigger-width)" }}>
+        <PopoverContent aria-label={label} className="w-auto p-0" style={{ minWidth: "var(--radix-popover-trigger-width)" }}>
           <Command shouldFilter={false}>
             <CommandList id={listId} role="listbox" aria-label={label}>
               {options.map((option) => (

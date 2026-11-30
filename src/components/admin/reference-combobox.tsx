@@ -38,6 +38,10 @@ type Props = {
   /** Ids that would create a loop — the row itself and its descendants. */
   excludeIds?: ReadonlySet<number>;
   invalid?: boolean;
+  /** The field must be filled to save: announced to screen readers, and shown on an empty chip. */
+  required?: boolean;
+  /** Id of the field's error text, so the error is read with the control. */
+  describedBy?: string | undefined;
   placeholder?: string;
   /** A country-bound picker uses the full create form so its country is recorded. */
   defaultCountry?: string;
@@ -75,6 +79,8 @@ export function ReferenceCombobox({
   onOptionCreated,
   excludeIds,
   invalid,
+  required,
+  describedBy,
   emptyHint,
   placeholder,
   defaultCountry,
@@ -149,6 +155,9 @@ export function ReferenceCombobox({
               role="combobox"
               aria-labelledby={`${labelledBy} ${id}`}
               aria-expanded={open}
+              aria-invalid={invalid ? true : undefined}
+              aria-required={required ? true : undefined}
+              aria-describedby={invalid ? describedBy : undefined}
               className={cn(
                 chip === "bar" ? "h-full flex-1 justify-start gap-1 border-0 bg-transparent px-2 text-[12px] font-normal text-muted-foreground hover:bg-transparent hover:text-foreground"
                   : chip && (swatch || chipLabel) ? "h-[25px] flex-none justify-between gap-1.5 border-foreground bg-card px-2 text-[12px] font-semibold"
@@ -158,13 +167,15 @@ export function ReferenceCombobox({
                 invalid && "border-destructive",
               )}
             >
-              {chip && chipLabel && !swatch ? <span className="font-normal text-muted-foreground">{chipLabel}</span> : null}
+              {/* Hidden from the name: labelledBy already says it, and "Label Label Select" reads twice. */}
+              {chip && chipLabel && !swatch ? <span aria-hidden="true" className="font-normal text-muted-foreground">{chipLabel}</span> : null}
               {chip && swatch && selected ? <span aria-hidden="true" className="size-2.5 shrink-0 border border-foreground" style={{ backgroundColor: swatch }} /> : null}
               <span className="truncate">{selected ? selected.label : searchPlaceholder}</span>
+              {chip && required && !selected ? <span aria-hidden="true" className="text-[10px] font-normal uppercase tracking-[0.06em] text-muted-foreground">required</span> : null}
               {chip === "bar" ? null : <ChevronsUpDown className={chip ? "size-3 shrink-0 opacity-60" : "size-4 shrink-0 opacity-50"} />}
             </Button>
           </PopoverTrigger>
-          <PopoverContent className="p-0">
+          <PopoverContent aria-labelledby={labelledBy} className="p-0">
             <Command shouldFilter={false}>
               <CommandInput value={query} onValueChange={setQuery} placeholder={searchPlaceholder} />
               <CommandList>

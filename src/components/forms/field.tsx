@@ -76,6 +76,13 @@ export function Field({
   const moneyStep = useMoneyStep();
   const inputId = `${idPrefix}-${spec.name}`;
   const required = "required" in spec && spec.required === true;
+  // The error text's id: the control names it with aria-describedby, so it is read with the field, not as a stray message.
+  const errorId = `${inputId}-error`;
+  const described = {
+    "aria-invalid": error ? true : undefined,
+    "aria-describedby": error ? errorId : undefined,
+    "aria-required": required ? true : undefined,
+  } as const;
 
   return (
     <div
@@ -134,7 +141,7 @@ export function Field({
           aria-readonly={locked || undefined}
           title={locked ? "Triple-click to edit" : undefined}
           onClick={locked && onUnlock ? (e) => e.detail >= 3 && onUnlock() : undefined}
-          aria-invalid={error ? true : undefined}
+          {...described}
           className={cn(
             error && "border-destructive",
             spec.kind === "number" && spec.money && "pl-8",
@@ -162,6 +169,7 @@ export function Field({
           value={String(value ?? "")}
           onChange={(e) => onChange(e.target.value)}
           placeholder={spec.placeholder}
+          {...described}
           className={cn(error && "border-destructive")}
         />
       ) : null}
@@ -172,6 +180,7 @@ export function Field({
           name={spec.name}
           value={String(value ?? "")}
           onChange={(e) => onChange(e.target.value)}
+          {...described}
           className={cn(
             "h-10 border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             error && "border-destructive",
@@ -236,6 +245,8 @@ export function Field({
                 }
               : {})}
             invalid={error !== undefined}
+            required={required}
+            describedBy={errorId}
             chip={chip}
             swatch={swatch}
             chipLabel={chipLabel}
@@ -246,7 +257,7 @@ export function Field({
       ) : null}
 
       {error ? (
-        <p role="alert" className="text-sm text-destructive">
+        <p id={errorId} role="alert" className="text-sm text-destructive">
           {error}
         </p>
       ) : spec.help && spec.kind !== "checkbox" && !chip ? (
