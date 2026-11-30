@@ -1,0 +1,88 @@
+import { mkdtemp, readdir, rm, utimes } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+// images.ts imports server-only, which refuses to load outside the server build.
+vi.mock("server-only", () => ({}));
+
+type Staging = typeof import("../photo-staging");
+let staging: Staging;
+let root: string;
+
+beforeAll(async () => {
+  root = await mkdtemp(path.join(os.tmpdir(), "rickhouse-staging-"));
+  vi.stubEnv("UPLOAD_DIR", root);
+  vi.stubEnv("DATABASE_URL", "postgres://user:pass@localhost:5432/unused");
+  vi.stubEnv("SESSION_SECRET", "x".repeat(40));
+  staging = await import("../photo-staging");
+});
+
+beforeEach(async () => {
+  await staging.sweepStaged(0);
+});
+
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await rm(root, { recursive: true, force: true });
+});
+
+const bytes = Buffer.from("not really a png, staging does not look inside");
+
+describe("staging a downloaded photo", () => {
+  it("reads back what was staged, with its type", async () => {
+    const token = await staging.stageBytes("owner-1", bytes, "image/png");
+    expect(token).toMatch(/^[0-9a-f-]{36}$/);
+    const read = await staging.readStaged("owner-1", token);
+    expect(read?.bytes.equals(bytes)).toBe(true);
+    expect(read?.contentType).toBe("image/png");
+  });
+
+  it("keeps each type it was given (a gif is not read back as a jpeg)", async () => {
+    const token = await staging.stageBytes("owner-1", bytes, "image/gif");
+    expect((await staging.readStaged("owner-1", token))?.contentType).toBe("image/gif");
+  });
+
+  it("refuses a type it does not store", async () => {
+    await expect(staging.stageBytes("owner-1", bytes, "text/html")).rejects.toThrow();
+  });
+
+  it("is invisible to another account", async () => {
+    const token = await staging.stageBytes("owner-1", bytes, "image/png");
+    expect(await staging.readStaged("owner-2", token)).toBeNull();
+    await staging.deleteStaged("owner-2", token);
+    expect(await staging.readStaged("owner-1", token)).not.toBeNull();
+  });
+
+  it("refuses a token that is not one it issued (no path climbing)", async () => {
+    for (const token of ["../../etc/passwd", "..", "a/b", "", "x".repeat(36), "%2e%2e%2f"]) {
+      expect(await staging.readStaged("owner-1", token)).toBeNull();
+      await expect(staging.deleteStaged("owner-1", token)).resolves.toBeUndefined();
+    }
+  });
+
+  it("deletes once and tolerates a second delete (a double-clicked Save)", async () => {
+    const token = await staging.stageBytes("owner-1", bytes, "image/png");
+    await staging.deleteStaged("owner-1", token);
+    expect(await staging.readStaged("owner-1", token)).toBeNull();
+    await expect(staging.deleteStaged("owner-1", token)).resolves.toBeUndefined();
+  });
+
+  it("sweeps what is older than the limit and keeps what is fresh", async () => {
+    const fresh = await staging.stageBytes("owner-1", bytes, "image/png");
+    const stale = await staging.stageBytes("owner-1", bytes, "image/png");
+    const dir = path.join(root, "staging");
+    const staleFile = (await readdir(dir)).find((name) => name.includes(stale))!;
+    const old = new Date(Date.now() - staging.STAGING_MAX_AGE_MS - 60_000);
+    await utimes(path.join(dir, staleFile), old, old);
+    expect(await staging.sweepStaged()).toBe(1);
+    expect(await staging.readStaged("owner-1", stale)).toBeNull();
+    expect(await staging.readStaged("owner-1", fresh)).not.toBeNull();
+    expect(await staging.sweepStaged(0)).toBe(1);
+  });
+
+  it("sweeping an empty or missing staging folder is a no-op", async () => {
+    await staging.sweepStaged(0);
+    await expect(staging.sweepStaged()).resolves.toBe(0);
+  });
+});

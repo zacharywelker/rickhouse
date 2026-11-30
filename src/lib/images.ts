@@ -40,6 +40,17 @@ const ACCEPTED = new Map<string, string>([
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
+/** The file extension a stored image of this type gets, or null for a type that is not accepted. */
+export function extensionForType(contentType: string): string | null {
+  return ACCEPTED.get(contentType.toLowerCase()) ?? null;
+}
+
+/** The type of an accepted extension (the reverse of `extensionForType`), or null. */
+export function typeForExtension(extension: string): string | null {
+  for (const [type, known] of ACCEPTED) if (known === extension.toLowerCase()) return type;
+  return null;
+}
+
 export type StoredImage = {
   filePath: string;
   thumbPath: string;
