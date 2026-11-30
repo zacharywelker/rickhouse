@@ -1,5 +1,7 @@
 "use client";
 
+import { TOGGLE } from "@/components/sheet/chip-styles";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { SCOTCH_REGIONS } from "@/db/schema";
 
@@ -27,10 +29,20 @@ export function RegionPicker({
           Where the whisky comes from; pick several for a blend. Linking a distillery that has a region adds it here.
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
+      <div className={cn("flex flex-wrap", sheet ? "gap-1.5" : "gap-2")}>
         {SCOTCH_REGIONS.map((region) => {
           const on = value.includes(region);
           return (
+            sheet ? (
+              <button
+                key={region} id={`${idPrefix}-region-${region}`} type="button" aria-pressed={on}
+                onClick={() => onChange(on ? value.filter((r) => r !== region) : [...value, region])}
+                className={cn(TOGGLE, on ? "bg-foreground text-background" : "bg-card")}
+              >
+                {on ? <span aria-hidden="true" className="text-[11px]">✓</span> : null}
+                {region}
+              </button>
+            ) : (
             <Button
               key={region}
               id={`${idPrefix}-region-${region}`}
@@ -42,6 +54,7 @@ export function RegionPicker({
             >
               {region}
             </Button>
+            )
           );
         })}
       </div>

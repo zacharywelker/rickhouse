@@ -45,11 +45,13 @@ import { countryForDistillery, effectiveDairy, piscoCountry, piscoStyle, stillFo
 import { appellationNote } from "@/lib/expressions/derived-designation";
 import { specForKind, withProduction } from "@/lib/expressions/kind-options";
 import { categoryColor } from "@/lib/bottles/category-palette";
+import { isGinKind } from "@/lib/expressions/gin-details";
 import { CHIP_LABELS, PER_SPIRIT_SECTIONS, SHEET_LAYOUT, SHEET_MORE } from "@/lib/expressions/sheet-layout";
 import { ChipField } from "@/components/sheet/chips";
 import { MoreLine, SheetRow } from "@/components/sheet/sheet-row";
 import { useNewLook } from "@/components/sheet/use-new-look";
-import { BOX_INPUT } from "@/components/sheet/chip-styles";
+import { BOX_INPUT, TOGGLE } from "@/components/sheet/chip-styles";
+import { ChipMenu } from "@/components/sheet/chip-menu";
 import { withDerivedDesignation } from "@/lib/expressions/derived-designation";
 import type { LinkedRow } from "./ordered-picker";
 import { RegionPicker } from "./region-picker";
@@ -64,7 +66,7 @@ import { RowListEditor } from "./row-list-editor";
 import { VintageDefaultsNote } from "./vintage-defaults-note";
 import { otherNamesRowsText, parseOtherNames } from "@/lib/other-names";
 import type { ReleaseRow } from "@/lib/releases";
-import { withStatementAge } from "@/lib/expressions/whiskey-age";
+import { whiskeyAge, withStatementAge } from "@/lib/expressions/whiskey-age";
 
 /** Every field on the label form, for seeding state from a row or from nothing. */
 export const LABEL_FIELDS: FieldSpec[] = EXPRESSION_SECTIONS.flatMap((section) => section.fields);
@@ -347,6 +349,26 @@ export function ExpressionFields({
         {field.label}
       </label>
     );
+    if (field.name === "peatStatus" && chip && kind === "scotch") {
+      return (
+        <ChipMenu
+          key="peatStatus" id={`${idPrefix}-peatStatus`} name="peatStatus" label="Peat" value={String(values.peatStatus || "unknown")}
+          options={[{ value: "unknown", label: "Unknown" }, { value: "unpeated", label: "Unpeated" }, { value: "peated", label: "Peated" }]}
+          onChange={(next) => change("peatStatus", next)}
+        />
+      );
+    }
+    if (field.name === "peatStatus" && chip && kind === "irish") {
+      const on = values.peatStatus === "peated";
+      return (
+        <label key="peatStatus" className={cn(TOGGLE, on ? "bg-foreground text-background" : "bg-card")}>
+          <input type="hidden" name="peatStatus" value={String(values.peatStatus ?? "unknown")} />
+          <input type="checkbox" className="sr-only" checked={on} onChange={(event) => change("peatStatus", event.target.checked ? "peated" : "unknown")} />
+          {on ? <span aria-hidden="true" className="text-[11px]">✓</span> : null}
+          Peated
+        </label>
+      );
+    }
     if (field.name === "peatStatus" && kind === "irish") return (
       <label key="peatStatus" className="flex items-center gap-2 text-sm">
         <input type="hidden" name="peatStatus" value={String(values.peatStatus ?? "unknown")} />
@@ -431,6 +453,15 @@ export function ExpressionFields({
   /** One cell of a row: a field (drawn by `draw`) or a token, or null where this spirit does not have it. */
   const cellFor = (name: string, draw: (field: FieldSpec) => React.ReactNode, where?: "row" | "more"): React.ReactNode => {
     const tier = strengthTier(fieldGroup, values.proof);
+    if (name === "@inferred") {
+      // NAS (or Straight, or Bottled in Bond) with no age typed: the least the label implies, said in the row so nobody has to work it out.
+      const given = (v: unknown) => (v === "" || v === null || v === undefined ? null : Number(v));
+      const age = whiskeyAge({ ageYears: values.ageYears === "" || values.ageYears == null ? null : String(values.ageYears), ageMonths: given(values.ageMonths), ageDays: given(values.ageDays), ageStatement: String(values.ageStatement ?? "") || null, isStraight: values.isStraight === true, isNas: values.isNas === true, isBottledInBond: values.isBottledInBond === true }, kind ?? "other");
+      const said = values.isNas === true || values.isStraight === true || values.isBottledInBond === true;
+      return fieldGroup === "whiskey" && age.inferred && said
+        ? <span key={name} title={age.explanation ?? undefined} className="inline-flex h-[25px] items-center whitespace-nowrap border border-dashed border-foreground px-2 text-[12px] leading-none text-muted-foreground">Age inferred · <span className="ml-1 font-semibold text-foreground">{age.text}</span></span>
+        : null;
+    }
     if (name === "@dates") {
       return hidden.has("barrelFilledOn") ? null : <DeriveAge key={name} values={values} set={change} className="" />;
     }
@@ -525,20 +556,34 @@ export function ExpressionFields({
     const moreItems = SHEET_MORE.flatMap((item) => {
       const cells = item.fields.map((name) => cellFor(name, renderChip, "more"));
       if (cells.every((cell) => cell === null)) return [];
-      const opened = item.fields.some((name, index) => cells[index] !== null && hasValue(values[name]));
-      return [{ id: item.id, label: item.label, opened, content: <SheetRow label={item.label}>{cells}</SheetRow> }];
+      // A gin's Style is not rare: its row is always open, and named for what it holds (Style and Still Type share one line).
+      const ginRow = item.id === "process" && isGinKind(kind);
+      const opened = ginRow || item.fields.some((name, index) => cells[index] !== null && hasValue(values[name]));
+      const label = ginRow ? "Style" : item.label;
+      return [{ id: item.id, label, opened, content: <SheetRow label={label}>{cells}</SheetRow> }];
     });
     return (
       <div className="flex min-w-0 flex-col sm:flex-row sm:gap-3.5">
         <div className="flex min-w-0 flex-1 flex-col border-t-2 border-foreground pt-2">
           {layout.map((row) => {
-            const cells = row.items.map((name) => cellFor(name, renderChip, "row"));
+            // "|" starts a second group: the row is one line when it fits, and breaks there when it does not.
+            const groups: React.ReactNode[][] = [[]];
+            for (const name of row.items) {
+              if (name === "|") groups.push([]);
+              else groups[groups.length - 1]!.push(cellFor(name, renderChip, "row"));
+            }
+            const cells = groups.flat();
             if (cells.every((cell) => cell === null)) return null;
+            // A rum's Aging (tropical and continental years, solera) is for an aged rum; one that has values keeps its row.
+            if (row.label === "Aging" && fieldGroup === "rum" && values.isAged !== true && !row.items.some((name) => hasValue(values[name]))) return null;
+            const drawn = groups.length > 1
+              ? groups.filter((group) => group.some((cell) => cell !== null)).map((group, i) => <div key={i} className="flex min-w-0 flex-wrap items-center gap-1.5">{group}</div>)
+              : cells;
             // "Cask Strength" under the toggle that says it is no news; a spread of proofs is.
             const notes = rowNotes(row.items).filter((note) => note !== "Cask Strength");
             return (
               <SheetRow key={row.label} label={rowLabel(row)}>
-                {cells}
+                {drawn}
                 {notes.map((note) => <p key={note} className="basis-full text-xs text-muted-foreground">{note}</p>)}
               </SheetRow>
             );
@@ -963,6 +1008,7 @@ export function ExpressionForm({
             addLabel="Add a vintage"
             columns={RELEASE_COLUMNS}
             sheet={newLook}
+            sheetBreakAfter="proof"
             initialRows={initialReleases}
             toText={(rows) => JSON.stringify(rows)}
             removeWarning={(row) => releaseImpact[row.id ?? ""] ?? null}

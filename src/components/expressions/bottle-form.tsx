@@ -27,7 +27,7 @@ import { ChipField } from "@/components/sheet/chips";
 import { ChipMenu } from "@/components/sheet/chip-menu";
 import { MoreLine, SheetRow } from "@/components/sheet/sheet-row";
 import { useNewLook } from "@/components/sheet/use-new-look";
-import { BOTTLE_CHIP_LABELS, BOTTLE_SHEET_MORE, BOTTLE_SHEET_ROWS } from "@/lib/expressions/bottle-sheet-layout";
+import { ALWAYS_SHOWN, BOTTLE_CHIP_LABELS, BOTTLE_SHEET_MORE, BOTTLE_SHEET_ROWS } from "@/lib/expressions/bottle-sheet-layout";
 import { releaseUnit } from "@/lib/bottles/terminology";
 import { bottleFieldNotUsed, type LabelFacts } from "@/lib/expressions/bottle-applicability";
 import { isAgaveKind } from "@/lib/expressions/spirit-details";
@@ -322,7 +322,7 @@ export function BottleFields({
     if (name === "@status") return null; // the status is drawn as its own field (below), with the opened level
     const section = owningSection(name);
     const spec = section?.fields.find((field) => field.name === name);
-    if (!section || !spec || !sectionShown(section) || !stillApplies(spec)) return null;
+    if (!section || !spec || !(sectionShown(section) || (ALWAYS_SHOWN as readonly string[]).includes(name)) || !stillApplies(spec)) return null;
     if (SELF_DRAWN.includes(name)) return drawField(spec, true);
     // A chosen vintage supplies the batch and the year.
     if ((name === "batch" || name === "releaseYear") && values.releaseId) return null;
@@ -388,7 +388,10 @@ export function BottleFields({
         ? <DeriveAge key="derive" values={values} set={onChange} inherited={labelDates?.[Number(values.expressionId)]} /> : null;
       return [{
         id: item.id, label, opened: [...item.fields, ...(item.id === "differs" ? ["ageMonths", "ageDays"] : [])].some((name) => hasValue(name)),
-        content: <SheetRow label={label}>{cells}{differs}</SheetRow>,
+        // Picking a private selection opens its detail on the line below the two toggles, not beside them.
+        content: item.id === "single"
+          ? <SheetRow label={label}>{cells.slice(0, 2)}{cells.slice(2).some((cell) => cell !== null) ? <div key="break" className="basis-full" /> : null}{cells.slice(2)}</SheetRow>
+          : <SheetRow label={label}>{cells}{differs}</SheetRow>,
       }];
     });
     return (

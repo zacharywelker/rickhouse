@@ -13,16 +13,17 @@ export const SHEET_LAYOUT: Readonly<Record<string, ReadonlyArray<SheetRowSpec>>>
     { label: "Name", items: ["brandId", "name", "categoryId", "slug"] },
     { label: "Strength", items: ["proof", "isCaskStrength", "isBottledInBond", "@tier", "isStraight"] },
     { label: "Size and price", items: ["sizeMl", "msrp", "upc"] },
-    { label: "Age", items: ["calvadosAppellation", "tequilaClass", "brandyGrade", "brandyVintageYear", "isAgedGin", "isAged", "ageYears", "ageStatement", "isNas", "barrelFilledOn", "bottledOn", "@dates"] },
+    // "|" starts a second group: the row is one line when it fits, and breaks there (never inside a group) when it does not.
+    { label: "Age", items: ["calvadosAppellation", "tequilaClass", "brandyGrade", "brandyVintageYear", "isAgedGin", "isAged", "ageYears", "|", "ageStatement", "isNas", "@inferred", "barrelFilledOn", "bottledOn", "@dates"] },
     { label: "Aging", items: ["tropicalYears", "continentalYears", "isSolera", "soleraLowYears", "soleraHighYears"] },
     { label: "Distilled by", items: ["@distilleries"] },
     { label: "Ingredients", items: ["@ingredients"] },
     { label: "Mashbill", items: ["@mashbills"] },
     { label: "Finish", items: ["@finishes"] },
     { label: "Regions", items: ["@regions"] },
-    { label: "Production", items: ["mezcalProduction", "cookingMethod", "extraction", "isAdditiveFree"] },
+    { label: "Agave", items: ["mezcalProduction", "cookingMethod", "extraction", "isAdditiveFree"] },
     { label: "Flavor", items: ["mezcalFlavorMethod"] },
-    { label: "About it", items: ["ginStyle", "amaroStyle", "dairyStatus", "marque", "esterGl", "sugarGPerL", "isMostoVerde"] },
+    { label: "Details", items: ["amaroStyle", "dairyStatus", "marque", "esterGl", "sugarGPerL", "isMostoVerde"] },
   ],
 };
 
@@ -36,7 +37,7 @@ export type MoreItem = { id: string; label: string; fields: ReadonlyArray<string
 
 /** Regions, Vintage and TTB approval are not here yet (they come with the tables slice). */
 export const SHEET_MORE: ReadonlyArray<MoreItem> = [
-  { id: "process", label: "How it's made", fields: ["stillType", "isNonChillFiltered", "isChillFiltered", "isAdditiveFree", "entryProof", "peatStatus", "colorAdded", "charLevel", "cooperageId"] },
+  { id: "process", label: "Production", fields: ["ginStyle", "isNonChillFiltered", "isChillFiltered", "isAdditiveFree", "entryProof", "peatStatus", "colorAdded", "charLevel", "cooperageId", "stillType"] },
   { id: "description", label: "Description", fields: ["description"] },
 ];
 
@@ -46,10 +47,10 @@ export const MORE_FIELDS = SHEET_MORE.flatMap((item) => item.fields);
 export const CHIP_LABELS: Readonly<Record<string, string>> = {
   upc: "UPC",
   ageStatement: "Statement",
-  barrelFilledOn: "Distilled / filled date",
+  barrelFilledOn: "Distilling Date",
   bottledOn: "Bottled date",
 };
 
 /** The fields a section's layout names, tokens left out. */
 export const layoutFields = (sectionId: string): string[] =>
-  (SHEET_LAYOUT[sectionId] ?? []).flatMap((row) => row.items).filter((item) => !item.startsWith("@"));
+  (SHEET_LAYOUT[sectionId] ?? []).flatMap((row) => row.items).filter((item) => !item.startsWith("@") && item !== "|");

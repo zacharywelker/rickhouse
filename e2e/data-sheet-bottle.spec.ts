@@ -23,7 +23,7 @@ test("the bottle form is rows of chips with a More line", async ({ page }) => {
   await expect(page.getByText("More:", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Single barrel", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Notes", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "This bottle differs from the label", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Unique specs", exact: true })).toBeVisible();
 });
 
 test("a price typed in the new look saves and opens the same in the old look", async ({ page }) => {
@@ -131,13 +131,13 @@ test("the one-page Add bottle in the new look: search first, then a numbered she
   await expect(page.locator("html")).toHaveAttribute("data-look", "new");
   // Search-first, as ever: no Save until a label is chosen or a new one started, and the title is in the bar.
   await expect(page.getByRole("heading", { level: 1, name: "Add a bottle" })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: /1\s*The label/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: /The Label/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Save/ })).toHaveCount(0);
   const search = page.getByRole("combobox", { name: "Find the label" });
   await search.fill("Zzz Not A Real Label");
   await page.getByRole("option", { name: /^New label/ }).click();
-  await expect(page.getByRole("heading", { level: 2, name: /1\s*The label.*new, from/ })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: /2\s*The bottle in your hand/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: /The Label.*new, from/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: /The Bottle/ })).toBeVisible();
   const save = page.getByRole("button", { name: "Save label and bottle", exact: true });
   await expect(save).toBeVisible();
   // The title and Save share the pinned bar.

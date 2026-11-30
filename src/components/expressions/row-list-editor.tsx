@@ -19,7 +19,7 @@ import { withStatementAge } from "@/lib/expressions/whiskey-age";
 import { ADD_CHIP, BARE_INPUT, CHIP, CHIP_LABEL } from "@/components/sheet/chip-styles";
 
 /** Input widths inside a row's chips in the data-sheet look, by column. */
-const SHEET_WIDTHS: Record<string, string> = { name: "w-[150px]", year: "w-[40px]", yearFrom: "w-[40px]", yearTo: "w-[40px]", ageYears: "w-[28px]", ageMonths: "w-[28px]", ageDays: "w-[28px]", ageStatement: "w-[84px]", msrp: "w-[56px]" };
+const SHEET_WIDTHS: Record<string, string> = { name: "w-[140px]", year: "w-[36px]", yearFrom: "w-[40px]", yearTo: "w-[40px]", ageYears: "w-[22px]", ageMonths: "w-[22px]", ageDays: "w-[22px]", ageStatement: "w-[84px]", msrp: "w-[50px]" };
 
 export type RowColumn = {
   key: string;
@@ -56,9 +56,12 @@ export function RowListEditor({
   validateChange,
   savesAtOnce,
   sheet = false,
+  sheetBreakAfter,
 }: {
   /** The data-sheet look: each row is a line of chips (a label and a dotted-underline input each), the add button a dashed chip. */
   sheet?: boolean;
+  /** With `sheet`: the column after which a narrow row breaks. Everything up to it is one group and the rest another, so a row is one line when it fits and two tidy ones when it does not. */
+  sheetBreakAfter?: string;
   name: string;
   idPrefix: string;
   addLabel: string;
@@ -151,37 +154,48 @@ export function RowListEditor({
       <input type="hidden" name={name} value={toText(filled)} />
       {changeError ? <p role="alert" className="text-xs text-destructive">{changeError}</p> : null}
       {rows.map((row, index) => sheet ? (
-        <div key={row._id} data-row-id={row._id} onKeyDown={(event) => onEnter(event, row._id)} className="flex flex-wrap items-center gap-1.5 border-b border-border py-1.5 first:pt-0">
-          {columns.map((column) => {
-            const id = `${idPrefix}-${row._id}-${column.key}`;
-            if (column.kind === "proofAbv") {
+        <div key={row._id} data-row-id={row._id} onKeyDown={(event) => onEnter(event, row._id)} className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5 border-b border-border py-1.5 first:pt-0">
+          {(() => {
+            const breakAt = sheetBreakAfter ? columns.findIndex((column) => column.key === sheetBreakAfter) + 1 : 0;
+            const cell = (column: RowColumn) => {
+              const id = `${idPrefix}-${row._id}-${column.key}`;
+              if (column.kind === "proofAbv") {
+                return <ProofAbvFields key={column.key} idPrefix={`${idPrefix}-${row._id}`} value={row[column.key] ?? ""} onChange={(next) => set(row._id, column.key, String(next ?? ""))} name={null} hint={false} chip narrow />;
+              }
               return (
-                <ProofAbvFields key={column.key} idPrefix={`${idPrefix}-${row._id}`} value={row[column.key] ?? ""} onChange={(next) => set(row._id, column.key, String(next ?? ""))} name={null} hint={false} chip />
+                <label key={column.key} className={CHIP}>
+                  <span className={CHIP_LABEL}>{column.label}</span>
+                  <input
+                    id={id} autoFocus={column.key === columns[0]!.key && row._id === addedId} value={row[column.key] ?? ""}
+                    onChange={(event) => set(row._id, column.key, event.target.value)}
+                    // Examples on the first row only; repeated, they read as values.
+                    placeholder={index === 0 ? column.placeholder : undefined} inputMode={column.inputMode} pattern={column.pattern} title={column.title}
+                    aria-invalid={error ? true : undefined} className={cn(BARE_INPUT, SHEET_WIDTHS[column.key] ?? "w-[70px]")}
+                  />
+                </label>
               );
-            }
-            return (
-              <label key={column.key} className={CHIP}>
-                <span className={CHIP_LABEL}>{column.label}</span>
-                <input
-                  id={id} autoFocus={column.key === columns[0]!.key && row._id === addedId} value={row[column.key] ?? ""}
-                  onChange={(event) => set(row._id, column.key, event.target.value)}
-                  placeholder={column.placeholder} inputMode={column.inputMode} pattern={column.pattern} title={column.title}
-                  aria-invalid={error ? true : undefined} className={cn(BARE_INPUT, SHEET_WIDTHS[column.key] ?? "w-[70px]")}
-                />
-              </label>
+            };
+            const removeButton = (
+              <button
+                key="remove" type="button" tabIndex={-1} aria-label={`Remove ${row[columns[0]!.key] || "this row"}`}
+                onClick={() => {
+                  const message = removeWarning?.(row) ?? null;
+                  if (message) setConfirming({ id: row._id, message });
+                  else remove(row._id);
+                }}
+                className="inline-flex size-[25px] items-center justify-center border border-dashed border-foreground text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <X className="size-3" />
+              </button>
             );
-          })}
-          <button
-            type="button" tabIndex={-1} aria-label={`Remove ${row[columns[0]!.key] || "this row"}`}
-            onClick={() => {
-              const message = removeWarning?.(row) ?? null;
-              if (message) setConfirming({ id: row._id, message });
-              else remove(row._id);
-            }}
-            className="inline-flex size-[25px] items-center justify-center border border-dashed border-foreground text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <X className="size-3" />
-          </button>
+            if (breakAt === 0 || breakAt >= columns.length) return <>{columns.map(cell)}{removeButton}</>;
+            return (
+              <>
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">{columns.slice(0, breakAt).map(cell)}</div>
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">{columns.slice(breakAt).map(cell)}{removeButton}</div>
+              </>
+            );
+          })()}
         </div>
       ) : (
         <div
