@@ -138,7 +138,7 @@ export function OrderedPicker({
   /** Names offered as one-click buttons under the add box: an existing option of that name is added, else one is created. */
   suggestions?: ReadonlyArray<string>;
   /** The data-sheet look: the list as a table under column headings (the mockup's Distilled by and Mashbill), with a dashed add bar. */
-  table?: { name: string; third: string; add: string };
+  table?: { name: string; third: string; add: string; /** Show a "None" chip beside the add bar while the list is empty. */ none?: boolean };
   /** The data-sheet look, without the table: no box and no visible legend or description (the finish list). */
   sheet?: boolean;
 }) {
@@ -211,7 +211,7 @@ export function OrderedPicker({
               <tr>
                 <th className={th}>{table.name}</th>
                 {showAmount ? <th className={cn(th, "text-right")}>{amountLabel}</th> : null}
-                <th className={th}>{table.third}</th>
+                {table.third ? <th className={th}>{table.third}</th> : null}
                 <th className={th} />
               </tr>
             </thead>
@@ -239,7 +239,7 @@ export function OrderedPicker({
                         )) : null}
                       </td>
                     ) : null}
-                    <td className={td}>
+                    {table.third ? <td className={td}>
                       {inferable && !row.undisclosed ? (
                         <span role="radiogroup" aria-label={`Source of ${row.label}`} className="inline-flex border border-foreground">
                           {([["Stated", false], ["Inferred", true]] as const).map(([text, inferred]) => (
@@ -263,7 +263,7 @@ export function OrderedPicker({
                           </select>
                         </label>
                       ) : soloDistillery ? <span className="text-[11.5px] text-muted-foreground">from {soloDistillery.name}</span> : null}
-                    </td>
+                    </td> : null}
                     <td className={cn(td, "whitespace-nowrap pr-0 text-right text-muted-foreground")}>
                       {resource !== null && ["distilleries", "mashbills", "finishes"].includes(resource) ? (
                         <button type="button" aria-label={`Edit ${row.label} details`} title={`Edit ${row.label} details`} onClick={() => setEditing(row)} className="p-1 hover:text-foreground"><Pencil className="size-3.5" /></button>
@@ -274,7 +274,7 @@ export function OrderedPicker({
                     </td>
                   </tr>
                   {renderRowExtra ? (
-                    <tr><td colSpan={showAmount ? 4 : 3} className="pb-1.5 pt-0 text-[11.5px] text-muted-foreground">{renderRowExtra(row)}</td></tr>
+                    <tr><td colSpan={2 + (showAmount ? 1 : 0) + (table.third ? 1 : 0)} className="pb-1.5 pt-0 text-[11.5px] text-muted-foreground">{renderRowExtra(row)}</td></tr>
                   ) : null}
                 </React.Fragment>
               ))}
@@ -282,7 +282,9 @@ export function OrderedPicker({
           </table>
         ) : null}
         <div className="flex items-center gap-3">
-          <div className="flex h-[27px] min-w-0 flex-1 items-center gap-2 border border-dashed border-foreground px-2">
+          {table.none && value.length === 0 && undisclosedRows.length === 0 ? <span className={cn(CHIP, "w-fit shrink-0 bg-muted font-semibold")}>None ✓</span> : null}
+          {/* The whole dashed bar is the control: the combobox fills it, and its padding is the button's, so a click anywhere in it opens the list. */}
+          <div className="flex h-[27px] min-w-0 flex-1 items-center border border-dashed border-foreground [&>div]:h-full [&>div]:min-w-0 [&>div]:flex-1 [&>div>div]:h-full">
             <ReferenceCombobox
               id={`${name}-add`} labelledBy={`${name}-add-label`} resource={resource}
               {...(resource === null && name === "mashbillLinks" ? { detailResource: "mashbills" as const } : {})}
@@ -308,7 +310,7 @@ export function OrderedPicker({
               <button
                 type="button" aria-expanded={placeOpen}
                 onClick={() => { if (placeOpen) { setNotDisclosed(false); onAllRowsChange(allRows.filter((row) => !row.undisclosed)); } else setNotDisclosed(true); }}
-                className="ml-auto shrink-0 text-[12px] text-foreground underline"
+                className="mr-2 shrink-0 text-[12px] text-foreground underline"
               >or not disclosed (pick the place)</button>
             ) : null}
           </div>
@@ -493,7 +495,7 @@ export function OrderedPicker({
         sheet ? <span className={cn(CHIP, "w-fit bg-muted font-semibold")}>None ✓</span> : <p className="text-sm text-muted-foreground">None yet.</p>
       ) : null}
 
-      {full ? null : <div className={sheet ? "flex h-[27px] min-w-0 items-center border border-dashed border-foreground px-2" : undefined}><ReferenceCombobox
+      {full ? null : <div className={sheet ? "flex h-[27px] min-w-0 items-center border border-dashed border-foreground [&>div]:h-full [&>div]:min-w-0 [&>div]:flex-1 [&>div>div]:h-full" : undefined}><ReferenceCombobox
         id={`${name}-add`}
         labelledBy={`${name}-add-label`}
         resource={resource}

@@ -15,8 +15,11 @@ export const BOTTLE_SHEET_MORE: ReadonlyArray<BottleMoreItem> = [
   { id: "single", label: "Single barrel", fields: ["isSingleBarrel", "isSingleBarrelPick", "pickName", "pickedBy", "barrelNumber"] },
   { id: "warehouse", label: "Warehouse / rick", fields: ["warehouse", "rickFloor"] },
   { id: "notes", label: "Notes", fields: ["notes"] },
-  { id: "differs", label: "This bottle differs from the label", fields: ["sizeMl", "proof", "barrelFilledOn", "bottledOn", "ageYears", "ageStatement", "ginIsNas", "tequilaClass"] },
+  { id: "differs", label: "Unique specs", fields: ["sizeMl", "proof", "barrelFilledOn", "bottledOn", "ageYears", "ageStatement", "ginIsNas", "tequilaClass"] },
 ];
+
+/** Fields of the pick section that are for any bottle, not only a single barrel: they are drawn whether or not a barrel flag is on (a spirit that has no warehouse still hides them). */
+export const ALWAYS_SHOWN = ["warehouse", "rickFloor"] as const;
 
 export const BOTTLE_MORE_FIELDS: string[] = BOTTLE_SHEET_MORE.flatMap((item) => item.fields);
 

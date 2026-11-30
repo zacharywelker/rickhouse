@@ -10,6 +10,7 @@ import { SizeField } from "@/components/forms/size-field";
 import { Textarea } from "@/components/ui/textarea";
 import { ReferenceCombobox } from "@/components/admin/reference-combobox";
 import { descendantsOf } from "@/lib/admin/tree";
+import { ChipMenu } from "@/components/sheet/chip-menu";
 import { capDecimals, padDecimals } from "@/lib/decimals";
 import { cn } from "@/lib/utils";
 import type { FieldSpec, Option } from "@/lib/admin/types";
@@ -82,7 +83,7 @@ export function Field({
         // In the data sheet the chip is the whole field (its label is for screen readers), so there is no gap to leave for the label.
         "flex flex-col",
         chip ? "gap-0" : "gap-1.5",
-        chip && spec.kind !== "textarea" ? "w-auto" : spec.width ? FIELD_WIDTHS[spec.width] : spec.span === "half" ? "sm:col-span-1" : "col-span-full",
+        chip && spec.kind === "textarea" ? "w-full basis-full" : chip ? "w-auto" : spec.width ? FIELD_WIDTHS[spec.width] : spec.span === "half" ? "sm:col-span-1" : "col-span-full",
       )}
     >
       {/* The asterisk sits outside the <label> so the label's text is exactly
@@ -184,7 +185,12 @@ export function Field({
         </select>
       ) : null}
 
-      {spec.kind === "slider" ? (
+      {spec.kind === "slider" && chip ? (
+        // The data-sheet look: the stops are a short list, so they are the sheet's own menu (the first stop is "not stated").
+        <ChipMenu id={inputId} name={spec.name} label={spec.label} value={String(value ?? "")} options={spec.options} onChange={onChange} error={error} />
+      ) : null}
+
+      {spec.kind === "slider" && !chip ? (
         <StopSlider
           id={inputId}
           name={spec.name}
@@ -233,7 +239,7 @@ export function Field({
             chip={chip}
             swatch={swatch}
             chipLabel={chipLabel}
-            {...(chip ? { placeholder: spec.label } : {})}
+            {...(chip ? { placeholder: chipLabel ? "Select" : spec.label } : {})}
           />
           <input type="hidden" name={spec.name} value={String(value ?? "")} />
         </>

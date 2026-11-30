@@ -140,12 +140,12 @@ test("a date is a chip with the sheet's own calendar, and typing the date still 
   await page.goto("/bottles/add?look=new");
   await page.getByRole("combobox", { name: "Find the label" }).fill("Zzz Polish");
   await page.getByRole("option", { name: /^New label/ }).click();
-  await page.getByRole("button", { name: "Add Distilled / filled date" }).click();
-  await page.locator("label", { hasText: "Distilled / filled date" }).getByRole("button", { name: "Open calendar" }).click();
+  await page.getByRole("button", { name: "Add Distilling Date" }).click();
+  await page.locator("label", { hasText: "Distilling Date" }).getByRole("button", { name: "Open calendar" }).click();
   await page.getByRole("button", { name: "Today" }).click();
-  await expect(page.getByLabel("Distilled / filled date", { exact: true })).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
-  await page.getByLabel("Distilled / filled date", { exact: true }).fill("2019-03-04");
-  await expect(page.getByLabel("Distilled / filled date", { exact: true })).toHaveValue("2019-03-04");
+  await expect(page.getByLabel("Distilling Date", { exact: true })).toHaveValue(/^\d{2}-\d{2}-\d{4}$/);
+  await page.getByLabel("Distilling Date", { exact: true }).fill("03-04-2019");
+  await expect(page.getByLabel("Distilling Date", { exact: true })).toHaveValue("03-04-2019");
 });
 
 test("the size is the sheet's own menu, and the vintage rows are chips", async ({ page }) => {
@@ -170,7 +170,7 @@ test("a chosen label is read back as the sheet's rows, and Still lives under How
   await page.getByRole("combobox", { name: "Find the label" }).fill("Zzz Polish");
   await page.getByRole("option", { name: /^New label/ }).click();
   await expect(page.getByRole("button", { name: "Still", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "How it's made", exact: true }).click();
+  await page.getByRole("button", { name: "Production", exact: true }).click();
   await expect(page.getByRole("button", { name: "Add Still Type" })).toBeVisible();
 });
 
@@ -196,4 +196,105 @@ test("chips in a row sit level: the label boxes and the menus on the Name row ar
   expect(Math.abs((brand?.y ?? 0) - (nameBox?.y ?? 99))).toBeLessThan(1);
   expect(Math.abs((brand?.y ?? 0) - (category?.y ?? 99))).toBeLessThan(1);
   expect(Math.round(boxes[3]?.height ?? 0)).toBe(25);
+});
+
+test("the vintage row is one line when it fits, and breaks after ABV when it does not", async ({ page }) => {
+  await page.goto("/bottles/add?look=new");
+  await page.getByRole("combobox", { name: "Find the label" }).fill("Zzz Vintage");
+  await page.getByRole("option", { name: /^New label/ }).click();
+  await page.getByRole("button", { name: "Add a vintage" }).click();
+  const y = async (label: string) => Math.round((await page.locator("label", { hasText: new RegExp(`^${label}`) }).last().boundingBox())?.y ?? -1);
+  await page.setViewportSize({ width: 1400, height: 900 });
+  expect(await y("Name")).toBe(await y("MSRP"));
+  await page.setViewportSize({ width: 760, height: 900 });
+  expect(await y("Name")).toBe(await y("ABV"));
+  expect(await y("Years")).toBe(await y("MSRP"));
+  expect(await y("Years")).toBeGreaterThan(await y("ABV"));
+  // Proof and ABV are short.
+  const proof = await page.locator("label", { hasText: /^Proof/ }).last().boundingBox();
+  expect(proof?.width ?? 999).toBeLessThan(90);
+});
+
+test("the dashed add bars open on a click anywhere in them", async ({ page }) => {
+  await page.goto("/bottles/add?look=new");
+  await page.getByRole("combobox", { name: "Find the label" }).fill("Zzz Bars");
+  await page.getByRole("option", { name: /^New label/ }).click();
+  for (const name of ["Add distilleries", "Add mashbills", "Add finishes"]) {
+    const bar = page.getByRole("combobox", { name });
+    const box = (await bar.boundingBox())!;
+    expect(box.width).toBeGreaterThan(200);
+    // The far end of the bar, where there is no text: it used to be dead space.
+    await page.mouse.click(box.x + box.width - 30, box.y + box.height / 2);
+    await expect(page.locator("[cmdk-input]")).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
+});
+
+test("Production holds Still Type after Cooperage; a spirit's rows follow the spec", async ({ page }) => {
+  await page.goto("/bottles/add?look=new");
+  await page.getByRole("combobox", { name: "Find the label" }).fill("Zzz Sample");
+  await page.getByRole("option", { name: /^New label/ }).click();
+  await page.getByRole("combobox", { name: /^Category/ }).first().click();
+  await page.getByRole("option", { name: /Bourbon/ }).first().click();
+  await page.getByRole("button", { name: "Production", exact: true }).click();
+  const cooperage = await page.getByRole("combobox", { name: "Cooperage" }).boundingBox();
+  const still = await page.getByRole("button", { name: "Add Still Type" }).boundingBox();
+  expect((still?.x ?? 0) + 1).toBeGreaterThan(cooperage?.x ?? 9999);
+  await expect(page.getByText("Details", { exact: true }).first()).toHaveCount(0);
+});
+
+test("Bottled in Bond says what age it implies; and Store reads Select", async ({ page }) => {
+  await page.goto("/bottles/add?look=new");
+  await page.getByRole("combobox", { name: "Find the label" }).fill("Zzz Sample");
+  await page.getByRole("option", { name: /^New label/ }).click();
+  await page.getByRole("combobox", { name: /^Category/ }).first().click();
+  await page.getByRole("option", { name: /Bourbon/ }).first().click();
+  await page.locator("label", { hasText: "Bottled In Bond" }).first().click();
+  await expect(page.getByText(/Age inferred/)).toContainText("4 yrs");
+  await expect(page.getByRole("combobox", { name: "Store" })).toContainText("Select");
+});
+
+test("a private selection's detail is on the line below, and Warehouse is always there", async ({ page }) => {
+  await page.goto("/bottles/add?look=new");
+  await page.getByRole("combobox", { name: "Find the label" }).fill("Pursuit");
+  await page.getByRole("combobox", { name: "Find the label" }).press("Enter");
+  await expect(page.getByText(/You have \d+ bottle/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Warehouse / rick" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Unique specs" })).toBeVisible();
+  await page.getByRole("button", { name: /^Single barrel$/ }).click();
+  await page.locator("label", { hasText: /private selection/i }).first().click();
+  const toggle = await page.locator("label", { hasText: /private selection/i }).first().boundingBox();
+  const pick = await page.getByLabel("Pick Name").boundingBox();
+  expect((pick?.y ?? 0)).toBeGreaterThan((toggle?.y ?? 0) + 10);
+});
+
+test("a Scotch's Peat is the sheet's menu and its regions are toggle chips", async ({ page }) => {
+  await page.goto("/bottles/add?look=new");
+  await page.getByRole("combobox", { name: "Find the label" }).fill("Zzz Sample");
+  await page.getByRole("option", { name: /^New label/ }).click();
+  await page.getByRole("combobox", { name: /^Category/ }).first().click();
+  await page.locator("[cmdk-input]").fill("Single Malt Scotch");
+  await page.locator('[cmdk-item]:not([data-value="__create__"])').first().click();
+  await page.getByRole("button", { name: "Production", exact: true }).click();
+  await page.getByRole("combobox", { name: "Peat" }).click();
+  await page.getByRole("option", { name: "Peated", exact: true }).click();
+  await expect(page.locator('input[name="peatStatus"]')).toHaveValue("peated");
+  const islay = page.getByRole("button", { name: "Islay" });
+  await islay.click();
+  await expect(islay).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('input[name="regions"]')).toHaveValue(/Islay/);
+});
+
+test("the words on the photo frame are readable on a dark category colour", async ({ page }) => {
+  await page.goto("/bottles/add?look=new");
+  await page.getByRole("combobox", { name: "Find the label" }).fill("Zzz Sample");
+  await page.getByRole("option", { name: /^New label/ }).click();
+  const colour = async (category: string) => {
+    await page.getByRole("combobox", { name: /^Category/ }).first().click();
+    await page.locator("[cmdk-input]").fill(category);
+    await page.locator('[cmdk-item]:not([data-value="__create__"])').first().click();
+    return page.getByRole("button", { name: "Add photo", exact: true }).evaluate((el) => getComputedStyle(el).color);
+  };
+  expect(await colour("Armagnac")).toBe("rgb(255, 255, 255)");
+  expect(await colour("Bourbon")).toBe("rgb(23, 23, 23)");
 });

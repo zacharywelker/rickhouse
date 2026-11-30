@@ -31,6 +31,7 @@ export function ProofAbvFields({
   greyed = false,
   onUnlock,
   chip = false,
+  narrow = false,
 }: {
   idPrefix: string;
   value: FieldValue;
@@ -50,6 +51,8 @@ export function ProofAbvFields({
   onUnlock?: () => void;
   /** The data-sheet look: two chips (Proof, ABV with a %) instead of two labelled boxes. */
   chip?: boolean;
+  /** With `chip`: shorter boxes, for a row that holds many of them (a vintage). */
+  narrow?: boolean;
 }) {
   const proofValue = String(value ?? "");
   const [source, setSource] = React.useState<"proof" | "abv" | null>(proofValue === "" ? null : "proof");
@@ -83,7 +86,7 @@ export function ProofAbvFields({
                 onChange(next);
               }}
               aria-invalid={error ? true : undefined}
-              className={cn(BARE_INPUT, "w-[54px]")}
+              className={cn(BARE_INPUT, narrow ? "w-[34px]" : "w-[54px]")}
             />
             {locked && name ? <input type="hidden" name={name} value={proofValue} /> : null}
           </label>
@@ -100,7 +103,7 @@ export function ProofAbvFields({
               setTypedAbv(next);
               onChange(abvToProof(next));
             }}
-            className={cn(BARE_INPUT, "w-[54px]")}
+            className={cn(BARE_INPUT, narrow ? "w-[34px]" : "w-[54px]")}
           />
           <span aria-hidden="true" className="text-sm text-muted-foreground">%</span>
         </label>

@@ -10,6 +10,8 @@ import type { CategoryKind } from "@/lib/expressions/rules";
 import { X } from "lucide-react";
 import { BRANDY_FRUITS, fruitFamily, grapeSuggestions, GIN_BASES, GIN_BOTANICALS, RUM_BASES, SHOCHU_BASES, VODKA_BASES } from "@/lib/expressions/ingredient-presets";
 import { isGinKind } from "@/lib/expressions/gin-details";
+import { ADD_CHIP, BARE_INPUT, CHIP } from "@/components/sheet/chip-styles";
+import { cn } from "@/lib/utils";
 
 const labelFor = (kind: IngredientKind) => kind === "maguey" ? "Magueys" : kind === "distillate" ? "Distillate" : kind === "botanical" ? "Botanicals" : kind === "flavor" ? "Flavors" : kind === "vodka_base" || kind === "liqueur_base" ? "Base Ingredients" : "Base";
 
@@ -75,6 +77,80 @@ export function IngredientPicker({ kind, categoryKind, value, onChange, hiddenNa
     setText("");
     setCustomBase(false);
   };
+
+  if (sheet) {
+    // The data-sheet look: what is chosen as chips (a share is a small box inside the chip), the presets and the add box as dashed chips.
+    const placeholder = kind === "maguey" ? "Espadín, Tobalá…" : kind === "flavor" ? "Add a flavor" : kind === "vodka_base" || kind === "liqueur_base" ? "Add a base ingredient" : kind === "rum_base" ? "Name the other base" : kind === "botanical" ? "Search or add a botanical" : kind === "gin_base" ? "Search or add a base" : kind === "distillate" ? "Type a fruit — Ugni Blanc, Apple…" : "Apple, Ugni Blanc…";
+    const matching = (kind === "botanical" || kind === "gin_base") && text.trim()
+      ? suggestions.filter((item) => item.name.toLocaleLowerCase().includes(text.trim().toLocaleLowerCase()) && !selected.some((row) => row.name.toLocaleLowerCase() === item.name.toLocaleLowerCase())).slice(0, 12)
+      : [];
+    return (
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <span className={sheetLabel ? "text-[10px] uppercase tracking-[0.06em] text-muted-foreground" : "sr-only"}>{labelFor(kind)}</span>
+        {fixedHere ? (
+          <p className="text-[12px]">{fixed.name} <span className="text-muted-foreground">· fixed for {categoryKind === "tequila" ? "tequila" : categoryKind === "cachaca" ? "cachaça" : categoryKind === "apple" ? "apple brandy" : "rhum agricole"}</span></p>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {selected.map((item) => (
+                <span key={item.name} className={CHIP}>
+                  {item.name}{item.family ? <span className="text-muted-foreground">{item.family}</span> : null}
+                  {shares ? (
+                    <label className="inline-flex items-center gap-0.5">
+                      <span className="sr-only">Share of {item.name}</span>
+                      <input
+                        aria-label={`Share of ${item.name}`} type="number" min={0} max={100} step={0.01} inputMode="decimal" placeholder="—"
+                        className={cn(BARE_INPUT, "w-[34px] text-right tabular-nums")}
+                        value={shareText[item.name] !== undefined && parseShare(shareText[item.name]) === (item.share ?? null) ? shareText[item.name] : (item.share === null || item.share === undefined ? "" : String(item.share))}
+                        onChange={(event) => {
+                          const typed = event.target.value;
+                          setShareText((prev) => ({ ...prev, [item.name]: typed }));
+                          const parsed = parseShare(typed);
+                          onChange(selected.map((row) => (row.name === item.name ? { ...row, share: parsed ?? null } : row)));
+                        }}
+                      />
+                      <span className="text-muted-foreground">%</span>
+                    </label>
+                  ) : null}
+                  {item.isManual === false ? <span className="text-muted-foreground">from style</span>
+                    : !(kind === "botanical" && isGinKind(categoryKind) && item.name.toLocaleLowerCase() === "juniper")
+                      ? <button type="button" aria-label={`Remove ${item.name}`} className="text-muted-foreground hover:text-foreground" onClick={() => onChange(selected.filter((row) => row.name !== item.name))}><X className="size-3" aria-hidden="true" /></button>
+                      : <span className="text-muted-foreground">fixed</span>}
+                </span>
+              ))}
+              {kind === "rum_base" && !customBase ? (
+                <>
+                  {RUM_BASES.filter((base) => !selected.some((row) => row.name.toLocaleLowerCase() === base.toLocaleLowerCase())).map((base) => (
+                    <button key={base} type="button" aria-label={base} className={ADD_CHIP} onClick={() => add(base)}>+ {base}</button>
+                  ))}
+                  <button type="button" aria-label="Other…" className={ADD_CHIP} onClick={() => setCustomBase(true)}>+ Other…</button>
+                </>
+              ) : (
+                <>
+                  <label className={cn(ADD_CHIP, "gap-1")}>
+                    <span aria-hidden="true">+</span>
+                    <input
+                      aria-label={`Add ${labelFor(kind).toLowerCase()}`} list={`ingredient-${kind}-suggestions`} value={text} onChange={(event) => setText(event.target.value)}
+                      onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); add(text); } }}
+                      placeholder={placeholder} className={cn(BARE_INPUT, "w-[190px] border-0 text-muted-foreground focus:text-foreground")}
+                    />
+                  </label>
+                  <datalist id={`ingredient-${kind}-suggestions`}>{suggestions.map((item) => <option key={item.name} value={item.name} />)}</datalist>
+                  {text.trim() ? <button type="button" className="inline-flex h-[25px] items-center border border-foreground bg-foreground px-2.5 text-[12px] font-semibold leading-none text-background" onClick={() => add(text)}>Add</button> : null}
+                </>
+              )}
+            </div>
+            {shares && shareNote(selected) ? <p role="status" className="text-[11px] text-muted-foreground">{shareNote(selected)}</p> : null}
+            {rejected ? <p role="alert" className="text-[12px] text-destructive">{rejected}</p> : null}
+            {matching.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">{matching.map((item) => <button key={item.name} type="button" className={ADD_CHIP} onClick={() => add(item.name)}>+ {item.name}</button>)}</div>
+            ) : null}
+          </>
+        )}
+        {hiddenName ? <input type="hidden" name={hiddenName} value={JSON.stringify(selected)} /> : null}
+      </div>
+    );
+  }
 
   return (
     <Box className={sheet ? "flex flex-col gap-2" : "flex flex-col gap-3 border border-border p-4"}>

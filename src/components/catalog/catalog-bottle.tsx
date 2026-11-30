@@ -389,11 +389,11 @@ export function CatalogBottle({
     router.refresh();
   };
 
-  /** "1 The label" / "2 The bottle in your hand" as the data sheet draws them: one line, the note inline. */
-  const sheetHeading = (n: string, text: string, sub?: React.ReactNode) => (
-    <div className={cn("flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1", n === "2" && "pt-3")}>
+  /** "The Label" / "The Bottle" as the data sheet draws them: one line, a little air above it, the note inline. */
+  const sheetHeading = (text: string, sub?: React.ReactNode, className?: string) => (
+    <div className={cn("flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 pt-2.5", className)}>
       <h2 className="text-base font-semibold leading-tight">
-        <span className="mr-1.5 font-sans tabular-nums text-muted-foreground">{n}</span>{text}
+        {text}
         {sub ? <span className="ml-2 font-sans text-xs font-normal text-muted-foreground">{sub}</span> : null}
       </h2>
     </div>
@@ -417,9 +417,9 @@ export function CatalogBottle({
         {note}
       </div>
     ) : null}
-    <form ref={formRef} onSubmit={submit} className={cn("flex flex-col", sheetLook ? "gap-5" : "gap-8")} noValidate>
+    <form ref={formRef} onSubmit={submit} className={cn("flex flex-col", sheetLook ? "-mt-4 gap-5" : "gap-8")} noValidate>
       <Section>
-        {sheetLook ? sheetHeading("1", "The label", phase.kind === "search" ? "· search everything on the bottle in your hand: brand, name, distillery, a barcode, or a TTB ID" : phase.kind === "new" ? newLabelSub : undefined) : (
+        {sheetLook ? sheetHeading("The Label", phase.kind === "new" ? newLabelSub : undefined) : (
         <SectionHeader>
           <SectionTitle>
             <span className="mr-2 tabular-nums text-muted-foreground">1</span>The label
@@ -522,6 +522,7 @@ export function CatalogBottle({
                   addLabel="Add a vintage"
                   columns={RELEASE_COLUMNS}
                   sheet={sheetLook}
+                  sheetBreakAfter="proof"
                   // The editor starts from what is held here, so it shows the same rows that would be saved if it is unmounted
                   // (the category switched to vodka and back) and mounted again.
                   initialRows={vintageRows}
@@ -548,13 +549,15 @@ export function CatalogBottle({
       ) : null}
 
       {phase.kind === "search" ? (
+        sheetLook ? <h2 className="text-base font-semibold leading-tight text-muted-foreground">The Bottle</h2> : (
         <p className="text-sm text-muted-foreground">
           <span className="mr-2 tabular-nums">2</span>The bottle in your hand, once the label is chosen.
         </p>
+        )
       ) : (
         <>
           <div className="flex flex-col gap-6">
-            {sheetLook ? sheetHeading("2", "The bottle in your hand") : (
+            {sheetLook ? sheetHeading("The Bottle", undefined, "pt-4") : (
               <h2 className="text-2xl leading-tight tracking-tight">
                 <span className="mr-2 tabular-nums text-muted-foreground">2</span>The bottle in your hand
               </h2>

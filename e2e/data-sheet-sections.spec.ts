@@ -31,14 +31,14 @@ test("a Scotch label keeps its rare fields under More", async ({ page }) => {
   await openNewForm(page);
   await pick(page, "Category", "Scotch Whisky");
   await expect(page.getByText("More:", { exact: false }).first()).toBeVisible();
-  // Still is a field of How it's made now, not a link of its own.
+  // Still is a field of Production now, not a link of its own.
   await expect(page.getByRole("button", { name: "Still", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "How it's made", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Production", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Description", exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "How it's made", exact: true }).click();
-  await expect(page.getByText("How it's made", { exact: true }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "How it's made", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Production", exact: true }).click();
+  await expect(page.getByText("Production", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Production", exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Description", exact: true }).click();
   await expect(page.getByLabel("Description", { exact: true })).toBeVisible();
@@ -108,7 +108,7 @@ test("an agave's Additive Free is in the Production row and a whiskey's is under
 
   await openNewForm(page);
   await pick(page, "Category", "Canadian Whisky");
-  await expect(page.getByRole("button", { name: "How it's made", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Production", exact: true })).toBeVisible();
 });
 
 test("a liqueur's dairy starts as its kind's default in the new look, and a pisco says what it is worked out to be", async ({ page }) => {

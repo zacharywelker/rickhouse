@@ -146,10 +146,14 @@ export function MashbillPicker({ fieldGroup, kind, singleMalt, categoryName, mas
   if (singleMalt) {
     return (
       <>
+        {sheet ? (
+          <div className="flex min-h-[25px] items-center gap-1.5 text-[12px]"><span className="sr-only">Mashbill</span>100% Malted Barley <span className="text-muted-foreground">· fixed for single malt</span></div>
+        ) : (
         <div className="border border-border p-4">
           <p className="text-sm font-medium">Mashbill</p>
           <p className="mt-1 text-sm text-muted-foreground">100% Malted Barley</p>
         </div>
+        )}
         <input type="hidden" name="mashbillLinks" value={serializeLinks(links.mashbills)} />
       </>
     );
@@ -196,6 +200,7 @@ export function FinishPickers({ kind, shown, options, links, onLinksChange, barr
   return (
     <FinishPicker
       sheet={sheet}
+      {...(sheet ? { table: { name: barrelType ? "Barrel type" : caskTypes ? "Cask type" : "Finish", third: "", none: true, add: barrelType ? "+ Barrel Type" : caskTypes ? "+ Cask Types" : "+ Finish (in order, with months)" } } : {})}
       mashbills={links.mashbills}
       finishes={links.finishes}
       name="finishLinks"
