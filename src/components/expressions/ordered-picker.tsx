@@ -284,6 +284,8 @@ export function OrderedPicker({
         <div className="flex items-center gap-3">
           {table.none && value.length === 0 && undisclosedRows.length === 0 ? <span className={cn(CHIP, "w-fit shrink-0 bg-muted font-semibold")}>None ✓</span> : null}
           {/* The whole dashed bar is the control: the combobox fills it, and its padding is the button's, so a click anywhere in it opens the list. */}
+          {/* A list with a limit (one barrel type) takes no more once it is full, as the list above does. */}
+          {full ? null : (
           <div className="flex h-[27px] min-w-0 flex-1 items-center border border-dashed border-foreground [&>div]:h-full [&>div]:min-w-0 [&>div]:flex-1 [&>div>div]:h-full">
             <ReferenceCombobox
               id={`${name}-add`} labelledBy={`${name}-add-label`} resource={resource}
@@ -314,6 +316,7 @@ export function OrderedPicker({
               >or not disclosed (pick the place)</button>
             ) : null}
           </div>
+          )}
           {total !== null ? (
             <span className={cn("whitespace-nowrap text-[12px] font-semibold", Math.abs(total - 100) <= 0.5 ? "text-[#1c6b3a]" : "text-muted-foreground")}>{total}%{Math.abs(total - 100) <= 0.5 ? " ✓" : ""}</span>
           ) : null}

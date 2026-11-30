@@ -298,3 +298,17 @@ test("the words on the photo frame are readable on a dark category colour", asyn
   expect(await colour("Armagnac")).toBe("rgb(255, 255, 255)");
   expect(await colour("Bourbon")).toBe("rgb(23, 23, 23)");
 });
+
+test("a barrel type is one row: once it is chosen the add bar goes", async ({ page }) => {
+  await page.goto("/bottles/add?look=new");
+  await page.getByRole("combobox", { name: "Find the label" }).fill("Zzz Sample");
+  await page.getByRole("option", { name: /^New label/ }).click();
+  await page.getByRole("combobox", { name: /^Category/ }).first().click();
+  await page.locator("[cmdk-input]").fill("Corn Whiskey");
+  await page.locator('[cmdk-item]:not([data-value="__create__"])').first().click();
+  const add = page.getByRole("combobox", { name: /^Add barrel type/i });
+  await add.click();
+  await page.locator('[cmdk-item]:not([data-value="__create__"])').first().click();
+  await expect(page.getByRole("button", { name: /^Remove / }).first()).toBeVisible();
+  await expect(add).toHaveCount(0);
+});
