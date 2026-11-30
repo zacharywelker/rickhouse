@@ -562,6 +562,8 @@ export function ExpressionFields({
       const label = ginRow ? "Style" : item.label;
       return [{ id: item.id, label, opened, content: <SheetRow label={label}>{cells}</SheetRow> }];
     });
+    // The photo frame takes the category colour, and the words on it are white on a dark one.
+    const frame = categoryColor(options.categoryId?.find((option) => option.value === Number(values.categoryId))?.label ?? "");
     return (
       <div className="flex min-w-0 flex-col sm:flex-row sm:gap-3.5">
         <div className="flex min-w-0 flex-1 flex-col border-t-2 border-foreground pt-2">
@@ -593,7 +595,7 @@ export function ExpressionFields({
           {sectionIds.includes("label") && kind === "pisco" ? <SheetRow label="Style">{piscoNote}</SheetRow> : null}
           {sectionIds.includes("label") ? <MoreLine items={moreItems} /> : null}
         </div>
-        {extra ? <div className="shrink-0 border-t-2 border-foreground pt-[14px] sm:w-[100px]" style={{ "--photo-frame": categoryColor(options.categoryId?.find((option) => option.value === Number(values.categoryId))?.label ?? "").hex } as React.CSSProperties}>{extra}</div> : null}
+        {extra ? <div className="shrink-0 border-t-2 border-foreground pt-[14px] sm:w-[100px]" style={{ "--photo-frame": frame.hex, "--photo-ink": frame.dark ? "#ffffff" : "#171717" } as React.CSSProperties}>{extra}</div> : null}
       </div>
     );
   };
@@ -760,7 +762,7 @@ export function PhotoBox({
     // The data-sheet look: the one photo slot, small, at the right of the first rows (the photo flow itself is phase 5).
     return (
       <div className="flex w-full flex-col items-start gap-1.5">
-        <button type="button" onClick={() => inputRef.current?.click()} aria-label={file ? "Replace photo" : "Add photo"} style={{ backgroundColor: "var(--photo-frame, #FC9350)" }} className="relative flex h-[134px] w-[100px] flex-col items-center justify-center overflow-hidden border border-foreground p-1.5 text-center text-[11px] text-foreground shadow-[2px_2px_0_rgba(20,33,61,0.18)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <button type="button" onClick={() => inputRef.current?.click()} aria-label={file ? "Replace photo" : "Add photo"} style={{ backgroundColor: "var(--photo-frame, #FC9350)", color: "var(--photo-ink, #171717)" }} className="relative flex h-[134px] w-[100px] flex-col items-center justify-center overflow-hidden border border-foreground p-1.5 text-center text-[11px] shadow-[2px_2px_0_rgba(20,33,61,0.18)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           {chosen ? null : <><span className="text-2xl leading-none">+</span><span>Photo or link</span></>}
           <PhotoPreview file={file} link={link.trim()} />
         </button>
