@@ -66,7 +66,7 @@ export function DateChip({
           </button>
         </PopoverTrigger>
       </label>
-      <PopoverContent className="w-auto p-0" align="start" style={{ minWidth: 0 }}>
+      <PopoverContent aria-label={`Calendar for ${label}`} className="w-auto p-0" align="start" style={{ minWidth: 0 }}>
         <Calendar value={value} max={max} onPick={(iso) => { onChange(iso); setOpen(false); }} onClear={() => { onChange(""); setOpen(false); }} />
       </PopoverContent>
     </Popover>

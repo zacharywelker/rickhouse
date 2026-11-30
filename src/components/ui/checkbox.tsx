@@ -9,7 +9,7 @@ export function Checkbox({ className, ...props }: React.ComponentPropsWithoutRef
   return (
     <CheckboxPrimitive.Root
       className={cn(
-        "peer group size-5 shrink-0 border border-input bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground",
+        "peer group size-5 shrink-0 border border-muted-foreground bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground",
         className,
       )}
       {...props}

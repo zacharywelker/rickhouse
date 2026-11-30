@@ -39,12 +39,18 @@ export async function AppShell({ children, wide = false }: { children: React.Rea
   return (
     <div className={cn("flex min-h-dvh flex-col", wide && "md:h-dvh")}>
       <KeyboardShortcuts />
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:border focus:border-foreground focus:bg-card focus:px-3 focus:py-2 focus:text-sm focus:ring-2 focus:ring-ring"
+      >
+        Skip to main content
+      </a>
       <AppNav
         wide={wide}
         userMenu={<UserMenu name={user.name} username={user.username} content={sections} />}
         accountPanel={sections}
       />
-      <main className={cn("w-full flex-1 px-4 sm:px-6", wide ? "flex min-h-0 flex-col py-4" : "mx-auto max-w-page py-6 sm:py-8")}>
+      <main id="main" tabIndex={-1} className={cn("w-full flex-1 px-4 outline-none sm:px-6", wide ? "flex min-h-0 flex-col py-4" : "mx-auto max-w-page py-6 sm:py-8")}>
         <CurrencyProvider currency={currency}>{children}</CurrencyProvider>
       </main>
     </div>

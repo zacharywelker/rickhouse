@@ -169,7 +169,7 @@ export function NavSearch({ variant, onClose }: { variant: "inline" | "takeover"
     >
       <div
         className={cn(
-          "flex items-center gap-2 border bg-card px-2 text-sm",
+          "flex items-center gap-2 border bg-card px-2 text-sm focus-within:ring-2 focus-within:ring-ring",
           takeover ? "h-11 flex-1 border-foreground" : cn("h-9 transition-[width]", focused ? "w-56 border-foreground" : "w-36 border-border"),
         )}
       >
