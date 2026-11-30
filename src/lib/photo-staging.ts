@@ -16,15 +16,17 @@ const DIR = "staging";
 const TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** The part of a file name that says whose it is: a hash, so any account id is safe in a file name. */
-const ownerKey = (ownerId: string): string => createHash("sha256").update(ownerId).digest("hex").slice(0, 24);
+/** An account id (a number or a string). */
+export type OwnerId = string | number;
+const ownerKey = (ownerId: OwnerId): string => createHash("sha256").update(String(ownerId)).digest("hex").slice(0, 24);
 
 const dir = (): string => resolveUpload(DIR);
 
 /** Keeps the bytes for this account and returns the token that names them. */
-export async function stageBytes(ownerId: string, bytes: Buffer, contentType: string): Promise<string> {
+export async function stageBytes(ownerId: OwnerId, bytes: Buffer, contentType: string): Promise<string> {
   const extension = extensionForType(contentType);
-  if (!extension) throw new ImageError("The file is not an image.");
-  if (bytes.byteLength > MAX_UPLOAD_BYTES) throw new ImageError(`Images have to be under ${Math.round(MAX_UPLOAD_BYTES / 1024 / 1024)}MB.`);
+  if (!extension) throw new ImageError("The file is not an image.", "not-an-image");
+  if (bytes.byteLength > MAX_UPLOAD_BYTES) throw new ImageError(`Images have to be under ${Math.round(MAX_UPLOAD_BYTES / 1024 / 1024)}MB.`, "too-large");
   const token = randomUUID();
   await mkdir(dir(), { recursive: true });
   await writeFile(path.join(dir(), `${ownerKey(ownerId)}.${token}.${extension}`), bytes);
@@ -32,7 +34,7 @@ export async function stageBytes(ownerId: string, bytes: Buffer, contentType: st
 }
 
 /** The staged file's name for this account and token, or null when there is none (never staged, someone else's, swept, saved). */
-async function find(ownerId: string, token: string): Promise<string | null> {
+async function find(ownerId: OwnerId, token: string): Promise<string | null> {
   if (!TOKEN.test(token)) return null;
   let names: string[];
   try {
@@ -44,7 +46,7 @@ async function find(ownerId: string, token: string): Promise<string | null> {
   return names.find((name) => name.startsWith(prefix)) ?? null;
 }
 
-export async function readStaged(ownerId: string, token: string): Promise<{ bytes: Buffer; contentType: string } | null> {
+export async function readStaged(ownerId: OwnerId, token: string): Promise<{ bytes: Buffer; contentType: string } | null> {
   const name = await find(ownerId, token);
   if (!name) return null;
   const contentType = typeForExtension(path.extname(name).slice(1));
@@ -57,7 +59,7 @@ export async function readStaged(ownerId: string, token: string): Promise<{ byte
 }
 
 /** Removes a staged photo. Removing one that is already gone is not an error (a double-clicked Save asks twice). */
-export async function deleteStaged(ownerId: string, token: string): Promise<void> {
+export async function deleteStaged(ownerId: OwnerId, token: string): Promise<void> {
   const name = await find(ownerId, token);
   if (!name) return;
   try {

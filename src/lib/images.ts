@@ -74,7 +74,14 @@ type Encoding = {
 /** Photos: plenty for a screen, small enough for a phone upload's worth of them. */
 const PHOTO: Encoding = { fullMax: 2000, fullQuality: 86, trimTransparent: true };
 
-export class ImageError extends Error {}
+/** What went wrong with a photo, for a message the page can say plainly (see photo-stage-link.ts). */
+export type ImageErrorKind = "not-a-link" | "unreachable" | "web-page" | "not-an-image" | "too-large" | "other";
+
+export class ImageError extends Error {
+  constructor(message: string, readonly kind: ImageErrorKind = "other") {
+    super(message);
+  }
+}
 
 /** Housekeeping refuses photos smaller than this on their longer side (search-result thumbnails are about 200 to 300 px). */
 export const HOUSEKEEPING_MIN_LONG_SIDE = 600;
