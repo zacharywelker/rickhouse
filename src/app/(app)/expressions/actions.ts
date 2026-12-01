@@ -22,6 +22,7 @@ import {
   writeLabel,
 } from "@/lib/expressions/save";
 import { parseReleaseRows } from "@/lib/releases";
+import { labelPhotoFiles } from "@/lib/expressions/label-photos";
 import { deleteStoredPhotos, releasePhotosOfLabel, syncExpressionReleases, type StoredPhoto } from "@/lib/releases-store";
 import { parseOtherNames } from "@/lib/other-names";
 import { syncExpressionNames } from "@/lib/other-names-store";
@@ -174,12 +175,14 @@ export async function deleteExpressionAction(id: number): Promise<ActionResult> 
     // COLA label images cascade in the database; the files on disk do not.
     const colaFiles = await colaFilesForExpression(id);
     const releasePhotos = await releasePhotosOfLabel(id);
+    // The gallery's rows cascade with the label; its files, the hero's included, do not.
+    const galleryFiles = await labelPhotoFiles(id);
     const deleted = await db
       .delete(expressions)
       .where(and(eq(expressions.id, id), eq(expressions.ownerId, user.id)))
-      .returning({ id: expressions.id, photoPath: expressions.photoPath, photoThumbPath: expressions.photoThumbPath });
+      .returning({ id: expressions.id });
     if (deleted.length === 0) return { ok: false, error: "That label is gone." };
-    if (deleted[0]?.photoPath) await deleteStoredImage(deleted[0].photoPath, deleted[0].photoThumbPath);
+    for (const file of galleryFiles) await deleteStoredImage(file.filePath, file.thumbPath);
     await deleteColaFiles(colaFiles);
     await deleteStoredPhotos(releasePhotos);
     revalidatePath("/expressions");

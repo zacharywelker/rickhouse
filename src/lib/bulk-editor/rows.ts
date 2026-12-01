@@ -22,6 +22,7 @@ import { parseReleaseRows, type ReleaseInput } from "@/lib/releases";
 import { derivedAge } from "./age-derive";
 import { ensureCooperage, ensureStore, ensureVintage, takeBack } from "./reference-rows";
 import { fieldGroupForCategory } from "@/lib/expressions/queries";
+import { labelPhotoFiles } from "@/lib/expressions/label-photos";
 
 /**
  * The server half of the bulk editor, one row at a time, in the signed-in account (`ownerId`). A row is a label, a
@@ -596,9 +597,11 @@ export async function deleteRows(ownerId: number, input: { labelIds: number[]; b
       const images = bottleIds.length ? await db.select({ filePath: bottleImages.filePath, thumbPath: bottleImages.thumbPath }).from(bottleImages).where(inArray(bottleImages.bottleId, bottleIds)) : [];
       const colaFiles = await colaFilesForExpression(id);
       const releasePhotos = await releasePhotosOfLabel(id);
+      // The gallery's rows cascade with the label; its files, the hero's included, do not.
+      const galleryFiles = await labelPhotoFiles(id);
       const gone = await db.transaction(async (tx) => {
         const removedBottles = await tx.delete(bottles).where(and(eq(bottles.expressionId, id), eq(bottles.ownerId, ownerId))).returning({ id: bottles.id });
-        const removedLabels = await tx.delete(expressions).where(and(eq(expressions.id, id), eq(expressions.ownerId, ownerId))).returning({ photoPath: expressions.photoPath, photoThumbPath: expressions.photoThumbPath });
+        const removedLabels = await tx.delete(expressions).where(and(eq(expressions.id, id), eq(expressions.ownerId, ownerId))).returning({ id: expressions.id });
         return { removedBottles, label: removedLabels[0] };
       });
       if (!gone.label) {
@@ -614,7 +617,7 @@ export async function deleteRows(ownerId: number, input: { labelIds: number[]; b
       }
       await Promise.all([
         ...images.map((image) => deleteStoredImage(image.filePath, image.thumbPath)),
-        gone.label.photoPath ? deleteStoredImage(gone.label.photoPath, gone.label.photoThumbPath) : Promise.resolve(),
+        ...galleryFiles.map((file) => deleteStoredImage(file.filePath, file.thumbPath)),
         deleteColaFiles(colaFiles),
         deleteStoredPhotos(releasePhotos),
       ]);
