@@ -10,6 +10,12 @@ import { pageHref, type PageState } from "@/lib/housekeeping/page-state";
 import { cn } from "@/lib/utils";
 
 /** How many pairs of a kind are shown at once; merging or dismissing one brings the next into view. */
+/** What a card's tick boxes start as, so a card whose offers changed (another merge touched a label it shares) starts afresh. */
+export const offerSignature = (previews: { aKeeps: MergePreview; bKeeps: MergePreview }) =>
+  [previews.aKeeps, previews.bKeeps]
+    .map((preview) => preview.adoptable.map((offer) => `${offer.field}:${offer.defaultOn}:${offer.display ?? ""}:${offer.current ?? ""}`).join(","))
+    .join("|");
+
 export const PAIRS_SHOWN = 10;
 
 /**
@@ -68,7 +74,7 @@ export function DuplicatesSection({
         ) : (
           <div className="flex flex-col gap-4">
             {shown.map(({ pair, previews }) => (
-              <DuplicatePairCard key={pair.key} pair={pair} previews={previews} />
+              <DuplicatePairCard key={`${pair.key}|${offerSignature(previews)}`} pair={pair} previews={previews} />
             ))}
           </div>
         )}

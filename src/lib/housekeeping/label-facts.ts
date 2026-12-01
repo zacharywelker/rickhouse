@@ -119,7 +119,29 @@ export function factText(fact: KeepableFact, value: unknown, categoryName?: stri
   }
 }
 
-/** A label's keepable facts as the picker compares them, from its row and its category's name. */
-export function factSideOf(row: Partial<Record<KeepableFact, unknown>>, categoryName?: string | null): FactSide {
-  return Object.fromEntries(KEEPABLE.map((fact) => [fact, { value: row[fact] ?? null, text: factText(fact, row[fact], categoryName) }])) as FactSide;
+/** The age as a person reads it: "8 years 6 months". Null when there are no years, months or days. */
+export function ageText(years: unknown, months: unknown, days: unknown): string | null {
+  const parts: string[] = [];
+  const y = isBlank(years) ? NaN : Number(years);
+  if (Number.isFinite(y)) parts.push(`${y} ${y === 1 ? "year" : "years"}`);
+  for (const [value, unit] of [[months, "month"], [days, "day"]] as const) {
+    const n = isBlank(value) ? NaN : Number(value);
+    if (Number.isFinite(n)) parts.push(`${n} ${n === 1 ? unit : `${unit}s`}`);
+  }
+  return parts.length > 0 ? parts.join(" ") : null;
+}
+
+/**
+ * A label's keepable facts as the picker compares them, from its row and its category's name. The age is the whole
+ * tuple (years, months, days): two labels of 8 years differ if one is 8 years 6 months, and an age given only in months
+ * still counts as an age.
+ */
+export function factSideOf(
+  row: Partial<Record<KeepableFact | "ageMonths" | "ageDays", unknown>>,
+  categoryName?: string | null,
+): FactSide {
+  const side = Object.fromEntries(KEEPABLE.map((fact) => [fact, { value: row[fact] ?? null, text: factText(fact, row[fact], categoryName) }])) as FactSide;
+  const age = ageText(row.ageYears, row.ageMonths, row.ageDays);
+  side.ageYears = { value: age, text: age };
+  return side;
 }

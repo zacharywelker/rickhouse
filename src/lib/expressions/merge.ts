@@ -67,7 +67,10 @@ export async function mergeLabels(
     const kept: KeepableFact[] = [];
     for (const key of keepMine) {
       const value = source[key];
-      if (options.onlyFilled && (value === null || value === undefined || (typeof value === "string" && value.trim() === ""))) continue;
+      const filled = (v: unknown) => !(v === null || v === undefined || (typeof v === "string" && v.trim() === ""));
+      // An age counts as given when any of years, months or days is (an agave age may be months only).
+      const given = key === "ageYears" ? [source.ageYears, source.ageMonths, source.ageDays].some(filled) : filled(value);
+      if (options.onlyFilled && !given) continue;
       Object.assign(facts, { [key]: value });
       kept.push(key);
     }

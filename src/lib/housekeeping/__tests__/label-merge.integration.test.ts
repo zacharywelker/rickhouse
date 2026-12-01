@@ -231,6 +231,19 @@ describe.skipIf(!url)("duplicate labels against a real database", () => {
       expect(summary.moves).toEqual(preview.moves);
     });
 
+    it("an age given only in months is kept when asked for, and never blanks a survivor's age when the other has none", async () => {
+      const home = await brand();
+      const survivor = await label(home.id, "Months Keep", { ageYears: "3.0" });
+      const monthsOnly = await label(home.id, "Months Gone", { ageMonths: 18 });
+      const none = await label(home.id, "Months None");
+      const offered = (await m.previewMerge(owner, "labels", survivor.id, monthsOnly.id)).adoptable;
+      expect(offered.find((offer) => offer.field === "ageYears")).toMatchObject({ display: "18 months", current: "3 years", defaultOn: false });
+      await m.mergeReference(owner, "labels", survivor.id, none.id, ["ageYears"]);
+      expect(Number((await db.select().from(expressions).where(eq(expressions.id, survivor.id)))[0]!.ageYears)).toBe(3);
+      await m.mergeReference(owner, "labels", survivor.id, monthsOnly.id, ["ageYears"]);
+      expect(await db.select().from(expressions).where(eq(expressions.id, survivor.id))).toMatchObject([{ ageYears: null, ageMonths: 18 }]);
+    });
+
     it("keeping the age takes its months, days and source with it", async () => {
       const home = await brand();
       const survivor = await label(home.id, "Age Keep", { ageYears: "8.0", ageMonths: 96, ageYearsSource: "derived" });

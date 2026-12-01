@@ -5,6 +5,7 @@ import {
   factOptions,
   factSideOf,
   factText,
+  ageText,
   filledCount,
   isBlank,
   sameValue,
@@ -190,5 +191,24 @@ describe("factText and factSideOf", () => {
     expect(side.categoryId).toEqual({ value: 3, text: "Rye" });
     expect(side.upc).toEqual({ value: null, text: null });
     expect(filledCount(side)).toBe(2);
+  });
+});
+
+describe("age as a whole", () => {
+  it("reads years, months and days together", () => {
+    expect(ageText("8.0", 6, null)).toBe("8 years 6 months");
+    expect(ageText(1, null, 1)).toBe("1 year 1 day");
+    expect(ageText(null, 18, null)).toBe("18 months");
+    expect(ageText(null, null, null)).toBeNull();
+  });
+
+  it("offers the age when only the months differ, or when only months are given", () => {
+    const eight = factSideOf({ ageYears: "8.0" });
+    const eightAndSix = factSideOf({ ageYears: "8.0", ageMonths: 6 });
+    expect(factOptions(eight, eightAndSix).map((o) => o.fact)).toEqual(["ageYears"]);
+    expect(factOptions(eight, eightAndSix)[0]).toMatchObject({ other: "8 years 6 months", survivor: "8 years", takeByDefault: false });
+    const monthsOnly = factSideOf({ ageMonths: 18 });
+    expect(factOptions(factSideOf({}), monthsOnly)[0]).toMatchObject({ fact: "ageYears", other: "18 months", takeByDefault: true });
+    expect(factOptions(eight, factSideOf({ ageYears: "8" }))).toEqual([]);
   });
 });
