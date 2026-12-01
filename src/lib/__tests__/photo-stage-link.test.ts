@@ -103,3 +103,22 @@ describe("photoWarning", () => {
     expect(mod.photoWarning("not even an error")).toBe("Could not download the link.");
   });
 });
+
+describe("takeStaged", () => {
+  it("hands over the staged photo, and keeps it until it is released", async () => {
+    const token = await staging.stageBytes("owner-1", png, "image/png");
+    const taken = await mod.takeStaged("owner-1", token);
+    expect(taken.bytes.equals(png)).toBe(true);
+    expect(taken.contentType).toBe("image/png");
+    // Not deleted yet: a failed save must be able to try again.
+    expect(await staging.readStaged("owner-1", token)).not.toBeNull();
+  });
+
+  it("says the photo is no longer available for another account's, a used, or an unknown token", async () => {
+    const token = await staging.stageBytes("owner-1", png, "image/png");
+    await expect(mod.takeStaged("owner-2", token)).rejects.toMatchObject({ kind: "unreachable", message: "That photo is no longer available. Add it again." });
+    await staging.deleteStaged("owner-1", token);
+    await expect(mod.takeStaged("owner-1", token)).rejects.toMatchObject({ message: "That photo is no longer available. Add it again." });
+    await expect(mod.takeStaged("owner-1", "nope")).rejects.toMatchObject({ message: "That photo is no longer available. Add it again." });
+  });
+});

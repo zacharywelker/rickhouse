@@ -7,6 +7,8 @@ import { requireSession } from "@/lib/auth";
 import { mapDbError } from "@/lib/db-errors";
 import { ImageError, copyToBottleImage, storeBottleImage, storeBottleImageBytes } from "@/lib/images";
 import { fetchRemoteImage } from "@/lib/remote-image";
+import { deleteStaged } from "@/lib/photo-staging";
+import { takeStaged } from "@/lib/photo-stage-link";
 import { housekeepingStoreOptions } from "@/lib/housekeeping/upload-options";
 import type { ActionResult } from "@/lib/admin/types";
 
@@ -30,8 +32,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const formData = await request.formData();
   const files = formData.getAll("images").filter((entry): entry is File => entry instanceof File && entry.size > 0);
   const link = String(formData.get("imageUrl") ?? "").trim();
+  // Links the page already checked and kept (POST /api/photos/stage): stored as they were previewed, with no second download.
+  const stagedTokens = formData.getAll("staged").map((token) => String(token).trim()).filter((token) => token !== "");
+  // "Attach to this bottle only": the first photo does not also become the label's.
+  const bottleOnly = formData.get("bottleOnly") === "1";
   const options = housekeepingStoreOptions(formData);
-  if (files.length === 0 && link === "") {
+  if (files.length === 0 && link === "" && stagedTokens.length === 0) {
     return NextResponse.json({ ok: false, error: "No images were selected." });
   }
 
@@ -53,19 +59,31 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     let order = (existing?.maxOrder ?? -1) + 1;
     let isFirst = (existing?.count ?? 0) === 0;
 
-    const sources: Array<() => Promise<Awaited<ReturnType<typeof storeBottleImage>>>> = files.map(
-      (file) => () => storeBottleImage(file, options),
+    // `release` runs once the image is in the database, so a failed save leaves a staged photo to try again.
+    const sources: Array<{ store: () => Promise<Awaited<ReturnType<typeof storeBottleImage>>>; release?: () => Promise<void> }> = files.map(
+      (file) => ({ store: () => storeBottleImage(file, options) }),
     );
     if (link !== "") {
-      sources.push(async () => {
-        const remote = await fetchRemoteImage(link);
-        return storeBottleImageBytes(remote.bytes, remote.contentType, options);
+      sources.push({
+        store: async () => {
+          const remote = await fetchRemoteImage(link);
+          return storeBottleImageBytes(remote.bytes, remote.contentType, options);
+        },
+      });
+    }
+    for (const token of stagedTokens) {
+      sources.push({
+        store: async () => {
+          const taken = await takeStaged(user.id, token);
+          return storeBottleImageBytes(taken.bytes, taken.contentType, options);
+        },
+        release: () => deleteStaged(user.id, token),
       });
     }
 
     let last: { thumb: string; imageId: number } | null = null;
     let labelCopyThumb: string | undefined;
-    for (const store of sources) {
+    for (const { store, release } of sources) {
       const stored = await store();
       const [row] = await db.insert(bottleImages).values({
         bottleId,
@@ -80,7 +98,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       if (row) last = { thumb: stored.thumbPath, imageId: row.id };
       // A label with no photo yet takes its first bottle photo, so the two
       // never need linking by hand. A copy, so deleting one leaves the other.
-      if (isFirst && !owned.labelPhoto) {
+      if (isFirst && !owned.labelPhoto && !bottleOnly) {
         const labelCopy = await copyToBottleImage(stored.filePath);
         labelCopyThumb = labelCopy.thumbPath;
         await db
@@ -89,6 +107,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           .where(and(eq(expressions.id, owned.expressionId), eq(expressions.ownerId, user.id)));
         revalidatePath(`/expressions/${owned.expressionId}`);
       }
+      await release?.();
       order += 1;
       isFirst = false;
     }

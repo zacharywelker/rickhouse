@@ -7,6 +7,8 @@ import { requireSession } from "@/lib/auth";
 import { mapDbError } from "@/lib/db-errors";
 import { ImageError, deleteStoredImage, storeBottleImage, storeBottleImageBytes } from "@/lib/images";
 import { fetchRemoteImage } from "@/lib/remote-image";
+import { deleteStaged } from "@/lib/photo-staging";
+import { takeStaged } from "@/lib/photo-stage-link";
 import { housekeepingStoreOptions } from "@/lib/housekeeping/upload-options";
 import type { ActionResult } from "@/lib/admin/types";
 
@@ -23,9 +25,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const formData = await request.formData();
   const file = formData.get("photo");
   const link = String(formData.get("imageUrl") ?? "").trim();
+  // A link the page already checked and kept (POST /api/photos/stage): stored as it was previewed, with no second download.
+  const staged = String(formData.get("staged") ?? "").trim();
   const options = housekeepingStoreOptions(formData);
   const upload = file instanceof File && file.size > 0 ? file : null;
-  if (!upload && link === "") return NextResponse.json({ ok: false, error: "No image was selected." });
+  if (!upload && link === "" && staged === "") return NextResponse.json({ ok: false, error: "No image was selected." });
 
   try {
     const [existing] = await db
@@ -37,7 +41,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     let stored;
     if (upload) stored = await storeBottleImage(upload, options);
-    else {
+    else if (staged !== "") {
+      const taken = await takeStaged(user.id, staged);
+      stored = await storeBottleImageBytes(taken.bytes, taken.contentType, options);
+    } else {
       const remote = await fetchRemoteImage(link);
       stored = await storeBottleImageBytes(remote.bytes, remote.contentType, options);
     }
@@ -46,6 +53,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       .set({ photoPath: stored.filePath, photoThumbPath: stored.thumbPath, photoIsCutout: stored.isCutout })
       .where(and(eq(expressions.id, expressionId), eq(expressions.ownerId, user.id)));
     if (existing.photoPath) await deleteStoredImage(existing.photoPath, existing.photoThumbPath);
+    // Stored, so the staged copy has done its job. Released after the label points at the new file, so a failed save can be tried again.
+    if (!upload && staged !== "") await deleteStaged(user.id, staged);
 
     revalidatePath(`/expressions/${expressionId}`);
     return NextResponse.json({ ok: true, message: "Label photo set.", photoThumb: stored.thumbPath });
