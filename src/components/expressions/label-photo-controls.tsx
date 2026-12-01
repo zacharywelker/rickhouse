@@ -57,7 +57,7 @@ type Props = {
   /** Refresh the page after a save. On by default; a list that keeps its cards in place turns it off. */
   refreshOnSave?: boolean;
   /** Called after a photo is saved. */
-  onSaved?: () => void;
+  onSaved?: (result: Extract<ActionResult, { ok: true }>) => void;
 };
 
 /** Upload, link and remove for a label's photo — or, with `releaseId`, one of its vintages' — shown under its frame. */
@@ -80,7 +80,7 @@ export const LabelPhotoControls = React.forwardRef<LabelPhotoControlsHandle, Pro
     working.current = false;
     setBusy(false);
     setMessage(result.ok ? { error: false, text: result.message ?? "Done." } : { error: true, text: result.error });
-    if (result.ok) onSaved?.();
+    if (result.ok) onSaved?.(result);
     if (refreshOnSave) router.refresh();
   }
 
