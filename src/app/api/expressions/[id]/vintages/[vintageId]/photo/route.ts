@@ -49,7 +49,7 @@ export async function POST(
 
     revalidatePath(`/expressions/${release.expressionId}`);
     revalidatePath(`/expressions/${release.expressionId}/vintages/${releaseId}`);
-    return NextResponse.json({ ok: true, message: "Vintage photo set." });
+    return NextResponse.json({ ok: true, message: "Vintage photo set.", photoThumb: stored.thumbPath });
   } catch (error: unknown) {
     if (error instanceof ImageError) return NextResponse.json({ ok: false, error: error.message });
     return NextResponse.json(mapDbError(error, { singular: "Vintage" }));

@@ -48,7 +48,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (existing.photoPath) await deleteStoredImage(existing.photoPath, existing.photoThumbPath);
 
     revalidatePath(`/expressions/${expressionId}`);
-    return NextResponse.json({ ok: true, message: "Label photo set." });
+    return NextResponse.json({ ok: true, message: "Label photo set.", photoThumb: stored.thumbPath });
   } catch (error: unknown) {
     if (error instanceof ImageError) return NextResponse.json({ ok: false, error: error.message });
     return NextResponse.json(mapDbError(error, { singular: "Label" }));

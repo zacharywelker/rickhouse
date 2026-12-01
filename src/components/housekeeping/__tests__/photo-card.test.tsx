@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 vi.mock("@/app/(app)/expressions/photo-actions", () => ({ removeLabelPhotoAction: vi.fn() }));
 vi.mock("@/app/(app)/expressions/release-actions", () => ({ removeReleasePhotoAction: vi.fn() }));
+vi.mock("@/app/(app)/housekeeping/photo-actions", () => ({ undoBarrelPhotoAction: vi.fn() }));
 // The frame's handwriting fonts come from next/font, which only exists inside a Next build.
 vi.mock("@/lib/tape-fonts", () => ({ TAPE_FONTS: [{ className: "font-test" }] }));
 

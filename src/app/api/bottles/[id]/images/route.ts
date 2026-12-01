@@ -63,9 +63,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       });
     }
 
+    let last: { thumb: string; imageId: number } | null = null;
+    let labelCopyThumb: string | undefined;
     for (const store of sources) {
       const stored = await store();
-      await db.insert(bottleImages).values({
+      const [row] = await db.insert(bottleImages).values({
         bottleId,
         filePath: stored.filePath,
         thumbPath: stored.thumbPath,
@@ -74,11 +76,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         // The hero photo is always the catalog photo; everything else is life.
         kind: isFirst ? "catalog" : "life",
         sortOrder: order,
-      });
+      }).returning({ id: bottleImages.id });
+      if (row) last = { thumb: stored.thumbPath, imageId: row.id };
       // A label with no photo yet takes its first bottle photo, so the two
       // never need linking by hand. A copy, so deleting one leaves the other.
       if (isFirst && !owned.labelPhoto) {
         const labelCopy = await copyToBottleImage(stored.filePath);
+        labelCopyThumb = labelCopy.thumbPath;
         await db
           .update(expressions)
           .set({ photoPath: labelCopy.filePath, photoThumbPath: labelCopy.thumbPath, photoIsCutout: labelCopy.isCutout })
@@ -91,7 +95,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     revalidatePath(`/bottles/${bottleId}`);
     revalidatePath("/bottles");
-    return NextResponse.json({ ok: true, message: `${sources.length} image${sources.length === 1 ? "" : "s"} added.` });
+    return NextResponse.json({ ok: true, message: `${sources.length} image${sources.length === 1 ? "" : "s"} added.`, ...(last ? { photoThumb: last.thumb, imageId: last.imageId } : {}), ...(labelCopyThumb ? { labelCopyThumb } : {}) });
   } catch (error: unknown) {
     if (error instanceof ImageError) return NextResponse.json({ ok: false, error: error.message });
     return NextResponse.json(mapDbError(error, { singular: "Image" }));
