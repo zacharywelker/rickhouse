@@ -421,6 +421,13 @@
       "when": 1793795400000,
       "tag": "0059_ingredient_shares",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1793881800000,
+      "tag": "0060_label_gallery",
+      "breakpoints": true
     }
   ]
 }
