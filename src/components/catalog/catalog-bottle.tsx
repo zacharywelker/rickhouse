@@ -272,6 +272,8 @@ export function CatalogBottle({
   const [photoLink, setPhotoLink] = React.useState("");
   // The data-sheet look keeps every photo of this page in one list: the one slot (phase 5A). A photo is for the label or for this bottle only.
   const [slotPhotos, setSlotPhotos] = React.useState<SlotPhoto[]>([]);
+  // A pasted link is still being checked: Save waits, since a photo that lands after Save would be left behind.
+  const [photosChecking, setPhotosChecking] = React.useState(false);
   // Previews are object URLs; let them go when the page does.
   const photosRef = React.useRef(photos);
   React.useEffect(() => {
@@ -330,7 +332,7 @@ export function CatalogBottle({
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (phase.kind === "search" || saving) return;
+    if (phase.kind === "search" || saving || photosChecking) return;
 
     const writesLabel = phase.kind === "new" || phase.editing;
     const form = formRef.current;
@@ -526,7 +528,7 @@ export function CatalogBottle({
             categoryKinds={categoryKinds}
             errors={errors.label}
             photoSlot={phase.kind === "new" ? sheetLook ? (
-              <PhotoSlot value={slotPhotos} onChange={setSlotPhotos} newLabel frame={categoryColor(labelOptionsState.categoryId?.find((option) => option.value === Number(labelValues.categoryId))?.label ?? "")} />
+              <PhotoSlot value={slotPhotos} onChange={setSlotPhotos} onCheckingChange={setPhotosChecking} newLabel frame={categoryColor(labelOptionsState.categoryId?.find((option) => option.value === Number(labelValues.categoryId))?.label ?? "")} />
             ) : <PhotoBox
               file={labelPhotoFile}
               link={labelPhotoLink}
@@ -622,7 +624,7 @@ export function CatalogBottle({
                   <SectionTitle>Photos</SectionTitle>
                 </SectionHeader>
                 <SectionContent>
-                  <PhotoSlot value={slotPhotos} onChange={setSlotPhotos} newLabel={false} frame={categoryColor(phase.kind === "existing" ? phase.label.category ?? "" : "")} />
+                  <PhotoSlot value={slotPhotos} onChange={setSlotPhotos} onCheckingChange={setPhotosChecking} newLabel={false} frame={categoryColor(phase.kind === "existing" ? phase.label.category ?? "" : "")} />
                 </SectionContent>
               </Section>
             )
@@ -714,7 +716,7 @@ export function CatalogBottle({
           </Button>
         )}
         {phase.kind !== "search" ? (
-          <Button type="submit" disabled={saving} className={sheetLook ? BAR_BUTTON : undefined}>
+          <Button type="submit" disabled={saving || photosChecking} title={photosChecking ? "Waiting for the photo link to be checked" : undefined} className={sheetLook ? BAR_BUTTON : undefined}>
             {saving ? <Loader2 className="size-4 animate-spin" /> : null}
             {phase.kind === "new" ? "Save label and bottle" : "Save bottle"}
           </Button>

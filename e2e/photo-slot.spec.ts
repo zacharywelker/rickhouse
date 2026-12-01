@@ -178,3 +178,45 @@ test("the right-click menu says to press the keys where the browser has no clipb
   await page.getByRole("button", { name: "Add photo", exact: true }).click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: /To paste, press (⌘V|Ctrl\+V)/ })).toBeVisible();
 });
+
+test("Save waits for a link that is still being checked, then saves its photo", async ({ page }) => {
+  const photo = await staged();
+  await page.route("**/api/photos/stage", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    return route.fulfill({ json: photo.answer });
+  });
+  const name = `Slow ${stamp()}`;
+  await newLabel(page, name);
+  await paste(page, { text: "https://example.com/slow.png" });
+  const save = page.getByRole("button", { name: "Save label and bottle" });
+  await expect(page.getByText("Checking the link…")).toBeVisible();
+  await expect(save).toBeDisabled();
+  await expect(page.getByRole("img", { name: "First photo" })).toBeVisible();
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(page).toHaveURL(/\/bottles\/\d+(\?.*)?$/, { timeout: 20_000 });
+  const [label] = await query<{ photo_path: string | null }>((sql) => sql`SELECT photo_path FROM expressions WHERE name = ${name}`);
+  expect(label?.photo_path).not.toBeNull();
+});
+
+test("a link that finishes after the label was left does not land on the next one", async ({ page }) => {
+  const photo = await staged();
+  await page.route("**/api/photos/stage", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    return route.fulfill({ json: photo.answer });
+  });
+  await newLabel(page, `Left ${stamp()}`);
+  await paste(page, { text: "https://example.com/late.png" });
+  await page.getByRole("button", { name: "Back to search" }).click();
+  const search = page.getByRole("combobox", { name: "Find the label" });
+  await search.fill("Pursuit");
+  await search.press("Enter");
+  await expect(page.getByText(/You have \d+ bottle/)).toBeVisible();
+  // Past the answer's arrival.
+  await page.waitForTimeout(2000);
+  await expect(page.getByRole("img", { name: "First photo" })).toHaveCount(0);
+  await expect(page.getByRole("alert").filter({ hasText: /link|image/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save bottle", exact: true })).toBeEnabled();
+});
