@@ -15,16 +15,41 @@ const CHOICE_LABELS: Record<(typeof FINISH_CHOICES)[number], string> = { wood: "
 
 const LEAVE_LABELS: Record<string, string> = { "finishes:type": "Leave as Other" };
 
+/** What the group is named for a screen reader: the record, and what it lacks. */
+const WHAT: Record<string, string> = {
+  location: "no location",
+  registry: "no DSP or NOM number",
+  type: "type not set",
+  msrp: "no MSRP",
+  proof: "no proof",
+  age: "no age",
+  price: "no price paid",
+  store: "no store",
+  date: "no date acquired",
+};
+
+/** Enter does not submit a form from a select by itself; a chosen value plus Enter saves, like every other box. */
+const submitOnEnter = (event: React.KeyboardEvent<HTMLSelectElement>) => {
+  if (event.key === "Enter" && event.currentTarget.value) {
+    event.preventDefault();
+    event.currentTarget.form?.requestSubmit();
+  }
+};
+
 /**
  * One record that lacks something, and the small form that fixes it. Enter in a box saves and moves focus to the next
  * row's first box, so a run of fixes is a run of keystrokes. A finished row leaves the list when the page refreshes; what
  * happened is reported in the notice list above the rows, where it survives that.
  */
-export function MissingRowView({ tab, field, row }: { tab: MissingTab; field: MissingField; row: MissingRow }) {
+export function MissingRowView({ tab, field, row, stores = [] }: { tab: MissingTab; field: MissingField; row: MissingRow; stores?: ReadonlyArray<{ id: number; name: string }> }) {
   const { add } = useSectionNotices();
   const rowRef = React.useRef<HTMLDivElement>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [pending, startTransition] = React.useTransition();
+  // The proof box shows the ABV as you type: ABV is generated from proof (half of it), so only proof is entered.
+  const [proofText, setProofText] = React.useState("");
+  const proofNumber = Number(proofText);
+  const abv = proofText.trim() !== "" && Number.isFinite(proofNumber) && proofNumber >= 0 ? `${Math.round(proofNumber * 5) / 10}% ABV` : "";
   const kind = tab === "distilleries" && field === "registry" ? registryKind(row.country) : null;
 
   /** The first box of the row below, found now: the refresh that follows a save removes this row but not that one. */
@@ -67,7 +92,7 @@ export function MissingRowView({ tab, field, row }: { tab: MissingTab; field: Mi
     <div
       ref={rowRef}
       role="group"
-      aria-label={`${row.name}: ${field === "registry" ? "no DSP or NOM number" : field === "type" ? "type not set" : "no location"}`}
+      aria-label={`${row.name}: ${WHAT[field] ?? "something missing"}`}
       className="grid gap-x-5 gap-y-2 border border-b-0 border-border bg-card px-4 py-3 last:border-b sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
     >
       <div className="min-w-0">
@@ -98,13 +123,7 @@ export function MissingRowView({ tab, field, row }: { tab: MissingTab; field: Mi
             aria-label={`Type for ${row.name}`}
             defaultValue=""
             aria-describedby={error ? `${key}-error` : undefined}
-            // Enter does not submit from a select by itself; a chosen type plus Enter saves, like every other row.
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && event.currentTarget.value) {
-                event.preventDefault();
-                event.currentTarget.form?.requestSubmit();
-              }
-            }}
+            onKeyDown={submitOnEnter}
             className="h-8 border border-border bg-transparent px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <option value="" disabled>
@@ -117,9 +136,75 @@ export function MissingRowView({ tab, field, row }: { tab: MissingTab; field: Mi
             ))}
           </select>
         ) : null}
+        {tab === "labels" && field === "msrp" ? (
+          <Input name="msrp" aria-label={`MSRP for ${row.name}`} placeholder="MSRP" inputMode="decimal" autoComplete="off" aria-describedby={error ? `${key}-error` : undefined} className="h-8 w-28 text-sm tabular-nums" />
+        ) : null}
+        {tab === "labels" && field === "proof" ? (
+          <>
+            <Input
+              name="proof"
+              aria-label={`Proof for ${row.name}`}
+              placeholder="Proof"
+              inputMode="decimal"
+              autoComplete="off"
+              value={proofText}
+              onChange={(event) => setProofText(event.target.value)}
+              aria-describedby={error ? `${key}-error` : undefined}
+              className="h-8 w-24 text-sm tabular-nums"
+            />
+            <span className="w-20 text-xs tabular-nums text-muted-foreground" aria-live="polite">
+              {abv}
+            </span>
+          </>
+        ) : null}
+        {tab === "labels" && field === "age" ? (
+          <>
+            {row.age?.years ? (
+              <Input name="ageYears" aria-label={`Age in years for ${row.name}`} placeholder="Years" inputMode="decimal" autoComplete="off" aria-describedby={error ? `${key}-error` : undefined} className="h-8 w-24 text-sm tabular-nums" />
+            ) : null}
+            {row.age?.months ? (
+              <Input name="ageMonths" aria-label={`Age in months for ${row.name}`} placeholder="Months" inputMode="numeric" autoComplete="off" aria-describedby={error ? `${key}-error` : undefined} className="h-8 w-24 text-sm tabular-nums" />
+            ) : null}
+          </>
+        ) : null}
+        {tab === "bottles" && field === "price" ? (
+          <Input name="pricePaid" aria-label={`Price paid for ${row.name}`} placeholder="Price paid" inputMode="decimal" autoComplete="off" aria-describedby={error ? `${key}-error` : undefined} className="h-8 w-28 text-sm tabular-nums" />
+        ) : null}
+        {tab === "bottles" && field === "store" ? (
+          <select
+            name="storeId"
+            aria-label={`Store for ${row.name}`}
+            defaultValue=""
+            aria-describedby={error ? `${key}-error` : undefined}
+            onKeyDown={submitOnEnter}
+            className="h-8 max-w-56 border border-border bg-transparent px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <option value="" disabled>
+              Choose a store
+            </option>
+            {stores.map((store) => (
+              <option key={store.id} value={store.id}>
+                {store.name}
+              </option>
+            ))}
+          </select>
+        ) : null}
+        {tab === "bottles" && field === "date" ? (
+          <Input name="dateAcquired" type="date" aria-label={`Date acquired for ${row.name}`} aria-describedby={error ? `${key}-error` : undefined} className="h-8 w-40 text-sm" />
+        ) : null}
         <Button type="submit" variant="outline" size="sm" disabled={pending}>
           Save
         </Button>
+        {tab === "labels" && field === "age" && row.age?.nas ? (
+          <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={() => save({ nas: true })}>
+            It’s NAS
+          </Button>
+        ) : null}
+        {tab === "bottles" && field === "price" ? (
+          <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={() => save({ gift: true })}>
+            It was a gift
+          </Button>
+        ) : null}
         {tab === "stores" && field === "location" ? (
           <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={() => save({ isOnline: true })}>
             It’s online

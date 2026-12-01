@@ -119,4 +119,94 @@ describe("MissingSection", () => {
     expect(html).toContain("1–8 of 20");
     expect(hrefOf(html, "Next")).toContain("mo=8");
   });
+
+  const fiveCounts = {
+    ...counts,
+    labels: 5,
+    bottles: 4,
+    "labels:msrp": 3,
+    "labels:proof": 2,
+    "labels:age": 4,
+    "bottles:price": 2,
+    "bottles:store": 2,
+    "bottles:date": 3,
+  };
+  const stores = [
+    { id: 3, name: "Binny's" },
+    { id: 9, name: "Total Wine" },
+  ];
+
+  it("has five kinds of record in the tab nav, in order, each with its count", () => {
+    const html = renderToStaticMarkup(<MissingSection state={state} counts={fiveCounts} rows={rows} window={window} total={2} />);
+    const links = [...tabNav(html).matchAll(/<a [^>]*>([A-Za-z]+)<span[^>]*>(\d+)<\/span>/g)].map((m) => [m[1], m[2]]);
+    expect(links).toEqual([
+      ["Distilleries", "3"],
+      ["Finishes", "2"],
+      ["Stores", "1"],
+      ["Labels", "5"],
+      ["Bottles", "4"],
+    ]);
+  });
+
+  it("shows the label pills with their counts, and Age current", () => {
+    const html = renderToStaticMarkup(
+      <MissingSection state={{ ...state, missingTab: "labels", missingField: "age" }} counts={fiveCounts} rows={[]} window={pageWindow(0, 8, 0)} total={0} />,
+    );
+    const nav = pillNav(html);
+    expect(nav).toMatch(/MSRP<span[^>]*>3<\/span>/);
+    expect(nav).toMatch(/Proof \/ ABV<span[^>]*>2<\/span>/);
+    expect(nav).toMatch(/Age<span[^>]*>4<\/span>/);
+    expect(nav).toMatch(/<a [^>]*aria-current="page"[^>]*>Age</);
+  });
+
+  it("shows the bottle pills with their counts, and Price paid current", () => {
+    const html = renderToStaticMarkup(
+      <MissingSection state={{ ...state, missingTab: "bottles", missingField: "price" }} counts={fiveCounts} rows={[]} window={pageWindow(0, 8, 0)} total={0} />,
+    );
+    const nav = pillNav(html);
+    expect(nav).toMatch(/Price paid<span[^>]*>2<\/span>/);
+    expect(nav).toMatch(/Store<span[^>]*>2<\/span>/);
+    expect(nav).toMatch(/Date acquired<span[^>]*>3<\/span>/);
+    expect(nav).toMatch(/<a [^>]*aria-current="page"[^>]*>Price paid</);
+  });
+
+  it("keeps the other sections' places on a label pill link, and carries the label tab and field", () => {
+    const busy: PageState = { ...state, tab: "barrels", per: 12, offset: 5, dup: "stores", ttbOffset: 8, missingOffset: 16, missingTab: "labels", missingField: "msrp" };
+    const html = renderToStaticMarkup(<MissingSection state={busy} counts={fiveCounts} rows={[]} window={pageWindow(0, 8, 0)} total={0} />);
+    const proof = hrefOf(html, "Proof / ABV");
+    expect(proof).toContain("tab=barrels");
+    expect(proof).toContain("per=12");
+    expect(proof).toContain("dup=stores");
+    expect(proof).toContain("to=8");
+    expect(proof).toContain("mt=labels");
+    expect(proof).toContain("mf=proof");
+    expect(proof).not.toContain("mo=");
+  });
+
+  it("says so when a label age list is empty", () => {
+    const html = renderToStaticMarkup(
+      <MissingSection state={{ ...state, missingTab: "labels", missingField: "age" }} counts={fiveCounts} rows={[]} window={pageWindow(0, 8, 0)} total={0} />,
+    );
+    expect(html).toContain("Every label that takes an age has one, or is marked NAS, or you left it blank.");
+    expect(html).not.toContain('role="group"');
+  });
+
+  it("says so when a bottle price list is empty", () => {
+    const html = renderToStaticMarkup(
+      <MissingSection state={{ ...state, missingTab: "bottles", missingField: "price" }} counts={fiveCounts} rows={[]} window={pageWindow(0, 8, 0)} total={0} />,
+    );
+    expect(html).toContain("Every bought bottle has a price, or you left it blank.");
+    expect(html).not.toContain('role="group"');
+  });
+
+  it("passes the stores to the bottle store rows", () => {
+    const bottles: MissingRow[] = [{ id: 7, name: "Eagle Rare 10", meta: "Bourbon · 1 bottle", country: null }];
+    const html = renderToStaticMarkup(
+      <MissingSection state={{ ...state, missingTab: "bottles", missingField: "store" }} counts={fiveCounts} rows={bottles} window={pageWindow(1, 8, 0)} total={1} stores={stores} />,
+    );
+    expect(html).toContain('aria-label="Store for Eagle Rare 10"');
+    expect(html).toContain("Binny&#x27;s");
+    expect(html).toContain("Total Wine");
+    expect(html).toContain('value="9"');
+  });
 });
