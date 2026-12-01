@@ -258,5 +258,5 @@ test("a new label can be created with an uploaded photo", async ({ page }) => {
   await page.getByLabel("Upload").setInputFiles(path.join(__dirname, "fixtures", "bottle.jpg"));
   await page.getByRole("button", { name: "Create Label", exact: true }).click();
   await expect(page).toHaveURL(/\/expressions\/\d+$/);
-  await expect(page.getByRole("button", { name: "Replace photo" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Remove" })).toBeVisible();
 });

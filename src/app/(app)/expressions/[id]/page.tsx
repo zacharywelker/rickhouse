@@ -16,6 +16,7 @@ import { StatusMark } from "@/components/bottles/status-mark";
 import { ColaApprovals } from "@/components/expressions/cola-approvals";
 import { NoteWhen, pourNote } from "@/components/expressions/note-when";
 import { DeleteExpressionButton } from "@/components/expressions/delete-expression-button";
+import { LabelGallery } from "@/components/expressions/label-gallery";
 import { LabelPhotoControls } from "@/components/expressions/label-photo-controls";
 import { CharLevelSpec, Chips, Mashbills, Spec } from "@/components/expressions/label-specs";
 import { T8keHint } from "@/components/expressions/t8ke-hint";
@@ -29,6 +30,7 @@ import { getCurrency } from "@/lib/preferences";
 import { categoryBackdropClass, categoryTextClass } from "@/lib/bottles/category-color";
 import { colaLookupEnabled, colasForExpression, distilleriesByPermit } from "@/lib/cola/store";
 import { ageLabel } from "@/lib/expressions/display";
+import { listLabelPhotos } from "@/lib/expressions/label-photos";
 import { bottlesOfLabel, categoryKindsById, expressionLinks, getExpression, tastingNotesForLabel } from "@/lib/expressions/queries";
 import { isGinKind } from "@/lib/expressions/gin-details";
 import { isAgaveKind, spiritAgeLabel, whiskeyCategoryGrains, CALVADOS_APPELLATION_LABELS, calvadosTotals, MEZCAL_FLAVOR_METHOD_LABELS, MEZCAL_PRODUCTION_LABELS, soleraText, type CalvadosAppellation, type MezcalProduction } from "@/lib/expressions/spirit-details";
@@ -95,13 +97,14 @@ export default async function LabelPage({
   const row = await getExpression(expressionId, user.id);
   if (!row) notFound();
 
-  const [links, owned, notes, colas, otherNames, releases] = await Promise.all([
+  const [links, owned, notes, colas, otherNames, releases, gallery] = await Promise.all([
     expressionLinks(expressionId),
     bottlesOfLabel(expressionId, user.id),
     tastingNotesForLabel(expressionId, user.id),
     colasForExpression(expressionId, user.id),
     expressionOtherNames(expressionId),
     expressionReleaseList(expressionId),
+    listLabelPhotos(expressionId, user.id),
   ]);
   const tournamentRank = await labelRank(user.id, expressionId, {
     categoryId: row.category.id,
@@ -210,6 +213,11 @@ export default async function LabelPage({
               )}
             </div>
           </Polaroid>
+          <LabelGallery
+            key={gallery.map((photo) => `${photo.id}${photo.isHero ? "h" : ""}`).join(",")}
+            expressionId={expressionId}
+            photos={gallery.map(({ id, filePath, thumbPath, isHero }) => ({ id, filePath, thumbPath, isHero }))}
+          />
           <LabelPhotoControls
             expressionId={expressionId}
             hasPhoto={e.photoPath !== null}

@@ -84,7 +84,9 @@ test("pasting an image adds it, tagged for the label on a new label", async ({ p
   await expect(page.getByText("label", { exact: true }).first()).toBeVisible();
   await paste(page, { image: true });
   await expect(page.getByRole("img", { name: "Photo 2" })).toBeVisible();
-  await expect(page.getByText("bottle", { exact: true }).first()).toBeVisible();
+  // On a new label every photo is for the label; right-click moves one to the bottle.
+  await expect(page.getByText("label", { exact: true })).toHaveCount(2);
+  await expect(page.getByText("bottle", { exact: true })).toHaveCount(0);
 });
 
 test("pasting into a field adds nothing", async ({ page }) => {
@@ -156,6 +158,49 @@ test("Attach to this bottle only leaves the label without a photo, and the bottl
   expect(label?.photo_path).toBeNull();
   const [row] = await query<{ images: number }>((sql) => sql`SELECT count(*)::int AS images FROM bottle_images WHERE bottle_id = ${bottleId}`);
   expect(row?.images).toBe(1);
+});
+
+test("a new label with two photos saves both on the label; the one made hero is the label's hero", async ({ page }) => {
+  const name = `Two label photos ${stamp()}`;
+  await newLabel(page, name);
+  await paste(page, { image: true });
+  await page.getByLabel("Photo files").setInputFiles(path.join(__dirname, "fixtures", "bottle.jpg"));
+  await expect(page.getByRole("img", { name: "Photo 2" })).toBeVisible();
+  await expect(page.getByText("label", { exact: true })).toHaveCount(2);
+  // Make the second (the file from disk) the hero of the label.
+  await page.getByRole("img", { name: "Photo 2" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Make hero photo" }).click();
+  await page.getByRole("button", { name: "Save label and bottle" }).click();
+  await expect(page).toHaveURL(/\/bottles\/\d+(\?.*)?$/, { timeout: 20_000 });
+  const rows = await query<{ file_path: string; is_hero: boolean }>((sql) => sql`
+    SELECT p.file_path, p.is_hero FROM expression_photos p JOIN expressions e ON e.id = p.expression_id WHERE e.name = ${name} ORDER BY p.sort_order`);
+  expect(rows).toHaveLength(2);
+  expect(rows.filter((row) => row.is_hero)).toHaveLength(1);
+  const widthOf = async (file: string) => (await sharp(path.join(UPLOADS, file)).metadata()).width;
+  const jpg = (await sharp(path.join(__dirname, "fixtures", "bottle.jpg")).metadata()).width;
+  expect(jpg).not.toBe((await sharp(png).metadata()).width);
+  expect(await widthOf(rows.find((row) => row.is_hero)!.file_path)).toBe(jpg);
+  const [label] = await query<{ photo_path: string }>((sql) => sql`SELECT photo_path FROM expressions WHERE name = ${name}`);
+  expect(label?.photo_path).toBe(rows.find((row) => row.is_hero)!.file_path);
+  const [bottle] = await query<{ images: number }>((sql) => sql`SELECT count(*)::int AS images FROM bottle_images bi JOIN bottles b ON b.id = bi.bottle_id JOIN expressions e ON e.id = b.expression_id WHERE e.name = ${name}`);
+  expect(bottle?.images).toBe(0);
+});
+
+test("on a new label, one photo moved to the bottle goes to the bottle and the other to the label", async ({ page }) => {
+  const name = `Split photos ${stamp()}`;
+  await newLabel(page, name);
+  await paste(page, { image: true });
+  await paste(page, { image: true });
+  await page.getByRole("img", { name: "Photo 2" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: /Attach to this bottle only/ }).click();
+  await expect(page.getByText("label", { exact: true })).toHaveCount(1);
+  await expect(page.getByText("bottle", { exact: true })).toHaveCount(1);
+  await page.getByRole("button", { name: "Save label and bottle" }).click();
+  await expect(page).toHaveURL(/\/bottles\/\d+(\?.*)?$/, { timeout: 20_000 });
+  const [labelRow] = await query<{ photos: number }>((sql) => sql`SELECT count(*)::int AS photos FROM expression_photos p JOIN expressions e ON e.id = p.expression_id WHERE e.name = ${name}`);
+  const [bottleRow] = await query<{ images: number }>((sql) => sql`SELECT count(*)::int AS images FROM bottle_images bi JOIN bottles b ON b.id = bi.bottle_id JOIN expressions e ON e.id = b.expression_id WHERE e.name = ${name}`);
+  expect(labelRow?.photos).toBe(1);
+  expect(bottleRow?.images).toBe(1);
 });
 
 test("a chosen label: the first photo is for this bottle, and a failed upload still saves the bottle", async ({ page }) => {

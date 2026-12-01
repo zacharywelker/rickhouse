@@ -38,9 +38,10 @@ describe("LabelPhotoControls markup", () => {
     expect(html).not.toContain("Remove");
   });
 
-  it("offers Replace and Remove for a label with a photo", () => {
+  it("offers Add and Remove for a label with a photo", () => {
     const html = renderToStaticMarkup(<LabelPhotoControls expressionId={7} hasPhoto />);
-    expect(html).toContain("Replace photo");
+    expect(html).toContain("Add photo");
+    expect(html).not.toContain("Replace photo");
     expect(html).toContain("Remove");
   });
 

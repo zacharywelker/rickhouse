@@ -111,7 +111,7 @@ export const LabelPhotoControls = React.forwardRef<LabelPhotoControlsHandle, Pro
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => inputRef.current?.click()}>
           {busy ? <Loader2 className="size-4 animate-spin" /> : null}
-          {hasPhoto ? "Replace photo" : "Add photo"}
+          Add photo
         </Button>
         <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setLinking((on) => !on)}>
           From a link
