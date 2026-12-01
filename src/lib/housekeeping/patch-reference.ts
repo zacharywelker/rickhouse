@@ -1,4 +1,6 @@
 import "server-only";
+import { sql } from "drizzle-orm";
+import { db } from "@/db";
 import { RESOURCES, type SaveOutcome } from "@/lib/admin/registry";
 import { mapDbError, pgCode } from "@/lib/db-errors";
 import type { MissingTab } from "./missing-rules";
@@ -11,9 +13,27 @@ import type { MissingTab } from "./missing-rules";
  * blank everything it left out. This loads the row the way the edit form does (`list` gives each row's `values`, keyed
  * by form field), turns them back into what a form posts, overlays the changes, and saves that.
  *
+ * The admin save is the form's, so it applies the form's own rules to the whole row, not only to the fixed field: a
+ * Scotch region is cleared on a US distillery, a DSP number on a Mexican one, and a place is re-spelled the way the form
+ * spells it. A fix therefore never leaves a row in a state the admin form would not have saved.
+ *
  * One `list` per save: an owner's distilleries, finishes or stores are hundreds, not millions. ponytail: a per-row
  * loader if a very large account makes a run of fixes slow.
  */
+
+/**
+ * One fix at a time per record. A fix checks the record still lacks the field, loads the whole row and saves it back, so
+ * two fixes of the same record (two tabs, or two pills) running together would each save the row as it was when they
+ * loaded it, and the second would put back what the first just filled in. An advisory lock held for the whole fix makes
+ * the second wait and then load the first's result. It does not stop an admin form edit landing in between, which is a
+ * much smaller window. ponytail: a row-level lock inside one transaction if that ever matters.
+ */
+export async function withRecordLock<T>(tab: MissingTab, id: number, run: () => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`missing:${tab}:${id}`}, 0))`);
+    return run();
+  });
+}
 
 type Posted = Record<string, string>;
 

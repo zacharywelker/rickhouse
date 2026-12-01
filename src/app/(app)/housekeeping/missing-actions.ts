@@ -7,7 +7,7 @@ import { FINISH_TYPES } from "@/db/schema";
 import { dismiss } from "@/lib/housekeeping/dismissals";
 import { missingBelongsTo, missingScope, stillLacking } from "@/lib/housekeeping/missing-queries";
 import { MISSING_TABS, fieldsOf, registryKind, type MissingField, type MissingTab } from "@/lib/housekeeping/missing-rules";
-import { patchReference } from "@/lib/housekeeping/patch-reference";
+import { patchReference, withRecordLock } from "@/lib/housekeeping/patch-reference";
 
 const tabOf = (value: unknown): MissingTab | null => (typeof value === "string" ? (MISSING_TABS.find((tab) => tab === value) ?? null) : null);
 const idOf = (value: unknown): number | null => (typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null);
@@ -19,6 +19,14 @@ const tidyName = (name: unknown) => (typeof name === "string" ? name : "").repla
 const text = (value: unknown, max: number): string | null => {
   const trimmed = typeof value === "string" ? value.trim() : "";
   return trimmed.length <= max ? trimmed : null;
+};
+
+/** The form fields each pill edits, so an error about any other field can say it is not fixable here. */
+const OWN_FIELDS: Record<string, readonly string[]> = {
+  "distilleries:location": ["city", "state", "country"],
+  "stores:location": ["city", "state", "country", "isOnline"],
+  "distilleries:registry": ["dspNumber", "nomNumber"],
+  "finishes:type": ["finishType"],
 };
 
 /** The form fields a fix writes, from what the row sent; or the reason it cannot. Only the pill's own fields get through. */
@@ -67,14 +75,21 @@ export async function fixMissingAction(input: { tab: string; field: string; id: 
 
   try {
     if (!(await missingBelongsTo(user.id, tab, id))) return GONE;
-    const lacking = await stillLacking(user.id, tab, field, id);
-    if (!lacking) return FILLED;
-    const planned = changesFor(tab, field, values, lacking.country);
-    if ("error" in planned) return { ok: false, error: planned.error };
-    const saved = await patchReference(user.id, tab, id, planned.changes);
-    if (!saved.ok) return { ok: false, error: saved.error };
-    revalidatePath("/housekeeping");
-    return { ok: true, message: `Saved “${tidyName(input.name)}”.` };
+    // The check, the load and the save happen one fix at a time for this record, so a second tab sees the first's result.
+    return await withRecordLock(tab, id, async (): Promise<ActionResult> => {
+      const lacking = await stillLacking(user.id, tab, field, id);
+      if (!lacking) return FILLED;
+      const planned = changesFor(tab, field, values, lacking.country);
+      if ("error" in planned) return { ok: false, error: planned.error };
+      const saved = await patchReference(user.id, tab, id, planned.changes);
+      if (!saved.ok) {
+        // The save validates the whole record. A problem in a field this page does not edit cannot be fixed from here.
+        const outside = Object.keys(saved.fieldErrors ?? {}).filter((name) => !OWN_FIELDS[`${tab}:${field}`]?.includes(name));
+        return { ok: false, error: outside.length > 0 ? `${saved.error} (That is in the ${outside.join(", ")} field, which this page does not edit: correct it in Admin first.)` : saved.error };
+      }
+      revalidatePath("/housekeeping");
+      return { ok: true, message: `Saved “${tidyName(input.name)}”.` };
+    });
   } catch (error) {
     console.error("[housekeeping] filling in a missing detail failed", error);
     return { ok: false, error: "That did not save. Try again." };

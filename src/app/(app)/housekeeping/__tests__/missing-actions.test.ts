@@ -12,9 +12,11 @@ vi.mock("@/lib/housekeeping/missing-queries", () => ({
   stillLacking: (...args: unknown[]) => stillLacking(...args),
   missingScope: (tab: string, field: string) => `missing:${tab}:${field}`,
 }));
-const patchReference = vi.fn(async (..._args: unknown[]) => ({ ok: true }) as { ok: boolean; error?: string });
+const patchReference = vi.fn(async (..._args: unknown[]) => ({ ok: true }) as { ok: boolean; error?: string; fieldErrors?: Record<string, string> });
 vi.mock("@/lib/housekeeping/patch-reference", () => ({
   patchReference: (...args: unknown[]) => patchReference(...args),
+  // The lock only matters against a real database; here the work just runs.
+  withRecordLock: (_tab: string, _id: number, run: () => Promise<unknown>) => run(),
 }));
 const dismiss = vi.fn(async (..._args: unknown[]) => {});
 vi.mock("@/lib/housekeeping/dismissals", () => ({ dismiss: (...args: unknown[]) => dismiss(...args) }));
@@ -254,5 +256,15 @@ describe("leaveBlankAction", () => {
     expect(result).toMatchObject({ ok: false });
     expect((result as { error: string }).error).toMatch(/city or a state/);
     expect(patchReference).not.toHaveBeenCalled();
+  });
+
+  it("says so when the save is refused over a field this page does not edit, and passes on a problem in its own field as it is", async () => {
+    patchReference.mockResolvedValueOnce({ ok: false, error: "Must start with http:// or https://", fieldErrors: { url: "Must start with http:// or https://" } });
+    const outside = await fixMissingAction({ tab: "stores", field: "location", id: 7, values: { city: "Chicago", state: "IL" } });
+    expect(outside).toMatchObject({ ok: false });
+    expect((outside as { error: string }).error).toMatch(/url field.*Admin/);
+    patchReference.mockResolvedValueOnce({ ok: false, error: "Keep this under 80 characters.", fieldErrors: { city: "Keep this under 80 characters." } });
+    const own = await fixMissingAction({ tab: "stores", field: "location", id: 7, values: { city: "Chicago", state: "IL" } });
+    expect(own).toEqual({ ok: false, error: "Keep this under 80 characters." });
   });
 });

@@ -28,13 +28,18 @@ export function MissingRowView({ tab, field, row }: { tab: MissingTab; field: Mi
   const kind = tab === "distilleries" && field === "registry" ? registryKind(row.country) : null;
 
   /** The first box of the row below, found now: the refresh that follows a save removes this row but not that one. */
-  const nextBox = () => rowRef.current?.nextElementSibling?.querySelector<HTMLElement>("input, select") ?? null;
+  const nextBox = () =>
+    rowRef.current?.nextElementSibling?.querySelector<HTMLElement>("input, select") ??
+    // The last row: keep focus in the section, on its heading, instead of letting it fall to the page when the row leaves.
+    rowRef.current?.closest("section")?.querySelector<HTMLElement>("h2") ??
+    null;
 
   const report = React.useCallback(
     (result: ActionResult, next: HTMLElement | null) => {
       if (result.ok) {
         setError(null);
         if (result.message) add(result.message);
+        if (next && !next.matches("input, select")) next.tabIndex = -1;
         next?.focus();
       } else {
         setError(result.error);
@@ -79,12 +84,12 @@ export function MissingRowView({ tab, field, row }: { tab: MissingTab; field: Mi
       >
         {field === "location" && place ? (
           <>
-            <Input name="city" aria-label={`City for ${row.name}`} placeholder="City" autoComplete="off" className="h-8 w-36 text-sm" />
-            <Input name="state" aria-label={`State for ${row.name}`} placeholder="State" autoComplete="off" className="h-8 w-28 text-sm" />
+            <Input name="city" aria-label={`City for ${row.name}`} placeholder="City" autoComplete="off" aria-describedby={error ? `${key}-error` : undefined} className="h-8 w-36 text-sm" />
+            <Input name="state" aria-label={`State for ${row.name}`} placeholder="State" autoComplete="off" aria-describedby={error ? `${key}-error` : undefined} className="h-8 w-28 text-sm" />
           </>
         ) : null}
         {field === "registry" && kind ? (
-          <Input name="number" aria-label={`${kind} number for ${row.name}`} placeholder={`${kind} number`} autoComplete="off" className="h-8 w-44 text-sm tabular-nums" />
+          <Input name="number" aria-label={`${kind} number for ${row.name}`} placeholder={`${kind} number`} autoComplete="off" aria-describedby={error ? `${key}-error` : undefined} className="h-8 w-44 text-sm tabular-nums" />
         ) : null}
         {field === "type" ? (
           <select
@@ -92,6 +97,14 @@ export function MissingRowView({ tab, field, row }: { tab: MissingTab; field: Mi
             name="finishType"
             aria-label={`Type for ${row.name}`}
             defaultValue=""
+            aria-describedby={error ? `${key}-error` : undefined}
+            // Enter does not submit from a select by itself; a chosen type plus Enter saves, like every other row.
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && event.currentTarget.value) {
+                event.preventDefault();
+                event.currentTarget.form?.requestSubmit();
+              }
+            }}
             className="h-8 border border-border bg-transparent px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <option value="" disabled>
@@ -117,7 +130,7 @@ export function MissingRowView({ tab, field, row }: { tab: MissingTab; field: Mi
         </Button>
       </form>
       {error ? (
-        <p role="alert" className="text-sm text-destructive sm:col-span-2">
+        <p id={`${key}-error`} role="alert" className="text-sm text-destructive sm:col-span-2">
           {error}
         </p>
       ) : null}

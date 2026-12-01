@@ -213,6 +213,31 @@ describe.skipIf(!url)("missing details of reference data against a real database
       expect((await db.select().from(distilleries).where(eq(distilleries.id, placeholder.id)))[0]!.disclosure).toBe("undisclosed");
     });
 
+    it("two fixes of one record at once both land, under the record lock", async () => {
+      // The Location pill in one tab and the DSP pill in another: each loads the whole row and saves it back.
+      const before = await distillery({ notes: "Race" });
+      const [a, b] = await Promise.all([
+        p.withRecordLock("distilleries", before.id, () => p.patchReference(owner, "distilleries", before.id, { city: "Bardstown", state: "Kentucky" })),
+        p.withRecordLock("distilleries", before.id, () => p.patchReference(owner, "distilleries", before.id, { dspNumber: "DSP-KY-5" })),
+      ]);
+      expect([a, b]).toEqual([{ ok: true }, { ok: true }]);
+      expect((await db.select().from(distilleries).where(eq(distilleries.id, before.id)))[0]).toMatchObject({ city: "Bardstown", state: "Kentucky", dspNumber: "DSP-KY-5", notes: "Race" });
+    });
+
+    it("a fix applies the admin form's own rules to the whole row: a stray region on a US distillery is cleared", async () => {
+      const stray = await distillery({ city: "Bardstown", region: "Speyside" });
+      expect(await listed("distilleries", "location")).not.toContain(stray.name); // a region counts as a place today
+      expect(await p.patchReference(owner, "distilleries", stray.id, { dspNumber: "DSP-KY-6" })).toEqual({ ok: true });
+      expect((await db.select().from(distilleries).where(eq(distilleries.id, stray.id)))[0]).toMatchObject({ region: null, dspNumber: "DSP-KY-6", city: "Bardstown" });
+    });
+
+    it("a record the form would refuse over another field reports that field", async () => {
+      const bad = await store({ url: "not-a-link" });
+      const result = await p.patchReference(owner, "stores", bad.id, { city: "Chicago" });
+      expect(result).toMatchObject({ ok: false, fieldErrors: { url: expect.any(String) } });
+      expect((await db.select().from(stores).where(eq(stores.id, bad.id)))[0]!.city).toBeNull();
+    });
+
     it("a finish's type changes and its notes stay", async () => {
       const before = await finish({ notes: "Toasted" });
       expect(await p.patchReference(owner, "finishes", before.id, { finishType: "wine" })).toEqual({ ok: true });

@@ -84,6 +84,17 @@ test("choosing a finish type keeps its notes, and Leave as Other stops listing i
   expect(await missingRow("finishes", "Ms Fin 2")).toMatchObject({ finish_type: "other" });
 });
 
+test("Enter on the finish type picker saves the row, like every other box", async ({ page }) => {
+  await page.goto(`/housekeeping?mt=finishes&${ALL}`);
+  const fin3 = row(page, "Ms Fin 3", /type not set/);
+  const picker = fin3.getByLabel("Type for Ms Fin 3");
+  await picker.focus();
+  await picker.selectOption("beer");
+  await page.keyboard.press("Enter");
+  await expect(notice(page, /Saved “Ms Fin 3”/)).toBeVisible();
+  expect(await missingRow("finishes", "Ms Fin 3")).toMatchObject({ finish_type: "beer" });
+});
+
 test("a store's place keeps its link and notes, and It's online takes it off the list", async ({ page }) => {
   await page.goto(`/housekeeping?mt=stores&${ALL}`);
   const store1 = row(page, "Ms Store 1", /no location/);
