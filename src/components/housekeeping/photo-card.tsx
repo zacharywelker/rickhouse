@@ -4,9 +4,7 @@ import * as React from "react";
 import Image from "next/image";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { undoBarrelPhotoAction } from "@/app/(app)/housekeeping/photo-actions";
-import { removeLabelPhotoAction } from "@/app/(app)/expressions/photo-actions";
-import { removeReleasePhotoAction } from "@/app/(app)/expressions/release-actions";
+import { undoBarrelPhotoAction, undoPhotoAction } from "@/app/(app)/housekeeping/photo-actions";
 import { LabelPhotoControls, type LabelPhotoControlsHandle } from "@/components/expressions/label-photo-controls";
 import { useSavedCount } from "@/components/housekeeping/saved-count";
 import { Polaroid } from "@/components/ui/polaroid";
@@ -51,22 +49,29 @@ export function PhotoCard({ item }: { item: MissingPhoto }) {
   async function undo() {
     if (!saved || undoing) return;
     setUndoing(true);
-    const result =
-      target.kind === "barrel"
-        ? saved.imageId === undefined
-          ? ({ ok: false, error: "That photo can't be undone from here." } as const)
-          : await undoBarrelPhotoAction(saved.imageId, saved.labelCopyThumb)
-        : target.kind === "vintage"
-          ? await removeReleasePhotoAction(target.vintageId)
-          : await removeLabelPhotoAction(target.expressionId);
-    setUndoing(false);
-    if (!result.ok) {
-      setNotice(result.error);
-      return;
+    try {
+      const thumb = saved.photoThumb;
+      const result =
+        target.kind === "barrel"
+          ? saved.imageId === undefined
+            ? ({ ok: false, error: "That photo can't be undone from here." } as const)
+            : await undoBarrelPhotoAction(saved.imageId, saved.labelCopyThumb)
+          : !thumb
+            ? ({ ok: false, error: "That photo can't be undone from here." } as const)
+            : await undoPhotoAction(target.kind === "vintage" ? { kind: "vintage", vintageId: target.vintageId } : { kind: "label", expressionId: target.expressionId }, thumb);
+      if (!result.ok) {
+        setNotice(result.error);
+        return;
+      }
+      setNotice(null);
+      setSaved(null);
+      unmarkSaved();
+    } catch {
+      // A rejected request (offline, a server error) leaves the card as it was, with Undo ready to try again.
+      setNotice("Undo did not go through. Try again.");
+    } finally {
+      setUndoing(false);
     }
-    setNotice(null);
-    setSaved(null);
-    unmarkSaved();
   }
   return (
     <div
