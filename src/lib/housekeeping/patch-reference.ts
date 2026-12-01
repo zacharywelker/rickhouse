@@ -1,8 +1,8 @@
 import "server-only";
-import { sql } from "drizzle-orm";
-import { db } from "@/db";
+import postgres from "postgres";
 import { RESOURCES, type SaveOutcome } from "@/lib/admin/registry";
 import { mapDbError, pgCode } from "@/lib/db-errors";
+import { env } from "@/lib/env";
 import type { MissingTab } from "./missing-rules";
 
 /**
@@ -27,16 +27,29 @@ import type { MissingTab } from "./missing-rules";
  * loaded it, and the second would put back what the first just filled in. An advisory lock held for the whole fix makes
  * the second wait and then load the first's result. It does not stop an admin form edit landing in between, which is a
  * much smaller window. ponytail: a row-level lock inside one transaction if that ever matters.
+ *
+ * The lock is taken on a small pool of its own, never the app's. A lock holder that took its connection from the main
+ * pool would then need a second one for the work, and enough of them at once (the pool is ten) would each wait for a
+ * connection another was holding: the whole app stops. Lock holders on their own pool wait only for each other, and none
+ * of them holds anything the work needs.
  */
+const globalForLock = globalThis as unknown as { __rickhouseLockSql?: ReturnType<typeof postgres> };
+
+function lockClient() {
+  if (!globalForLock.__rickhouseLockSql) {
+    globalForLock.__rickhouseLockSql = postgres(env().DATABASE_URL, { max: 4, idle_timeout: 20, connect_timeout: 10, onnotice: () => {} });
+  }
+  return globalForLock.__rickhouseLockSql;
+}
+
 export async function withRecordLock<T>(tab: MissingTab, id: number, run: () => Promise<T>, waitFor = "5s"): Promise<T> {
   try {
-    return await db.transaction(async (tx) => {
-      // The lock holds a pooled connection while the fix uses others, so a waiter gives up after a few seconds rather than
-      // sitting on a connection (many waiters on one record could otherwise use the pool up).
-      await tx.execute(sql`select set_config('lock_timeout', ${waitFor}, true)`);
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`missing:${tab}:${id}`}, 0))`);
+    return (await lockClient().begin(async (tx) => {
+      // A waiter on the same record gives up after a few seconds instead of waiting for ever.
+      await tx`select set_config('lock_timeout', ${waitFor}, true)`;
+      await tx`select pg_advisory_xact_lock(hashtextextended(${`missing:${tab}:${id}`}, 0))`;
       return await run();
-    });
+    })) as T;
   } catch (error: unknown) {
     if (pgCode(error) === "55P03") throw new RecordBusy();
     throw error;

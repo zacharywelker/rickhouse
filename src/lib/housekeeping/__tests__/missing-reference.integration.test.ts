@@ -224,6 +224,18 @@ describe.skipIf(!url)("missing details of reference data against a real database
       expect((await db.select().from(distilleries).where(eq(distilleries.id, before.id)))[0]).toMatchObject({ city: "Bardstown", state: "Kentucky", dspNumber: "DSP-KY-5", notes: "Race" });
     });
 
+    it("many fixes at once do not use the app's connection pool up (the lock has a pool of its own)", { timeout: 20_000 }, async () => {
+      // Twenty fixes of different records, each needing the main pool for its work while it holds its lock: with the
+      // lock taken from the main pool (ten connections) they would all hold one and wait for another, for ever.
+      const targets = await Promise.all(Array.from({ length: 20 }, () => distillery()));
+      const results = await Promise.all(
+        targets.map((target) =>
+          p.withRecordLock("distilleries", target.id, async () => (await db.select({ id: distilleries.id }).from(distilleries).where(eq(distilleries.id, target.id))).length),
+        ),
+      );
+      expect(results).toEqual(Array(20).fill(1));
+    });
+
     it("a fix that cannot get the record lock gives up with RecordBusy instead of waiting for ever", async () => {
       const target = await distillery();
       const holder = p.withRecordLock("distilleries", target.id, () => new Promise((resolve) => setTimeout(resolve, 1200)));
