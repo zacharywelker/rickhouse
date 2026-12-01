@@ -15,7 +15,7 @@ import { pageWindow } from "@/lib/housekeeping/photo-params";
 import type { PageState } from "@/lib/housekeeping/page-state";
 import type { TtbRow } from "@/lib/housekeeping/ttb-queries";
 
-const state: PageState = { tab: "labels", per: 8, offset: 0, dup: null, ttbOffset: 0, ttbPer: 8 };
+const state: PageState = { tab: "labels", per: 8, offset: 0, dup: null, ttbOffset: 0, ttbPer: 8, missingTab: "distilleries", missingField: "location", missingOffset: 0, missingPer: 8 };
 const rows: TtbRow[] = [
   { expressionId: 1, name: "Four Roses Single Barrel", brandName: "Four Roses", meta: "Bourbon · 1 bottle" },
   { expressionId: 2, name: "Hibiki Harmony", brandName: "Hibiki", meta: "Japanese whiskey · 2 bottles" },

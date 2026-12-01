@@ -7,7 +7,7 @@ import { WindowPager } from "../window-pager";
 import { pageWindow } from "@/lib/housekeeping/photo-params";
 import type { PageState } from "@/lib/housekeeping/page-state";
 
-const state: PageState = { tab: "barrels", per: 12, offset: 5, dup: "stores", ttbOffset: 8, ttbPer: 8 };
+const state: PageState = { tab: "barrels", per: 12, offset: 5, dup: "stores", ttbOffset: 8, ttbPer: 8, missingTab: "distilleries", missingField: "location", missingOffset: 0, missingPer: 8 };
 
 describe("WindowPager", () => {
   it("shows the range, and moves only the TTB window, keeping the other sections' places", () => {

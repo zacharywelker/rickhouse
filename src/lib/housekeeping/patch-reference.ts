@@ -1,0 +1,56 @@
+import "server-only";
+import { RESOURCES, type SaveOutcome } from "@/lib/admin/registry";
+import { mapDbError, pgCode } from "@/lib/db-errors";
+import type { MissingTab } from "./missing-rules";
+
+/**
+ * Changes some fields of a distillery, finish or store and leaves the rest as they were, through the admin form's own
+ * save (so validation, normalisation, slugs and other names stay in one place).
+ *
+ * The admin save writes the whole row from a full form, and an absent field becomes null, so a partial payload would
+ * blank everything it left out. This loads the row the way the edit form does (`list` gives each row's `values`, keyed
+ * by form field), turns them back into what a form posts, overlays the changes, and saves that.
+ *
+ * One `list` per save: an owner's distilleries, finishes or stores are hundreds, not millions. ponytail: a per-row
+ * loader if a very large account makes a run of fixes slow.
+ */
+
+type Posted = Record<string, string>;
+
+/** What a form posts for a loaded value: blank for none, "on" for a ticked box, nothing for an unticked one. */
+function posted(values: Record<string, string | number | boolean | null | undefined>): Posted {
+  const out: Posted = {};
+  for (const [name, value] of Object.entries(values)) {
+    if (value === true) out[name] = "on";
+    else if (value === false) continue;
+    else out[name] = value === null || value === undefined ? "" : String(value);
+  }
+  return out;
+}
+
+export type ReferenceOutcome = { ok: true } | { ok: false; error: string; fieldErrors?: Record<string, string> };
+
+export async function patchReference(ownerId: number, tab: MissingTab, id: number, changes: Record<string, string | boolean>): Promise<ReferenceOutcome> {
+  const config = RESOURCES[tab];
+  const row = (await config.list(ownerId)).find((item) => item.id === id);
+  if (!row) return { ok: false, error: "That no longer exists." };
+  if (row.locked) return { ok: false, error: row.locked.reason };
+  const raw: Posted = posted(row.values as Parameters<typeof posted>[0]);
+  for (const [name, value] of Object.entries(changes)) {
+    if (value === true) raw[name] = "on";
+    else if (value === false) delete raw[name];
+    else raw[name] = value;
+  }
+  let outcome: SaveOutcome;
+  try {
+    outcome = await config.save(raw, id, ownerId);
+  } catch (error: unknown) {
+    // A store is unique by name and place: this place is another store's, so these two are the same store.
+    if (tab === "stores" && pgCode(error) === "23505") {
+      return { ok: false, error: "You already have a store with that name in that place. They look like the same store: merge them under Duplicates › Stores." };
+    }
+    const mapped = mapDbError(error, { singular: config.singular });
+    return mapped.ok ? { ok: false, error: "That did not save. Try again." } : { ok: false, error: mapped.error };
+  }
+  return outcome.ok ? { ok: true } : { ok: false, error: outcome.error, ...(outcome.fieldErrors ? { fieldErrors: outcome.fieldErrors } : {}) };
+}
