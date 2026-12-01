@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { bottles, distilleries, expressionDistilleries, expressionFinishes, finishes, stores } from "@/db/schema";
 import { HOME_COUNTRY } from "@/lib/places";
 import { listDismissed } from "./dismissals";
+import { bottleGapIds, bottleRows, labelGapIds, labelRows, recordBelongsTo, type BottleField, type LabelField } from "./missing-record-queries";
 import { MISSING_FIELDS, MISSING_TABS, missingKey, missingScope, type MissingField, type MissingTab } from "./missing-rules";
 
 export { missingKey, missingScope };
@@ -21,7 +22,17 @@ export type MissingRow = {
   meta: string;
   /** Distilleries only: the country, which decides whether DSP or NOM is asked for. */
   country: string | null;
+  /** Bottles only: how it was acquired, which decides whether "It was a gift" is offered. */
+  acquisition?: string | null;
+  /** Labels, age pill: which age boxes the label has. */
+  age?: { years: boolean; months: boolean; nas: boolean };
 };
+
+/** The tabs read from their own tables by a SQL predicate; labels and bottles have id queues of their own (missing-record-queries). */
+type RefTab = "distilleries" | "finishes" | "stores";
+const isRecordTab = (tab: MissingTab): tab is "labels" | "bottles" => tab === "labels" || tab === "bottles";
+const gapIds = (ownerId: number, tab: "labels" | "bottles", field: MissingField): Promise<number[]> =>
+  tab === "labels" ? labelGapIds(ownerId, field as LabelField) : bottleGapIds(ownerId, field as BottleField);
 
 /** No text at all: null, empty or spaces. */
 const blank = (column: AnyColumn): SQL => sql`coalesce(btrim(${column}), '') = ''`;
@@ -33,7 +44,7 @@ const blank = (column: AnyColumn): SQL => sql`coalesce(btrim(${column}), '') = '
  * Finishes: the type column is required and defaults to "other", so "missing" means "other". Stores: a store that is
  * online has no place to give.
  */
-function lacking(ownerId: number, tab: MissingTab, field: MissingField): SQL | undefined {
+function lacking(ownerId: number, tab: RefTab, field: MissingField): SQL | undefined {
   switch (`${tab}:${field}`) {
     case "distilleries:location":
       return and(
@@ -62,7 +73,7 @@ function lacking(ownerId: number, tab: MissingTab, field: MissingField): SQL | u
 const idsOf = (rows: Array<{ id: number }>) => rows.map((row) => row.id);
 
 /** The ids the owner marked "Leave blank" for this pill. */
-async function skipped(ownerId: number, tab: MissingTab, field: MissingField): Promise<number[]> {
+async function skipped(ownerId: number, tab: RefTab, field: MissingField): Promise<number[]> {
   return [...(await listDismissed(ownerId, missingScope(tab, field)))].map(Number).filter((id) => Number.isSafeInteger(id));
 }
 
@@ -73,7 +84,7 @@ const SOURCE = {
   stores: { table: stores, id: stores.id, name: stores.name },
 } as const;
 
-async function whereOf(ownerId: number, tab: MissingTab, field: MissingField): Promise<SQL | undefined> {
+async function whereOf(ownerId: number, tab: RefTab, field: MissingField): Promise<SQL | undefined> {
   const rule = lacking(ownerId, tab, field);
   const skip = await skipped(ownerId, tab, field);
   return skip.length > 0 ? and(rule, notInArray(SOURCE[tab].id, skip)) : rule;
@@ -84,15 +95,25 @@ async function whereOf(ownerId: number, tab: MissingTab, field: MissingField): P
  * under it, so a distillery missing a place and a number counts once on its tab and once under each pill.
  */
 export async function countMissing(ownerId: number): Promise<Record<string, number>> {
+  // Labels and bottles: each pill is an id queue, so a pill's count is its length and a tab's is the size of the union.
+  const records = await Promise.all(
+    MISSING_TABS.filter(isRecordTab).map(async (tab) => {
+      const queues = await Promise.all((MISSING_FIELDS[tab] as readonly MissingField[]).map(async (field) => [field, await gapIds(ownerId, tab, field)] as const));
+      return [
+        [tab, new Set(queues.flatMap(([, ids]) => ids)).size] as const,
+        ...queues.map(([field, ids]) => [missingKey(tab, field), ids.length] as const),
+      ];
+    }),
+  );
   const tabs = await Promise.all(
-    MISSING_TABS.map(async (tab) => {
+    MISSING_TABS.filter((tab): tab is RefTab => !isRecordTab(tab)).map(async (tab) => {
       const wheres = await Promise.all((MISSING_FIELDS[tab] as readonly MissingField[]).map((field) => whereOf(ownerId, tab, field)));
       const [row] = await db.select({ n: count() }).from(SOURCE[tab].table).where(wheres.length === 1 ? wheres[0] : or(...wheres));
       return [tab, row?.n ?? 0] as const;
     }),
   );
   const entries = await Promise.all(
-    MISSING_TABS.flatMap((tab) =>
+    MISSING_TABS.filter((tab): tab is RefTab => !isRecordTab(tab)).flatMap((tab) =>
       (MISSING_FIELDS[tab] as readonly MissingField[]).map(async (field) => {
         const [row] = await db
           .select({ n: count() })
@@ -102,13 +123,18 @@ export async function countMissing(ownerId: number): Promise<Record<string, numb
       }),
     ),
   );
-  return { ...Object.fromEntries(entries), ...Object.fromEntries(tabs) };
+  return { ...Object.fromEntries(entries), ...Object.fromEntries(tabs), ...Object.fromEntries(records.flat()) };
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** One window of a pill's rows, by name, with how much each is used (grouped queries for just this page). */
 export async function listMissing(ownerId: number, tab: MissingTab, field: MissingField, offset: number, limit: number): Promise<MissingRow[]> {
+  if (isRecordTab(tab)) {
+    const page = (await gapIds(ownerId, tab, field)).slice(offset, offset + limit);
+    const rows = tab === "labels" ? await labelRows(ownerId, page, field as LabelField) : await bottleRows(ownerId, page);
+    return rows.map((row) => ({ ...row, country: null }));
+  }
   const where = await whereOf(ownerId, tab, field);
   switch (tab) {
     case "distilleries": {
@@ -151,6 +177,7 @@ async function usesOf(ids: number[], load: (ids: number[]) => Promise<Array<{ id
 
 /** Whether the record belongs to the owner and is in the tab's table (an action checks this before it saves anything). */
 export async function missingBelongsTo(ownerId: number, tab: MissingTab, id: number): Promise<boolean> {
+  if (isRecordTab(tab)) return recordBelongsTo(ownerId, tab, id);
   const source = SOURCE[tab];
   const owner = tab === "distilleries" ? distilleries.ownerId : tab === "finishes" ? finishes.ownerId : stores.ownerId;
   const [row] = await db.select({ id: source.id }).from(source.table).where(and(eq(source.id, id), eq(owner, ownerId))).limit(1);
@@ -163,6 +190,7 @@ export async function missingBelongsTo(ownerId: number, tab: MissingTab, id: num
  * entered since.
  */
 export async function stillLacking(ownerId: number, tab: MissingTab, field: MissingField, id: number): Promise<{ country: string | null } | null> {
+  if (isRecordTab(tab)) return (await gapIds(ownerId, tab, field)).includes(id) ? { country: null } : null;
   const where = and(await whereOf(ownerId, tab, field), eq(SOURCE[tab].id, id));
   if (tab === "distilleries") {
     const [row] = await db.select({ country: distilleries.country }).from(distilleries).where(where).limit(1);

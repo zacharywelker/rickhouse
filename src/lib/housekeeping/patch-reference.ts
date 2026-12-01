@@ -5,6 +5,9 @@ import { mapDbError, pgCode } from "@/lib/db-errors";
 import { env } from "@/lib/env";
 import type { MissingTab } from "./missing-rules";
 
+/** The tabs whose records are saved by the admin form: distilleries, finishes and stores. */
+export type ReferenceTab = Extract<MissingTab, "distilleries" | "finishes" | "stores">;
+
 /**
  * Changes some fields of a distillery, finish or store and leaves the rest as they were, through the admin form's own
  * save (so validation, normalisation, slugs and other names stay in one place).
@@ -78,7 +81,7 @@ function posted(values: Record<string, string | number | boolean | null | undefi
 
 export type ReferenceOutcome = { ok: true } | { ok: false; error: string; fieldErrors?: Record<string, string> };
 
-export async function patchReference(ownerId: number, tab: MissingTab, id: number, changes: Record<string, string | boolean>): Promise<ReferenceOutcome> {
+export async function patchReference(ownerId: number, tab: ReferenceTab, id: number, changes: Record<string, string | boolean>): Promise<ReferenceOutcome> {
   const config = RESOURCES[tab];
   const row = (await config.list(ownerId)).find((item) => item.id === id);
   if (!row) return { ok: false, error: "That no longer exists." };

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { defaultFieldOf, fieldsOf, parseMissing, registryKind } from "@/lib/housekeeping/missing-rules";
+import { MISSING_TABS, MISSING_TAB_LABELS, MISSING_FIELD_LABELS, defaultFieldOf, fieldsOf, missingKey, missingScope, parseMissing, registryKind } from "@/lib/housekeeping/missing-rules";
+
+import { pageHref, parsePageState } from "@/lib/housekeeping/page-state";
 
 const defaults = { missingTab: "distilleries", missingField: "location", missingOffset: 0, missingPer: 8 };
 
@@ -12,6 +14,8 @@ describe("parseMissing", () => {
     ["distilleries", "registry"],
     ["finishes", "type"],
     ["stores", "location"],
+    ["labels", "msrp"], ["labels", "proof"], ["labels", "age"],
+    ["bottles", "price"], ["bottles", "store"], ["bottles", "date"],
   ])("parses a fully set address for %s", (mt, mf) => {
     expect(parseMissing({ mt, mf, mo: "17", mp: "24" })).toEqual({ missingTab: mt, missingField: mf, missingOffset: 17, missingPer: 24 });
   });
@@ -21,6 +25,8 @@ describe("parseMissing", () => {
     ["finishes", "registry", "type"],
     ["stores", "registry", "location"],
     ["distilleries", "type", "location"],
+    ["labels", "store", "msrp"],
+    ["bottles", "age", "price"],
   ])("rejects %s field %s", (mt, mf, missingField) => {
     expect(parseMissing({ mt, mf })).toEqual({ ...defaults, missingTab: mt, missingField });
   });
@@ -32,6 +38,7 @@ describe("parseMissing", () => {
 
   it.each([
     ["distilleries", "location"], ["finishes", "type"], ["stores", "location"],
+    ["labels", "msrp"], ["bottles", "price"],
   ])("uses the first field of %s when absent or invalid", (mt, missingField) => {
     expect(parseMissing({ mt })).toEqual({ ...defaults, missingTab: mt, missingField });
     expect(parseMissing({ mt, mf: "unknown" })).toEqual({ ...defaults, missingTab: mt, missingField });
@@ -64,10 +71,22 @@ describe("parseMissing", () => {
 });
 
 describe("tab fields", () => {
+  it("keeps the tab order and display labels", () => {
+    expect(MISSING_TABS).toEqual(["distilleries", "finishes", "stores", "labels", "bottles"]);
+    expect(MISSING_TAB_LABELS.labels).toBe("Labels");
+    expect(MISSING_TAB_LABELS.bottles).toBe("Bottles");
+    expect(MISSING_FIELD_LABELS).toMatchObject({
+      msrp: "MSRP", proof: "Proof / ABV", age: "Age",
+      price: "Price paid", store: "Store", date: "Date acquired",
+    });
+  });
+
   it.each([
     ["distilleries", ["location", "registry"]],
     ["finishes", ["type"]],
     ["stores", ["location"]],
+    ["labels", ["msrp", "proof", "age"]],
+    ["bottles", ["price", "store", "date"]],
   ] as const)("provides the fields and default for %s", (tab, fields) => {
     expect(fieldsOf(tab)).toEqual(fields);
     expect(defaultFieldOf(tab)).toBe(fields[0]);
@@ -82,5 +101,20 @@ describe("registryKind", () => {
     ["Scotland", null], [null, null], [undefined, null], ["", null], ["   ", null],
   ] as const)("maps %s to %s", (country, expected) => {
     expect(registryKind(country)).toBe(expected);
+  });
+});
+
+describe("new missing tabs", () => {
+  it.each([
+    ["labels", "msrp"], ["labels", "proof"], ["labels", "age"],
+    ["bottles", "price"], ["bottles", "store"], ["bottles", "date"],
+  ] as const)("round-trips %s:%s through pageHref", (missingTab, missingField) => {
+    const state = { ...parsePageState({}), missingTab, missingField };
+    const fieldParam = missingField === defaultFieldOf(missingTab) ? "" : `&mf=${missingField}`;
+    const href = pageHref(state);
+    expect(href).toBe(`/housekeeping?tab=labels&per=8&mt=${missingTab}${fieldParam}`);
+    expect(parsePageState(Object.fromEntries(new URLSearchParams(href.split("?")[1])))).toEqual(state);
+    expect(missingScope(missingTab, missingField)).toBe(`missing:${missingTab}:${missingField}`);
+    expect(missingKey(missingTab, missingField)).toBe(`${missingTab}:${missingField}`);
   });
 });

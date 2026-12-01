@@ -9,6 +9,7 @@ import { DUPLICATE_KINDS } from "@/lib/housekeeping/duplicate-kinds";
 import { countDuplicatePairs, listDuplicatePairs } from "@/lib/housekeeping/duplicate-queries";
 import { previewMerge } from "@/lib/housekeeping/merge-reference";
 import { countMissing, listMissing } from "@/lib/housekeeping/missing-queries";
+import { storeOptions } from "@/lib/housekeeping/missing-record-queries";
 import { MISSING_TABS, missingKey } from "@/lib/housekeeping/missing-rules";
 import { parsePageState } from "@/lib/housekeeping/page-state";
 import { pageWindow } from "@/lib/housekeeping/photo-params";
@@ -59,6 +60,7 @@ export default async function HousekeepingPage({
   const missingTotal = missingCounts[missingKey(state.missingTab, state.missingField)] ?? 0;
   const missingWindow = pageWindow(missingTotal, state.missingPer, state.missingOffset);
   const missingRows = await listMissing(user.id, state.missingTab, state.missingField, missingWindow.offset, state.missingPer);
+  const stores = state.missingTab === "bottles" && state.missingField === "store" ? await storeOptions(user.id) : [];
   const missingWaiting = MISSING_TABS.reduce((sum, tab) => sum + (missingCounts[tab] ?? 0), 0);
 
   const photosText = waiting === 0 ? "Every label, barrel and vintage has a photo" : `${waiting} ${waiting === 1 ? "item is" : "items are"} waiting for a photo`;
@@ -78,7 +80,7 @@ export default async function HousekeepingPage({
       <PhotosSection state={state} counts={counts} items={items} window={window} />
       <DuplicatesSection kind={dup} counts={pairCounts} shown={shown} state={state} />
       <TtbSection state={state} total={ttbTotal} rows={ttbRows} window={ttbWindow} lookupEnabled={colaLookupEnabled()} />
-      <MissingSection state={state} counts={missingCounts} rows={missingRows} window={missingWindow} total={missingTotal} />
+      <MissingSection state={state} counts={missingCounts} rows={missingRows} window={missingWindow} total={missingTotal} stores={stores} />
     </div>
   );
 }
