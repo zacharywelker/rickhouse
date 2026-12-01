@@ -28,11 +28,26 @@ import type { MissingTab } from "./missing-rules";
  * the second wait and then load the first's result. It does not stop an admin form edit landing in between, which is a
  * much smaller window. ponytail: a row-level lock inside one transaction if that ever matters.
  */
-export async function withRecordLock<T>(tab: MissingTab, id: number, run: () => Promise<T>): Promise<T> {
-  return db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`missing:${tab}:${id}`}, 0))`);
-    return run();
-  });
+export async function withRecordLock<T>(tab: MissingTab, id: number, run: () => Promise<T>, waitFor = "5s"): Promise<T> {
+  try {
+    return await db.transaction(async (tx) => {
+      // The lock holds a pooled connection while the fix uses others, so a waiter gives up after a few seconds rather than
+      // sitting on a connection (many waiters on one record could otherwise use the pool up).
+      await tx.execute(sql`select set_config('lock_timeout', ${waitFor}, true)`);
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`missing:${tab}:${id}`}, 0))`);
+      return await run();
+    });
+  } catch (error: unknown) {
+    if (pgCode(error) === "55P03") throw new RecordBusy();
+    throw error;
+  }
+}
+
+/** Another fix of the same record is still running. */
+export class RecordBusy extends Error {
+  constructor() {
+    super("busy");
+  }
 }
 
 type Posted = Record<string, string>;

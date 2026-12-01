@@ -17,6 +17,7 @@ vi.mock("@/lib/housekeeping/patch-reference", () => ({
   patchReference: (...args: unknown[]) => patchReference(...args),
   // The lock only matters against a real database; here the work just runs.
   withRecordLock: (_tab: string, _id: number, run: () => Promise<unknown>) => run(),
+  RecordBusy: class RecordBusy extends Error {},
 }));
 const dismiss = vi.fn(async (..._args: unknown[]) => {});
 vi.mock("@/lib/housekeeping/dismissals", () => ({ dismiss: (...args: unknown[]) => dismiss(...args) }));
@@ -266,5 +267,16 @@ describe("leaveBlankAction", () => {
     patchReference.mockResolvedValueOnce({ ok: false, error: "Keep this under 80 characters.", fieldErrors: { city: "Keep this under 80 characters." } });
     const own = await fixMissingAction({ tab: "stores", field: "location", id: 7, values: { city: "Chicago", state: "IL" } });
     expect(own).toEqual({ ok: false, error: "Keep this under 80 characters." });
+  });
+
+  it("says the record is busy when another fix of it is still running, and saves nothing", async () => {
+    const { RecordBusy } = await import("@/lib/housekeeping/patch-reference");
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (patchReference as any).mockImplementationOnce(async () => {
+      throw new RecordBusy();
+    });
+    const result = await fixMissingAction({ tab: "finishes", field: "type", id: 7, values: { finishType: "wine" } });
+    expect(result).toEqual({ ok: false, error: "That record is being changed right now. Try again in a moment." });
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 });

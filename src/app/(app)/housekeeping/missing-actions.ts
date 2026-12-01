@@ -7,7 +7,7 @@ import { FINISH_TYPES } from "@/db/schema";
 import { dismiss } from "@/lib/housekeeping/dismissals";
 import { missingBelongsTo, missingScope, stillLacking } from "@/lib/housekeeping/missing-queries";
 import { MISSING_TABS, fieldsOf, registryKind, type MissingField, type MissingTab } from "@/lib/housekeeping/missing-rules";
-import { patchReference, withRecordLock } from "@/lib/housekeeping/patch-reference";
+import { patchReference, RecordBusy, withRecordLock } from "@/lib/housekeeping/patch-reference";
 
 const tabOf = (value: unknown): MissingTab | null => (typeof value === "string" ? (MISSING_TABS.find((tab) => tab === value) ?? null) : null);
 const idOf = (value: unknown): number | null => (typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null);
@@ -91,6 +91,7 @@ export async function fixMissingAction(input: { tab: string; field: string; id: 
       return { ok: true, message: `Saved “${tidyName(input.name)}”.` };
     });
   } catch (error) {
+    if (error instanceof RecordBusy) return { ok: false, error: "That record is being changed right now. Try again in a moment." };
     console.error("[housekeeping] filling in a missing detail failed", error);
     return { ok: false, error: "That did not save. Try again." };
   }

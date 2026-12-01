@@ -224,6 +224,16 @@ describe.skipIf(!url)("missing details of reference data against a real database
       expect((await db.select().from(distilleries).where(eq(distilleries.id, before.id)))[0]).toMatchObject({ city: "Bardstown", state: "Kentucky", dspNumber: "DSP-KY-5", notes: "Race" });
     });
 
+    it("a fix that cannot get the record lock gives up with RecordBusy instead of waiting for ever", async () => {
+      const target = await distillery();
+      const holder = p.withRecordLock("distilleries", target.id, () => new Promise((resolve) => setTimeout(resolve, 1200)));
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      await expect(p.withRecordLock("distilleries", target.id, async () => "never", "300ms")).rejects.toBeInstanceOf(p.RecordBusy);
+      await holder;
+      // Free again once the holder is done.
+      expect(await p.withRecordLock("distilleries", target.id, async () => "ok", "300ms")).toBe("ok");
+    });
+
     it("a fix applies the admin form's own rules to the whole row: a stray region on a US distillery is cleared", async () => {
       const stray = await distillery({ city: "Bardstown", region: "Speyside" });
       expect(await listed("distilleries", "location")).not.toContain(stray.name); // a region counts as a place today
