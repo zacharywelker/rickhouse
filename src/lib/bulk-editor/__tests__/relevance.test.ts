@@ -6,6 +6,7 @@ const whiskey: CategoryShape = { group: "whiskey", kind: "american" };
 const vodka: CategoryShape = { group: "vodka", kind: "vodka" };
 const tequila: CategoryShape = { group: "agave", kind: "tequila" };
 const rum: CategoryShape = { group: "rum", kind: "other" };
+const singleMalt: CategoryShape = { group: "whiskey", kind: "scotch", slug: "single-malt-scotch" };
 const gin: CategoryShape = { group: "gin", kind: "gin" };
 
 const fits = (category: CategoryShape) => new Set(SHEET_COLUMNS.filter((c) => columnFitsCategory(c, category)).map((c) => c.id));
@@ -23,6 +24,12 @@ describe("columnFitsCategory", () => {
     expect(fits(whiskey).has("tequilaClass")).toBe(false);
     expect(fits(whiskey).has("ginStyle")).toBe(false);
     expect(fits(tequila).has("mashbills")).toBe(false);
+  });
+
+  it("drops Mashbill for the single-malt categories, which the form does not offer it for", () => {
+    expect(fits(singleMalt).has("mashbills")).toBe(false);
+    expect(fits({ ...singleMalt, slug: "blended-scotch-whisky" }).has("mashbills")).toBe(true);
+    expect(fits(whiskey).has("mashbills")).toBe(true);
   });
 
   it("keeps what a category can use once a switch is on", () => {

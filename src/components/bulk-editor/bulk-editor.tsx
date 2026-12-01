@@ -574,9 +574,9 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
   const oneCategoryId = find.categoryIds.length === 1 ? find.categoryIds[0]! : null;
   // With categories filtered, only the fields those categories use are offered and shown: the union when there are several.
   const fitting = React.useMemo(() => {
-    const chosen = find.categoryIds.map((id) => ({ group: groups[id] ?? ("other" as const), kind: kinds[id] ?? ("other" as const) }));
+    const chosen = find.categoryIds.map((id) => ({ group: groups[id] ?? ("other" as const), kind: kinds[id] ?? ("other" as const), slug: categories.find((c) => c.id === id)?.slug ?? null }));
     return new Set(SHEET_COLUMNS.filter((c) => columnFitsAny(c, chosen)).map((c) => c.id));
-  }, [find.categoryIds, groups, kinds]);
+  }, [find.categoryIds, groups, kinds, categories]);
   const inScope = React.useCallback((c: SheetColumn) => fitting.has(c.id), [fitting]);
   const columns = React.useMemo(() => columnsFor(view, hidden, oneCategoryId !== null, inScope), [view, hidden, oneCategoryId, inScope]);
   const pickerGroups = React.useMemo(() => PICKER_GROUPS.map((group) => ({

@@ -3,8 +3,8 @@ import type { CategoryKind } from "@/lib/expressions/rules";
 import { EDITORS } from "./editors";
 import type { SheetBottle, SheetColumn, SheetLabel, SheetRow } from "./sheet";
 
-/** A category as the column rule sees it: its field group and its kind. */
-export type CategoryShape = { group: FieldGroup | "other"; kind: CategoryKind };
+/** A category as the column rule sees it: its field group, its kind and its slug (single malts have no mashbill, by slug). */
+export type CategoryShape = { group: FieldGroup | "other"; kind: CategoryKind; slug?: string | null };
 
 const PROBE_CATEGORY = -1;
 
@@ -13,8 +13,8 @@ const PROBE_CATEGORY = -1;
  * so a column that only needs a switch still counts: the Fields picker offers what the category can ever use,
  * not what the rows happen to have set today.
  */
-function probe({ group, kind }: CategoryShape): { row: SheetRow; kinds: Record<number, CategoryKind> } {
-  const label = { fieldGroup: group, categoryId: PROBE_CATEGORY, categorySlug: null, isAged: true, isAgedGin: true, tequilaClass: null } as unknown as SheetLabel;
+function probe({ group, kind, slug }: CategoryShape): { row: SheetRow; kinds: Record<number, CategoryKind> } {
+  const label = { fieldGroup: group, categoryId: PROBE_CATEGORY, categorySlug: slug ?? null, isAged: true, isAgedGin: true, tequilaClass: null } as unknown as SheetLabel;
   const bottle = { isSingleBarrel: true, isSingleBarrelPick: true, tequilaClass: null } as unknown as SheetBottle;
   return { row: { key: "probe", label, bottle }, kinds: { [PROBE_CATEGORY]: kind } };
 }

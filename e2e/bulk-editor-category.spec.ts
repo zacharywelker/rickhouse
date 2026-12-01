@@ -83,6 +83,13 @@ test("The fields offered follow the categories filtered, and a saved choice surv
   await expect(labelGroup.getByLabel("Distillery", { exact: true })).toHaveCount(1);
   await page.keyboard.press("Escape");
 
+  // A single malt has no mashbill picker on the form, whatever its field group says.
+  await toggle("Vodka", true);
+  await toggle("Single Malt Scotch Whisky", false);
+  await expect(header("Mashbill")).toHaveCount(0);
+  await toggle("Single Malt Scotch Whisky", true);
+  await toggle("Vodka", false);
+
   // Two categories show every field either of them uses.
   await toggle("Bourbon", false);
   await expect(header("Mashbill")).toBeVisible();
