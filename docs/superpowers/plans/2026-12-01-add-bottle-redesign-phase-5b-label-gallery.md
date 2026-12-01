@@ -101,19 +101,26 @@
 - [ ] **Step 4: Run vitest + the e2e spec**, and take a Playwright screenshot of the label page (2 photos) at `deviceScaleFactor: 1` to look at it before committing.
 - [ ] **Step 5: Commit** `feat(photos): the label page shows the gallery`.
 
-### Task 5: The add page can attach several photos to the label
+### Task 5: The add page attaches photos to the label by default, with a hero for each side
+
+Decided with the owner (2026-12-01): on a **new label every photo is attached to the label** unless the person picks *Attach to this bottle only* in the right-click menu. *Make hero photo* makes the photo the hero **of whatever it is attached to**: the label's hero for a label photo, the bottle's hero (its first, catalog photo) for a bottle photo. On a chosen existing label the default stays "this bottle" (a bottle added to a label rarely adds label photos; the owner said "on a new label" only), and *Attach to the label* is one click away.
 
 **Files:**
-- Modify: `src/lib/photos/photo-slot-model.ts`, `src/components/catalog/catalog-bottle.tsx` (the save posting block, ~line 375), `src/app/api/expressions/[id]/photo/route.ts` (already accepts `hero`, Task 2)
+- Modify: `src/lib/photos/photo-slot-model.ts`, `src/components/photos/photo-slot.tsx` (menu disabled-state and the frame comment), `src/components/catalog/catalog-bottle.tsx` (the save posting block, ~line 375)
 - Test: `src/lib/photos/__tests__/photo-slot-model.test.ts`; `e2e/photo-slot.spec.ts` (extend)
 
-**Interfaces:** Produces `labelPhotos(list: readonly SlotPhoto[]): SlotPhoto[]` (all label-tagged, list order) replacing use of `labelPhoto`; `labelHeroId(list): string | undefined` — the id of the first photo in the list when it is label-tagged (the one that posts with `hero=1`), else undefined.
+**Interfaces:**
+- `SlotPhoto` gains `hero?: boolean`: the person asked for this photo to be the hero of its side. Never set by default.
+- `addPhoto(list, photo, ctx)`: attach is `"label"` when `ctx.newLabel`, else `"bottle"` (no longer "only when no label photo yet").
+- `setAttach(list, id, attach)`: changes one photo's tag only (no demotion of others) and clears its `hero` (a hero belongs to a side).
+- `makeHero(list, id)` (the `ctx` argument goes): sets `hero: true` on that photo and clears `hero` on every other photo with the same tag; moves it to the front of the list; does **not** change its tag.
+- `labelPhotos(list): SlotPhoto[]` (all label-tagged, list order) replaces `labelPhoto`; `bottlePhotos` unchanged.
 
-- [ ] **Step 1: Write failing tests (model):** `setAttach to label no longer demotes another label photo`; `addPhoto still defaults to label only for a new label's first photo`; `labelPhotos returns every label photo in order`; `labelHeroId is the first photo when label-tagged, undefined when the first is a bottle photo`. e2e: `a new label with two photos tagged label saves both; the first is the hero; both show in the label page gallery`.
-- [ ] **Step 2: Run** — Expected: FAIL (the old model demotes).
-- [ ] **Step 3: Implement.** Remove the demotion branch in `setAttach` (keep the not-found guard) and update its comment and the 5A one-label-photo comments. In `catalog-bottle.tsx` post each label photo to `/api/expressions/<id>/photo` in order, sequentially, with `hero=1` on the one `labelHeroId` names; a failure sets `labelPhoto=failed` as today and continues. Defaults are unchanged: only a new label's first photo is label-tagged; the rest start bottle-tagged and the right-click menu lets the person tick *Attach to the label*.
-- [ ] **Step 4: Run vitest, tsc, eslint, `photo-slot.spec.ts`, `photo-staged.spec.ts`, `data-sheet-bottle.spec.ts`, `housekeeping-photos.spec.ts`** — Expected: PASS (these four touch the paths changed in Tasks 2 and 5).
-- [ ] **Step 5: Commit** `feat(photos): the add page can attach several photos to the label`.
+- [ ] **Step 1: Write failing tests (model):** `on a new label every added photo is attached to the label`; `on an existing label an added photo is attached to the bottle`; `setAttach to bottle on one new-label photo leaves the others on the label`; `makeHero on a label photo marks it and clears hero on the other label photos but not on bottle photos`; `makeHero on a bottle photo does not change its tag`; `makeHero moves the photo first`; `setAttach clears the photo's hero flag`; `labelPhotos returns every label photo in order`. Rewrite the existing 5A tests that pin one-label-photo and the old `makeHero` (it set the tag for a new label). e2e: `a new label with two photos saves both on the label, the one made hero is the label's hero, and both show in the label page's gallery`; `right-click Attach to this bottle only keeps that photo off the label`; `on a chosen label, Make hero on a label-tagged photo changes the label's hero, and Make hero on a bottle-tagged photo changes the bottle's first photo`.
+- [ ] **Step 2: Run** — Expected: FAIL.
+- [ ] **Step 3: Implement the model and the menu.** In `photo-slot.tsx`: `makeHero(previous, menuPhoto.id)`; "Make hero photo" is disabled only when that photo is already first of its side and (for a new label) already hero-by-default, i.e. when `makeHero` would change nothing (use a pure `heroWouldChange(list, id)` exported from the model, tested). In `catalog-bottle.tsx`: post each label photo to `/api/expressions/<id>/photo` in list order, sequentially, with `hero=1` only on a photo whose `hero` is true; on a new label the route makes the first posted photo the hero when none is flagged. Bottle photos post as today in list order (the first becomes the catalog/primary photo, so a hero-flagged bottle photo, moved to the front, is that). A failed label photo sets `labelPhoto=failed` as today and the loop continues. Update the 5A "one label photo" comments in the model, slot and page.
+- [ ] **Step 4: Run vitest, tsc, eslint, `photo-slot.spec.ts`, `photo-staged.spec.ts`, `data-sheet-bottle.spec.ts`, `housekeeping-photos.spec.ts`** — Expected: PASS (these touch the paths changed in Tasks 2 and 5).
+- [ ] **Step 5: Commit** `feat(photos): on a new label photos go to the label by default, with a hero for each side`.
 
 ### Task 6: Verify on a real database and write it down
 
