@@ -15,11 +15,16 @@ const ids = (items: ReturnType<typeof rowMenuItems>) => items.map((i) => i.id);
 const byId = (items: ReturnType<typeof rowMenuItems>, id: string) => items.find((i) => i.id === id)!;
 
 describe("a saved row's menu", () => {
-  it("has the six items, in the agreed order, none dimmed", () => {
+  it("has the seven items, in the agreed order, none dimmed", () => {
     const items = rowMenuItems(savedRow(), BOTH, { blank: false });
-    expect(ids(items)).toEqual(["expand", "insert", "duplicateBottle", "duplicateLabel", "deleteLabel", "deleteBottle"]);
+    expect(ids(items)).toEqual(["open", "expand", "insert", "duplicateBottle", "duplicateLabel", "deleteLabel", "deleteBottle"]);
     expect(items.filter((i) => i.disabled)).toEqual([]);
-    expect(items.map((i) => i.group)).toEqual([0, 0, 1, 1, 2, 2]);
+    expect(items.map((i) => i.group)).toEqual([0, 0, 0, 1, 1, 2, 2]);
+  });
+  it("opens the bottle's page first on a bottle row, and the label's on a row with no bottle", () => {
+    expect(rowMenuItems(savedRow(), BOTH, { blank: false })[0]).toMatchObject({ id: "open", label: "Open bottle page", group: 0 });
+    expect(rowMenuItems(savedRow({ bottle: false }), LABELS, { blank: false })[0]).toMatchObject({ id: "open", label: "Open label page", group: 0 });
+    expect(byId(rowMenuItems(savedRow({ bottle: false }), BOTH, { blank: false }), "open").disabled).toBeUndefined();
   });
   it("marks the two deletes as destructive, and says Delete label takes its bottles when it has some", () => {
     const items = rowMenuItems(savedRow({ bottleCount: 3 }), BOTH, { blank: false });
@@ -45,9 +50,10 @@ describe("a saved row's menu", () => {
 });
 
 describe("a new, unsaved row's menu", () => {
-  it("has Expand, Insert, both Duplicates dimmed, and Discard new row in place of the deletes", () => {
+  it("has Open dimmed, Expand, Insert, both Duplicates dimmed, and Discard new row in place of the deletes", () => {
     const items = rowMenuItems(draftRow({ brandChosen: true, labelChosen: true, labelIsNew: true }), BOTH, { blank: false });
-    expect(ids(items)).toEqual(["expand", "insert", "duplicateBottle", "duplicateLabel", "discard"]);
+    expect(ids(items)).toEqual(["open", "expand", "insert", "duplicateBottle", "duplicateLabel", "discard"]);
+    expect(byId(items, "open")).toMatchObject({ label: "Open page", disabled: "Not saved yet", group: 0 });
     expect(byId(items, "duplicateBottle").disabled).toBe("Not saved yet");
     expect(byId(items, "duplicateLabel").disabled).toBe("Not saved yet");
     expect(byId(items, "discard")).toMatchObject({ label: "Discard new row", danger: true, group: 2 });
