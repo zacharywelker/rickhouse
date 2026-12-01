@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  brandCandidates, categoryCandidates, countNewRows, draftSheetRow, emptyDraft, insertionDraft, isBlank, labelCandidates, orderRows, pickOf, samePick, withBlankRow, withBrand, withCategory, withLabel,
+  brandCandidates, categoryCandidates, countNewRows, draftSheetRow, emptyDraft, insertionDraft, isBlank, labelCandidates, orderRows, pickOf, samePick, withBlankRow, withBrand, withCategory, withDefaultCategory, withLabel,
   type DraftRow, type Pick,
 } from "../drafts";
 import { SHEET_COLUMNS, type SheetLabel, type SheetRow } from "../sheet";
@@ -49,6 +49,30 @@ describe("choosing", () => {
     const row = withCategory(withLabel(draft({ brand: fresh("B") }), fresh("L"), null), 6);
     expect(withLabel(row, fresh("l"), null)).toBe(row);
     expect(withCategory(row, 6)).toBe(row);
+  });
+});
+
+describe("withDefaultCategory", () => {
+  it("gives a new label with no category the default", () => {
+    const row = draft({ brand: fresh("B"), label: fresh("L") });
+    expect(withDefaultCategory(row, 7)).toEqual({ ...row, categoryId: 7 });
+    expect(row.categoryId).toBeNull();
+  });
+  it("keeps an existing label unchanged", () => {
+    const row = draft({ brand: existing(10, "Four Roses"), label: existing(1, "Single Barrel") });
+    expect(withDefaultCategory(row, 7)).toBe(row);
+  });
+  it("keeps a typed category on a new label", () => {
+    const row = draft({ brand: fresh("B"), label: fresh("L"), categoryId: 3 });
+    expect(withDefaultCategory(row, 7)).toBe(row);
+  });
+  it("keeps the same draft when there is no default", () => {
+    const row = draft({ brand: fresh("B"), label: fresh("L") });
+    expect(withDefaultCategory(row, null)).toBe(row);
+  });
+  it("keeps the same draft when no label is chosen", () => {
+    const row = draft();
+    expect(withDefaultCategory(row, 7)).toBe(row);
   });
 });
 

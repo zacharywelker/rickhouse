@@ -65,6 +65,11 @@ export function withLabel(draft: DraftRow, label: Pick, existingCategoryId: numb
 
 export const withCategory = (draft: DraftRow, categoryId: number): DraftRow => (draft.categoryId === categoryId ? draft : { ...ownChoice(draft), categoryId });
 
+/** Give a new label the default category only while it has no category of its own. */
+export function withDefaultCategory(draft: DraftRow, defaultCategoryId: number | null): DraftRow {
+  return defaultCategoryId !== null && draft.label?.kind === "new" && draft.categoryId === null ? { ...draft, categoryId: defaultCategoryId } : draft;
+}
+
 /**
  * Nothing chosen and nothing typed: the empty row at the bottom. A row inserted below another starts with its
  * neighbour's brand and label, and counts as blank until something of its own is chosen or typed: a row that already

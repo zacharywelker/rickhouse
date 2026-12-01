@@ -16,7 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { abvToProof, proofToAbv } from "@/lib/bottles/proof";
 import type { FieldGroup } from "@/db/schema";
 import {
-  brandCandidates, categoryCandidates, draftSheetRow, emptyDraft, insertionDraft, isBlank, labelCandidates, orderRows, withBlankRow, withBrand, withCategory, withLabel,
+  brandCandidates, categoryCandidates, draftSheetRow, emptyDraft, insertionDraft, isBlank, labelCandidates, orderRows, withBlankRow, withBrand, withCategory, withDefaultCategory, withLabel,
   type CategoryChoice, type DraftRow,
 } from "@/lib/bulk-editor/drafts";
 import { applyVintageEdits, arrange, editKey, withDraftVintages, labelEditsOf, moveCandidates, setMove, type Moves } from "@/lib/bulk-editor/changes";
@@ -569,7 +569,15 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
   );
   const categoryInfo = React.useMemo(() => Object.fromEntries(categories.map((c) => [c.id, { name: c.name, group: groups[c.id] ?? "other", ...(c.slug ? { slug: c.slug } : {}) }])), [categories, groups]);
 
-  const columns = React.useMemo(() => columnsFor(view, hidden), [view, hidden]);
+  const [find, setFind] = React.useState<Find>(NO_FIND);
+  const oneCategoryId = find.categoryIds.length === 1 ? find.categoryIds[0]! : null;
+  const columns = React.useMemo(() => columnsFor(view, hidden, oneCategoryId !== null), [view, hidden, oneCategoryId]);
+  const pickerGroups = React.useMemo(() => PICKER_GROUPS.map((group) => ({
+    ...group,
+    columns: group.columns.map((c) => c.id === "category"
+      ? { ...c, locked: oneCategoryId === null, lockedNote: "Filter to one category to hide" }
+      : c),
+  })), [oneCategoryId]);
   /** Bottles moved to another label, and the label cells a person has triple-clicked open. Neither is saved yet. */
   const [moves, setMoves] = React.useState<Moves>({});
   const [unlocked, setUnlocked] = React.useState<Unlocked>(new Set());
@@ -589,7 +597,6 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
   const [deleteAsk, setDeleteAsk] = React.useState<DeleteIds | null>(null);
   const askedDelete = React.useRef(false);
   const toggleSelected = React.useCallback((key: string) => setSelected((prev) => { const next = new Set(prev); if (!next.delete(key)) next.add(key); return next; }), []);
-  const [find, setFind] = React.useState<Find>(NO_FIND);
   const [touched, setTouched] = React.useState<ReadonlySet<string>>(new Set());
   const touch = (key: string) => setTouched((prev) => (prev.has(key) ? prev : new Set(prev).add(key)));
   // The values a row had when the sheet loaded, which the sort places it by. Kept across the reloads that follow a save,
@@ -690,13 +697,16 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
   const createdLabels = React.useRef(new Set<number>());
   /** The rows as drawn, for a notice that is made from inside a save (which runs outside the render that knows them). */
   const rowsNow = React.useRef<SheetRow[]>([]);
+  /** One past the highest new-row key handed out, so the empty row keeps its key when earlier rows are saved and removed. */
+  const [keyFloor, setKeyFloor] = React.useState(0);
+  const allDrafts = React.useMemo(() => withBlankRow(drafts, keyFloor).map((d) => withDefaultCategory(d, oneCategoryId)), [drafts, keyFloor, oneCategoryId]);
   const saver = useRowSaver({
     labels,
     bottles,
     view,
     edits,
     moves,
-    drafts,
+    drafts: allDrafts,
     setEdits,
     setMoves,
     setDrafts,
@@ -713,9 +723,6 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
     pendingByRow,
   });
   const createdAs = saver.createdAs;
-  /** One past the highest new-row key handed out, so the empty row keeps its key when earlier rows are saved and removed. */
-  const [keyFloor, setKeyFloor] = React.useState(0);
-  const allDrafts = React.useMemo(() => withBlankRow(drafts, keyFloor), [drafts, keyFloor]);
   const keepKeys = (key: string) => setKeyFloor((floor) => Math.max(floor, Number(key.slice(1)) + 1));
   const draftContext = React.useMemo(() => ({ view, labels, categories, groups }), [view, labels, categories, groups]);
   // A new row that has saved is hidden in the very render in which its saved row arrives in the data, not in an effect
@@ -1069,7 +1076,7 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
       });
       const settledDrafts = settleRow(nextDrafts, row.key, columnId);
       setDrafts(settledDrafts);
-      nextRows = rowsFor(withBlankRow(settledDrafts, Math.max(keyFloor, Number(row.key.slice(1)) + 1)));
+      nextRows = rowsFor(withBlankRow(settledDrafts, Math.max(keyFloor, Number(row.key.slice(1)) + 1)).map((d) => withDefaultCategory(d, oneCategoryId)));
     }
 
     // Others still waiting to be chosen: the cursor goes to the next of them rather than along the row.
@@ -1669,7 +1676,7 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
 
   type BlockedRow = Blocked & { column: string; short: string };
   const blockedRows: BlockedRow[] = [];
-  for (const d of drafts) {
+  for (const d of allDrafts) {
     const state = stateOf[d.key];
     const pendingColumn = Object.keys(pendingByRow.get(d.key) ?? {})[0];
     if (isBlank(d, edits, pendingColumn !== undefined) || state?.kind === "saving" || state?.kind === "saved") continue;
@@ -1888,7 +1895,7 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
     keepKeys(key);
     const made = insertionDraft(key, source, view, source.draft ? drafts.find((d) => d.key === source.key) : undefined);
     const nextDrafts = [...drafts, made];
-    const nextRows = rowsFor(withBlankRow(nextDrafts, keyFloor));
+    const nextRows = rowsFor(withBlankRow(nextDrafts, keyFloor).map((d) => withDefaultCategory(d, oneCategoryId)));
     setDrafts(nextDrafts);
     const at = nextRows.findIndex((r) => r.key === key);
     if (at < 0) return;
@@ -2089,9 +2096,10 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
         </div>
         <ColumnPicker
           label="Fields"
-          groups={PICKER_GROUPS}
+          groups={pickerGroups}
           visible={new Set(SHEET_COLUMNS.filter((c) => !hidden.has(c.id)).map((c) => c.id))}
-          onChange={(next) => setHidden(new Set(SHEET_COLUMNS.filter((c) => !c.identity && !c.always && !next.has(c.id)).map((c) => c.id)))}
+          onChange={(next) => setHidden(new Set(SHEET_COLUMNS.filter((c) => !c.identity && !c.always &&
+            (c.id === "category" && oneCategoryId === null ? hidden.has(c.id) : !next.has(c.id))).map((c) => c.id)))}
           presets={PICKER_PRESETS}
         />
         {Object.keys(widths).length > 0 ? (
