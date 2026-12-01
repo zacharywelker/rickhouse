@@ -21,6 +21,7 @@ import {
 } from "@/lib/bulk-editor/drafts";
 import { applyVintageEdits, arrange, editKey, withDraftVintages, labelEditsOf, moveCandidates, setMove, type Moves } from "@/lib/bulk-editor/changes";
 import { EDITORS, editorFor, isLocked, lockKeyOf, parseCell, setEdit, staged, type CellEditor, type Edits, type Unlocked } from "@/lib/bulk-editor/editors";
+import { columnFitsAny } from "@/lib/bulk-editor/relevance";
 import { arrowMove, enterMove, tabMove, type ArrowKey, type Moved, type Pos } from "@/lib/bulk-editor/nav";
 import {
   columnsFor,
@@ -571,13 +572,19 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
 
   const [find, setFind] = React.useState<Find>(NO_FIND);
   const oneCategoryId = find.categoryIds.length === 1 ? find.categoryIds[0]! : null;
-  const columns = React.useMemo(() => columnsFor(view, hidden, oneCategoryId !== null), [view, hidden, oneCategoryId]);
+  // With categories filtered, only the fields those categories use are offered and shown: the union when there are several.
+  const fitting = React.useMemo(() => {
+    const chosen = find.categoryIds.map((id) => ({ group: groups[id] ?? ("other" as const), kind: kinds[id] ?? ("other" as const) }));
+    return new Set(SHEET_COLUMNS.filter((c) => columnFitsAny(c, chosen)).map((c) => c.id));
+  }, [find.categoryIds, groups, kinds]);
+  const inScope = React.useCallback((c: SheetColumn) => fitting.has(c.id), [fitting]);
+  const columns = React.useMemo(() => columnsFor(view, hidden, oneCategoryId !== null, inScope), [view, hidden, oneCategoryId, inScope]);
   const pickerGroups = React.useMemo(() => PICKER_GROUPS.map((group) => ({
     ...group,
-    columns: group.columns.map((c) => c.id === "category"
+    columns: group.columns.filter((c) => fitting.has(c.id)).map((c) => c.id === "category"
       ? { ...c, locked: oneCategoryId === null, lockedNote: "Filter to one category to hide" }
       : c),
-  })), [oneCategoryId]);
+  })).filter((group) => group.columns.length > 0), [oneCategoryId, fitting]);
   /** Bottles moved to another label, and the label cells a person has triple-clicked open. Neither is saved yet. */
   const [moves, setMoves] = React.useState<Moves>({});
   const [unlocked, setUnlocked] = React.useState<Unlocked>(new Set());
@@ -2099,7 +2106,8 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
           groups={pickerGroups}
           visible={new Set(SHEET_COLUMNS.filter((c) => !hidden.has(c.id)).map((c) => c.id))}
           onChange={(next) => setHidden(new Set(SHEET_COLUMNS.filter((c) => !c.identity && !c.always &&
-            (c.id === "category" && oneCategoryId === null ? hidden.has(c.id) : !next.has(c.id))).map((c) => c.id)))}
+            // A column the filter has put out of the picker keeps its saved choice, so it is back as it was when the filter is cleared.
+            (!fitting.has(c.id) || (c.id === "category" && oneCategoryId === null) ? hidden.has(c.id) : !next.has(c.id))).map((c) => c.id)))}
           presets={PICKER_PRESETS}
         />
         {Object.keys(widths).length > 0 ? (
