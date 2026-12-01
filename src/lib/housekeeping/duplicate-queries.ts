@@ -24,7 +24,7 @@ import {
 import { describeMashbill, mashbillTitle, recipeKey } from "@/lib/mashbills";
 import { formatPlace, HOME_COUNTRY, normalizeLocation } from "@/lib/places";
 import { ADOPTABLE } from "./adoption";
-import { factSideOf, filledCount } from "./label-facts";
+import { factSideOf, factText, filledCount } from "./label-facts";
 import { duplicateScope, listDismissed, pairKey } from "./dismissals";
 import { DUPLICATE_KINDS, type DuplicateKind } from "./duplicate-kinds";
 import { findMashbillPairs, findNamePairs, type Pair } from "./pair-detection";
@@ -88,7 +88,7 @@ async function load(ownerId: number, kind: DuplicateKind): Promise<Loaded[]> {
         name: label.name,
         // Labels pair only within a brand, so the brand id is the group.
         group: String(label.brandId),
-        detail: [brand, category, label.proof ? `${label.proof} proof` : ""].filter(Boolean).join(" · "),
+        detail: [brand, category, label.proof ? `${factText("proof", label.proof)} proof` : ""].filter(Boolean).join(" · "),
         uses: uses.get(label.id) ?? 0,
         row: { ...label, categoryName: category },
       }));
