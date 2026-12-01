@@ -29,6 +29,7 @@ export function PhotoSlot({
   onChange,
   newLabel,
   frame,
+  onCheckingChange,
 }: {
   value: SlotPhoto[];
   /** Like a `setState`: it is given the list as it is when the change lands, which a link that finishes later needs. */
@@ -36,6 +37,8 @@ export function PhotoSlot({
   newLabel: boolean;
   /** The category's colour; the words on the frame are white on a dark one. */
   frame: { hex: string; dark: boolean };
+  /** Whether a pasted link is still being checked, so the page can hold Save until it lands (a photo added after Save would be left behind). */
+  onCheckingChange?: (checking: boolean) => void;
 }) {
   const [warning, setWarning] = React.useState<string | null>(null);
   const [checking, setChecking] = React.useState(0);
@@ -44,6 +47,19 @@ export function PhotoSlot({
   const fileInput = React.useRef<HTMLInputElement>(null);
 
   const ctx = React.useMemo(() => ({ newLabel }), [newLabel]);
+  // A link checked for a label that has since been left (back to search, another label chosen) must not land in the next slot:
+  // when this slot goes, its pending answers are dropped.
+  const alive = React.useRef(false);
+  React.useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
+  const reportChecking = React.useRef(onCheckingChange);
+  React.useEffect(() => { reportChecking.current = onCheckingChange; });
+  React.useEffect(() => {
+    reportChecking.current?.(checking > 0);
+    return () => reportChecking.current?.(false);
+  }, [checking]);
   const mac = useBrowser(() => /mac|iphone|ipad/i.test(navigator.platform));
   // The async Clipboard API needs a secure context (https or localhost) and, in some browsers, a permission.
   const canReadClipboard = useBrowser(() => window.isSecureContext && typeof navigator.clipboard?.read === "function");
@@ -74,12 +90,13 @@ export function PhotoSlot({
     try {
       const response = await fetch("/api/photos/stage", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url }) });
       const answer = (await response.json()) as { ok: true; token: string; previewUrl: string } | { ok: false; warning: string };
+      if (!alive.current) return;
       if (answer.ok) onChange((previous) => addPhoto(previous, { id: newPhotoId(), source: { kind: "staged", token: answer.token, url }, previewUrl: answer.previewUrl }, ctx));
       else setWarning(answer.warning);
     } catch {
-      setWarning(COULD_NOT_DOWNLOAD);
+      if (alive.current) setWarning(COULD_NOT_DOWNLOAD);
     } finally {
-      setChecking((n) => n - 1);
+      if (alive.current) setChecking((n) => n - 1);
     }
   }, [onChange, ctx]);
 
