@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  addPhoto, bottlePhotos, labelPhoto, makeHero, removePhoto, setAttach,
+  addPhoto, bottlePhotos, heroWouldChange, labelPhotos, makeHero, removePhoto, setAttach,
   type SlotPhoto,
 } from "../photo-slot-model";
 
@@ -18,78 +18,99 @@ const photos = (): SlotPhoto[] => [
 ];
 
 describe("photo slot model", () => {
-  it("defaults only the first new-label photo to label", () => {
-    const first = addPhoto([], photo("a"), newLabel);
-    expect(first.map((item) => item.attach)).toEqual(["label"]);
-    const second = addPhoto(first, photo("b"), newLabel);
-    expect(second.map((item) => item.attach)).toEqual(["label", "bottle"]);
-    const third = addPhoto(second, photo("c"), newLabel);
-    expect(ids(third)).toEqual(["a", "b", "c"]);
-    expect(third.map((item) => item.attach)).toEqual(["label", "bottle", "bottle"]);
-    expect(labelPhoto(third)).toEqual({ ...photo("a"), attach: "label" });
-    expect(ids(bottlePhotos(third))).toEqual(["b", "c"]);
+  it("on a new label every added photo is attached to the label", () => {
+    const list = addPhoto(addPhoto(addPhoto([], photo("a"), newLabel), photo("b"), newLabel), photo("c"), newLabel);
+    expect(ids(list)).toEqual(["a", "b", "c"]);
+    expect(list.map((item) => item.attach)).toEqual(["label", "label", "label"]);
+    expect(ids(labelPhotos(list))).toEqual(["a", "b", "c"]);
+    expect(bottlePhotos(list)).toEqual([]);
   });
 
-  it("defaults the next addition to label when all existing photos are bottle-only", () => {
-    const list = setAttach(addPhoto([], photo("a"), newLabel), "a", "bottle");
-    expect(labelPhoto(list)).toBeUndefined();
-    expect(labelPhoto(addPhoto(list, photo("b"), newLabel))?.id).toBe("b");
+  it("on an existing label an added photo is attached to the bottle", () => {
+    const list = addPhoto(photos(), photo("e"), existingLabel);
+    expect(list.at(-1)).toEqual({ ...photo("e"), attach: "bottle" });
+    expect(ids(bottlePhotos(list))).toEqual(["b", "c", "d", "e"]);
+    expect(addPhoto([], photo("a"), existingLabel)).toEqual([photo("a")]);
   });
 
-  it("defaults an existing-label addition to bottle", () => {
-    const list = addPhoto([], photo("a"), existingLabel);
-    expect(list).toEqual([photo("a")]);
-    expect(labelPhoto(list)).toBeUndefined();
-    expect(addPhoto(photos(), photo("e"), existingLabel).at(-1)?.attach).toBe("bottle");
+  it("setAttach to bottle on one new-label photo leaves the others on the label", () => {
+    const list = addPhoto(addPhoto(addPhoto([], photo("a"), newLabel), photo("b"), newLabel), photo("c"), newLabel);
+    const result = setAttach(list, "b", "bottle");
+    expect(result.map((item) => item.attach)).toEqual(["label", "bottle", "label"]);
+    expect(ids(labelPhotos(result))).toEqual(["a", "c"]);
   });
 
-  it("demotes other label photos when attaching a photo to label", () => {
-    const result = setAttach(photos(), "b", "label");
-    expect(result).toEqual([photo("a"), { ...photo("b"), attach: "label" }, photo("c"), photo("d")]);
-    expect(result.filter((item) => item.attach === "label")).toHaveLength(1);
+  it("setAttach clears the photo's hero flag", () => {
+    const list = makeHero(photos(), "a");
+    expect(setAttach(list, "a", "bottle")[0]).toEqual({ ...photo("a"), attach: "bottle" });
+    expect(setAttach(list, "a", "bottle")[0]).not.toHaveProperty("hero");
+    expect(setAttach(list, "a", "label")[0]?.hero).toBeUndefined();
   });
 
-  it("changes only the selected photo when attaching to bottle", () => {
-    expect(setAttach(photos(), "a", "bottle")).toEqual(photos().map((item) => ({ ...item, attach: "bottle" })));
-    expect(setAttach(photos(), "b", "bottle")).toEqual(photos());
-  });
-
-  it("makes a new-label hero the label photo and preserves the rest's order", () => {
-    const result = makeHero(photos(), "c", newLabel);
-    expect(ids(result)).toEqual(["c", "a", "b", "d"]);
-    expect(result).toEqual([{ ...photo("c"), attach: "label" }, photo("a"), photo("b"), photo("d")]);
-    expect(makeHero([photo("a"), photo("b")], "a", newLabel)[0]?.attach).toBe("label");
-  });
-
-  it("only reorders an existing-label hero", () => {
-    expect(makeHero(photos(), "c", existingLabel)).toEqual([
-      photo("c"), { ...photo("a"), attach: "label" }, photo("b"), photo("d"),
+  it("makeHero on a label photo marks it and clears hero on the other label photos but not on bottle photos", () => {
+    const list: SlotPhoto[] = [
+      { ...photo("a"), attach: "label", hero: true },
+      { ...photo("b"), hero: true },
+      { ...photo("c"), attach: "label", hero: true },
+      { ...photo("d"), attach: "label" },
+    ];
+    const result = makeHero(list, "d");
+    expect(result).toEqual([
+      { ...photo("d"), attach: "label", hero: true },
+      { ...photo("a"), attach: "label" },
+      { ...photo("b"), hero: true },
+      { ...photo("c"), attach: "label" },
     ]);
+    expect(result.find((item) => item.id === "a")).not.toHaveProperty("hero");
+    expect(result.find((item) => item.id === "b")?.hero).toBe(true);
+  });
+
+  it("makeHero on a bottle photo does not change its tag", () => {
+    const result = makeHero(photos(), "c");
+    expect(result.find((item) => item.id === "c")).toEqual({ ...photo("c"), hero: true });
+    expect(result.find((item) => item.id === "c")?.attach).toBe("bottle");
+    expect(result.find((item) => item.id === "a")?.attach).toBe("label");
+  });
+
+  it("makeHero moves the photo first", () => {
+    expect(ids(makeHero(photos(), "c"))).toEqual(["c", "a", "b", "d"]);
+    expect(ids(makeHero([photo("a"), photo("b")], "b"))).toEqual(["b", "a"]);
+  });
+
+  it("labelPhotos returns every label photo in order", () => {
+    const list = [photo("a"), { ...photo("b"), attach: "label" as const }, { ...photo("c"), attach: "label" as const }, photo("d")];
+    expect(labelPhotos(list)).toEqual([list[1], list[2]]);
+    expect(labelPhotos([])).toEqual([]);
+  });
+
+  it("bottlePhotos returns bottle photos in list order", () => {
+    const list = [photo("a"), { ...photo("b"), attach: "label" as const }, { ...photo("c"), attach: "label" as const }, photo("d")];
+    expect(ids(bottlePhotos(list))).toEqual(["a", "d"]);
+    expect(bottlePhotos([])).toEqual([]);
+  });
+
+  it("heroWouldChange is false for a first photo already flagged hero and true otherwise", () => {
+    const flagged: SlotPhoto[] = [{ ...photo("a"), attach: "label", hero: true }, photo("b")];
+    expect(heroWouldChange(flagged, "a")).toBe(false);
+    expect(heroWouldChange(flagged, "b")).toBe(true);
+    expect(heroWouldChange([photo("a"), { ...photo("b"), hero: true }], "b")).toBe(true);
+    expect(heroWouldChange([photo("a")], "a")).toBe(true);
+    expect(heroWouldChange(flagged, "missing")).toBe(false);
   });
 
   it("removes photos without changing remaining attachments", () => {
     const result = removePhoto(photos(), "a");
     expect(result).toEqual([photo("b"), photo("c"), photo("d")]);
-    expect(labelPhoto(result)).toBeUndefined();
-    expect(labelPhoto(addPhoto(result, photo("e"), newLabel))?.id).toBe("e");
-    expect(labelPhoto(setAttach(result, "c", "label"))?.id).toBe("c");
+    expect(labelPhotos(result)).toEqual([]);
+    expect(ids(labelPhotos(setAttach(result, "c", "label")))).toEqual(["c"]);
     expect(removePhoto(photos(), "c")).toEqual([photos()[0], photo("b"), photo("d")]);
     expect(removePhoto(photos(), "missing")).toEqual(photos());
   });
 
-  it("leaves unknown IDs unchanged, including label attachments", () => {
+  it("leaves unknown IDs unchanged", () => {
     expect(setAttach(photos(), "missing", "label")).toEqual(photos());
     expect(setAttach(photos(), "missing", "bottle")).toEqual(photos());
-    expect(makeHero(photos(), "missing", newLabel)).toEqual(photos());
-    expect(makeHero(photos(), "missing", existingLabel)).toEqual(photos());
-  });
-
-  it("selects the first label photo and bottle photos in list order", () => {
-    const list = [photo("a"), { ...photo("b"), attach: "label" as const }, { ...photo("c"), attach: "label" as const }, photo("d")];
-    expect(labelPhoto(list)).toEqual(list[1]);
-    expect(ids(bottlePhotos(list))).toEqual(["a", "d"]);
-    expect(labelPhoto([])).toBeUndefined();
-    expect(bottlePhotos([])).toEqual([]);
+    expect(makeHero(photos(), "missing")).toEqual(photos());
   });
 
   it("never mutates frozen inputs and returns new photo objects", () => {
@@ -100,14 +121,14 @@ describe("photo slot model", () => {
     const addition = Object.freeze(photo("e"));
     const results = [
       addPhoto(list, addition, newLabel), setAttach(list, "b", "label"),
-      setAttach(list, "a", "bottle"), makeHero(list, "c", newLabel),
-      makeHero(list, "c", existingLabel), removePhoto(list, "a"), bottlePhotos(list),
-      setAttach(list, "missing", "label"), makeHero(list, "missing", newLabel),
-      removePhoto(list, "missing"), makeHero(list, "a", existingLabel),
+      setAttach(list, "a", "bottle"), makeHero(list, "c"),
+      removePhoto(list, "a"), bottlePhotos(list), labelPhotos(list),
+      setAttach(list, "missing", "label"), makeHero(list, "missing"),
+      removePhoto(list, "missing"), makeHero(list, "a"),
       setAttach(list, "b", "bottle"),
     ];
-    expect(labelPhoto(list)).toEqual(snapshot[0]);
-    expect(labelPhoto(list)).not.toBe(list[0]);
+    expect(labelPhotos(list)[0]).toEqual(snapshot[0]);
+    expect(labelPhotos(list)[0]).not.toBe(list[0]);
     for (const result of results) {
       expect(result).not.toBe(list);
       for (const item of result) {
@@ -121,7 +142,7 @@ describe("photo slot model", () => {
 
   it("returns new empty arrays even when nothing changes", () => {
     const list: readonly SlotPhoto[] = Object.freeze([]);
-    for (const result of [setAttach(list, "missing", "label"), makeHero(list, "missing", newLabel), removePhoto(list, "missing"), bottlePhotos(list)]) {
+    for (const result of [setAttach(list, "missing", "label"), makeHero(list, "missing"), removePhoto(list, "missing"), bottlePhotos(list), labelPhotos(list)]) {
       expect(result).toEqual([]);
       expect(result).not.toBe(list);
     }

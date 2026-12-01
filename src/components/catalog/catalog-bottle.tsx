@@ -54,7 +54,7 @@ import {
 import type { CatalogLabel } from "@/lib/expressions/catalog";
 import { LabelSearchBox } from "./label-search-box";
 import { PhotoSlot } from "@/components/photos/photo-slot";
-import { bottlePhotos, labelPhoto, type SlotPhoto } from "@/lib/photos/photo-slot-model";
+import { bottlePhotos, labelPhotos, type SlotPhoto } from "@/lib/photos/photo-slot-model";
 import { categoryColor } from "@/lib/bottles/category-palette";
 
 /** The first half of the page: still looking, a label chosen, or a new one being written. */
@@ -372,12 +372,15 @@ export function CatalogBottle({
     const post = (url: string, body: FormData) =>
       fetch(url, { method: "POST", body }).then((response) => response.json() as Promise<{ ok: boolean }>).then((answer) => answer.ok, () => false);
     if (sheetLook) {
-      // The slot: each photo goes where its tag says. The label's first, so the bottle's never become the label's by default.
-      const forLabel = labelPhoto(slotPhotos);
-      if (forLabel) {
+      // The slot: each photo goes where its tag says. The label's first, one at a time and in list order, so the bottle's never
+      // become the label's by default. The route makes the newest photo the label's hero unless told otherwise, so only a
+      // photo the person made the hero says `hero=1`; the rest say `hero=0` (the first of them still becomes the hero of a
+      // label that has none).
+      for (const photo of labelPhotos(slotPhotos)) {
         const body = new FormData();
-        if (forLabel.source.kind === "file") body.append("photo", forLabel.source.file);
-        else body.append("staged", forLabel.source.token);
+        if (photo.source.kind === "file") body.append("photo", photo.source.file);
+        else body.append("staged", photo.source.token);
+        body.append("hero", photo.hero ? "1" : "0");
         if (!(await post(`/api/expressions/${result.expressionId}/photo`, body))) params.set("labelPhoto", "failed");
       }
       const forBottle = bottlePhotos(slotPhotos);
