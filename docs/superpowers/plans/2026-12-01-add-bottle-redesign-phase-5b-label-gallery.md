@@ -103,7 +103,7 @@
 
 ### Task 5: The add page attaches photos to the label by default, with a hero for each side
 
-Decided with the owner (2026-12-01): on a **new label every photo is attached to the label** unless the person picks *Attach to this bottle only* in the right-click menu. *Make hero photo* makes the photo the hero **of whatever it is attached to**: the label's hero for a label photo, the bottle's hero (its first, catalog photo) for a bottle photo. On a chosen existing label the default stays "this bottle" (a bottle added to a label rarely adds label photos; the owner said "on a new label" only), and *Attach to the label* is one click away.
+Decided with the owner (2026-12-01): on a **new label every photo is attached to the label** unless the person picks *Attach to this bottle only* in the right-click menu. *Make hero photo* makes the photo the hero **of whatever it is attached to**: the label's hero for a label photo, the bottle's hero (its first, catalog photo) for a bottle photo. On a new bottle of an existing label every photo is attached to the bottle by default (confirmed by the owner), and the right-click menu changes it. So the default is just `newLabel ? "label" : "bottle"` for every photo.
 
 **Files:**
 - Modify: `src/lib/photos/photo-slot-model.ts`, `src/components/photos/photo-slot.tsx` (menu disabled-state and the frame comment), `src/components/catalog/catalog-bottle.tsx` (the save posting block, ~line 375)
