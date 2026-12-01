@@ -3,6 +3,7 @@ import { ADOPTABLE, allowedAdoptions, planAdoption } from "../adoption";
 import { DUPLICATE_KINDS, type DuplicateKind } from "../duplicate-kinds";
 
 const fields: Record<DuplicateKind, string[]> = {
+  labels: [],
   brands: ["companyId", "notes"],
   distilleries: ["city", "state", "region", "dspNumber", "nomNumber", "founded", "companyId", "notes"],
   companies: ["city", "state", "country", "notes"],

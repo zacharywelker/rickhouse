@@ -3,6 +3,8 @@ import type { DuplicateKind } from "./duplicate-kinds";
 export type Adoptable = { field: string; label: string; value: unknown };
 
 export const ADOPTABLE: Record<DuplicateKind, readonly { field: string; label: string }[]> = {
+  // Labels carry facts through the picker (`KEEPABLE_FACTS`), not through adoption.
+  labels: [],
   brands: [
     { field: "companyId", label: "Company" },
     { field: "notes", label: "Notes" },

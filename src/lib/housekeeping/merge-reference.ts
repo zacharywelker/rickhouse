@@ -30,6 +30,8 @@ import { clearDismissalsFor } from "./dismissals";
 import type { DuplicateKind } from "./duplicate-kinds";
 import { describeMashbill, mashbillTitle, recipeKey } from "@/lib/mashbills";
 import { swapIdInFilterQuery } from "./group-filter";
+import { MergeError } from "@/lib/expressions/merge";
+import { mergeLabelPair, previewLabelMerge } from "./label-merge";
 
 /**
  * Merging one reference row into another: everything that pointed at the removed row points at the survivor, the
@@ -48,7 +50,8 @@ export class HousekeepingMergeError extends Error {
 }
 
 export type Move = { label: string; count: number };
-export type MergePreview = { moves: Move[]; adoptable: Adoptable[]; blocked: string | null };
+/** `dropped` (labels only): what the removed label has that a label merge does not carry over. */
+export type MergePreview = { moves: Move[]; adoptable: Adoptable[]; blocked: string | null; dropped?: Move[] };
 export type MergeSummary = { survivorName: string; removedName: string; moves: Move[]; adopted: string[] };
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -85,7 +88,8 @@ async function grainsOf(ex: Executor, mashbillId: number) {
     .where(eq(mashbillGrains.mashbillId, mashbillId));
 }
 
-const HANDLERS: Record<DuplicateKind, Handler> = {
+// Labels are merged by `mergeLabels` (see `mergeLabelPair`), not by these relinking handlers.
+const HANDLERS: Record<Exclude<DuplicateKind, "labels">, Handler> = {
   companies: {
     count: async (ex, ownerId, removedId) =>
       nonZero([
@@ -285,9 +289,9 @@ async function groupsToFollow(ex: Executor, ownerId: number, kind: DuplicateKind
 
 const TABLES = { brands, distilleries, companies, finishes, ingredients, mashbills, cooperages, stores, tags };
 // Every kind's table has an `id` and an `ownerId`; the generic steps below rely on nothing else.
-const tableOf = (kind: DuplicateKind) => TABLES[kind] as unknown as typeof brands;
+const tableOf = (kind: Exclude<DuplicateKind, "labels">) => TABLES[kind] as unknown as typeof brands;
 
-async function nameOf(ex: Executor, kind: DuplicateKind, row: Row): Promise<string> {
+async function nameOf(ex: Executor, kind: Exclude<DuplicateKind, "labels">, row: Row): Promise<string> {
   return HANDLERS[kind].name ? HANDLERS[kind].name!(ex, row) : String(row.name ?? "");
 }
 
@@ -295,6 +299,10 @@ async function nameOf(ex: Executor, kind: DuplicateKind, row: Row): Promise<stri
 export async function previewMerge(ownerId: number, kind: DuplicateKind, survivorId: number, removedId: number): Promise<MergePreview> {
   const refused = (blocked: string): MergePreview => ({ moves: [], adoptable: [], blocked });
   if (survivorId === removedId) return refused(MESSAGES.same);
+  if (kind === "labels") {
+    const found = await previewLabelMerge(ownerId, survivorId, removedId);
+    return found ? { moves: found.moves, dropped: found.dropped, adoptable: [], blocked: null } : refused(MESSAGES.gone);
+  }
   const table = tableOf(kind);
   const rows = (await db
     .select()
@@ -322,6 +330,15 @@ export async function mergeReference(
   adopt: readonly string[],
 ): Promise<MergeSummary> {
   if (survivorId === removedId) throw new HousekeepingMergeError("same", MESSAGES.same);
+  if (kind === "labels") {
+    // `adopt` is the list of the removed label's facts to keep; `mergeLabels` takes only the ones it recognises.
+    try {
+      return await mergeLabelPair(ownerId, survivorId, removedId, adopt);
+    } catch (error) {
+      if (error instanceof MergeError) throw new HousekeepingMergeError(error.code, MESSAGES[error.code]);
+      throw error;
+    }
+  }
   const table = tableOf(kind);
   const handler = HANDLERS[kind];
 

@@ -118,6 +118,7 @@ describe.skipIf(!url)("duplicate candidates against a real database", () => {
   it("counts each kind's likely pairs for the owner alone", async () => {
     const counts = await q.countDuplicatePairs(owner);
     expect(counts).toEqual({
+      labels: 0, // this seed has no near-identical labels within a brand
       brands: 3, // Maker's/Makers, Four Roses/Four Rose, Old Grand-Dad/Old Granddad
       distilleries: 1,
       companies: 0,

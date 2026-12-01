@@ -5,6 +5,7 @@ import {
   bottles,
   bottleTags,
   brands,
+  categories,
   companies,
   cooperages,
   distilleries,
@@ -65,6 +66,30 @@ const usesMap = (rows: Array<{ id: number | null; n: number }>) =>
  */
 async function load(ownerId: number, kind: DuplicateKind): Promise<Loaded[]> {
   switch (kind) {
+    case "labels": {
+      const rows = await db
+        .select({ label: expressions, brand: brands.name, category: categories.name })
+        .from(expressions)
+        .innerJoin(brands, eq(expressions.brandId, brands.id))
+        .innerJoin(categories, eq(expressions.categoryId, categories.id))
+        .where(eq(expressions.ownerId, ownerId));
+      const uses = usesMap(
+        await db
+          .select({ id: bottles.expressionId, n: count() })
+          .from(bottles)
+          .where(eq(bottles.ownerId, ownerId))
+          .groupBy(bottles.expressionId),
+      );
+      return rows.map(({ label, brand, category }) => ({
+        id: label.id,
+        name: label.name,
+        // Labels pair only within a brand, so the brand id is the group.
+        group: String(label.brandId),
+        detail: [brand, category, label.proof ? `${label.proof} proof` : ""].filter(Boolean).join(" · "),
+        uses: uses.get(label.id) ?? 0,
+        row: { ...label, categoryName: category },
+      }));
+    }
     case "brands": {
       const rows = await db.select().from(brands).where(eq(brands.ownerId, ownerId));
       const uses = usesMap(

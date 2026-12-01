@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 
 /** What the "uses" count counts, by kind. */
 const USES: Record<DuplicateKind, readonly [string, string]> = {
+  labels: ["bottle", "bottles"],
   brands: ["label", "labels"],
   distilleries: ["label", "labels"],
   companies: ["brand or distillery", "brands and distilleries"],
