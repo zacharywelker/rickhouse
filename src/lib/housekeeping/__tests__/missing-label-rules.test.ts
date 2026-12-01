@@ -112,3 +112,15 @@ describe("asksForPurchaseDetails", () => {
 it("leaves wishlist and sampled bottles out", () => {
   expect(BOTTLE_STATUSES_LEFT_OUT).toEqual(["wishlist", "sampled"]);
 });
+
+describe("solera rums", () => {
+  const rum = (values: Record<string, unknown>) => ({ group: "rum" as const, kind: null, slug: "rum", isAgedGin: false, values });
+
+  it("are not asked for an age here: a solera is aged as a range, edited on the label form", () => {
+    expect(labelAsksForAge(rum({ isAged: true, isSolera: true }))).toBe(false);
+    expect(labelLacksAge(rum({ isAged: true, isSolera: true }))).toBe(false);
+    // The same rum without the solera choice is asked, as before.
+    expect(labelLacksAge(rum({ isAged: true, isSolera: false }))).toBe(true);
+    expect(labelLacksAge(rum({ isAged: true }))).toBe(true);
+  });
+});

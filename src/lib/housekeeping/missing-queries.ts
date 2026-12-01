@@ -31,8 +31,8 @@ export type MissingRow = {
 /** The tabs read from their own tables by a SQL predicate; labels and bottles have id queues of their own (missing-record-queries). */
 type RefTab = "distilleries" | "finishes" | "stores";
 const isRecordTab = (tab: MissingTab): tab is "labels" | "bottles" => tab === "labels" || tab === "bottles";
-const gapIds = (ownerId: number, tab: "labels" | "bottles", field: MissingField): Promise<number[]> =>
-  tab === "labels" ? labelGapIds(ownerId, field as LabelField) : bottleGapIds(ownerId, field as BottleField);
+const gapIds = (ownerId: number, tab: "labels" | "bottles", field: MissingField, onlyId?: number): Promise<number[]> =>
+  tab === "labels" ? labelGapIds(ownerId, field as LabelField, onlyId) : bottleGapIds(ownerId, field as BottleField, onlyId);
 
 /** No text at all: null, empty or spaces. */
 const blank = (column: AnyColumn): SQL => sql`coalesce(btrim(${column}), '') = ''`;
@@ -190,7 +190,8 @@ export async function missingBelongsTo(ownerId: number, tab: MissingTab, id: num
  * entered since.
  */
 export async function stillLacking(ownerId: number, tab: MissingTab, field: MissingField, id: number): Promise<{ country: string | null } | null> {
-  if (isRecordTab(tab)) return (await gapIds(ownerId, tab, field)).includes(id) ? { country: null } : null;
+  // One record, not the whole queue: the same rule, asked of this id alone.
+  if (isRecordTab(tab)) return (await gapIds(ownerId, tab, field, id)).length > 0 ? { country: null } : null;
   const where = and(await whereOf(ownerId, tab, field), eq(SOURCE[tab].id, id));
   if (tab === "distilleries") {
     const [row] = await db.select({ country: distilleries.country }).from(distilleries).where(where).limit(1);

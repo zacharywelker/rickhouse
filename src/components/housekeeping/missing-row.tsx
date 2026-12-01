@@ -49,7 +49,7 @@ export function MissingRowView({ tab, field, row, stores = [] }: { tab: MissingT
   // The proof box shows the ABV as you type: ABV is generated from proof (half of it), so only proof is entered.
   const [proofText, setProofText] = React.useState("");
   const proofNumber = Number(proofText);
-  const abv = proofText.trim() !== "" && Number.isFinite(proofNumber) && proofNumber >= 0 ? `${Math.round(proofNumber * 5) / 10}% ABV` : "";
+  const abv = proofText.trim() !== "" && Number.isFinite(proofNumber) && proofNumber >= 0 ? `${Number((proofNumber / 2).toFixed(2))}% ABV` : "";
   const kind = tab === "distilleries" && field === "registry" ? registryKind(row.country) : null;
 
   /** The first box of the row below, found now: the refresh that follows a save removes this row but not that one. */
@@ -192,9 +192,11 @@ export function MissingRowView({ tab, field, row, stores = [] }: { tab: MissingT
         {tab === "bottles" && field === "date" ? (
           <Input name="dateAcquired" type="date" aria-label={`Date acquired for ${row.name}`} aria-describedby={error ? `${key}-error` : undefined} className="h-8 w-40 text-sm" />
         ) : null}
-        <Button type="submit" variant="outline" size="sm" disabled={pending}>
-          Save
-        </Button>
+        {tab === "labels" && field === "age" && !row.age?.years && !row.age?.months ? null : (
+          <Button type="submit" variant="outline" size="sm" disabled={pending}>
+            Save
+          </Button>
+        )}
         {tab === "labels" && field === "age" && row.age?.nas ? (
           <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={() => save({ nas: true })}>
             It’s NAS

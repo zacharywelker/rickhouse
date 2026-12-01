@@ -100,7 +100,8 @@ export async function fixMissingAction(input: { tab: string; field: string; id: 
 
   try {
     if (!(await missingBelongsTo(user.id, tab, id))) return GONE;
-    if (tab === "labels" || tab === "bottles") return await fixRecord(user.id, tab, field, id, input.name, values);
+    // One fix at a time per record, so two tabs cannot both pass the "still lacking" check and then both save.
+    if (tab === "labels" || tab === "bottles") return await withRecordLock(tab, id, () => fixRecord(user.id, tab, field, id, input.name, values));
     // The check, the load and the save happen one fix at a time for this record, so a second tab sees the first's result.
     return await withRecordLock(tab, id, async (): Promise<ActionResult> => {
       const lacking = await stillLacking(user.id, tab, field, id);

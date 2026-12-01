@@ -9,6 +9,7 @@ export type AgeInput = {
   isAgedGin: boolean;
   values: {
     isAged?: boolean | null;
+    isSolera?: boolean | null;
     tequilaClass?: string | null;
     ageYears?: unknown;
     ageMonths?: unknown;
@@ -20,10 +21,15 @@ export type AgeInput = {
 
 const blank = (value: unknown) => String(value ?? "").trim() === "";
 
-/** Whether the label form shows at least one age field for these choices. */
+/**
+ * Whether the label form shows an age field this page can fill: years, months, or the NAS setting. A label whose form shows
+ * only an age statement (or days) is not asked: the row would have nothing to type in.
+ */
 export function labelAsksForAge(input: AgeInput): boolean {
   const hidden = hiddenFields({ ...input, ginAged: input.isAgedGin });
-  return ["ageYears", "ageMonths", "ageDays", "ageStatement"].some((field) => !hidden.has(field));
+  // A solera rum is aged as a range of years, which is edited on the label form, not here.
+  if (!hidden.has("soleraLowYears")) return false;
+  return ["ageYears", "ageMonths", "isNas"].some((field) => !hidden.has(field));
 }
 
 /** An age the form asks for is missing when neither an age nor NAS is given. */

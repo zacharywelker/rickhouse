@@ -29,7 +29,7 @@ const isBlank = (value: unknown) => value === null || value === undefined || (ty
  * lacking it (a vintage can override its label's own); a label with no vintages, or a vintage that lacks it, is. An age is
  * only asked for where the label form asks for one (`labelLacksAge`, built on the form's own `hiddenFields`).
  */
-export async function labelGapIds(ownerId: number, field: LabelField): Promise<number[]> {
+export async function labelGapIds(ownerId: number, field: LabelField, onlyId?: number): Promise<number[]> {
   const skip = await skipped(ownerId, "labels", field);
   const blankAge = and(
     isNull(expressions.ageYears),
@@ -37,18 +37,22 @@ export async function labelGapIds(ownerId: number, field: LabelField): Promise<n
     isNull(expressions.ageDays),
     sql`coalesce(btrim(${expressions.ageStatement}), '') = ''`,
     eq(expressions.isNas, false),
+    // A solera rum states its age as a range of years.
+    isNull(expressions.soleraLowYears),
+    isNull(expressions.soleraHighYears),
   );
   const candidates = await db
     .select({
       id: expressions.id,
       categoryId: expressions.categoryId,
       isAged: expressions.isAged,
+      isSolera: expressions.isSolera,
       isAgedGin: expressions.isAgedGin,
       tequilaClass: expressions.tequilaClass,
     })
     .from(expressions)
     .innerJoin(brands, eq(expressions.brandId, brands.id))
-    .where(and(eq(expressions.ownerId, ownerId), field === "msrp" ? isNull(expressions.msrp) : field === "proof" ? isNull(expressions.proof) : blankAge))
+    .where(and(eq(expressions.ownerId, ownerId), onlyId === undefined ? undefined : eq(expressions.id, onlyId), field === "msrp" ? isNull(expressions.msrp) : field === "proof" ? isNull(expressions.proof) : blankAge))
     .orderBy(asc(brands.name), asc(expressions.name), asc(expressions.id));
   const open = candidates.filter((row) => !skip.has(row.id));
   if (open.length === 0) return [];
@@ -66,7 +70,7 @@ export async function labelGapIds(ownerId: number, field: LabelField): Promise<n
     })
     .from(expressionReleases)
     .innerJoin(expressions, eq(expressionReleases.expressionId, expressions.id))
-    .where(eq(expressions.ownerId, ownerId));
+    .where(and(eq(expressions.ownerId, ownerId), onlyId === undefined ? undefined : eq(expressions.id, onlyId)));
   const given = new Map<number, unknown[]>();
   for (const release of releases) {
     const has =
@@ -84,7 +88,7 @@ export async function labelGapIds(ownerId: number, field: LabelField): Promise<n
         kind: kinds[row.categoryId] ?? null,
         slug: slugs[row.categoryId] ?? null,
         isAgedGin: row.isAgedGin,
-        values: { isAged: row.isAged, tequilaClass: row.tequilaClass, ageYears: null, ageMonths: null, ageDays: null, ageStatement: null, isNas: false },
+        values: { isAged: row.isAged, isSolera: row.isSolera, tequilaClass: row.tequilaClass, ageYears: null, ageMonths: null, ageDays: null, ageStatement: null, isNas: false },
       }),
     )
     .map((row) => row.id);
@@ -94,7 +98,7 @@ export async function labelGapIds(ownerId: number, field: LabelField): Promise<n
 const PURCHASED = ACQUISITIONS.filter((kind) => asksForPurchaseDetails(kind));
 
 /** Bottles lacking a price paid, a store or an acquisition date, in brand, label, id order; wishlist and sampled left out. */
-export async function bottleGapIds(ownerId: number, field: BottleField): Promise<number[]> {
+export async function bottleGapIds(ownerId: number, field: BottleField, onlyId?: number): Promise<number[]> {
   const skip = await skipped(ownerId, "bottles", field);
   const lacks = field === "price" ? isNull(bottles.pricePaid) : field === "store" ? isNull(bottles.storeId) : isNull(bottles.dateAcquired);
   const rows = await db
@@ -105,6 +109,7 @@ export async function bottleGapIds(ownerId: number, field: BottleField): Promise
     .where(
       and(
         eq(bottles.ownerId, ownerId),
+        onlyId === undefined ? undefined : eq(bottles.id, onlyId),
         notInArray(bottles.status, [...BOTTLE_STATUSES_LEFT_OUT]),
         lacks,
         field === "date" ? undefined : inArray(bottles.acquisition, PURCHASED),
@@ -132,6 +137,7 @@ export async function labelRows(ownerId: number, ids: number[], field?: LabelFie
       category: categories.name,
       categoryId: expressions.categoryId,
       isAged: expressions.isAged,
+      isSolera: expressions.isSolera,
       isAgedGin: expressions.isAgedGin,
       tequilaClass: expressions.tequilaClass,
     })
@@ -153,7 +159,7 @@ export async function labelRows(ownerId: number, ids: number[], field?: LabelFie
       group: (groups as Record<number, FieldGroup>)[row.categoryId] ?? "other",
       kind: (kinds as Record<number, CategoryKind>)[row.categoryId] ?? null,
       slug: (slugs as Record<number, string>)[row.categoryId] ?? null,
-      values: { isAged: row.isAged, tequilaClass: row.tequilaClass },
+      values: { isAged: row.isAged, isSolera: row.isSolera, tequilaClass: row.tequilaClass },
       ginAged: row.isAgedGin,
     });
     return [{ ...base, age: { years: !hidden.has("ageYears"), months: !hidden.has("ageMonths"), nas: !hidden.has("isNas") } }];
@@ -206,7 +212,7 @@ export async function recordBelongsTo(ownerId: number, tab: "labels" | "bottles"
 /** What the label form's own rules need to say which age boxes a label has: its category and its aged toggles. Null when it is not the owner's. */
 export async function labelAgeContext(ownerId: number, id: number): Promise<Omit<AgeInput, "values"> & { values: AgeInput["values"] } | null> {
   const [row] = await db
-    .select({ categoryId: expressions.categoryId, isAgedGin: expressions.isAgedGin, isAged: expressions.isAged, tequilaClass: expressions.tequilaClass })
+    .select({ categoryId: expressions.categoryId, isAgedGin: expressions.isAgedGin, isAged: expressions.isAged, isSolera: expressions.isSolera, tequilaClass: expressions.tequilaClass })
     .from(expressions)
     .where(and(eq(expressions.id, id), eq(expressions.ownerId, ownerId)))
     .limit(1);
@@ -217,6 +223,6 @@ export async function labelAgeContext(ownerId: number, id: number): Promise<Omit
     kind: kinds[row.categoryId] ?? null,
     slug: slugs[row.categoryId] ?? null,
     isAgedGin: row.isAgedGin,
-    values: { isAged: row.isAged, tequilaClass: row.tequilaClass },
+    values: { isAged: row.isAged, isSolera: row.isSolera, tequilaClass: row.tequilaClass },
   };
 }

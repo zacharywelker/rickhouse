@@ -186,3 +186,12 @@ describe("raw only ever holds the pill's own keys", () => {
     });
   }
 });
+
+describe("a date that is not a date", () => {
+  it("is refused plainly, never thrown", () => {
+    for (const date of ["2026-13-01", "2024-00-10", "2024-02-30", "0000-00-00"]) {
+      expect(() => recordChanges("bottles", "date", { dateAcquired: date })).not.toThrow();
+      expect(recordChanges("bottles", "date", { dateAcquired: date })).toEqual({ error: "Enter the date it was acquired." });
+    }
+  });
+});

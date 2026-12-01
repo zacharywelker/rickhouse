@@ -168,3 +168,13 @@ describe("MissingRowView", () => {
     for (const view of views) expect(renderToStaticMarkup(view)).not.toContain('role="alert"');
   });
 });
+
+describe("an age row with nothing to type in", () => {
+  it("offers It’s NAS and Leave blank but no Save button", () => {
+    const html = renderToStaticMarkup(<MissingRowView tab="labels" field="age" row={{ ...row, age: { years: false, months: false, nas: true } }} />);
+    expect(html).not.toContain(">Save<");
+    expect(html).toContain("It’s NAS");
+    expect(html).toContain("Leave blank");
+    expect(html).not.toContain('name="ageYears"');
+  });
+});

@@ -137,6 +137,27 @@ describe.skipIf(!url)("missing details of labels and bottles against a real data
       for (const notAsked of [withYears, withStatement, nas, monthsOnly, vodka, plainGin, plainRum]) expect(gap.has(notAsked.id), `not asked ${notAsked.name}`).toBe(false);
     });
 
+    it("never asks a solera rum for an age, and checks one record with the same rule as the whole queue", async () => {
+      const home = await brand();
+      const solera = await label(home.id, "rum", { ageYears: null, isAged: true, isSolera: true });
+      const withRange = await label(home.id, "rum", { ageYears: null, isAged: true, isSolera: true, soleraLowYears: "5", soleraHighYears: "12" });
+      const aged = await label(home.id, "rum", { ageYears: null, isAged: true });
+      const gap = await labelGap("age");
+      expect(gap.has(solera.id)).toBe(false);
+      expect(gap.has(withRange.id)).toBe(false);
+      expect(gap.has(aged.id)).toBe(true);
+      // One record asked alone gives the same answer as the queue.
+      expect(await r.labelGapIds(owner, "age", aged.id)).toEqual([aged.id]);
+      expect(await r.labelGapIds(owner, "age", solera.id)).toEqual([]);
+      const complete = await label(home.id, "bourbon");
+      expect(await r.labelGapIds(owner, "msrp", complete.id)).toEqual([]);
+      const none = await label(home.id, "bourbon", { msrp: null });
+      expect(await r.labelGapIds(owner, "msrp", none.id)).toEqual([none.id]);
+      // Another account's record is never found, even by id.
+      expect(await r.labelGapIds(other, "msrp", none.id)).toEqual([]);
+      expect(await q.stillLacking(owner, "labels", "msrp", none.id)).toEqual({ country: null });
+    });
+
     it("lists in brand, name and id order, counts a record missing two things once on its tab, and pages with what each has", async () => {
       const home = await brand();
       const bare = await label(home.id, "bourbon", { msrp: null, proof: null, ageYears: null });

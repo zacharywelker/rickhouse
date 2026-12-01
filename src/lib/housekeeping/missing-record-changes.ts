@@ -62,7 +62,8 @@ export function recordChanges(tab: "labels" | "bottles", field: string, values: 
     }
     case "bottles:date": {
       const date = text(values.dateAcquired, 10);
-      const real = date && /^\d{4}-\d{2}-\d{2}$/.test(date) && new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date;
+      const parsed = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00Z`) : null;
+      const real = parsed !== null && !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
       return real ? { raw: { dateAcquired: date } } : { error: "Enter the date it was acquired." };
     }
     default:
