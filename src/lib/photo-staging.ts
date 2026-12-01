@@ -79,7 +79,8 @@ export async function sweepStaged(maxAgeMs: number = STAGING_MAX_AGE_MS): Promis
   let removed = 0;
   for (const name of names) {
     try {
-      if ((await stat(path.join(dir(), name))).mtimeMs <= cutoff) {
+      // Whole milliseconds, as Date.now() has: a file written in the same millisecond as the sweep has a time of 1000.7 against a cutoff of 1000.
+      if (Math.floor((await stat(path.join(dir(), name))).mtimeMs) <= cutoff) {
         await unlink(path.join(dir(), name));
         removed += 1;
       }

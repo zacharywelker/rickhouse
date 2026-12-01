@@ -81,6 +81,16 @@ describe("staging a downloaded photo", () => {
     expect(await staging.sweepStaged(0)).toBe(1);
   });
 
+  it("a sweep with no age takes a file whose time is a fraction of a millisecond ahead of now (file times have a fraction, Date.now() does not)", async () => {
+    // A fast machine stages and sweeps inside one millisecond: the file's time is then 1000.7 while Date.now() says 1000.
+    const token = await staging.stageBytes("owner-1", bytes, "image/png");
+    const file = path.join(root, "staging", (await readdir(path.join(root, "staging"))).find((name) => name.includes(token))!);
+    // Seconds as a number: a Date holds whole milliseconds, so it could not say 0.9 of one.
+    const ahead = (Date.now() + 0.9) / 1000;
+    await utimes(file, ahead, ahead);
+    expect(await staging.sweepStaged(0)).toBe(1);
+  });
+
   it("sweeping an empty or missing staging folder is a no-op", async () => {
     await staging.sweepStaged(0);
     await expect(staging.sweepStaged()).resolves.toBe(0);
