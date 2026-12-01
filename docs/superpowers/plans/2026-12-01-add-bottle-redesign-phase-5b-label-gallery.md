@@ -127,3 +127,14 @@ Decided with the owner (2026-12-01): on a **new label every photo is attached to
 - [ ] **Step 1:** On a throwaway database (not the real `rickhouse`: assert the name first), apply 0060, then run the Task 1-3 integration suites and the e2e specs above; record counts.
 - [ ] **Step 2:** Run this consistency query on the scratch DB after the e2e run; expected zero rows: `SELECT e.id FROM expressions e LEFT JOIN expression_photos h ON h.expression_id = e.id AND h.is_hero WHERE e.photo_path IS DISTINCT FROM h.file_path`.
 - [ ] **Step 3:** Update this plan's header with what was built, add the memory note, open the PR with the counts, and file an issue "Drop `expressions.photo_*` once iOS reads the gallery" (the later migration of option 3).
+
+## What was built (2026-12-01)
+
+Built as planned, with these differences found while building:
+
+- **The label photo route's default is "the newest photo becomes the hero"** (`hero=0` opts out), not "hero only when the label has none". The phone app's "Replace the label photo" posts to this route with no `hero` field, and would otherwise add a photo that changes nothing it shows. The old photo stays in the gallery rather than being deleted. The add page sends `hero=1` for a photo the person made hero and `hero=0` for the rest.
+- **`removeLabelPhotoAction(expressionId, photoId?)`**: the photo id is optional. Without it the hero is removed, which is what the label page's Remove button and the phone API (`DELETE /api/v1/expressions/:id/photo`) have always meant; the next photo becomes the hero.
+- **Housekeeping undo** finds the saved photo by its thumbnail anywhere in the gallery, and the label page's "Replace photo" button is now "Add photo".
+- **Merge** moves every photo of the merged-away label into the survivor and deletes no file (so no `orphans.labelPhoto`); `merge-fks.test.ts` lists `expression_photos` under MOVED.
+- **Pointer writers guard** (`label-photo-writers.test.ts`) and **no deleting a file still in use** (`removeLabelPhoto` returns `orphan: null` when anything else names the path) were added after the plan review.
+- Verification: integration suites ran against a throwaway database one file at a time (parallel files collide on one database); the pointer/hero consistency query returns no rows once the Housekeeping seed stopped bypassing the gallery.
