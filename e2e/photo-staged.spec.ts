@@ -53,8 +53,8 @@ test("a staged photo saved to a bottle only leaves the label without one, and th
   const answer = await (await page.request.post("/api/bottles/1/images", { multipart: { staged: token, bottleOnly: "1" } })).json();
   expect(answer.ok, JSON.stringify(answer)).toBe(true);
   expect(existsSync(file)).toBe(false);
-  const [{ images }] = await query<{ images: number }>((sql) => sql`SELECT count(*)::int AS images FROM bottle_images WHERE bottle_id = 1`);
-  expect(images).toBe(1);
+  const [row] = await query<{ images: number }>((sql) => sql`SELECT count(*)::int AS images FROM bottle_images WHERE bottle_id = 1`);
+  expect(row?.images).toBe(1);
   const [label] = await query<{ photo_path: string | null }>((sql) => sql`SELECT photo_path FROM expressions WHERE id = 1`);
   expect(label?.photo_path).toBeNull();
 });
@@ -64,8 +64,8 @@ test("without bottleOnly a staged photo is stored as one more bottle photo, as a
   const answer = await (await page.request.post("/api/bottles/1/images", { multipart: { staged: token } })).json();
   expect(answer.ok, JSON.stringify(answer)).toBe(true);
   // Bottle 1 already has a photo from the test above, so this is its second.
-  const [{ images }] = await query<{ images: number }>((sql) => sql`SELECT count(*)::int AS images FROM bottle_images WHERE bottle_id = 1`);
-  expect(images).toBe(2);
+  const [row] = await query<{ images: number }>((sql) => sql`SELECT count(*)::int AS images FROM bottle_images WHERE bottle_id = 1`);
+  expect(row?.images).toBe(2);
 });
 
 test("a staged token cannot be used twice, and another account's is not available", async ({ page }) => {
