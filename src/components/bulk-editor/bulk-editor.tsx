@@ -1895,7 +1895,7 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
     keepKeys(key);
     const made = insertionDraft(key, source, view, source.draft ? drafts.find((d) => d.key === source.key) : undefined);
     const nextDrafts = [...drafts, made];
-    const nextRows = rowsFor(withBlankRow(nextDrafts, keyFloor));
+    const nextRows = rowsFor(withBlankRow(nextDrafts, keyFloor).map((d) => withDefaultCategory(d, oneCategoryId)));
     setDrafts(nextDrafts);
     const at = nextRows.findIndex((r) => r.key === key);
     if (at < 0) return;
