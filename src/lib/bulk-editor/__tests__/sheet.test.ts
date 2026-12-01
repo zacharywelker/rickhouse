@@ -33,6 +33,15 @@ describe("normaliseView", () => {
 describe("columnsFor", () => {
   const ids = (view: { labels: boolean; bottles: boolean }, hidden: ReadonlySet<string> = new Set(), oneCategory = false) => columnsFor(view, hidden, oneCategory).map((c) => c.id);
 
+  it("drops the columns the scope leaves out, but never Brand, Label or Category", () => {
+    const both = { labels: true, bottles: true };
+    const inScope = (c: SheetColumn) => c.id !== "mashbills" && c.id !== "category" && c.id !== "brand";
+    const shown = columnsFor(both, new Set(), false, inScope).map((c) => c.id);
+    expect(shown).not.toContain("mashbills");
+    expect(shown).toEqual(expect.arrayContaining(["brand", "name", "category"]));
+    expect(columnsFor(both, new Set(), false).map((c) => c.id)).toContain("mashbills");
+  });
+
   it("always shows Brand and Label, even when they are hidden", () => {
     expect(ids({ labels: true, bottles: true }, new Set(["brand", "name"])).slice(0, 2)).toEqual(["brand", "name"]);
   });

@@ -55,6 +55,59 @@ test("Category can be hidden only while exactly one category is filtered", async
 });
 
 
+test("The fields offered follow the categories filtered, and a saved choice survives", async ({ page }) => {
+  await page.goto("/bulk-editor");
+  const grid = page.getByRole("grid", { name: "Bulk editor" });
+  await expect(grid).toBeVisible();
+  const header = (name: string) => grid.locator("thead tr:last-child th").filter({ hasText: new RegExp(`^${name}$`) });
+  const fields = page.getByRole("button", { name: /^Fields/ });
+  const labelGroup = page.getByRole("group", { name: "Label", exact: true });
+  const categoryFilter = page.getByRole("button", { name: "Filter by category" });
+  const toggle = async (name: string, pressed: boolean) => {
+    await categoryFilter.click();
+    await page.getByRole("button", { name, exact: true, pressed }).click();
+    await page.keyboard.press("Escape");
+  };
+
+  await fields.click();
+  await page.getByRole("button", { name: "Show all" }).click();
+  await page.keyboard.press("Escape");
+  await expect(header("Mashbill")).toBeVisible();
+
+  // Vodka has no mashbill: the column goes, and the picker no longer offers it.
+  await toggle("Vodka", false);
+  await expect(header("Mashbill")).toHaveCount(0);
+  await expect(header("Brand")).toBeVisible();
+  await fields.click();
+  await expect(labelGroup.getByLabel("Mashbill", { exact: true })).toHaveCount(0);
+  await expect(labelGroup.getByLabel("Distillery", { exact: true })).toHaveCount(1);
+  await page.keyboard.press("Escape");
+
+  // A single malt has no mashbill picker on the form, whatever its field group says.
+  await toggle("Vodka", true);
+  await toggle("Single Malt Scotch Whisky", false);
+  await expect(header("Mashbill")).toHaveCount(0);
+  await toggle("Single Malt Scotch Whisky", true);
+  await toggle("Vodka", false);
+
+  // Two categories show every field either of them uses.
+  await toggle("Bourbon", false);
+  await expect(header("Mashbill")).toBeVisible();
+
+  // Hide Mashbill with Bourbon filtered; it stays hidden while Vodka alone is filtered and after the filters are cleared.
+  await fields.click();
+  await labelGroup.getByLabel("Mashbill", { exact: true }).uncheck();
+  await page.keyboard.press("Escape");
+  await expect(header("Mashbill")).toHaveCount(0);
+  await toggle("Bourbon", true);
+  await toggle("Vodka", true);
+  await expect(header("Mashbill")).toHaveCount(0);
+  await fields.click();
+  await expect(labelGroup.getByLabel("Mashbill", { exact: true })).not.toBeChecked();
+  await page.keyboard.press("Escape");
+});
+
+
 const sheet = (page: Page) => page.getByRole("grid", { name: "Bulk editor" });
 const cell = (page: Page, row: number, column: number) => sheet(page).locator(`td[data-r="${row}"][data-c="${column}"]`);
 const lastRow = async (page: Page) => (await sheet(page).locator("tbody tr").count()) - 1;

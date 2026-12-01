@@ -253,12 +253,14 @@ export function normaliseView(view: Partial<SheetView> | null | undefined): Shee
 /**
  * The columns shown for a view. Brand and Label always, whatever is hidden. With Labels off, only the bottle's
  * own columns follow them; with Bottles off, only the label's, and the count of bottles on each label. A
- * column the person has hidden stays hidden.
+ * column the person has hidden stays hidden. `inScope` drops the columns that mean nothing for the categories being
+ * filtered (`relevance.ts`); the columns that are always shown stay.
  */
-export function columnsFor(view: SheetView, hidden: ReadonlySet<string>, oneCategory = false): SheetColumn[] {
+export function columnsFor(view: SheetView, hidden: ReadonlySet<string>, oneCategory = false, inScope?: (column: SheetColumn) => boolean): SheetColumn[] {
   return SHEET_COLUMNS.filter((column) => {
     if (column.identity) return true;
     if (column.always || (column.hideWithOneCategory && !oneCategory)) return column.group === "label" ? view.labels : column.group === "bottle" ? view.bottles : true;
+    if (inScope && !inScope(column)) return false;
     if (hidden.has(column.with ?? column.id)) return false;
     if (column.group === "value") return true;
     if (column.group === "label") return view.labels && (!column.labelsOnly || !view.bottles);
