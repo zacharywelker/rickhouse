@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { ImageError, MAX_UPLOAD_BYTES, extensionForType, resolveUpload, typeForExtension } from "./images";
 
@@ -13,6 +13,8 @@ import { ImageError, MAX_UPLOAD_BYTES, extensionForType, resolveUpload, typeForE
 
 export const STAGING_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const DIR = "staging";
+/** Added to a staged file's name while a save holds it. */
+const CLAIMED = ".claimed";
 const TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** The part of a file name that says whose it is: a hash, so any account id is safe in a file name. */
@@ -43,7 +45,8 @@ async function find(ownerId: OwnerId, token: string): Promise<string | null> {
     return null;
   }
   const prefix = `${ownerKey(ownerId)}.${token}.`;
-  return names.find((name) => name.startsWith(prefix)) ?? null;
+  // A file a save is holding (see `claimStaged`) is not there to preview, delete or claim again.
+  return names.find((name) => name.startsWith(prefix) && !name.endsWith(CLAIMED)) ?? null;
 }
 
 export async function readStaged(ownerId: OwnerId, token: string): Promise<{ bytes: Buffer; contentType: string } | null> {
@@ -56,6 +59,42 @@ export async function readStaged(ownerId: OwnerId, token: string): Promise<{ byt
   } catch {
     return null;
   }
+}
+
+/** A staged photo a save holds: nobody else can read, preview or claim it until the save calls `done` (it is gone) or `release` (it is back). */
+export type Claim = { bytes: Buffer; contentType: string; done: () => Promise<void>; release: () => Promise<void> };
+
+/**
+ * Takes a staged photo for a save, atomically: the file is renamed to a held name, and a rename of one file can succeed only once,
+ * so two saves racing for one token cannot both have it (the loser gets null). Hold the claim through storing the photo, then
+ * `done()`; if the save fails, `release()` gives it back so the save can be tried again.
+ */
+export async function claimStaged(ownerId: OwnerId, token: string): Promise<Claim | null> {
+  const name = await find(ownerId, token);
+  if (!name) return null;
+  const contentType = typeForExtension(path.extname(name).slice(1));
+  if (!contentType) return null;
+  const free = path.join(dir(), name);
+  const held = free + CLAIMED;
+  try {
+    await rename(free, held);
+  } catch (error: unknown) {
+    if ((error as { code?: string }).code === "ENOENT") return null;
+    throw error;
+  }
+  let bytes: Buffer;
+  try {
+    bytes = await readFile(held);
+  } catch {
+    await rename(held, free).catch(() => {});
+    return null;
+  }
+  return {
+    bytes,
+    contentType,
+    done: () => unlink(held).catch(() => {}),
+    release: () => rename(held, free).catch(() => {}),
+  };
 }
 
 /** Removes a staged photo. Removing one that is already gone is not an error (a double-clicked Save asks twice). */

@@ -1,7 +1,7 @@
 import "server-only";
 import sharp from "sharp";
 import { ImageError } from "./images";
-import { readStaged, stageBytes, type OwnerId } from "./photo-staging";
+import { claimStaged, stageBytes, type Claim, type OwnerId } from "./photo-staging";
 import { fetchRemoteImage } from "./remote-image";
 
 /** Longest link taken; a pasted data blob or a page's worth of text is not a photo link. */
@@ -42,11 +42,12 @@ export function photoWarning(error: unknown): string {
 }
 
 /**
- * The staged photo a save names by token. The save, not this, deletes it (`deleteStaged`) once it is stored, so a failed save can
- * be tried again. A token that is unknown, already used, swept or another account's is one answer: the photo is gone.
+ * The staged photo a save names by token, claimed: no other save can have it while this one stores it. The save calls `done()` once
+ * the photo is stored, or `release()` if it fails, so it can be tried again. A token that is unknown, already used, swept, held by
+ * another save or another account's is one answer: the photo is gone.
  */
-export async function takeStaged(ownerId: OwnerId, token: string): Promise<{ bytes: Buffer; contentType: string }> {
-  const staged = await readStaged(ownerId, token);
-  if (!staged) throw new ImageError("That photo is no longer available. Add it again.", "unreachable");
-  return staged;
+export async function takeStaged(ownerId: OwnerId, token: string): Promise<Claim> {
+  const claim = await claimStaged(ownerId, token);
+  if (!claim) throw new ImageError("That photo is no longer available. Add it again.", "unreachable");
+  return claim;
 }

@@ -105,19 +105,31 @@ describe("photoWarning", () => {
 });
 
 describe("takeStaged", () => {
-  it("hands over the staged photo, and keeps it until it is released", async () => {
+  it("hands over the staged photo as a claim: hidden from others until it is done or released", async () => {
     const token = await staging.stageBytes("owner-1", png, "image/png");
-    const taken = await mod.takeStaged("owner-1", token);
-    expect(taken.bytes.equals(png)).toBe(true);
-    expect(taken.contentType).toBe("image/png");
-    // Not deleted yet: a failed save must be able to try again.
+    const claim = await mod.takeStaged("owner-1", token);
+    expect(claim.bytes.equals(png)).toBe(true);
+    expect(claim.contentType).toBe("image/png");
+    expect(await staging.readStaged("owner-1", token)).toBeNull();
+    // A failed save gives it back, so it can be tried again.
+    await claim.release();
     expect(await staging.readStaged("owner-1", token)).not.toBeNull();
+    await (await mod.takeStaged("owner-1", token)).done();
+    expect(await staging.readStaged("owner-1", token)).toBeNull();
+  });
+
+  it("lets only one of two overlapping saves have a token", async () => {
+    const token = await staging.stageBytes("owner-1", png, "image/png");
+    const results = await Promise.allSettled([mod.takeStaged("owner-1", token), mod.takeStaged("owner-1", token)]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const lost = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
+    expect(lost.reason).toMatchObject({ message: "That photo is no longer available. Add it again." });
   });
 
   it("says the photo is no longer available for another account's, a used, or an unknown token", async () => {
     const token = await staging.stageBytes("owner-1", png, "image/png");
     await expect(mod.takeStaged("owner-2", token)).rejects.toMatchObject({ kind: "unreachable", message: "That photo is no longer available. Add it again." });
-    await staging.deleteStaged("owner-1", token);
+    await (await mod.takeStaged("owner-1", token)).done();
     await expect(mod.takeStaged("owner-1", token)).rejects.toMatchObject({ message: "That photo is no longer available. Add it again." });
     await expect(mod.takeStaged("owner-1", "nope")).rejects.toMatchObject({ message: "That photo is no longer available. Add it again." });
   });

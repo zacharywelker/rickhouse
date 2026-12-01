@@ -27,12 +27,12 @@ async function query<T extends Record<string, unknown>>(run: (sql: postgres.Sql)
   }
 }
 
-async function stage(ownerId: number | string): Promise<{ token: string; file: string }> {
+async function stage(ownerId: number | string, bytes?: Buffer): Promise<{ token: string; file: string }> {
   const token = randomUUID();
   const dir = path.join(UPLOADS, "staging");
   await mkdir(dir, { recursive: true });
   const file = path.join(dir, `${ownerKey(ownerId)}.${token}.png`);
-  await writeFile(file, await sharp({ create: { width: 64, height: 64, channels: 3, background: "#aa5500" } }).png().toBuffer());
+  await writeFile(file, bytes ?? (await sharp({ create: { width: 64, height: 64, channels: 3, background: "#aa5500" } }).png().toBuffer()));
   return { token, file };
 }
 
@@ -95,4 +95,43 @@ test("a staged photo becomes the label's photo through the label route, and the 
 test("with nothing to save the routes still say so", async ({ page }) => {
   expect(await (await page.request.post("/api/bottles/1/images", { multipart: { bottleOnly: "1" } })).json()).toMatchObject({ ok: false, error: "No images were selected." });
   expect(await (await page.request.post("/api/expressions/1/photo", { multipart: { x: "1" } })).json()).toMatchObject({ ok: false, error: "No image was selected." });
+});
+
+test("two saves racing for one staged photo store it once", async ({ page }) => {
+  const [before] = await query<{ images: number }>((sql) => sql`SELECT count(*)::int AS images FROM bottle_images WHERE bottle_id = 1`);
+  const { token } = await stage(adminId);
+  const answers = await Promise.all(
+    [0, 1, 2].map(() => page.request.post("/api/bottles/1/images", { multipart: { staged: token, bottleOnly: "1" } }).then((response) => response.json())),
+  );
+  expect(answers.filter((answer) => answer.ok)).toHaveLength(1);
+  for (const lost of answers.filter((answer) => !answer.ok)) expect(lost.error).toBe("That photo is no longer available. Add it again.");
+  const [after] = await query<{ images: number }>((sql) => sql`SELECT count(*)::int AS images FROM bottle_images WHERE bottle_id = 1`);
+  expect((after?.images ?? 0) - (before?.images ?? 0)).toBe(1);
+});
+
+test("photos are stored in the order they were sent, staged and files mixed", async ({ page }) => {
+  const fresh = await query<{ id: number }>((sql) => sql`INSERT INTO bottles (owner_id, expression_id) SELECT owner_id, expression_id FROM bottles WHERE id = 1 RETURNING id`);
+  const bottleId = fresh[0]!.id;
+  const { token } = await stage(adminId);
+  const small = await sharp({ create: { width: 32, height: 32, channels: 3, background: "#0055aa" } }).png().toBuffer();
+  // Staged (64 px) first, then a file (32 px): the staged one is the hero.
+  const answer = await (await page.request.post(`/api/bottles/${bottleId}/images`, { multipart: { staged: token, images: { name: "b.png", mimeType: "image/png", buffer: small }, bottleOnly: "1" } })).json();
+  expect(answer.ok, JSON.stringify(answer)).toBe(true);
+  const rows = await query<{ file_path: string; is_primary: boolean }>((sql) => sql`SELECT file_path, is_primary FROM bottle_images WHERE bottle_id = ${bottleId} ORDER BY sort_order`);
+  expect(rows).toHaveLength(2);
+  const widths = await Promise.all(rows.map(async (row) => (await sharp(path.join(UPLOADS, row.file_path)).metadata()).width));
+  expect(widths).toEqual([64, 32]);
+  expect(rows.map((row) => row.is_primary)).toEqual([true, false]);
+});
+
+test("a save that fails gives the staged photo back", async ({ page }) => {
+  const broken = await stage(adminId, Buffer.from("this is not an image at all"));
+  const answer = await (await page.request.post("/api/bottles/1/images", { multipart: { staged: broken.token, bottleOnly: "1" } })).json();
+  expect(answer.ok).toBe(false);
+  expect(existsSync(broken.file)).toBe(true);
+  expect(existsSync(`${broken.file}.claimed`)).toBe(false);
+  const label = await stage(adminId, Buffer.from("neither is this"));
+  const labelAnswer = await (await page.request.post("/api/expressions/1/photo", { multipart: { staged: label.token } })).json();
+  expect(labelAnswer.ok).toBe(false);
+  expect(existsSync(label.file)).toBe(true);
 });

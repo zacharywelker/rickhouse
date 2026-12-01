@@ -96,3 +96,54 @@ describe("staging a downloaded photo", () => {
     await expect(staging.sweepStaged()).resolves.toBe(0);
   });
 });
+
+describe("claiming a staged photo (the one step a save is allowed to take)", () => {
+  it("lets exactly one of several simultaneous claims have it", async () => {
+    const token = await staging.stageBytes("owner-1", bytes, "image/png");
+    const claims = await Promise.all(Array.from({ length: 8 }, () => staging.claimStaged("owner-1", token)));
+    expect(claims.filter((claim) => claim !== null)).toHaveLength(1);
+    const won = claims.find((claim) => claim !== null)!;
+    expect(won.bytes.equals(bytes)).toBe(true);
+    expect(won.contentType).toBe("image/png");
+  });
+
+  it("hides a claimed photo from the preview and from a second claim, until it is done or released", async () => {
+    const token = await staging.stageBytes("owner-1", bytes, "image/png");
+    const claim = (await staging.claimStaged("owner-1", token))!;
+    expect(await staging.readStaged("owner-1", token)).toBeNull();
+    expect(await staging.claimStaged("owner-1", token)).toBeNull();
+    await staging.deleteStaged("owner-1", token);
+    await claim.release();
+    expect(await staging.readStaged("owner-1", token)).not.toBeNull();
+  });
+
+  it("is gone for good once it is done, and a second done is harmless", async () => {
+    const token = await staging.stageBytes("owner-1", bytes, "image/png");
+    const claim = (await staging.claimStaged("owner-1", token))!;
+    await claim.done();
+    await expect(claim.done()).resolves.toBeUndefined();
+    await expect(claim.release()).resolves.toBeUndefined();
+    expect(await staging.readStaged("owner-1", token)).toBeNull();
+    expect(await staging.claimStaged("owner-1", token)).toBeNull();
+  });
+
+  it("can be claimed again after a failed save released it", async () => {
+    const token = await staging.stageBytes("owner-1", bytes, "image/png");
+    await (await staging.claimStaged("owner-1", token))!.release();
+    const again = await staging.claimStaged("owner-1", token);
+    expect(again?.bytes.equals(bytes)).toBe(true);
+  });
+
+  it("is not another account's to claim, and never touches a path outside the folder", async () => {
+    const token = await staging.stageBytes("owner-1", bytes, "image/png");
+    expect(await staging.claimStaged("owner-2", token)).toBeNull();
+    for (const bad of ["../../etc/passwd", "..", "", "a/b"]) expect(await staging.claimStaged("owner-1", bad)).toBeNull();
+    expect(await staging.readStaged("owner-1", token)).not.toBeNull();
+  });
+
+  it("sweeps a claim that was never finished, once it is old", async () => {
+    const token = await staging.stageBytes("owner-1", bytes, "image/png");
+    await staging.claimStaged("owner-1", token);
+    expect(await staging.sweepStaged(0)).toBe(1);
+  });
+});
