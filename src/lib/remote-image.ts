@@ -44,7 +44,7 @@ const guardedLookup: typeof dns.lookup = ((hostname: string, options: dns.Lookup
     if (error) return callback(error);
     const list = addresses as dns.LookupAddress[];
     if (list.length === 0 || list.some((entry) => isPrivateAddress(entry.address))) {
-      return callback(new ImageError("That link points at a private address, so it was not fetched."));
+      return callback(new ImageError("That link points at a private address, so it was not fetched.", "unreachable"));
     }
     if (options.all) return callback(null, list);
     return callback(null, list[0]!.address, list[0]!.family);
@@ -58,13 +58,13 @@ export async function fetchRemoteImage(input: string): Promise<{ bytes: Buffer; 
   try {
     url = new URL(input.trim());
   } catch {
-    throw new ImageError("That does not look like a link.");
+    throw new ImageError("That does not look like a link.", "not-a-link");
   }
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    if (url.protocol !== "http:" && url.protocol !== "https:") throw new ImageError("Only http and https links work.");
+    if (url.protocol !== "http:" && url.protocol !== "https:") throw new ImageError("Only http and https links work.", "not-a-link");
     if (net.isIP(url.hostname.replace(/^\[|\]$/g, "")) && isPrivateAddress(url.hostname.replace(/^\[|\]$/g, ""))) {
-      throw new ImageError("That link points at a private address, so it was not fetched.");
+      throw new ImageError("That link points at a private address, so it was not fetched.", "unreachable");
     }
 
     let response;
@@ -78,35 +78,35 @@ export async function fetchRemoteImage(input: string): Promise<{ bytes: Buffer; 
     } catch (error: unknown) {
       const cause = (error as { cause?: unknown }).cause;
       if (cause instanceof ImageError) throw cause;
-      throw new ImageError("Could not download that link.");
+      throw new ImageError("Could not download that link.", "unreachable");
     }
 
     if (response.status >= 300 && response.status < 400) {
       await response.body?.cancel();
       const location = response.headers.get("location");
-      if (!location) throw new ImageError("That link redirected nowhere.");
+      if (!location) throw new ImageError("That link redirected nowhere.", "unreachable");
       url = new URL(location, url);
       continue;
     }
     if (!response.ok) {
       await response.body?.cancel();
-      throw new ImageError(`That link answered ${response.status}.`);
+      throw new ImageError(`That link answered ${response.status}.`, "unreachable");
     }
 
     const contentType = (response.headers.get("content-type") ?? "").split(";", 1)[0]!.trim().toLowerCase();
     if (!contentType.startsWith("image/")) {
       await response.body?.cancel();
-      throw new ImageError("That link is not a direct link to an image.");
+      throw new ImageError("That link is not a direct link to an image.", "web-page");
     }
 
     const chunks: Buffer[] = [];
     let size = 0;
     for await (const chunk of response.body!) {
       size += chunk.byteLength;
-      if (size > MAX_UPLOAD_BYTES) throw new ImageError(`Images have to be under ${Math.round(MAX_UPLOAD_BYTES / 1024 / 1024)}MB.`);
+      if (size > MAX_UPLOAD_BYTES) throw new ImageError(`Images have to be under ${Math.round(MAX_UPLOAD_BYTES / 1024 / 1024)}MB.`, "too-large");
       chunks.push(Buffer.from(chunk));
     }
     return { bytes: Buffer.concat(chunks), contentType };
   }
-  throw new ImageError("That link redirected too many times.");
+  throw new ImageError("That link redirected too many times.", "unreachable");
 }

@@ -66,13 +66,14 @@ test("Enter on a place's Remove button removes it instead of adding the draft", 
   await expect(page.getByRole("list", { name: "Undisclosed locations" })).toHaveCount(0);
 });
 
-test("the photo link fits in its column and the undisclosed place is chips", async ({ page }) => {
+test("the photo slot fits in its column and the undisclosed place is chips", async ({ page }) => {
   await page.goto("/bottles/add?look=new");
   await page.getByRole("combobox", { name: "Find the label" }).fill("Zzz Polish");
   await page.getByRole("option", { name: /^New label/ }).click();
-  await page.getByRole("button", { name: "From a link" }).click();
-  const link = await page.getByLabel("Or a link", { exact: true }).boundingBox();
-  expect(link && link.x + link.width <= 864).toBe(true);
+  // The one photo slot (phase 5A) sits in the label's right column and stays inside the page, with a photo in it too.
+  await page.getByLabel("Photo files").setInputFiles({ name: "a.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64") });
+  const slot = await page.getByRole("img", { name: "First photo" }).boundingBox();
+  expect(slot && slot.x + slot.width <= 864).toBe(true);
   await page.getByText("or not disclosed (pick the place)").click();
   await expect(page.getByLabel("States or provinces")).toBeVisible();
   const box = await page.getByLabel("Country").boundingBox();

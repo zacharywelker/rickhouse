@@ -40,6 +40,17 @@ const ACCEPTED = new Map<string, string>([
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
+/** The file extension a stored image of this type gets, or null for a type that is not accepted. */
+export function extensionForType(contentType: string): string | null {
+  return ACCEPTED.get(contentType.toLowerCase()) ?? null;
+}
+
+/** The type of an accepted extension (the reverse of `extensionForType`), or null. */
+export function typeForExtension(extension: string): string | null {
+  for (const [type, known] of ACCEPTED) if (known === extension.toLowerCase()) return type;
+  return null;
+}
+
 export type StoredImage = {
   filePath: string;
   thumbPath: string;
@@ -63,7 +74,14 @@ type Encoding = {
 /** Photos: plenty for a screen, small enough for a phone upload's worth of them. */
 const PHOTO: Encoding = { fullMax: 2000, fullQuality: 86, trimTransparent: true };
 
-export class ImageError extends Error {}
+/** What went wrong with a photo, for a message the page can say plainly (see photo-stage-link.ts). */
+export type ImageErrorKind = "not-a-link" | "unreachable" | "web-page" | "not-an-image" | "too-large" | "other";
+
+export class ImageError extends Error {
+  constructor(message: string, readonly kind: ImageErrorKind = "other") {
+    super(message);
+  }
+}
 
 /** Housekeeping refuses photos smaller than this on their longer side (search-result thumbnails are about 200 to 300 px). */
 export const HOUSEKEEPING_MIN_LONG_SIDE = 600;

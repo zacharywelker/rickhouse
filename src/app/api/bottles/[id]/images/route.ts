@@ -7,6 +7,8 @@ import { requireSession } from "@/lib/auth";
 import { mapDbError } from "@/lib/db-errors";
 import { ImageError, copyToBottleImage, storeBottleImage, storeBottleImageBytes } from "@/lib/images";
 import { fetchRemoteImage } from "@/lib/remote-image";
+import type { Claim } from "@/lib/photo-staging";
+import { takeStaged } from "@/lib/photo-stage-link";
 import { housekeepingStoreOptions } from "@/lib/housekeeping/upload-options";
 import type { ActionResult } from "@/lib/admin/types";
 
@@ -28,13 +30,23 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
 
   const formData = await request.formData();
-  const files = formData.getAll("images").filter((entry): entry is File => entry instanceof File && entry.size > 0);
   const link = String(formData.get("imageUrl") ?? "").trim();
+  // "Attach to this bottle only": the first photo does not also become the label's.
+  const bottleOnly = formData.get("bottleOnly") === "1";
   const options = housekeepingStoreOptions(formData);
-  if (files.length === 0 && link === "") {
+  // The photos in the order they were sent: files ("images") and links the page already checked and kept ("staged", stored as
+  // they were previewed with no second download) mixed in the order they sit on the page, and the first is the hero.
+  const incoming: Array<{ file: File } | { token: string }> = [];
+  for (const [name, value] of formData.entries()) {
+    if (name === "images" && value instanceof File && value.size > 0) incoming.push({ file: value });
+    else if (name === "staged" && typeof value === "string" && value.trim() !== "") incoming.push({ token: value.trim() });
+  }
+  if (incoming.length === 0 && link === "") {
     return NextResponse.json({ ok: false, error: "No images were selected." });
   }
 
+  // The staged photos this save holds (see claimStaged): given back if the save fails, so it can be tried again.
+  const claims: Claim[] = [];
   try {
     // Checked before any file is written, so a stranger's bottle id stores nothing.
     const [owned] = await db
@@ -53,19 +65,31 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     let order = (existing?.maxOrder ?? -1) + 1;
     let isFirst = (existing?.count ?? 0) === 0;
 
-    const sources: Array<() => Promise<Awaited<ReturnType<typeof storeBottleImage>>>> = files.map(
-      (file) => () => storeBottleImage(file, options),
-    );
+    // `release` runs once the image is in the database.
+    const sources: Array<{ store: () => Promise<Awaited<ReturnType<typeof storeBottleImage>>>; release?: () => Promise<void> }> = incoming.map((item) => {
+      if ("file" in item) return { store: () => storeBottleImage(item.file, options) };
+      let held: Claim | undefined;
+      return {
+        store: async () => {
+          held = await takeStaged(user.id, item.token);
+          claims.push(held);
+          return storeBottleImageBytes(held.bytes, held.contentType, options);
+        },
+        release: async () => { await held?.done(); },
+      };
+    });
     if (link !== "") {
-      sources.push(async () => {
-        const remote = await fetchRemoteImage(link);
-        return storeBottleImageBytes(remote.bytes, remote.contentType, options);
+      sources.push({
+        store: async () => {
+          const remote = await fetchRemoteImage(link);
+          return storeBottleImageBytes(remote.bytes, remote.contentType, options);
+        },
       });
     }
 
     let last: { thumb: string; imageId: number } | null = null;
     let labelCopyThumb: string | undefined;
-    for (const store of sources) {
+    for (const { store, release } of sources) {
       const stored = await store();
       const [row] = await db.insert(bottleImages).values({
         bottleId,
@@ -80,7 +104,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       if (row) last = { thumb: stored.thumbPath, imageId: row.id };
       // A label with no photo yet takes its first bottle photo, so the two
       // never need linking by hand. A copy, so deleting one leaves the other.
-      if (isFirst && !owned.labelPhoto) {
+      if (isFirst && !owned.labelPhoto && !bottleOnly) {
         const labelCopy = await copyToBottleImage(stored.filePath);
         labelCopyThumb = labelCopy.thumbPath;
         await db
@@ -89,6 +113,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           .where(and(eq(expressions.id, owned.expressionId), eq(expressions.ownerId, user.id)));
         revalidatePath(`/expressions/${owned.expressionId}`);
       }
+      await release?.();
       order += 1;
       isFirst = false;
     }
@@ -97,6 +122,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     revalidatePath("/bottles");
     return NextResponse.json({ ok: true, message: `${sources.length} image${sources.length === 1 ? "" : "s"} added.`, ...(last ? { photoThumb: last.thumb, imageId: last.imageId } : {}), ...(labelCopyThumb ? { labelCopyThumb } : {}) });
   } catch (error: unknown) {
+    // Whatever was not stored is given back (one already done is gone, and giving it back is a no-op).
+    await Promise.all(claims.map((claim) => claim.release()));
     if (error instanceof ImageError) return NextResponse.json({ ok: false, error: error.message });
     return NextResponse.json(mapDbError(error, { singular: "Image" }));
   }
