@@ -59,6 +59,13 @@ describe("stageLink", () => {
       .rejects.toMatchObject({ kind: "not-an-image" });
   });
 
+  it("refuses an image whose header is fine but whose pixels are cut short, which only a full decode notices", async () => {
+    const truncated = png.subarray(0, Math.floor(png.length * 0.6));
+    await expect(mod.stageLink("owner-1", "https://example.com/cut.png", serving(truncated, "image/png"))).rejects.toMatchObject({ kind: "not-an-image" });
+    const jpeg = await sharp({ create: { width: 300, height: 300, channels: 3, background: "#aa3300" } }).jpeg().toBuffer();
+    await expect(mod.stageLink("owner-1", "https://example.com/cut.jpg", serving(jpeg.subarray(0, Math.floor(jpeg.length * 0.5)), "image/jpeg"))).rejects.toMatchObject({ kind: "not-an-image" });
+  });
+
   it("refuses a type that is not stored (an SVG can carry script)", async () => {
     await expect(mod.stageLink("owner-1", "https://example.com/x.svg", serving(Buffer.from("<svg/>"), "image/svg+xml")))
       .rejects.toMatchObject({ kind: "not-an-image" });

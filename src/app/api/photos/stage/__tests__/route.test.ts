@@ -74,6 +74,31 @@ describe("the stage route", () => {
     expect(fetchRemoteImage).not.toHaveBeenCalled();
   });
 
+  it("previews a type the browser cannot show (a TIFF) as a WebP, and keeps the original bytes for Save", async () => {
+    const tiff = await sharp({ create: { width: 40, height: 30, channels: 3, background: "#55aa22" } }).tiff().toBuffer();
+    fetchRemoteImage.mockResolvedValue({ bytes: tiff, contentType: "image/tiff" });
+    const answer = await (await post({ url: "https://example.com/a.tiff" })).json();
+    expect(answer.ok).toBe(true);
+    const preview = await get(answer.token);
+    expect(preview.status).toBe(200);
+    expect(preview.headers.get("content-type")).toBe("image/webp");
+    const shown = await sharp(Buffer.from(await preview.arrayBuffer())).metadata();
+    expect(shown.format).toBe("webp");
+    expect(shown.width).toBe(40);
+    const staging = await import("@/lib/photo-staging");
+    const kept = await staging.readStaged("owner-1", answer.token);
+    expect(kept?.contentType).toBe("image/tiff");
+    expect(kept?.bytes.equals(tiff)).toBe(true);
+  });
+
+  it("serves a type the browser can show unchanged", async () => {
+    fetchRemoteImage.mockResolvedValue({ bytes: png, contentType: "image/png" });
+    const answer = await (await post({ url: "https://example.com/a.png" })).json();
+    const preview = await get(answer.token);
+    expect(preview.headers.get("content-type")).toBe("image/png");
+    expect(Buffer.from(await preview.arrayBuffer()).equals(png)).toBe(true);
+  });
+
   it("404s a preview for a token that was never issued", async () => {
     expect((await get("00000000-0000-0000-0000-000000000000")).status).toBe(404);
     expect((await get("../../etc/passwd")).status).toBe(404);
