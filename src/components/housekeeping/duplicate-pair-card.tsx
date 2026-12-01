@@ -6,12 +6,15 @@ import { useSectionNotices } from "@/components/housekeeping/section-notices";
 import { Button } from "@/components/ui/button";
 import type { DuplicateKind } from "@/lib/housekeeping/duplicate-kinds";
 import type { PairView, SideView } from "@/lib/housekeeping/duplicate-queries";
+import type { Adoptable } from "@/lib/housekeeping/adoption";
+import { chooseSurvivor } from "@/lib/housekeeping/label-facts";
 import type { MergePreview } from "@/lib/housekeeping/merge-reference";
 import { describeMoves } from "@/lib/housekeeping/move-text";
 import { cn } from "@/lib/utils";
 
 /** What the "uses" count counts, by kind. */
 const USES: Record<DuplicateKind, readonly [string, string]> = {
+  labels: ["bottle", "bottles"],
   brands: ["label", "labels"],
   distilleries: ["label", "labels"],
   companies: ["brand or distillery", "brands and distilleries"],
@@ -27,7 +30,10 @@ const USES: Record<DuplicateKind, readonly [string, string]> = {
 const KEEPS_OTHER_NAME: ReadonlySet<DuplicateKind> = new Set(["distilleries"]);
 
 const uses = (kind: DuplicateKind, count: number) => `${count} ${USES[kind][count === 1 ? 0 : 1]}`;
-const valueText = (field: string, value: unknown) => (field.endsWith("Id") ? "" : `: ${String(value)}`);
+const valueText = (offer: Adoptable) =>
+  offer.display !== undefined ? (offer.display ? `: ${offer.display}` : "") : offer.field.endsWith("Id") ? "" : `: ${String(offer.value)}`;
+/** The offers that start unticked: where the survivor already has a different value, it is kept until the owner chooses otherwise. */
+const startUnticked = (preview: MergePreview): ReadonlySet<string> => new Set(preview.adoptable.filter((offer) => offer.defaultOn === false).map((offer) => offer.field));
 
 /**
  * One likely pair: why it matched, both sides, which to keep, exactly what will move, anything only the other side
@@ -35,8 +41,15 @@ const valueText = (field: string, value: unknown) => (field.endsWith("Id") ? "" 
  */
 export function DuplicatePairCard({ pair, previews }: { pair: PairView; previews: { aKeeps: MergePreview; bKeeps: MergePreview } }) {
   const notices = useSectionNotices();
-  const [keep, setKeep] = React.useState<"a" | "b">(pair.b.uses > pair.a.uses ? "b" : "a");
-  const [unticked, setUnticked] = React.useState<ReadonlySet<string>>(new Set());
+  const firstKeep = (): "a" | "b" =>
+    chooseSurvivor(
+      { id: pair.a.id, bottles: pair.a.uses, filled: pair.a.filled ?? 0 },
+      { id: pair.b.id, bottles: pair.b.uses, filled: pair.b.filled ?? 0 },
+    ) === pair.a.id
+      ? "a"
+      : "b";
+  const [keep, setKeep] = React.useState<"a" | "b">(firstKeep);
+  const [unticked, setUnticked] = React.useState<ReadonlySet<string>>(() => startUnticked(firstKeep() === "a" ? previews.aKeeps : previews.bKeeps));
   const [confirming, setConfirming] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [done, setDone] = React.useState<string | null>(null);
@@ -62,7 +75,7 @@ export function DuplicatePairCard({ pair, previews }: { pair: PairView; previews
 
   function choose(side: "a" | "b") {
     setKeep(side);
-    setUnticked(new Set());
+    setUnticked(startUnticked(side === "a" ? previews.aKeeps : previews.bKeeps));
     setConfirming(false);
     setError(null);
   }
@@ -128,6 +141,11 @@ export function DuplicatePairCard({ pair, previews }: { pair: PairView; previews
               )}
               {KEEPS_OTHER_NAME.has(pair.kind) ? `, and keeps “${removed.name}” as another name.` : "."}
             </p>
+            {preview.dropped && preview.dropped.length > 0 ? (
+              <p className="text-muted-foreground">
+                Not carried over from {removed.name}: its {describeMoves(preview.dropped)}. Check them on {survivor.name} afterwards.
+              </p>
+            ) : null}
             {preview.adoptable.length > 0 ? (
               <fieldset className="flex flex-col gap-1">
                 <legend className="text-muted-foreground">Also keep from {removed.name}:</legend>
@@ -148,7 +166,8 @@ export function DuplicatePairCard({ pair, previews }: { pair: PairView; previews
                     />
                     <span>
                       {offer.label}
-                      {valueText(offer.field, offer.value)}
+                      {valueText(offer)}
+                      {offer.current ? <span className="text-muted-foreground"> (replaces {offer.current})</span> : null}
                     </span>
                   </label>
                 ))}

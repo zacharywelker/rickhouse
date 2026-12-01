@@ -32,7 +32,7 @@ export default async function HousekeepingPage({
 
   // With no tab chosen the Duplicates section opens on the first kind that has something to show.
   const pairCounts = await countDuplicatePairs(user.id);
-  const dup = parsed.dup ?? DUPLICATE_KINDS.find((kind) => pairCounts[kind] > 0) ?? "brands";
+  const dup = parsed.dup ?? DUPLICATE_KINDS.find((kind) => pairCounts[kind] > 0) ?? DUPLICATE_KINDS[0];
   // Links in the other sections carry the kind that is showing, so they do not make Duplicates pick again.
   const state = { ...parsed, dup };
   const pairs = await listDuplicatePairs(user.id, dup, PAIRS_SHOWN);

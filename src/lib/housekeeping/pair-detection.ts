@@ -6,6 +6,7 @@ export type Pair = { aId: number; bId: number; score: 0 | 1 | 2; reason: string 
 
 const companyWords = ["the", "co", "company", "inc", "llc", "ltd", "corp"] as const;
 export const FILLER_WORDS: Record<DuplicateKind, readonly string[]> = {
+  labels: ["bourbon", "whiskey", "whisky", "rye", "straight"],
   brands: companyWords,
   distilleries: ["distillery", "distilling", "distillers", "co", "company", "inc", "llc", "ltd", "the"],
   companies: companyWords,
@@ -44,7 +45,7 @@ export function findNamePairs(kind: Exclude<DuplicateKind, "mashbills">, rows: N
     for (let j = i + 1; j < prepared.length; j += 1) {
       const b = prepared[j]!;
       if (a.row.id === b.row.id || !a.squished || !b.squished) continue;
-      if (kind === "ingredients" && (a.row.group ?? null) !== (b.row.group ?? null)) continue;
+      if ((kind === "ingredients" || kind === "labels") && (a.row.group ?? null) !== (b.row.group ?? null)) continue;
       if (kind === "stores" && a.row.place && b.row.place && a.row.place !== b.row.place) continue;
       let score: Pair["score"];
       let reason: string;

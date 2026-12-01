@@ -1,7 +1,8 @@
-export const DUPLICATE_KINDS = ["brands", "distilleries", "companies", "finishes", "ingredients", "mashbills", "cooperages", "stores", "tags"] as const;
+export const DUPLICATE_KINDS = ["labels", "brands", "distilleries", "companies", "finishes", "ingredients", "mashbills", "cooperages", "stores", "tags"] as const;
 export type DuplicateKind = (typeof DUPLICATE_KINDS)[number];
 
 export const KIND_LABELS: Record<DuplicateKind, string> = {
+  labels: "Labels",
   brands: "Brands",
   distilleries: "Distilleries",
   companies: "Companies",

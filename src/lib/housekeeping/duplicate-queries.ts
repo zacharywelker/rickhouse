@@ -5,6 +5,7 @@ import {
   bottles,
   bottleTags,
   brands,
+  categories,
   companies,
   cooperages,
   distilleries,
@@ -23,6 +24,7 @@ import {
 import { describeMashbill, mashbillTitle, recipeKey } from "@/lib/mashbills";
 import { formatPlace, HOME_COUNTRY, normalizeLocation } from "@/lib/places";
 import { ADOPTABLE } from "./adoption";
+import { factSideOf, factText, filledCount } from "./label-facts";
 import { duplicateScope, listDismissed, pairKey } from "./dismissals";
 import { DUPLICATE_KINDS, type DuplicateKind } from "./duplicate-kinds";
 import { findMashbillPairs, findNamePairs, type Pair } from "./pair-detection";
@@ -37,6 +39,8 @@ export type SideView = {
   uses: number;
   /** The optional columns a merge could carry over (see `ADOPTABLE`), by property name. */
   fields: Record<string, unknown>;
+  /** Labels only: how many of its keepable facts are filled in, to break a tie in bottles when choosing which to keep. */
+  filled?: number;
 };
 
 export type PairView = { key: string; kind: DuplicateKind; score: 0 | 1 | 2; reason: string; a: SideView; b: SideView };
@@ -65,6 +69,30 @@ const usesMap = (rows: Array<{ id: number | null; n: number }>) =>
  */
 async function load(ownerId: number, kind: DuplicateKind): Promise<Loaded[]> {
   switch (kind) {
+    case "labels": {
+      const rows = await db
+        .select({ label: expressions, brand: brands.name, category: categories.name })
+        .from(expressions)
+        .innerJoin(brands, eq(expressions.brandId, brands.id))
+        .innerJoin(categories, eq(expressions.categoryId, categories.id))
+        .where(eq(expressions.ownerId, ownerId));
+      const uses = usesMap(
+        await db
+          .select({ id: bottles.expressionId, n: count() })
+          .from(bottles)
+          .where(eq(bottles.ownerId, ownerId))
+          .groupBy(bottles.expressionId),
+      );
+      return rows.map(({ label, brand, category }) => ({
+        id: label.id,
+        name: label.name,
+        // Labels pair only within a brand, so the brand id is the group.
+        group: String(label.brandId),
+        detail: [brand, category, label.proof ? `${factText("proof", label.proof)} proof` : ""].filter(Boolean).join(" · "),
+        uses: uses.get(label.id) ?? 0,
+        row: { ...label, categoryName: category },
+      }));
+    }
     case "brands": {
       const rows = await db.select().from(brands).where(eq(brands.ownerId, ownerId));
       const uses = usesMap(
@@ -213,6 +241,7 @@ const side = (kind: DuplicateKind, item: Loaded): SideView => ({
   detail: item.detail,
   uses: item.uses,
   fields: Object.fromEntries(ADOPTABLE[kind].map(({ field }) => [field, item.row[field] ?? null])),
+  ...(kind === "labels" ? { filled: filledCount(factSideOf(item.row)) } : {}),
 });
 
 export async function listDuplicatePairs(ownerId: number, kind: DuplicateKind, limit: number): Promise<PairView[]> {

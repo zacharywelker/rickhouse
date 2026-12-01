@@ -5,9 +5,9 @@ import { FILLER_WORDS, findMashbillPairs, findNamePairs, type NameRow } from "..
 const rows = (a: string, b: string): NameRow[] => [{ id: 9, name: a }, { id: 3, name: b }];
 
 describe("findNamePairs", () => {
-  it("defines the nine kinds and their labels and filler lists", () => {
-    expect(DUPLICATE_KINDS).toEqual(["brands", "distilleries", "companies", "finishes", "ingredients", "mashbills", "cooperages", "stores", "tags"]);
-    expect(DUPLICATE_KINDS.map((kind) => KIND_LABELS[kind])).toEqual(["Brands", "Distilleries", "Companies", "Finishes", "Ingredients", "Mashbills", "Cooperages", "Stores", "Tags"]);
+  it("defines the ten kinds and their labels and filler lists", () => {
+    expect(DUPLICATE_KINDS).toEqual(["labels", "brands", "distilleries", "companies", "finishes", "ingredients", "mashbills", "cooperages", "stores", "tags"]);
+    expect(DUPLICATE_KINDS.map((kind) => KIND_LABELS[kind])).toEqual(["Labels", "Brands", "Distilleries", "Companies", "Finishes", "Ingredients", "Mashbills", "Cooperages", "Stores", "Tags"]);
     for (const kind of DUPLICATE_KINDS) expect(Array.isArray(FILLER_WORDS[kind])).toBe(true);
   });
 
@@ -52,6 +52,38 @@ describe("findNamePairs", () => {
   it("requires identical ingredient groups", () => {
     expect(findNamePairs("ingredients", [{ id: 1, name: "Apple", group: "flavor" }, { id: 2, name: "Apple", group: "distillate" }])).toEqual([]);
     expect(findNamePairs("ingredients", [{ id: 1, name: "Apple", group: "flavor" }, { id: 2, name: "Apple", group: "flavor" }])).toHaveLength(1);
+  });
+
+  describe("labels", () => {
+    it("pairs names differing only in spacing and punctuation within the same group", () => {
+      const input = rows("Eagle Rare", "Eagle-Rare").map((row) => ({ ...row, group: "1" }));
+      expect(findNamePairs("labels", input)).toEqual([{ aId: 3, bId: 9, score: 0, reason: "Same name apart from spacing and punctuation" }]);
+    });
+
+    it("never pairs the same name in different groups", () => {
+      const input = rows("Eagle Rare", "Eagle Rare").map((row, i) => ({ ...row, group: String(i + 1) }));
+      expect(findNamePairs("labels", input)).toEqual([]);
+    });
+
+    it("drops Bourbon within the same group", () => {
+      const input = rows("Eagle Rare Bourbon", "Eagle Rare").map((row) => ({ ...row, group: "1" }));
+      expect(findNamePairs("labels", input)).toEqual([{ aId: 3, bId: 9, score: 1, reason: "Same name once “Bourbon” is dropped" }]);
+    });
+
+    it("does not pair names with different digits within the same group", () => {
+      const input = rows("Eagle Rare 10", "Eagle Rare 12").map((row) => ({ ...row, group: "1" }));
+      expect(findNamePairs("labels", input)).toEqual([]);
+    });
+
+    it("pairs a typo within the same group", () => {
+      const input = rows("Pursut Double Oak", "Pursuit Double Oak").map((row) => ({ ...row, group: "1" }));
+      expect(findNamePairs("labels", input)).toEqual([{ aId: 3, bId: 9, score: 2, reason: "One letter apart" }]);
+    });
+
+    it("pairs names when both groups are null", () => {
+      const input = rows("Eagle Rare", "Eagle Rare").map((row) => ({ ...row, group: null }));
+      expect(findNamePairs("labels", input)).toEqual([{ aId: 3, bId: 9, score: 0, reason: "Same name apart from spacing and punctuation" }]);
+    });
   });
 
   it("orders by score, then names independent of input order, then ids; emits each pair once", () => {

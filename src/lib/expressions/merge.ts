@@ -24,9 +24,27 @@ export class MergeError extends Error {
   }
 }
 
-export type MergeResult = { intoId: number; bottles: number; tastings: number };
+/** What moved, for callers that record the merge. `names` counts the removed label's own name when it was carried over. */
+export type MergeResult = { intoId: number; bottles: number; tastings: number; names: number; releases: number; approvals: number; kept: KeepableFact[] };
 
-export async function mergeLabels(ownerId: number, sourceId: number, intoId: number, keepMine: KeepableFact[]): Promise<MergeResult> {
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+export type MergeOptions = {
+  /** Runs inside the merge's transaction, after the rows are moved: a failure here rolls the whole merge back. */
+  inside?: (tx: Tx, done: MergeResult & { sourceName: string; targetName: string }) => Promise<void>;
+  /** Carries a kept fact over only when the removed label has a value for it, so a stale choice cannot blank the survivor's. */
+  onlyFilled?: boolean;
+  /** Keeping the age takes the fields that describe it with it (months, days, whether it was entered or derived). */
+  withCompanions?: boolean;
+};
+
+export async function mergeLabels(
+  ownerId: number,
+  sourceId: number,
+  intoId: number,
+  keepMine: KeepableFact[],
+  options: MergeOptions = {},
+): Promise<MergeResult> {
   if (sourceId === intoId) throw new MergeError("same");
 
   // Files are removed only once the rows are gone for good.
@@ -46,7 +64,19 @@ export async function mergeLabels(ownerId: number, sourceId: number, intoId: num
 
     // Facts: the surviving label's, except those the caller chose to keep from the other.
     const facts: Partial<typeof expressions.$inferInsert> = {};
-    for (const key of keepMine) Object.assign(facts, { [key]: source[key] });
+    const kept: KeepableFact[] = [];
+    for (const key of keepMine) {
+      const value = source[key];
+      const filled = (v: unknown) => !(v === null || v === undefined || (typeof v === "string" && v.trim() === ""));
+      // An age counts as given when any of years, months or days is (an agave age may be months only).
+      const given = key === "ageYears" ? [source.ageYears, source.ageMonths, source.ageDays].some(filled) : filled(value);
+      if (options.onlyFilled && !given) continue;
+      Object.assign(facts, { [key]: value });
+      kept.push(key);
+    }
+    if (options.withCompanions && kept.includes("ageYears")) {
+      Object.assign(facts, { ageMonths: source.ageMonths, ageDays: source.ageDays, ageYearsSource: source.ageYearsSource });
+    }
     // The photo: the survivor's own, else the other's.
     if (!target.photoPath && source.photoPath) {
       facts.photoPath = source.photoPath;
@@ -60,6 +90,7 @@ export async function mergeLabels(ownerId: number, sourceId: number, intoId: num
     // Older names. A name the survivor already has is reused, and the bottles that pointed at the other's are re-pointed.
     const targetNames = await tx.select().from(expressionNames).where(eq(expressionNames.expressionId, intoId));
     const nameIds = new Map(targetNames.map((row) => [row.name.toLowerCase(), row.id]));
+    let namesMoved = 0;
     let namePosition = targetNames.reduce((next, row) => Math.max(next, row.position + 1), 0);
     const sourceNames = await tx
       .select()
@@ -75,6 +106,7 @@ export async function mergeLabels(ownerId: number, sourceId: number, intoId: num
           .where(and(eq(bottles.expressionId, sourceId), eq(bottles.expressionNameId, name.id)));
       } else {
         await tx.update(expressionNames).set({ expressionId: intoId, position: namePosition++ }).where(eq(expressionNames.id, name.id));
+        namesMoved += 1;
         nameIds.set(name.name.toLowerCase(), name.id);
       }
     }
@@ -87,6 +119,7 @@ export async function mergeLabels(ownerId: number, sourceId: number, intoId: num
           .values({ expressionId: intoId, name: source.name, position: namePosition++ })
           .returning({ id: expressionNames.id });
         carried = row!.id;
+        namesMoved += 1;
       }
       await tx
         .update(bottles)
@@ -97,6 +130,7 @@ export async function mergeLabels(ownerId: number, sourceId: number, intoId: num
     // Releases. A name the survivor already has wins; the other's photo goes with it.
     const targetReleases = await tx.select().from(expressionReleases).where(eq(expressionReleases.expressionId, intoId));
     const releaseIds = new Map(targetReleases.map((row) => [row.name.toLowerCase(), row.id]));
+    let releasesMoved = 0;
     let releasePosition = targetReleases.reduce((next, row) => Math.max(next, row.position + 1), 0);
     const sourceReleases = await tx
       .select()
@@ -110,6 +144,7 @@ export async function mergeLabels(ownerId: number, sourceId: number, intoId: num
           .update(expressionReleases)
           .set({ expressionId: intoId, position: releasePosition++ })
           .where(eq(expressionReleases.id, release.id));
+        releasesMoved += 1;
         continue;
       }
       await tx
@@ -123,6 +158,7 @@ export async function mergeLabels(ownerId: number, sourceId: number, intoId: num
     // Approvals. One the survivor already has is dropped, with its files.
     const targetColas = await tx.select({ ttbId: expressionColas.ttbId }).from(expressionColas).where(eq(expressionColas.expressionId, intoId));
     const haveTtb = new Set(targetColas.map((row) => row.ttbId));
+    let colasMoved = 0;
     let colaPosition = targetColas.length;
     const sourceColas = await tx
       .select({ id: expressionColas.id, ttbId: expressionColas.ttbId })
@@ -135,6 +171,7 @@ export async function mergeLabels(ownerId: number, sourceId: number, intoId: num
         await tx.delete(expressionColas).where(eq(expressionColas.id, cola.id));
       } else {
         await tx.update(expressionColas).set({ expressionId: intoId, position: colaPosition++ }).where(eq(expressionColas.id, cola.id));
+        colasMoved += 1;
       }
     }
 
@@ -159,7 +196,17 @@ export async function mergeLabels(ownerId: number, sourceId: number, intoId: num
     // What is left (its distillery, mashbill and finish lists) goes with it.
     await tx.delete(expressions).where(and(eq(expressions.id, sourceId), eq(expressions.ownerId, ownerId)));
 
-    return { intoId, bottles: moved?.bottles ?? 0, tastings: moved?.tastings ?? 0 };
+    const done = {
+      intoId,
+      bottles: moved?.bottles ?? 0,
+      tastings: moved?.tastings ?? 0,
+      names: namesMoved,
+      releases: releasesMoved,
+      approvals: colasMoved,
+      kept,
+    };
+    await options.inside?.(tx, { ...done, sourceName: source.name, targetName: target.name });
+    return done;
   });
 
   if (orphans.labelPhoto) await deleteStoredImage(orphans.labelPhoto.filePath, orphans.labelPhoto.thumbPath).catch(() => {});
