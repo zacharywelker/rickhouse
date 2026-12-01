@@ -100,3 +100,26 @@ export function chooseSurvivor(
   if (a.filled !== b.filled) return a.filled > b.filled ? a.id : b.id;
   return Math.min(a.id, b.id);
 }
+
+/** How a stored fact reads on the card: "100.00" proof as "100", the price with its dollar sign, the size in ml. */
+export function factText(fact: KeepableFact, value: unknown, categoryName?: string | null): string | null {
+  if (isBlank(value)) return null;
+  if (fact === "categoryId") return categoryName ?? null;
+  const number = Number(value);
+  switch (fact) {
+    case "proof":
+    case "ageYears":
+      return Number.isFinite(number) ? String(number) : String(value).trim();
+    case "msrp":
+      return Number.isFinite(number) ? `$${number.toFixed(2)}` : String(value).trim();
+    case "sizeMl":
+      return `${String(value).trim()} ml`;
+    default:
+      return String(value).trim();
+  }
+}
+
+/** A label's keepable facts as the picker compares them, from its row and its category's name. */
+export function factSideOf(row: Partial<Record<KeepableFact, unknown>>, categoryName?: string | null): FactSide {
+  return Object.fromEntries(KEEPABLE.map((fact) => [fact, { value: row[fact] ?? null, text: factText(fact, row[fact], categoryName) }])) as FactSide;
+}

@@ -178,6 +178,20 @@ describe.skipIf(!url)("duplicate labels against a real database", () => {
       expect(left.some((row) => row.key === d.pairKey(first, second) || (row.scope === "ttb" && row.key === String(removed.id)))).toBe(false);
     });
 
+    it("offers a gap ticked and a conflict unticked, reading the category by name, in both directions", async () => {
+      const home = await brand();
+      const rich = await label(home.id, "Offer Rich", { proof: "100", msrp: "40" });
+      const thin = await label(home.id, "Offer Thin", { proof: "101", msrp: null, upc: "0123" });
+      const rows = (await m.previewMerge(owner, "labels", rich.id, thin.id)).adoptable;
+      // The removed (thin) label has a different proof, and a UPC the survivor lacks; it has no MSRP to offer.
+      expect(rows.map((row) => row.field)).toEqual(["proof", "upc"]);
+      expect(rows[0]).toMatchObject({ display: "101", current: "100", defaultOn: false });
+      expect(rows[1]).toMatchObject({ display: "0123", current: null, defaultOn: true });
+      const back = (await m.previewMerge(owner, "labels", thin.id, rich.id)).adoptable;
+      expect(back.map((row) => row.field)).toEqual(["proof", "msrp"]);
+      expect(back[1]).toMatchObject({ display: "$40.00", defaultOn: true });
+    });
+
     it("says what a label merge leaves behind", async () => {
       const home = await brand();
       const survivor = await label(home.id, "Leftover Keep");

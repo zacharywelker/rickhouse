@@ -10,12 +10,15 @@ import {
   expressionMashbills,
   expressionNames,
   expressionReleases,
+  categories,
   expressions,
   housekeepingDismissals,
   housekeepingMerges,
   tastingNotes,
 } from "@/db/schema";
 import { KEEPABLE_FACTS, mergeLabels, MergeError, type KeepableFact } from "@/lib/expressions/merge";
+import type { Adoptable } from "./adoption";
+import { factOptions, factSideOf } from "./label-facts";
 import { clearDismissalsFor } from "./dismissals";
 import { TTB_SCOPE } from "./ttb-queries";
 
@@ -35,10 +38,11 @@ export async function previewLabelMerge(
   ownerId: number,
   survivorId: number,
   removedId: number,
-): Promise<{ moves: Move[]; dropped: Move[] } | null> {
+): Promise<{ moves: Move[]; dropped: Move[]; adoptable: Adoptable[] } | null> {
   const found = await db
-    .select({ id: expressions.id, name: expressions.name })
+    .select({ id: expressions.id, name: expressions.name, row: expressions, category: categories.name })
     .from(expressions)
+    .innerJoin(categories, eq(expressions.categoryId, categories.id))
     .where(and(inArray(expressions.id, [survivorId, removedId]), eq(expressions.ownerId, ownerId)));
   if (found.length !== 2) return null;
   const survivor = found.find((row) => row.id === survivorId)!;
@@ -50,7 +54,17 @@ export async function previewLabelMerge(
     .select({ n: count() })
     .from(tastingNotes)
     .where(and(eq(tastingNotes.expressionId, removedId), eq(tastingNotes.ownerId, ownerId)));
+  // The facts the removed label has that the survivor does not agree with: gaps ticked, conflicts left unticked.
+  const adoptable: Adoptable[] = factOptions(factSideOf(survivor.row, survivor.category), factSideOf(removed.row, removed.category)).map((option) => ({
+    field: option.fact,
+    label: option.label,
+    value: removed.row[option.fact],
+    display: option.other ?? "",
+    current: option.survivor,
+    defaultOn: option.takeByDefault,
+  }));
   return {
+    adoptable,
     moves: nonZero([
       ["bottles", bottleCount?.n ?? 0],
       ["tastings", tastingCount?.n ?? 0],

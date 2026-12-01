@@ -7,6 +7,12 @@ const SINGULAR: Record<string, string> = {
   "other names": "other name",
   "mashbill links": "mashbill link",
   "smart groups": "smart group",
+  tastings: "tasting",
+  "older names": "older name",
+  vintages: "vintage",
+  approvals: "approval",
+  mashbills: "mashbill",
+  finishes: "finish",
 };
 
 /** "3 labels, 1 mashbill link and 2 other names": what a merge moves, for a sentence. Empty when nothing moves. */

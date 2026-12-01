@@ -301,7 +301,7 @@ export async function previewMerge(ownerId: number, kind: DuplicateKind, survivo
   if (survivorId === removedId) return refused(MESSAGES.same);
   if (kind === "labels") {
     const found = await previewLabelMerge(ownerId, survivorId, removedId);
-    return found ? { moves: found.moves, dropped: found.dropped, adoptable: [], blocked: null } : refused(MESSAGES.gone);
+    return found ? { moves: found.moves, dropped: found.dropped, adoptable: found.adoptable, blocked: null } : refused(MESSAGES.gone);
   }
   const table = tableOf(kind);
   const rows = (await db

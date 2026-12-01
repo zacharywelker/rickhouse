@@ -73,6 +73,19 @@ describe("mergePairAction", () => {
     expect(revalidatePath).toHaveBeenCalledWith("/housekeeping");
   });
 
+  it("takes labels like any other kind, with the facts to keep as the fields to adopt", async () => {
+    mergeReference.mockResolvedValue({
+      survivorName: "Zed Reserve",
+      removedName: "Zed Reserve Bourbon",
+      moves: [{ label: "bottles", count: 2 }, { label: "older names", count: 1 }],
+      adopted: ["proof"],
+    });
+    const result = await merge({ kind: "labels", adopt: ["proof", "ownerId", 7] });
+    expect(mergeReference).toHaveBeenCalledWith(42, "labels", 3, 9, ["proof", "ownerId"]);
+    expect(result).toEqual({ ok: true, message: "Merged “Zed Reserve Bourbon” into “Zed Reserve”. 2 bottles and 1 older name moved." });
+    expect(revalidatePath).toHaveBeenCalledWith("/housekeeping");
+  });
+
   it("keeps the message short when nothing needed to move", async () => {
     mergeReference.mockResolvedValue({ survivorName: "A", removedName: "B", moves: [], adopted: [] });
     expect(await merge({})).toEqual({ ok: true, message: "Merged “B” into “A”." });

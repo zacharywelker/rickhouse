@@ -1,6 +1,16 @@
 import type { DuplicateKind } from "./duplicate-kinds";
 
-export type Adoptable = { field: string; label: string; value: unknown };
+export type Adoptable = {
+  field: string;
+  label: string;
+  value: unknown;
+  /** How the value reads on the card, when the raw value would not (a category's name, not its id). */
+  display?: string;
+  /** What the survivor has instead, when it has something different: a conflict, not a gap. */
+  current?: string | null;
+  /** Ticked when the card opens. Absent or true: yes. False: a conflict, kept as the survivor's until the owner chooses. */
+  defaultOn?: boolean;
+};
 
 export const ADOPTABLE: Record<DuplicateKind, readonly { field: string; label: string }[]> = {
   // Labels carry facts through the picker (`KEEPABLE_FACTS`), not through adoption.

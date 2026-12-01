@@ -24,6 +24,7 @@ import {
 import { describeMashbill, mashbillTitle, recipeKey } from "@/lib/mashbills";
 import { formatPlace, HOME_COUNTRY, normalizeLocation } from "@/lib/places";
 import { ADOPTABLE } from "./adoption";
+import { factSideOf, filledCount } from "./label-facts";
 import { duplicateScope, listDismissed, pairKey } from "./dismissals";
 import { DUPLICATE_KINDS, type DuplicateKind } from "./duplicate-kinds";
 import { findMashbillPairs, findNamePairs, type Pair } from "./pair-detection";
@@ -38,6 +39,8 @@ export type SideView = {
   uses: number;
   /** The optional columns a merge could carry over (see `ADOPTABLE`), by property name. */
   fields: Record<string, unknown>;
+  /** Labels only: how many of its keepable facts are filled in, to break a tie in bottles when choosing which to keep. */
+  filled?: number;
 };
 
 export type PairView = { key: string; kind: DuplicateKind; score: 0 | 1 | 2; reason: string; a: SideView; b: SideView };
@@ -238,6 +241,7 @@ const side = (kind: DuplicateKind, item: Loaded): SideView => ({
   detail: item.detail,
   uses: item.uses,
   fields: Object.fromEntries(ADOPTABLE[kind].map(({ field }) => [field, item.row[field] ?? null])),
+  ...(kind === "labels" ? { filled: filledCount(factSideOf(item.row)) } : {}),
 });
 
 export async function listDuplicatePairs(ownerId: number, kind: DuplicateKind, limit: number): Promise<PairView[]> {

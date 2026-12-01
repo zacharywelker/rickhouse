@@ -3,6 +3,8 @@ import {
   KEEPABLE,
   chooseSurvivor,
   factOptions,
+  factSideOf,
+  factText,
   filledCount,
   isBlank,
   sameValue,
@@ -160,5 +162,33 @@ describe("chooseSurvivor", () => {
     const b = { id: 4, bottles: 2, filled: 3 };
     expect(chooseSurvivor(a, b)).toBe(4);
     expect(chooseSurvivor(b, a)).toBe(4);
+  });
+});
+
+describe("factText and factSideOf", () => {
+  it("reads numbers the way a person would and leaves blanks as null", () => {
+    expect(factText("proof", "100.00")).toBe("100");
+    expect(factText("proof", "101.5")).toBe("101.5");
+    expect(factText("ageYears", "12.0")).toBe("12");
+    expect(factText("msrp", "55")).toBe("$55.00");
+    expect(factText("sizeMl", 750)).toBe("750 ml");
+    expect(factText("upc", " 0123 ")).toBe("0123");
+    expect(factText("proof", null)).toBeNull();
+    expect(factText("ageStatement", "  ")).toBeNull();
+  });
+
+  it("shows the category by name, never its id", () => {
+    expect(factText("categoryId", 7, "Bourbon")).toBe("Bourbon");
+    expect(factText("categoryId", 7)).toBeNull();
+    expect(factText("categoryId", null, "Bourbon")).toBeNull();
+  });
+
+  it("builds a side for every keepable fact, so the picker can compare any two labels", () => {
+    const side = factSideOf({ proof: "90.00", categoryId: 3 }, "Rye");
+    expect(Object.keys(side)).toEqual([...KEEPABLE]);
+    expect(side.proof).toEqual({ value: "90.00", text: "90" });
+    expect(side.categoryId).toEqual({ value: 3, text: "Rye" });
+    expect(side.upc).toEqual({ value: null, text: null });
+    expect(filledCount(side)).toBe(2);
   });
 });

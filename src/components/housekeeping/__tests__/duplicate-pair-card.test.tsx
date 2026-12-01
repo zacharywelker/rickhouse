@@ -93,3 +93,47 @@ describe("DuplicatePairCard", () => {
     expect(html).toContain('aria-label="Likely duplicates: Buffalo Trace and Buffalo Trace Distillery"');
   });
 });
+
+describe("DuplicatePairCard for labels", () => {
+  const labels: PairView = {
+    key: "11:12",
+    kind: "labels",
+    score: 1,
+    reason: "Same name once “Bourbon” is dropped",
+    a: { id: 11, name: "Zed Reserve", detail: "Zed · Bourbon · 100 proof", uses: 2, fields: {}, filled: 3 },
+    b: { id: 12, name: "Zed Reserve Bourbon", detail: "Zed · Bourbon", uses: 2, fields: {}, filled: 5 },
+  };
+  const offers: MergePreview["adoptable"] = [
+    { field: "proof", label: "Proof", value: "101.00", display: "101", current: "100", defaultOn: false },
+    { field: "msrp", label: "MSRP", value: "55.00", display: "$55.00", current: null, defaultOn: true },
+  ];
+  const withOffers: MergePreview = { moves: [{ label: "bottles", count: 2 }], adoptable: offers, blocked: null, dropped: [{ label: "distilleries", count: 1 }, { label: "mashbills", count: 2 }] };
+
+  it("breaks a tie in bottles by the label with more facts filled in", () => {
+    const html = renderToStaticMarkup(<DuplicatePairCard pair={labels} previews={{ aKeeps: withOffers, bKeeps: withOffers }} />);
+    expect(html).toMatch(/Merging moves <b[^>]*>2 bottles<\/b> to <b[^>]*>Zed Reserve Bourbon<\/b>/);
+  });
+
+  it("starts a fact the survivor lacks ticked, and a conflict unticked with what it would replace", () => {
+    const html = renderToStaticMarkup(<DuplicatePairCard pair={labels} previews={{ aKeeps: withOffers, bKeeps: withOffers }} />);
+    const proof = html.match(/<input type="checkbox"[^>]*>(?=<span>Proof)/)![0];
+    const msrp = html.match(/<input type="checkbox"[^>]*>(?=<span>MSRP)/)![0];
+    expect(proof).not.toContain("checked");
+    expect(msrp).toContain("checked");
+    expect(html).toContain("Proof: 101");
+    expect(html).toContain("replaces 100");
+    expect(html).toContain("MSRP: $55.00");
+  });
+
+  it("says what a label merge does not carry over, with counts", () => {
+    const html = renderToStaticMarkup(<DuplicatePairCard pair={labels} previews={{ aKeeps: withOffers, bKeeps: withOffers }} />);
+    expect(html).toContain("Not carried over from");
+    expect(html).toContain("1 distillery and 2 mashbills");
+  });
+
+  it("shows no not-carried line when nothing would be left behind", () => {
+    const plain = { ...withOffers, dropped: [] };
+    const html = renderToStaticMarkup(<DuplicatePairCard pair={labels} previews={{ aKeeps: plain, bKeeps: plain }} />);
+    expect(html).not.toContain("Not carried over");
+  });
+});
