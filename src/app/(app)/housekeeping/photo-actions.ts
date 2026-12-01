@@ -2,11 +2,12 @@
 
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { bottleImages, bottles, expressions } from "@/db/schema";
+import { bottleImages, bottles, expressionPhotos, expressions } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import type { ActionResult } from "@/lib/admin/types";
 import { deleteBottleImageAction } from "@/app/(app)/bottles/actions";
 import { removeLabelPhotoAction } from "@/app/(app)/expressions/photo-actions";
+import { listLabelPhotos } from "@/lib/expressions/label-photos";
 import { removeReleasePhotoAction } from "@/app/(app)/expressions/release-actions";
 import { releaseById } from "@/lib/releases-store";
 
@@ -17,25 +18,28 @@ import { releaseById } from "@/lib/releases-store";
 export async function undoBarrelPhotoAction(imageId: number, labelCopyThumb?: string): Promise<ActionResult> {
   const user = await requireSession();
   let labelId: number | null = null;
+  let labelPhotoId: number | null = null;
   if (labelCopyThumb) {
     const [row] = await db
-      .select({ expressionId: expressions.id })
+      .select({ expressionId: expressions.id, photoId: expressionPhotos.id })
       .from(bottleImages)
       .innerJoin(bottles, eq(bottles.id, bottleImages.bottleId))
       .innerJoin(expressions, eq(expressions.id, bottles.expressionId))
+      .innerJoin(expressionPhotos, eq(expressionPhotos.expressionId, expressions.id))
       .where(
         and(
           eq(bottleImages.id, imageId),
           eq(bottles.ownerId, user.id),
           eq(expressions.ownerId, user.id),
-          eq(expressions.photoThumbPath, labelCopyThumb),
+          eq(expressionPhotos.thumbPath, labelCopyThumb),
         ),
       )
       .limit(1);
     labelId = row?.expressionId ?? null;
+    labelPhotoId = row?.photoId ?? null;
   }
   const result = await deleteBottleImageAction(imageId);
-  if (result.ok && labelId !== null) return removeLabelPhotoAction(labelId);
+  if (result.ok && labelId !== null && labelPhotoId !== null) return removeLabelPhotoAction(labelId, labelPhotoId);
   return result;
 }
 
@@ -50,12 +54,14 @@ export async function undoPhotoAction(target: { kind: "label"; expressionId: num
   const user = await requireSession();
   if (target.kind === "label") {
     const [row] = await db
-      .select({ thumb: expressions.photoThumbPath })
+      .select({ id: expressions.id })
       .from(expressions)
       .where(and(eq(expressions.id, target.expressionId), eq(expressions.ownerId, user.id)))
       .limit(1);
     if (!row) return { ok: false, error: "That label is gone." };
-    return row.thumb === thumb ? removeLabelPhotoAction(target.expressionId) : CHANGED;
+    // The photo this card saved, wherever it sits in the gallery now (another photo may have become the hero since).
+    const saved = (await listLabelPhotos(target.expressionId, user.id)).find((photo) => photo.thumbPath === thumb);
+    return saved ? removeLabelPhotoAction(target.expressionId, saved.id) : CHANGED;
   }
   const release = await releaseById(target.vintageId, user.id);
   if (!release) return { ok: false, error: "That vintage is gone." };
