@@ -1,0 +1,180 @@
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+import postgres from "postgres";
+import sharp from "sharp";
+import { resetDatabase } from "./support/db";
+import { signIn } from "./support/auth";
+import { assertThrowawayDatabase } from "./support/tournament-field";
+
+/**
+ * The one photo slot on the Add bottle page (phase 5A): ways in, the typing guard, the warnings, the right-click menu, and each
+ * photo going where its tag says on Save. A link the server would check is mocked at the browser (the link guard rightly refuses
+ * a local server); the saved bytes are a file staged on disk the way the stage route writes it.
+ */
+
+const UPLOADS = process.env.UPLOAD_DIR ?? "/data/uploads";
+const ownerKey = (id: number | string) => createHash("sha256").update(String(id)).digest("hex").slice(0, 24);
+let adminId: number;
+let png: Buffer;
+const stamp = () => Date.now().toString(36);
+
+async function query<T extends Record<string, unknown>>(run: (sql: postgres.Sql) => Promise<T[]>): Promise<T[]> {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1, onnotice: () => {} });
+  try {
+    return await run(sql);
+  } finally {
+    await sql.end();
+  }
+}
+
+/** A staged photo on disk, and the stage route's answer for it (mocked in the browser). */
+async function staged(): Promise<{ token: string; file: string; answer: { ok: true; token: string; previewUrl: string } }> {
+  const token = randomUUID();
+  const dir = path.join(UPLOADS, "staging");
+  await mkdir(dir, { recursive: true });
+  const file = path.join(dir, `${ownerKey(adminId)}.${token}.png`);
+  await writeFile(file, png);
+  return { token, file, answer: { ok: true, token, previewUrl: `/api/photos/stage?token=${token}` } };
+}
+
+/** A paste of an image, or of text, on the page (or on an element). */
+async function paste(page: Page, what: { image?: true; text?: string }, selector = "body") {
+  await page.evaluate(async ({ image, text, selector: target, base64 }) => {
+    const data = new DataTransfer();
+    if (image) {
+      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+      data.items.add(new File([bytes], "pasted.png", { type: "image/png" }));
+    }
+    if (text !== undefined) data.setData("text/plain", text);
+    const element = document.querySelector(target) ?? document.body;
+    element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  }, { image: what.image, text: what.text, selector, base64: png.toString("base64") });
+}
+
+async function newLabel(page: Page, name: string) {
+  await page.goto("/bottles/add?look=new");
+  await page.getByRole("combobox", { name: "Find the label" }).fill(`Pursuit ${name}`);
+  await page.getByRole("option", { name: `New label: Pursuit Spirits · ${name}` }).click();
+  await page.getByRole("combobox", { name: /^Category/ }).first().click();
+  await page.locator("[cmdk-input]").fill("Rye");
+  await page.locator('[cmdk-item]:not([data-value="__create__"])').filter({ hasText: /^Rye/ }).first().click();
+  await page.getByLabel("Proof", { exact: true }).first().fill("100");
+}
+
+test.beforeAll(async () => {
+  assertThrowawayDatabase();
+  await resetDatabase();
+  [{ id: adminId }] = (await query<{ id: number }>((sql) => sql`SELECT id FROM users WHERE username = 'admin'`)) as [{ id: number }];
+  png = await sharp({ create: { width: 90, height: 120, channels: 3, background: "#aa5500" } }).png().toBuffer();
+});
+
+test.beforeEach(async ({ page }) => {
+  await signIn(page);
+});
+
+test("pasting an image adds it, tagged for the label on a new label", async ({ page }) => {
+  await newLabel(page, `Paste ${stamp()}`);
+  await expect(page.getByRole("button", { name: "Add photo", exact: true })).toBeVisible();
+  await paste(page, { image: true });
+  await expect(page.getByRole("img", { name: "First photo" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add another photo" }).first()).toBeVisible();
+  await expect(page.getByText("label", { exact: true }).first()).toBeVisible();
+  await paste(page, { image: true });
+  await expect(page.getByRole("img", { name: "Photo 2" })).toBeVisible();
+  await expect(page.getByText("bottle", { exact: true }).first()).toBeVisible();
+});
+
+test("pasting into a field adds nothing", async ({ page }) => {
+  await newLabel(page, `Guard ${stamp()}`);
+  await paste(page, { image: true }, "#expression-name");
+  await paste(page, { text: "https://example.com/a.png" }, "#expression-name");
+  await expect(page.getByRole("button", { name: "Add photo", exact: true })).toBeVisible();
+  await expect(page.getByRole("img", { name: "First photo" })).toHaveCount(0);
+  await expect(page.getByRole("alert").filter({ hasText: /link|image/i })).toHaveCount(0);
+});
+
+test("a pasted link is checked once, shown, and saved with no second download", async ({ page }) => {
+  const photo = await staged();
+  let checks = 0;
+  await page.route("**/api/photos/stage", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    checks += 1;
+    return route.fulfill({ json: photo.answer });
+  });
+  const name = `Link ${stamp()}`;
+  await newLabel(page, name);
+  await paste(page, { text: "https://example.com/bottle.png\n" });
+  await expect(page.getByRole("img", { name: "First photo" })).toBeVisible();
+  expect(checks).toBe(1);
+  await page.getByRole("button", { name: "Save label and bottle" }).click();
+  await expect(page).toHaveURL(/\/bottles\/\d+(\?.*)?$/, { timeout: 20_000 });
+  expect(page.url()).not.toContain("failed");
+  expect(existsSync(photo.file)).toBe(false);
+  const [label] = await query<{ photo_path: string | null }>((sql) => sql`SELECT photo_path FROM expressions WHERE name = ${name}`);
+  expect(label?.photo_path).not.toBeNull();
+});
+
+test("a link that is not a photo says so, and pasted text that is not a link says that", async ({ page }) => {
+  await page.route("**/api/photos/stage", (route) => route.request().method() === "POST" ? route.fulfill({ json: { ok: false, warning: "The link is a web page, not a photo." } }) : route.continue());
+  await newLabel(page, `Warn ${stamp()}`);
+  await paste(page, { text: "https://example.com/page" });
+  await expect(page.getByRole("alert").filter({ hasText: "The link is a web page, not a photo." })).toBeVisible();
+  await paste(page, { text: "just some words" });
+  await expect(page.getByRole("alert").filter({ hasText: "That does not look like a link." })).toBeVisible();
+  await expect(page.getByRole("img", { name: "First photo" })).toHaveCount(0);
+});
+
+test("a file chosen or dropped is added", async ({ page }) => {
+  await newLabel(page, `Files ${stamp()}`);
+  await page.getByLabel("Photo files").setInputFiles({ name: "a.png", mimeType: "image/png", buffer: png });
+  await expect(page.getByRole("img", { name: "First photo" })).toBeVisible();
+  await page.evaluate(({ base64 }) => {
+    const data = new DataTransfer();
+    data.items.add(new File([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], "dropped.png", { type: "image/png" }));
+    const slot = document.querySelector('[aria-label="More photos"]')!.parentElement!;
+    slot.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true }));
+  }, { base64: png.toString("base64") });
+  await expect(page.getByRole("img", { name: "Photo 2" })).toBeVisible();
+  await page.getByLabel("Photo files").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hi") });
+  await expect(page.getByRole("alert").filter({ hasText: "The file is not an image." })).toBeVisible();
+});
+
+test("Attach to this bottle only leaves the label without a photo, and the bottle gets it", async ({ page }) => {
+  const name = `Bottle only ${stamp()}`;
+  await newLabel(page, name);
+  await paste(page, { image: true });
+  await page.getByRole("img", { name: "First photo" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: /Attach to this bottle only/ }).click();
+  await expect(page.getByText("bottle", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Save label and bottle" }).click();
+  await expect(page).toHaveURL(/\/bottles\/(\d+)(\?.*)?$/, { timeout: 20_000 });
+  const bottleId = Number(/\/bottles\/(\d+)/.exec(page.url())![1]);
+  const [label] = await query<{ photo_path: string | null }>((sql) => sql`SELECT photo_path FROM expressions WHERE name = ${name}`);
+  expect(label?.photo_path).toBeNull();
+  const [row] = await query<{ images: number }>((sql) => sql`SELECT count(*)::int AS images FROM bottle_images WHERE bottle_id = ${bottleId}`);
+  expect(row?.images).toBe(1);
+});
+
+test("a chosen label: the first photo is for this bottle, and a failed upload still saves the bottle", async ({ page }) => {
+  await page.route("**/api/bottles/*/images", (route) => route.fulfill({ json: { ok: false, error: "nope" } }));
+  await page.goto("/bottles/add?look=new");
+  const search = page.getByRole("combobox", { name: "Find the label" });
+  await search.fill("Pursuit");
+  await search.press("Enter");
+  await expect(page.getByText(/You have \d+ bottle/)).toBeVisible();
+  await paste(page, { image: true });
+  await expect(page.getByRole("img", { name: "First photo" })).toBeVisible();
+  await expect(page.getByText("bottle", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Save bottle", exact: true }).click();
+  await expect(page).toHaveURL(/\/bottles\/\d+\?photos=failed$/, { timeout: 20_000 });
+});
+
+test("the right-click menu says to press the keys where the browser has no clipboard API", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(window, "isSecureContext", { value: false }));
+  await newLabel(page, `Menu ${stamp()}`);
+  await page.getByRole("button", { name: "Add photo", exact: true }).click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: /To paste, press (⌘V|Ctrl\+V)/ })).toBeVisible();
+});

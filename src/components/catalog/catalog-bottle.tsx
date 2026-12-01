@@ -53,6 +53,9 @@ import {
 } from "@/app/(app)/bottles/add/actions";
 import type { CatalogLabel } from "@/lib/expressions/catalog";
 import { LabelSearchBox } from "./label-search-box";
+import { PhotoSlot } from "@/components/photos/photo-slot";
+import { bottlePhotos, labelPhoto, type SlotPhoto } from "@/lib/photos/photo-slot-model";
+import { categoryColor } from "@/lib/bottles/category-palette";
 
 /** The first half of the page: still looking, a label chosen, or a new one being written. */
 type Phase =
@@ -208,6 +211,8 @@ export function CatalogBottle({
     }
     focusLater("bottle-pricePaid");
     setErrors(NO_ERRORS);
+    // Photos added for a label that was dropped are not this label's.
+    setSlotPhotos([]);
     // A release chosen under a previously picked label is not this label's.
     setBottleValues((prev) => ({ ...prev, releaseId: "" }));
     setPhase({ kind: "existing", label, editing: false });
@@ -234,6 +239,7 @@ export function CatalogBottle({
     setLabelPhotoFile(null);
     setLabelPhotoLink("");
     setPendingTtb(ttb);
+    setSlotPhotos([]);
     setColaKey((key) => key + 1);
     setVintageRows([]);
     focusLater(values.brandId ? "expression-name" : "expression-brandId");
@@ -250,6 +256,7 @@ export function CatalogBottle({
   const backToSearch = () => {
     focusLater("search");
     setErrors(NO_ERRORS);
+    setSlotPhotos([]);
     // The vintages typed for a label that was dropped go with it.
     setVintageRows([]);
     setPhase({ kind: "search" });
@@ -263,6 +270,8 @@ export function CatalogBottle({
   const [labelPhotoLink, setLabelPhotoLink] = React.useState("");
   const [photos, setPhotos] = React.useState<Staged[]>([]);
   const [photoLink, setPhotoLink] = React.useState("");
+  // The data-sheet look keeps every photo of this page in one list: the one slot (phase 5A). A photo is for the label or for this bottle only.
+  const [slotPhotos, setSlotPhotos] = React.useState<SlotPhoto[]>([]);
   // Previews are object URLs; let them go when the page does.
   const photosRef = React.useRef(photos);
   React.useEffect(() => {
@@ -354,31 +363,48 @@ export function CatalogBottle({
       return;
     }
 
-    // Photos go up once the bottle exists, through the bottle page's own route.
-    // The bottle is saved either way; a failed upload is said on its page, not lost.
+    // Photos go up once the bottle exists, through the photo routes. The bottle is saved either way; a failed upload is said on
+    // its page, not lost.
     let photosFailed = false;
-    const link = photoLink.trim();
-    if (photos.length > 0 || link !== "") {
-      const body = new FormData();
-      for (const photo of photos) body.append("images", photo.file);
-      if (link !== "") body.append("imageUrl", link);
-      const uploaded = await fetch(`/api/bottles/${result.bottleId}/images`, { method: "POST", body })
-        .then((response) => response.json() as Promise<{ ok: boolean }>)
-        .catch(() => null);
-      photosFailed = !uploaded?.ok;
-    }
-
     const params = new URLSearchParams();
-    if (photosFailed) params.set("photos", "failed");
-    if (phase.kind === "new" && (labelPhotoFile || labelPhotoLink.trim())) {
-      const body = new FormData();
-      if (labelPhotoFile) body.append("photo", labelPhotoFile);
-      else body.append("imageUrl", labelPhotoLink.trim());
-      const uploaded = await fetch(`/api/expressions/${result.expressionId}/photo`, { method: "POST", body })
-        .then((response) => response.json() as Promise<{ ok: boolean }>)
-        .catch(() => null);
-      if (!uploaded?.ok) params.set("labelPhoto", "failed");
+    const post = (url: string, body: FormData) =>
+      fetch(url, { method: "POST", body }).then((response) => response.json() as Promise<{ ok: boolean }>).then((answer) => answer.ok, () => false);
+    if (sheetLook) {
+      // The slot: each photo goes where its tag says. The label's first, so the bottle's never become the label's by default.
+      const forLabel = labelPhoto(slotPhotos);
+      if (forLabel) {
+        const body = new FormData();
+        if (forLabel.source.kind === "file") body.append("photo", forLabel.source.file);
+        else body.append("staged", forLabel.source.token);
+        if (!(await post(`/api/expressions/${result.expressionId}/photo`, body))) params.set("labelPhoto", "failed");
+      }
+      const forBottle = bottlePhotos(slotPhotos);
+      if (forBottle.length > 0) {
+        const body = new FormData();
+        for (const photo of forBottle) {
+          if (photo.source.kind === "file") body.append("images", photo.source.file);
+          else body.append("staged", photo.source.token);
+        }
+        // "Attach to this bottle only": the label does not also take the first one.
+        body.append("bottleOnly", "1");
+        photosFailed = !(await post(`/api/bottles/${result.bottleId}/images`, body));
+      }
+    } else {
+      const link = photoLink.trim();
+      if (photos.length > 0 || link !== "") {
+        const body = new FormData();
+        for (const photo of photos) body.append("images", photo.file);
+        if (link !== "") body.append("imageUrl", link);
+        photosFailed = !(await post(`/api/bottles/${result.bottleId}/images`, body));
+      }
+      if (phase.kind === "new" && (labelPhotoFile || labelPhotoLink.trim())) {
+        const body = new FormData();
+        if (labelPhotoFile) body.append("photo", labelPhotoFile);
+        else body.append("imageUrl", labelPhotoLink.trim());
+        if (!(await post(`/api/expressions/${result.expressionId}/photo`, body))) params.set("labelPhoto", "failed");
+      }
     }
+    if (photosFailed) params.set("photos", "failed");
 
     // In the bulk editor's popup the save is reported to it (an upload that failed is not shown there; the bottle's page says so).
     if (popup) {
@@ -499,7 +525,9 @@ export function CatalogBottle({
             categoryGroups={categoryGroups}
             categoryKinds={categoryKinds}
             errors={errors.label}
-            photoSlot={phase.kind === "new" ? <PhotoBox
+            photoSlot={phase.kind === "new" ? sheetLook ? (
+              <PhotoSlot value={slotPhotos} onChange={setSlotPhotos} newLabel frame={categoryColor(labelOptionsState.categoryId?.find((option) => option.value === Number(labelValues.categoryId))?.label ?? "")} />
+            ) : <PhotoBox
               file={labelPhotoFile}
               link={labelPhotoLink}
               onFile={setLabelPhotoFile}
@@ -586,6 +614,19 @@ export function CatalogBottle({
             />
           </div>
 
+          {sheetLook ? (
+            // A new label's photos are all in the one slot beside its form; a chosen label has no label form, so the slot is here.
+            phase.kind === "new" ? null : (
+              <Section>
+                <SectionHeader>
+                  <SectionTitle>Photos</SectionTitle>
+                </SectionHeader>
+                <SectionContent>
+                  <PhotoSlot value={slotPhotos} onChange={setSlotPhotos} newLabel={false} frame={categoryColor(phase.kind === "existing" ? phase.label.category ?? "" : "")} />
+                </SectionContent>
+              </Section>
+            )
+          ) : (
           <Section>
             <SectionHeader>
               <SectionTitle>Bottle photos</SectionTitle>
@@ -650,6 +691,7 @@ export function CatalogBottle({
               )}
             </SectionContent>
           </Section>
+          )}
         </>
       )}
 
