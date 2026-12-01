@@ -31,4 +31,13 @@ describe("WindowPager", () => {
     expect(html).toContain("1–12 of 40");
     expect(html).toContain("&amp;to=12&amp;tp=12");
   });
+
+  it("moves the Missing details window by its own offset and page size when asked", () => {
+    const missing: PageState = { ...state, missingOffset: 8, missingPer: 12 };
+    const html = renderToStaticMarkup(<WindowPager section="missing" state={missing} total={40} window={pageWindow(40, 12, 8)} />);
+    expect(html).toContain("9–20 of 40");
+    // Previous goes back to the start (no mo), Next on by one page of twelve; the other sections' places stay.
+    expect(html).toContain('href="/housekeeping?tab=barrels&amp;per=12&amp;offset=5&amp;dup=stores&amp;to=8&amp;mp=12"');
+    expect(html).toContain('href="/housekeeping?tab=barrels&amp;per=12&amp;offset=5&amp;dup=stores&amp;to=8&amp;mo=20&amp;mp=12"');
+  });
 });

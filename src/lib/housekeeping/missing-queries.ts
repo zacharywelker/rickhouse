@@ -1,20 +1,18 @@
 import "server-only";
-import { and, asc, count, eq, inArray, notInArray, sql, type AnyColumn, type SQL } from "drizzle-orm";
+import { and, asc, count, eq, inArray, notInArray, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { bottles, distilleries, expressionDistilleries, expressionFinishes, finishes, stores } from "@/db/schema";
 import { HOME_COUNTRY } from "@/lib/places";
 import { listDismissed } from "./dismissals";
-import { MISSING_FIELDS, MISSING_TABS, type MissingField, type MissingTab } from "./missing-rules";
+import { MISSING_FIELDS, MISSING_TABS, missingKey, missingScope, type MissingField, type MissingTab } from "./missing-rules";
+
+export { missingKey, missingScope };
 
 /**
  * Records that lack something fillable on the Missing details section, per tab and pill (spec 2026-11-17, "Missing
  * details"). Everything is owner-scoped and excludes what the owner marked "Leave blank" / "Not known". A record that
  * lacks two things is counted under both pills.
  */
-
-/** What "Leave blank" is filed under in the decisions table; the key is the record's id. */
-export const missingScope = (tab: MissingTab, field: MissingField): string => `missing:${tab}:${field}`;
-export const missingKey = (tab: MissingTab, field: MissingField): string => `${tab}:${field}`;
 
 export type MissingRow = {
   id: number;
@@ -81,8 +79,18 @@ async function whereOf(ownerId: number, tab: MissingTab, field: MissingField): P
   return skip.length > 0 ? and(rule, notInArray(SOURCE[tab].id, skip)) : rule;
 }
 
-/** A count for every pill of every tab, keyed `tab:field`. */
+/**
+ * A count for every pill, keyed `tab:field`, and for every tab, keyed by the tab: the number of records that lack anything
+ * under it, so a distillery missing a place and a number counts once on its tab and once under each pill.
+ */
 export async function countMissing(ownerId: number): Promise<Record<string, number>> {
+  const tabs = await Promise.all(
+    MISSING_TABS.map(async (tab) => {
+      const wheres = await Promise.all((MISSING_FIELDS[tab] as readonly MissingField[]).map((field) => whereOf(ownerId, tab, field)));
+      const [row] = await db.select({ n: count() }).from(SOURCE[tab].table).where(wheres.length === 1 ? wheres[0] : or(...wheres));
+      return [tab, row?.n ?? 0] as const;
+    }),
+  );
   const entries = await Promise.all(
     MISSING_TABS.flatMap((tab) =>
       (MISSING_FIELDS[tab] as readonly MissingField[]).map(async (field) => {
@@ -94,7 +102,7 @@ export async function countMissing(ownerId: number): Promise<Record<string, numb
       }),
     ),
   );
-  return Object.fromEntries(entries);
+  return { ...Object.fromEntries(entries), ...Object.fromEntries(tabs) };
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

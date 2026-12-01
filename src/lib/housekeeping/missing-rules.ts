@@ -49,3 +49,8 @@ export function registryKind(country: string | null | undefined): "DSP" | "NOM" 
   if (normalized === "Mexico") return "NOM";
   return null;
 }
+
+/** What "Leave blank" is filed under in the decisions table; the key is the record's id. */
+export const missingScope = (tab: MissingTab, field: MissingField): string => `missing:${tab}:${field}`;
+/** A pill's count is keyed `tab:field` in `countMissing`; a tab's count is keyed by the tab alone. */
+export const missingKey = (tab: MissingTab, field: MissingField): string => `${tab}:${field}`;

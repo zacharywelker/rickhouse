@@ -139,6 +139,17 @@ describe.skipIf(!url)("missing details of reference data against a real database
       }
     });
 
+    it("counts a record missing two things once on its tab and under each pill", async () => {
+      const before = await q.countMissing(owner);
+      await distillery(); // a US distillery with no place and no DSP number
+      await distillery({ city: "Bardstown" }); // only the number is missing
+      const after = await q.countMissing(owner);
+      expect(after["distilleries:location"]! - before["distilleries:location"]!).toBe(1);
+      expect(after["distilleries:registry"]! - before["distilleries:registry"]!).toBe(2);
+      expect(after["distilleries"]! - before["distilleries"]!).toBe(2);
+      expect(after["finishes"]).toBe(after["finishes:type"]);
+    });
+
     it("pages by offset and limit in name order, with what each is used by", async () => {
       await store();
       await store();
