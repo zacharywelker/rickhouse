@@ -4,7 +4,7 @@ import type { Route } from "next";
 import { usePathname, useRouter } from "next/navigation";
 import * as React from "react";
 import { Check, Circle, CircleAlert, Lock, LoaderCircle } from "lucide-react";
-import { ArrowDown, ArrowUp, PanelRightClose, PanelRightOpen } from "lucide-react";
+import { ArrowDown, ArrowUp, ExternalLink, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { ColumnPicker, type PickerGroup } from "@/components/bulk/column-picker";
 import { GridCell } from "@/components/bulk/grid-cell";
 import { useColumnWidths } from "@/components/bulk/use-column-widths";
@@ -46,6 +46,7 @@ import { quickCreateAction } from "@/app/(app)/admin/actions";
 import { expandPrefill, expandSteps, expandStepsForDraft } from "@/lib/bulk-editor/expand";
 import { clearPrefill, writePrefill } from "@/lib/popup/prefill";
 import { chain, POPUP_SAVED_EVENT, type PopupSaved } from "@/lib/bulk-editor/popup-nav";
+import { pageFor } from "@/lib/bulk-editor/page-link";
 import { menuDeleteIds, rowMenuItems, type MenuItemId } from "@/lib/bulk-editor/row-menu";
 import type { DeleteOutcome } from "@/lib/bulk-editor/rows";
 import { railFor } from "@/lib/bulk-editor/rail";
@@ -1137,6 +1138,12 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
     return { pos: { row: Number(td.dataset.r), col: Number(td.dataset.c) }, direct: td === target };
   }
 
+  /** A row's own page, in a new tab: the sheet, its scroll and any unsaved rows stay as they are. A new row has none. */
+  function openPage(row: SheetRow) {
+    const page = pageFor(row);
+    if (page) window.open(page.href, "_blank", "noopener,noreferrer");
+  }
+
   /** A column's width as drawn now, whether it was dragged, has its own, or sizes to its content. */
   function headWidth(id: string): number {
     return sheetRef.current?.querySelector<HTMLElement>(`#bulk-editor-col-${CSS.escape(id)}`)?.getBoundingClientRect().width ?? 0;
@@ -1167,6 +1174,14 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
         if (key === "Backspace") setWidth(id, null);
         else setWidth(id, clampWidth(headWidth(id) + (key === "ArrowRight" ? 10 : -10)));
       }
+      return;
+    }
+
+    // Option+Enter (Alt+Enter) opens the row's own page in a new tab, leaving the sheet as it is. A plain Enter still edits.
+    if (key === "Enter" && event.altKey && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      const row = rows[pos.row];
+      if (row) openPage(row);
       return;
     }
 
@@ -1823,6 +1838,7 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
 
   // The rail follows the cursor's row. Display only.
   const railRow = current ? (rows[current.row] ?? null) : null;
+  const railPage = railRow ? pageFor(railRow) : null;
   const railPhoto = railRow ? ((railRow.bottle && railRow.bottle.id > 0 ? photos.bottles[railRow.bottle.id] : undefined) ?? (railRow.label.id > 0 ? photos.labels[railRow.label.id] : undefined) ?? null) : null;
   const rail = React.useMemo(() => (railRow ? railFor(railRow, context, view, edits, railPhoto) : null), [railRow, context, view, edits, railPhoto]);
   // "On your shelf": what is owned from this row's brand and label. From every label and every shelf bottle that is loaded,
@@ -1978,6 +1994,10 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
     openPopup(chain(steps));
   }
   const menuHandlers: Partial<Record<MenuItemId, () => void>> = {
+    open: () => {
+      const row = menuTarget();
+      if (row) openPage(row);
+    },
     expand: () => void expandRow(),
     insert: insertBelow,
     duplicateLabel: () => {
@@ -2306,9 +2326,17 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
           <div className={cn("pointer-events-auto max-h-full w-72 flex-col border border-foreground bg-card shadow-[6px_6px_0_color-mix(in_srgb,var(--foreground)_24%,transparent)]", railChoice === null ? "hidden xl:flex" : railChoice === "open" ? "flex" : "hidden")}>
             <div className="flex items-center justify-between border-b border-border px-3 py-1.5">
               <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Details</h2>
-              <button type="button" onClick={toggleRail} aria-label="Hide the details panel" className="p-1 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                <PanelRightClose aria-hidden className="size-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                {railPage ? (
+                  <a href={railPage.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    {railPage.label}
+                    <ExternalLink aria-hidden className="size-3" />
+                  </a>
+                ) : null}
+                <button type="button" onClick={toggleRail} aria-label="Hide the details panel" className="p-1 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <PanelRightClose aria-hidden className="size-4" />
+                </button>
+              </div>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-3">
               <RailContent rail={rail} shelf={shelf} reach={railReach} changes={railChanges} />
