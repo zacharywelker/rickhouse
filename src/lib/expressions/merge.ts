@@ -34,6 +34,8 @@ export type MergeOptions = {
   inside?: (tx: Tx, done: MergeResult & { sourceName: string; targetName: string }) => Promise<void>;
   /** Carries a kept fact over only when the removed label has a value for it, so a stale choice cannot blank the survivor's. */
   onlyFilled?: boolean;
+  /** Keeping the age takes the fields that describe it with it (months, days, whether it was entered or derived). */
+  withCompanions?: boolean;
 };
 
 export async function mergeLabels(
@@ -68,6 +70,9 @@ export async function mergeLabels(
       if (options.onlyFilled && (value === null || value === undefined || (typeof value === "string" && value.trim() === ""))) continue;
       Object.assign(facts, { [key]: value });
       kept.push(key);
+    }
+    if (options.withCompanions && kept.includes("ageYears")) {
+      Object.assign(facts, { ageMonths: source.ageMonths, ageDays: source.ageDays, ageYearsSource: source.ageYearsSource });
     }
     // The photo: the survivor's own, else the other's.
     if (!target.photoPath && source.photoPath) {

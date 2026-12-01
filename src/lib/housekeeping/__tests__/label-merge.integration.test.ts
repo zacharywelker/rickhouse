@@ -6,11 +6,13 @@ import {
   categories,
   expressionColas,
   expressionDistilleries,
+  expressionIngredients,
   expressionNames,
   expressions,
   distilleries,
   housekeepingDismissals,
   housekeepingMerges,
+  ingredients,
   tastingNotes,
   users,
 } from "@/db/schema";
@@ -44,7 +46,7 @@ describe.skipIf(!url)("duplicate labels against a real database", () => {
   let other: number;
   let categoryId: number;
   let n = 0;
-  const mine = { brands: [] as number[], labels: [] as number[], bottles: [] as number[], distilleries: [] as number[] };
+  const mine = { brands: [] as number[], labels: [] as number[], bottles: [] as number[], distilleries: [] as number[], ingredients: [] as number[] };
   const name = (base: string) => `${base} ${++n}`;
   const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
@@ -94,6 +96,7 @@ describe.skipIf(!url)("duplicate labels against a real database", () => {
     if (mine.bottles.length) await db.delete(bottles).where(inArray(bottles.id, mine.bottles));
     if (mine.labels.length) await db.delete(expressions).where(inArray(expressions.id, mine.labels));
     if (mine.distilleries.length) await db.delete(distilleries).where(inArray(distilleries.id, mine.distilleries));
+    if (mine.ingredients.length) await db.delete(ingredients).where(inArray(ingredients.id, mine.ingredients));
     if (mine.brands.length) await db.delete(brands).where(inArray(brands.id, mine.brands));
   });
 
@@ -144,7 +147,7 @@ describe.skipIf(!url)("duplicate labels against a real database", () => {
   describe("merging", () => {
     it("moves bottles, names and approvals, keeps chosen filled facts only, logs once and forgets the pair", async () => {
       const home = await brand();
-      const survivor = await label(home.id, "Harbor Cask", { proof: "100", sizeMl: 750 });
+      const survivor = await label(home.id, "Harbor Cask", { proof: "100", sizeMl: 750, upc: "999" });
       const removed = await label(home.id, "Harbor Casks", { proof: "101", msrp: "55.00", upc: null });
       await bottle(removed.id);
       await bottle(removed.id);
@@ -166,6 +169,8 @@ describe.skipIf(!url)("duplicate labels against a real database", () => {
       expect(Number(kept!.proof)).toBe(101);
       expect(Number(kept!.msrp)).toBe(55);
       expect(kept!.sizeMl).toBe(750);
+      // The removed label had no UPC and it was chosen: the survivor's own must survive.
+      expect(kept!.upc).toBe("999");
       expect(await db.select().from(bottles).where(eq(bottles.expressionId, survivor.id))).toHaveLength(2);
       const names = (await db.select().from(expressionNames).where(eq(expressionNames.expressionId, survivor.id))).map((row) => row.name).sort();
       expect(names).toEqual(["Harbor Old", "Harbor Casks"].sort());
@@ -201,6 +206,39 @@ describe.skipIf(!url)("duplicate labels against a real database", () => {
       await db.insert(expressionDistilleries).values({ expressionId: removed.id, distilleryId: dist!.id });
       const preview = await m.previewMerge(owner, "labels", survivor.id, removed.id);
       expect(preview.dropped).toEqual([{ label: "distilleries", count: 1 }]);
+    });
+
+    it("warns about the ingredients it would delete, and counts only what really moves", async () => {
+      const home = await brand();
+      const survivor = await label(home.id, "Count Keep");
+      // The survivor already has the removed label's own name and one of its older names as older names.
+      const removed = await label(home.id, "Count Gone");
+      await db.insert(expressionNames).values([
+        { expressionId: survivor.id, name: "Count Gone", position: 0 },
+        { expressionId: survivor.id, name: "Shared Old", position: 1 },
+        { expressionId: removed.id, name: "Shared Old", position: 0 },
+        { expressionId: removed.id, name: "Only Old", position: 1 },
+      ]);
+      const [ingredient] = await db.insert(ingredients).values({ ownerId: owner, kind: "distillate", name: name("Lbl Ing") }).returning();
+      mine.ingredients.push(ingredient!.id);
+      await db.insert(expressionIngredients).values({ expressionId: removed.id, ingredientId: ingredient!.id, position: 0 });
+
+      const preview = await m.previewMerge(owner, "labels", survivor.id, removed.id);
+      expect(preview.dropped).toEqual([{ label: "ingredients", count: 1 }]);
+      // "Count Gone" and "Shared Old" are already the survivor's, so only "Only Old" moves.
+      expect(preview.moves).toEqual([{ label: "older names", count: 1 }]);
+      const summary = await m.mergeReference(owner, "labels", survivor.id, removed.id, []);
+      expect(summary.moves).toEqual(preview.moves);
+    });
+
+    it("keeping the age takes its months, days and source with it", async () => {
+      const home = await brand();
+      const survivor = await label(home.id, "Age Keep", { ageYears: "8.0", ageMonths: 96, ageYearsSource: "derived" });
+      const removed = await label(home.id, "Age Gone", { ageYears: "10.0", ageMonths: 120, ageDays: 3, ageYearsSource: "entered" });
+      await m.mergeReference(owner, "labels", survivor.id, removed.id, ["ageYears"]);
+      const [row] = await db.select().from(expressions).where(eq(expressions.id, survivor.id));
+      expect(Number(row!.ageYears)).toBe(10);
+      expect(row).toMatchObject({ ageMonths: 120, ageDays: 3, ageYearsSource: "entered" });
     });
 
     it("a failure after the rows moved rolls the whole merge back, log included", async () => {

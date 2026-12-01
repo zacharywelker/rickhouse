@@ -7,6 +7,8 @@ import {
   expressionColas,
   expressionDistilleries,
   expressionFinishes,
+  expressionFinishMashbills,
+  expressionIngredients,
   expressionMashbills,
   expressionNames,
   expressionReleases,
@@ -49,6 +51,15 @@ export async function previewLabelMerge(
   const removed = found.find((row) => row.id === removedId)!;
   // The removed label's own name becomes an older name of the survivor unless it is already the survivor's name.
   const ownName = survivor.name.toLowerCase() === removed.name.toLowerCase() ? 0 : 1;
+  // Only what `mergeLabels` really moves: a name, vintage or approval the survivor already has is reused or dropped.
+  const survivorNames = new Set((await db.select({ name: expressionNames.name }).from(expressionNames).where(eq(expressionNames.expressionId, survivorId))).map((row) => row.name.toLowerCase()));
+  const removedNames = await db.select({ name: expressionNames.name }).from(expressionNames).where(eq(expressionNames.expressionId, removedId));
+  const carriesOwnName = ownName === 1 && !survivorNames.has(removed.name.toLowerCase());
+  const namesMoved = removedNames.filter((row) => !survivorNames.has(row.name.toLowerCase())).length + (carriesOwnName ? 1 : 0);
+  const survivorReleases = new Set((await db.select({ name: expressionReleases.name }).from(expressionReleases).where(eq(expressionReleases.expressionId, survivorId))).map((row) => row.name.toLowerCase()));
+  const releasesMoved = (await db.select({ name: expressionReleases.name }).from(expressionReleases).where(eq(expressionReleases.expressionId, removedId))).filter((row) => !survivorReleases.has(row.name.toLowerCase())).length;
+  const survivorTtb = new Set((await db.select({ id: expressionColas.ttbId }).from(expressionColas).where(eq(expressionColas.expressionId, survivorId))).map((row) => row.id));
+  const approvalsMoved = (await db.select({ id: expressionColas.ttbId }).from(expressionColas).where(eq(expressionColas.expressionId, removedId))).filter((row) => !survivorTtb.has(row.id)).length;
   const [bottleCount] = await db.select({ n: count() }).from(bottles).where(and(eq(bottles.expressionId, removedId), eq(bottles.ownerId, ownerId)));
   const [tastingCount] = await db
     .select({ n: count() })
@@ -68,15 +79,17 @@ export async function previewLabelMerge(
     moves: nonZero([
       ["bottles", bottleCount?.n ?? 0],
       ["tastings", tastingCount?.n ?? 0],
-      ["older names", (await countWhere(expressionNames, expressionNames.expressionId, removedId)) + ownName],
-      ["vintages", await countWhere(expressionReleases, expressionReleases.expressionId, removedId)],
-      ["approvals", await countWhere(expressionColas, expressionColas.expressionId, removedId)],
+      ["older names", namesMoved],
+      ["vintages", releasesMoved],
+      ["approvals", approvalsMoved],
     ]),
     // `mergeLabels` deletes these with the removed label; the card says so rather than losing them silently.
     dropped: nonZero([
       ["distilleries", await countWhere(expressionDistilleries, expressionDistilleries.expressionId, removedId)],
       ["mashbills", await countWhere(expressionMashbills, expressionMashbills.expressionId, removedId)],
       ["finishes", await countWhere(expressionFinishes, expressionFinishes.expressionId, removedId)],
+      ["ingredients", await countWhere(expressionIngredients, expressionIngredients.expressionId, removedId)],
+      ["finish pairings", await countWhere(expressionFinishMashbills, expressionFinishMashbills.expressionId, removedId)],
     ]),
   };
 }
@@ -89,6 +102,7 @@ export async function mergeLabelPair(ownerId: number, survivorId: number, remove
   let summary: { survivorName: string; removedName: string; moves: Move[]; adopted: string[] } | null = null;
   await mergeLabels(ownerId, removedId, survivorId, keepOf(adopt), {
     onlyFilled: true,
+    withCompanions: true,
     inside: async (tx, done) => {
       await clearDismissalsFor(tx, ownerId, "labels", removedId);
       await tx
