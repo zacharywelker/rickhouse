@@ -1,23 +1,33 @@
 import { HOME_COUNTRY, normalizeCountry } from "../places";
 import { parsePhotoParams, type PerPage } from "./photo-params";
 
-export const MISSING_TABS = ["distilleries", "finishes", "stores"] as const;
+export const MISSING_TABS = ["distilleries", "finishes", "stores", "labels", "bottles"] as const;
 export type MissingTab = (typeof MISSING_TABS)[number];
 export const MISSING_FIELDS = {
   distilleries: ["location", "registry"],
   finishes: ["type"],
   stores: ["location"],
+  labels: ["msrp", "proof", "age"],
+  bottles: ["price", "store", "date"],
 } as const satisfies Record<MissingTab, readonly string[]>;
 export type MissingField = (typeof MISSING_FIELDS)[MissingTab][number];
 export const MISSING_TAB_LABELS: Record<MissingTab, string> = {
   distilleries: "Distilleries",
   finishes: "Finishes",
   stores: "Stores",
+  labels: "Labels",
+  bottles: "Bottles",
 };
 export const MISSING_FIELD_LABELS: Record<MissingField, string> = {
   location: "Location",
   registry: "DSP / NOM",
   type: "Type",
+  msrp: "MSRP",
+  proof: "Proof / ABV",
+  age: "Age",
+  price: "Price paid",
+  store: "Store",
+  date: "Date acquired",
 };
 export const DEFAULT_MISSING_TAB: MissingTab = "distilleries";
 export const defaultFieldOf = (tab: MissingTab): MissingField => MISSING_FIELDS[tab][0];

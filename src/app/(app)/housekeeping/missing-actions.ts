@@ -7,6 +7,10 @@ import { FINISH_TYPES } from "@/db/schema";
 import { dismiss } from "@/lib/housekeeping/dismissals";
 import { missingBelongsTo, missingScope, stillLacking } from "@/lib/housekeeping/missing-queries";
 import { MISSING_TABS, fieldsOf, registryKind, type MissingField, type MissingTab } from "@/lib/housekeeping/missing-rules";
+import { patchBottleRow, patchLabelRow } from "@/lib/bulk-editor/rows";
+import { hiddenFields } from "@/lib/expressions/rules";
+import { labelAgeContext } from "@/lib/housekeeping/missing-record-queries";
+import { recordChanges } from "@/lib/housekeeping/missing-record-changes";
 import { patchReference, RecordBusy, withRecordLock } from "@/lib/housekeeping/patch-reference";
 
 const tabOf = (value: unknown): MissingTab | null => (typeof value === "string" ? (MISSING_TABS.find((tab) => tab === value) ?? null) : null);
@@ -61,6 +65,27 @@ function changesFor(tab: MissingTab, field: MissingField, values: Record<string,
 }
 
 /**
+ * A label or bottle: the same checks (still lacking, only the pill's own fields), then the bulk editor's partial save, which
+ * writes only the fields sent and validates them with the forms' own rules. A partial save has no whole row to put back, so it
+ * needs no record lock.
+ */
+async function fixRecord(ownerId: number, tab: "labels" | "bottles", field: MissingField, id: number, name: unknown, values: Record<string, unknown>): Promise<ActionResult> {
+  if (!(await stillLacking(ownerId, tab, field, id))) return FILLED;
+  let hidden = new Set<string>();
+  if (tab === "labels" && field === "age") {
+    const context = await labelAgeContext(ownerId, id);
+    if (!context) return GONE;
+    hidden = hiddenFields({ ...context, ginAged: context.isAgedGin });
+  }
+  const planned = recordChanges(tab, field, values, hidden);
+  if ("error" in planned) return { ok: false, error: planned.error };
+  const saved = tab === "labels" ? await patchLabelRow(ownerId, id, planned.raw) : await patchBottleRow(ownerId, id, planned.raw);
+  if (!saved.ok) return { ok: false, error: saved.error };
+  revalidatePath("/housekeeping");
+  return { ok: true, message: `Saved “${tidyName(name)}”.` };
+}
+
+/**
  * Fills in one thing a record is missing. The account is the signed-in one, never anything in the request; the tab, pill,
  * id and values are checked here, the record must still lack the field, and the save goes through the admin form's own
  * save with every other field carried over (`patchReference`).
@@ -75,6 +100,8 @@ export async function fixMissingAction(input: { tab: string; field: string; id: 
 
   try {
     if (!(await missingBelongsTo(user.id, tab, id))) return GONE;
+    // One fix at a time per record, so two tabs cannot both pass the "still lacking" check and then both save.
+    if (tab === "labels" || tab === "bottles") return await withRecordLock(tab, id, () => fixRecord(user.id, tab, field, id, input.name, values));
     // The check, the load and the save happen one fix at a time for this record, so a second tab sees the first's result.
     return await withRecordLock(tab, id, async (): Promise<ActionResult> => {
       const lacking = await stillLacking(user.id, tab, field, id);

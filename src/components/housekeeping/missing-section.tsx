@@ -23,6 +23,12 @@ const EMPTY: Record<string, string> = {
   "distilleries:registry": "Every living US or Mexican distillery has its number, or you left it blank.",
   "finishes:type": "Every finish has a type, or you left it as Other.",
   "stores:location": "Every store has a place, or is online, or you left it blank.",
+  "labels:msrp": "Every label has an MSRP, or its vintages do, or you left it blank.",
+  "labels:proof": "Every label has a proof, or its vintages do, or you left it blank.",
+  "labels:age": "Every label that takes an age has one, or is marked NAS, or you left it blank.",
+  "bottles:price": "Every bought bottle has a price, or you left it blank.",
+  "bottles:store": "Every bought bottle has a store, or you left it blank.",
+  "bottles:date": "Every bottle has a date acquired, or you left it blank.",
 };
 
 /**
@@ -36,6 +42,7 @@ export function MissingSection({
   rows,
   window,
   total,
+  stores = [],
 }: {
   state: PageState;
   /** `countMissing`: a count per pill (`tab:field`) and per tab. */
@@ -43,6 +50,8 @@ export function MissingSection({
   rows: MissingRow[];
   window: { offset: number; from: number; to: number; hasPrev: boolean; hasNext: boolean };
   total: number;
+  /** The owner's stores, for the store picker on a bottle row. */
+  stores?: ReadonlyArray<{ id: number; name: string }>;
 }) {
   const tab = state.missingTab;
   const field = state.missingField;
@@ -112,7 +121,7 @@ export function MissingSection({
         ) : (
           <div>
             {rows.map((row) => (
-              <MissingRowView key={`${tab}:${field}:${row.id}`} tab={tab} field={field} row={row} />
+              <MissingRowView key={`${tab}:${field}:${row.id}`} tab={tab} field={field} row={row} stores={stores} />
             ))}
           </div>
         )}
