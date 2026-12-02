@@ -68,6 +68,35 @@ describe.skipIf(!url)("deleting and merging labels that have a photo gallery, ag
     expect(await m.sql(`SELECT 1 FROM expression_photos WHERE expression_id = $1`, label)).toHaveLength(0);
   });
 
+  it("a photo added while the label is being deleted is cleaned up, not left on disk", async () => {
+    const label = await mkLabel();
+    const bytes = await sharp({ create: { width: 700, height: 700, channels: 3, background: { r: 200, g: 40, b: 40 } } }).jpeg().toBuffer();
+    const late = await storeBytes(bytes, "image/jpeg");
+    const { db } = await import("@/db");
+    const { expressions, expressionPhotos } = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let locked!: () => void;
+    const holding = new Promise<void>((resolve) => (locked = resolve));
+    // A writer that has the label's lock and an uncommitted photo, the way addLabelPhoto does, until the gate opens.
+    const writer = db.transaction(async (tx) => {
+      await tx.select({ id: expressions.id }).from(expressions).where(eq(expressions.id, label)).for("update");
+      await tx.insert(expressionPhotos).values({ expressionId: label, filePath: late.filePath, thumbPath: late.thumbPath, isHero: true, sortOrder: 0 });
+      locked();
+      await gate;
+    });
+    await holding;
+    let finished = false;
+    const deleting = deleteExpressionAction(label).then((result) => ((finished = true), result));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(finished).toBe(false); // waiting for the writer's lock
+    release();
+    await writer;
+    expect(await deleting).toMatchObject({ ok: true });
+    expect(onDisk(late.filePath) || onDisk(late.thumbPath)).toBe(false);
+  });
+
   it("bulk-deleting a label does the same", async () => {
     const label = await mkLabel();
     const two = [await addPhoto(label), await addPhoto(label)];

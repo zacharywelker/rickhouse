@@ -10,7 +10,7 @@ import { bottleImages, expressionPhotos, expressionReleases, expressions } from 
  * add, hero change and removal here ends by calling it, inside the same transaction.
  */
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export type LabelPhoto = {
   id: number;
@@ -67,9 +67,15 @@ export async function listLabelPhotos(expressionId: number, ownerId: number): Pr
     .orderBy(desc(expressionPhotos.isHero), asc(expressionPhotos.sortOrder), asc(expressionPhotos.id));
 }
 
-/** Every file the label's gallery holds, for deleting a label. No owner check: the caller has made it. */
-export async function labelPhotoFiles(expressionId: number): Promise<{ filePath: string; thumbPath: string | null }[]> {
-  return db
+/**
+ * Every file the owner's label's gallery holds, for deleting the label: call it first thing in the transaction that deletes it.
+ * It takes the label's row lock, the one every gallery write takes, so a photo being added waits and is either listed here or
+ * finds the label gone (and removes its own file); none is cascade-deleted with its file left on disk. Empty when the label is not
+ * the owner's.
+ */
+export async function lockedLabelPhotoFiles(tx: Tx, ownerId: number, expressionId: number): Promise<{ filePath: string; thumbPath: string | null }[]> {
+  if (!(await lockLabel(tx, ownerId, expressionId))) return [];
+  return tx
     .select({ filePath: expressionPhotos.filePath, thumbPath: expressionPhotos.thumbPath })
     .from(expressionPhotos)
     .where(eq(expressionPhotos.expressionId, expressionId));

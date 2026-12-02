@@ -22,7 +22,7 @@ import { parseReleaseRows, type ReleaseInput } from "@/lib/releases";
 import { derivedAge } from "./age-derive";
 import { ensureCooperage, ensureStore, ensureVintage, takeBack } from "./reference-rows";
 import { fieldGroupForCategory } from "@/lib/expressions/queries";
-import { labelPhotoFiles } from "@/lib/expressions/label-photos";
+import { lockedLabelPhotoFiles } from "@/lib/expressions/label-photos";
 
 /**
  * The server half of the bulk editor, one row at a time, in the signed-in account (`ownerId`). A row is a label, a
@@ -597,12 +597,13 @@ export async function deleteRows(ownerId: number, input: { labelIds: number[]; b
       const images = bottleIds.length ? await db.select({ filePath: bottleImages.filePath, thumbPath: bottleImages.thumbPath }).from(bottleImages).where(inArray(bottleImages.bottleId, bottleIds)) : [];
       const colaFiles = await colaFilesForExpression(id);
       const releasePhotos = await releasePhotosOfLabel(id);
-      // The gallery's rows cascade with the label; its files, the hero's included, do not.
-      const galleryFiles = await labelPhotoFiles(id);
       const gone = await db.transaction(async (tx) => {
+        // The gallery's rows cascade with the label; its files, the hero's included, do not. Listed under the label's row lock,
+        // so a photo added meanwhile is listed or finds the label gone.
+        const galleryFiles = await lockedLabelPhotoFiles(tx, ownerId, id);
         const removedBottles = await tx.delete(bottles).where(and(eq(bottles.expressionId, id), eq(bottles.ownerId, ownerId))).returning({ id: bottles.id });
         const removedLabels = await tx.delete(expressions).where(and(eq(expressions.id, id), eq(expressions.ownerId, ownerId))).returning({ id: expressions.id });
-        return { removedBottles, label: removedLabels[0] };
+        return { removedBottles, label: removedLabels[0], galleryFiles };
       });
       if (!gone.label) {
         outcome.failed.push({ kind: "label", id, error: "That label is gone." });
@@ -617,7 +618,7 @@ export async function deleteRows(ownerId: number, input: { labelIds: number[]; b
       }
       await Promise.all([
         ...images.map((image) => deleteStoredImage(image.filePath, image.thumbPath)),
-        ...galleryFiles.map((file) => deleteStoredImage(file.filePath, file.thumbPath)),
+        ...gone.galleryFiles.map((file) => deleteStoredImage(file.filePath, file.thumbPath)),
         deleteColaFiles(colaFiles),
         deleteStoredPhotos(releasePhotos),
       ]);

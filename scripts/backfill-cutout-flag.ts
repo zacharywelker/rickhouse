@@ -31,7 +31,9 @@ const dryRun = process.argv.slice(2).includes("--dry-run");
 const TARGETS = [
   { label: "Bottle photos", table: "bottle_images", thumb: "thumb_path", file: "file_path", flag: "is_cutout" },
   { label: "Release photos", table: "expression_releases", thumb: "photo_thumb_path", file: "photo_path", flag: "photo_is_cutout" },
-  { label: "Label photos", table: "expressions", thumb: "photo_thumb_path", file: "photo_path", flag: "photo_is_cutout" },
+  // A label's photos are its gallery (expression_photos). expressions.photo_* only point at the hero, so they are refreshed from the
+  // gallery after the loop instead of being backfilled themselves: a later gallery write rewrites them from the gallery.
+  { label: "Label photos", table: "expression_photos", thumb: "thumb_path", file: "file_path", flag: "is_cutout" },
 ] as const;
 
 /** A cutout this close to the threshold (a multiple of it) is listed for a second look. */
@@ -102,6 +104,14 @@ async function main(): Promise<void> {
       for (const note of nearTheLine) {
         console.log(`  cutout near the line: #${note.id} ${note.path} (${percent(note.share)} transparent)`);
       }
+    }
+    if (!dryRun) {
+      // The label's own columns point at its hero's file: bring the flag across so it matches the gallery.
+      await sql.unsafe(
+        `UPDATE expressions e SET photo_is_cutout = h.is_cutout
+           FROM expression_photos h
+          WHERE h.expression_id = e.id AND h.is_hero AND e.photo_is_cutout IS DISTINCT FROM h.is_cutout`,
+      );
     }
     console.log(`Threshold: ${percent(CUTOUT_MIN_TRANSPARENT)} of pixels transparent.`);
   } finally {
