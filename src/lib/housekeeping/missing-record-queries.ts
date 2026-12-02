@@ -122,7 +122,7 @@ async function linkGapIds(ownerId: number, field: "mashbill" | "distillery", onl
     return open.filter((row) => labelNeedsDistillery({ isNdp: row.isNdp, hasDistillery: have.has(row.id) })).map((row) => row.id);
   }
 
-  const [have, undisclosed, groups, slugs] = await Promise.all([
+  const [have, undisclosed, groups, slugs, kinds] = await Promise.all([
     db.selectDistinct({ id: expressionMashbills.expressionId }).from(expressionMashbills).innerJoin(expressions, eq(expressionMashbills.expressionId, expressions.id)).where(and(eq(expressions.ownerId, ownerId), only)),
     db
       .selectDistinct({ id: expressionDistilleries.expressionId })
@@ -132,6 +132,7 @@ async function linkGapIds(ownerId: number, field: "mashbill" | "distillery", onl
       .where(and(eq(expressions.ownerId, ownerId), eq(distilleries.disclosure, "undisclosed"), only)),
     categoryFieldGroups(),
     categorySlugById(),
+    categoryKindsById(),
   ]);
   const haveSet = new Set(have.map((row) => row.id));
   const undisclosedSet = new Set(undisclosed.map((row) => row.id));
@@ -139,6 +140,7 @@ async function linkGapIds(ownerId: number, field: "mashbill" | "distillery", onl
     .filter((row) =>
       labelNeedsMashbill({
         fieldGroup: groups[row.categoryId] ?? "other",
+        kind: kinds[row.categoryId] ?? null,
         singleMalt: isSingleMaltCategory(slugs[row.categoryId] ?? null),
         hasMashbill: haveSet.has(row.id),
         anyUndisclosed: undisclosedSet.has(row.id),

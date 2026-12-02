@@ -37,3 +37,19 @@ describe("labelNeedsMashbill", () => {
     expect(labelNeedsMashbill({ fieldGroup: "whiskey", singleMalt: false, hasMashbill, anyUndisclosed })).toBe(expected);
   });
 });
+
+describe("ingredient-only spirits in the other group", () => {
+  const base = { fieldGroup: "other" as const, singleMalt: false, hasMashbill: false, anyUndisclosed: false };
+
+  it("are never asked for a mashbill: the picker draws nothing for absinthe, akvavit and shochu", () => {
+    for (const kind of ["absinthe", "akvavit", "shochu"] as const) expect(labelNeedsMashbill({ ...base, kind }), kind).toBe(false);
+  });
+
+  it("keeps the answer for an unknown kind or any other kind of the group", () => {
+    expect(labelNeedsMashbill({ ...base })).toBe(true);
+    expect(labelNeedsMashbill({ ...base, kind: null })).toBe(true);
+    expect(labelNeedsMashbill({ ...base, kind: "international" })).toBe(true);
+    // The kind only matters in the "other" group.
+    expect(labelNeedsMashbill({ ...base, fieldGroup: "whiskey", kind: "absinthe" })).toBe(true);
+  });
+});

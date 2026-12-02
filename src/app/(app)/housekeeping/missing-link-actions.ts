@@ -118,7 +118,8 @@ export async function labelPickerAction(input: { field: string; id: number }): P
 }
 
 const shareOf = (value: unknown): string => (typeof value === "string" && /^\d{1,3}(\.\d{1,2})?$/.test(value.trim()) ? value.trim() : "");
-const textOf = (value: unknown): string | null => (typeof value === "string" && value.trim() !== "" && value.trim().length <= 80 ? value.trim() : null);
+/** A place field the picker may leave empty (its tick makes the city optional, clears it for several states, and defaults the country): trimmed, "" when empty, null when it is not text or too long. */
+const placeField = (value: unknown): string | null => (typeof value === "string" && value.trim().length <= 80 ? value.trim() : null);
 
 /**
  * The rows to save, rebuilt from checked values only: never the client's objects. A row is its id (the account's own), its share, and
@@ -138,10 +139,10 @@ function cleanRows(field: Field, rows: unknown[], owned: ReadonlySet<number>, la
     if (id < 0) {
       if (field !== "distillery") return null;
       const place = row.place as Record<string, unknown> | undefined;
-      const city = textOf(place?.city);
-      const state = textOf(place?.state);
-      const country = textOf(place?.country);
-      if (!city || !state || !country) return null;
+      const city = placeField(place?.city);
+      const state = placeField(place?.state);
+      const country = placeField(place?.country);
+      if (city === null || state === null || country === null || (!city && !state && !country)) return null;
       out.push({ id, label: "", amount: "", place: { city, state, country } });
       continue;
     }

@@ -434,7 +434,9 @@ describe("saveLinkChoiceAction rebuilds the rows it saves", () => {
     expect(saved("distilleries")).toEqual([{ id: -1, amount: "", distilleryId: null, inferred: false, place: { city: "Bardstown", state: "KY", country: "USA" } }]);
     patchLabelRow.mockClear();
     expect(await choose({ rows: [{ id: -1 }] })).toEqual({ ok: false, error: "Choose a distillery." });
-    expect(await choose({ rows: [{ id: -1, place: { city: "", state: "KY", country: "USA" } }] })).toEqual({ ok: false, error: "That request did not make sense. Reload the page and try again." });
+    // A place with every field empty is not a place.
+    expect(await choose({ rows: [{ id: -1, place: { city: "", state: "", country: "" } }] })).toEqual({ ok: false, error: "That request did not make sense. Reload the page and try again." });
+    expect(patchLabelRow).not.toHaveBeenCalled();
     expect(patchLabelRow).not.toHaveBeenCalled();
   });
 
@@ -445,5 +447,26 @@ describe("saveLinkChoiceAction rebuilds the rows it saves", () => {
     selectRows = [{ id: 11 }];
     await choose({ rows: [{ id: 11, inferred: true, amount: "50" }, { id: 11, amount: "10" }] });
     expect(saved("distilleries")).toEqual([{ id: 11, amount: "50", distilleryId: null, inferred: true }]);
+  });
+});
+
+describe("an undisclosed place from the picker", () => {
+  const saved = () => (patchLabelRow.mock.calls[0]![2] as Record<string, Array<Record<string, unknown>>>).distilleries![0]!;
+
+  it.each([
+    ["a state alone, the city left empty", { city: "", state: "Kentucky", country: "USA" }],
+    ["a country alone", { city: "", state: "", country: "Scotland" }],
+    ["a city with no state", { city: "Lawrenceburg", state: "", country: "USA" }],
+  ])("is saved with %s", async (_label, place) => {
+    selectRows = [];
+    expect(await choose({ rows: [{ id: -1, place }] })).toMatchObject({ ok: true });
+    expect(saved().place).toEqual(place);
+  });
+
+  it("refuses a field that is not text or is too long", async () => {
+    selectRows = [];
+    expect(await choose({ rows: [{ id: -1, place: { city: 5, state: "KY", country: "USA" } }] })).toMatchObject({ ok: false });
+    expect(await choose({ rows: [{ id: -1, place: { city: "x".repeat(81), state: "KY", country: "USA" } }] })).toMatchObject({ ok: false });
+    expect(patchLabelRow).not.toHaveBeenCalled();
   });
 });

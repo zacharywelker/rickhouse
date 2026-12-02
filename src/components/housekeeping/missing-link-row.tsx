@@ -13,6 +13,12 @@ import type { MissingRow } from "@/lib/housekeeping/missing-queries";
 type Field = "mashbill" | "distillery";
 
 /**
+ * Only one Choose another panel is open at a time: two pickers on the page would give their controls the same ids (a picker's ids come
+ * from the row it holds, not the label), and a click on one's Inferred text would tick the other's box.
+ */
+const OPEN_EVENT = "missing-link-panel-open";
+
+/**
  * A label with no mashbill, or no distillery. When the brand's other labels agree, the row says so and Accept links their value
  * (as an inferred distillery link); where they do not, or too few have one, it says that and offers only the label form's own
  * picker. Nothing is saved without a click. A saved row leaves the list when the page refreshes, so what happened is reported in
@@ -25,6 +31,14 @@ export function MissingLinkRowView({ field, row }: { field: Field; row: MissingR
   const [choosing, setChoosing] = React.useState(false);
   const [pending, startTransition] = React.useTransition();
   const thing = field === "distillery" ? "distillery" : "mashbill";
+  const panelKey = `${row.id}-${field}`;
+  React.useEffect(() => {
+    const closeIfOther = (event: Event) => {
+      if ((event as CustomEvent<string>).detail !== panelKey) setChoosing(false);
+    };
+    window.addEventListener(OPEN_EVENT, closeIfOther);
+    return () => window.removeEventListener(OPEN_EVENT, closeIfOther);
+  }, [panelKey]);
 
   /** The first button of the row below, found now: the refresh that follows a save removes this row but not that one. */
   const nextButton = () => rowRef.current?.nextElementSibling?.querySelector<HTMLElement>("button") ?? rowRef.current?.closest("section")?.querySelector<HTMLElement>("h2") ?? null;
@@ -78,7 +92,10 @@ export function MissingLinkRowView({ field, row }: { field: Field; row: MissingR
             Accept
           </Button>
         ) : null}
-        <Button type="button" variant="ghost" size="sm" disabled={pending} aria-expanded={choosing} onClick={() => setChoosing((open) => !open)}>
+        <Button type="button" variant="ghost" size="sm" disabled={pending} aria-expanded={choosing} onClick={() => {
+            if (!choosing) window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: panelKey }));
+            setChoosing(!choosing);
+          }}>
           Choose another
         </Button>
         <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={leave}>

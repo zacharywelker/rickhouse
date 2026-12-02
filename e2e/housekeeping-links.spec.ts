@@ -86,6 +86,19 @@ test("Choose another opens the label form's own distillery picker", async ({ pag
   expect(await distilleryLinks("Ml Split", "Target")).toEqual([]);
 });
 
+test("only one Choose another panel is open at a time", async ({ page }) => {
+  await page.goto(DIST);
+  const first = row(page, "Ml Split Target", "distillery");
+  const second = row(page, "Ml Few Target", "distillery");
+  await first.getByRole("button", { name: "Choose another" }).click();
+  await expect(first.getByRole("button", { name: "Choose another" })).toHaveAttribute("aria-expanded", "true");
+  await second.getByRole("button", { name: "Choose another" }).click();
+  await expect(second.getByRole("button", { name: "Choose another" })).toHaveAttribute("aria-expanded", "true");
+  // Two pickers would share control ids; the first closes when the second opens.
+  await expect(first.getByRole("button", { name: "Choose another" })).toHaveAttribute("aria-expanded", "false");
+  await expect(section(page).getByText(/Every distillery that contributed/)).toHaveCount(1);
+});
+
 test("Leave blank is gone after a reload, for that pill only", async ({ page }) => {
   await page.goto(DIST);
   await row(page, "Ml Few Target", "distillery").getByRole("button", { name: "Leave blank" }).click();

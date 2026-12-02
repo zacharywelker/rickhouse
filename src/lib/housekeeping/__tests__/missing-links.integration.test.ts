@@ -119,7 +119,11 @@ describe.skipIf(!url)("mashbill and distillery suggestions against a real databa
       await linkMashbill(hasOne.id, (await recipe(75, 13, 12)).id);
       const hidden = await label(home.id, "bourbon");
       await link(hidden.id, (await distillery({ disclosure: "undisclosed", name: `Undisclosed (Indiana) ${++n}` })).id);
+      // Absinthe, akvavit and shochu use ingredients: the mashbill picker draws nothing for them.
+      const absinthe = await label(home.id, "absinthe");
+      const shochu = await label(home.id, "shochu");
       const set = await gap("mashbill");
+      for (const not of [absinthe, shochu]) expect(set.has(not.id), not.name).toBe(false);
       expect(set.has(bourbon.id)).toBe(true);
       for (const not of [rum, vodka, hasOne, hidden]) expect(set.has(not.id), not.name).toBe(false);
       // A label with an undisclosed distillery is also left out of the distillery pill, for the other reason: it has a link.
