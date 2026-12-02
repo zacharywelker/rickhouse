@@ -99,7 +99,10 @@ export function MissingLinkRowView({ field, row }: { field: Field; row: MissingR
   );
 }
 
-/** The label form's own picker for this label, loaded when opened. Each change is saved as it is made. */
+/**
+ * The label form's own picker for this label, loaded when opened. The picks are collected and saved once, with Save: a blend, a
+ * share or the Inferred tick takes several changes, and the first save would fill the pill and take the row away.
+ */
 function LinkPickerPanel({ field, row, onError, onSaved }: { field: Field; row: MissingRow; onError: (message: string | null) => void; onSaved: (result: ActionResult) => void }) {
   const [data, setData] = React.useState<PickerData | null>(null);
   const [options, setOptions] = React.useState<Option[]>([]);
@@ -126,7 +129,12 @@ function LinkPickerPanel({ field, row, onError, onSaved }: { field: Field; row: 
   const apply = (next: LabelLinks) => {
     setLinks(next);
     onError(null);
-    startSaving(async () => onSaved(await saveLinkChoiceAction({ field, id: row.id, name: row.name, rows: field === "distillery" ? next.distilleries : next.mashbills })));
+  };
+  const chosen = links ? (field === "distillery" ? links.distilleries : links.mashbills) : [];
+  const save = () => {
+    if (!links) return;
+    onError(null);
+    startSaving(async () => onSaved(await saveLinkChoiceAction({ field, id: row.id, name: row.name, rows: chosen })));
   };
   const created = (option: Option) => setOptions((current) => (current.some((item) => item.value === option.value) ? current : [...current, option]));
 
@@ -140,6 +148,7 @@ function LinkPickerPanel({ field, row, onError, onSaved }: { field: Field; row: 
   if (!data || !links) return <p className="text-sm text-muted-foreground">Reading {field}…</p>;
   return (
     <div className="flex flex-col gap-3" aria-busy={saving}>
+      <p className="text-sm text-muted-foreground">Choose, then Save. Nothing is saved until you do.</p>
       {field === "distillery" ? (
         <DistilleryPicker fieldGroup={data.fieldGroup as FieldGroup} kind={data.kind} options={options} links={links} changeLinks={apply} onOptionCreated={created} />
       ) : (
@@ -155,6 +164,11 @@ function LinkPickerPanel({ field, row, onError, onSaved }: { field: Field; row: 
           onOptionCreated={created}
         />
       )}
+      <div>
+        <Button type="button" variant="outline" size="sm" disabled={saving || chosen.length === 0} onClick={save}>
+          {saving ? "Saving…" : `Save ${field}`}
+        </Button>
+      </div>
     </div>
   );
 }

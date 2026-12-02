@@ -63,15 +63,16 @@ test("Accept links the suggested distillery as an inferred link, leaves a notice
   expect(await distilleryLinks("Ml Wild", "Target")).toEqual([{ name: "Ml Dist A", inferred: true }]);
 });
 
-test("accepting the mashbill suggestion keeps the distillery that was just linked", async ({ page }) => {
+test("accepting the mashbill suggestion keeps the distillery the label already has", async ({ page }) => {
+  // This label has its distillery already (not inferred) and no mashbill: the three lists are saved together, so linking the mashbill must not drop it.
+  expect(await distilleryLinks("Ml Pair", "Target Linked")).toEqual([{ name: "Ml Dist A", inferred: false }]);
   await page.goto(MASH);
-  const target = row(page, "Ml Wild Target", "mashbill");
-  await expect(target).toContainText("4 of 4 other Ml Wild labels use 75% Corn");
+  const target = row(page, "Ml Pair Target Linked", "mashbill");
+  await expect(target).toContainText("4 of 4 other Ml Pair labels use 75% Corn");
   await target.getByRole("button", { name: "Accept" }).click();
-  await expect(notice(page, /Saved “Ml Wild Target”/)).toBeVisible();
-  expect(await mashbillCount("Ml Wild", "Target")).toBe(1);
-  // The three lists are saved together: linking the mashbill must not have dropped the distillery.
-  expect(await distilleryLinks("Ml Wild", "Target")).toEqual([{ name: "Ml Dist A", inferred: true }]);
+  await expect(notice(page, /Saved “Ml Pair Target Linked”/)).toBeVisible();
+  expect(await mashbillCount("Ml Pair", "Target Linked")).toBe(1);
+  expect(await distilleryLinks("Ml Pair", "Target Linked")).toEqual([{ name: "Ml Dist A", inferred: false }]);
 });
 
 test("Choose another opens the label form's own distillery picker", async ({ page }) => {
@@ -80,6 +81,9 @@ test("Choose another opens the label form's own distillery picker", async ({ pag
   await target.getByRole("button", { name: "Choose another" }).click();
   await expect(target.getByText(/Every distillery that contributed/)).toBeVisible();
   await expect(target.getByRole("button", { name: "Choose another" })).toHaveAttribute("aria-expanded", "true");
+  // Nothing is saved until Save, and Save waits for a choice.
+  await expect(target.getByRole("button", { name: "Save distillery" })).toBeDisabled();
+  expect(await distilleryLinks("Ml Split", "Target")).toEqual([]);
 });
 
 test("Leave blank is gone after a reload, for that pill only", async ({ page }) => {

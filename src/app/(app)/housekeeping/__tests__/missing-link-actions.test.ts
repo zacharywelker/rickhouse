@@ -406,3 +406,44 @@ describe("saveLinkChoiceAction", () => {
     spy.mockRestore();
   });
 });
+
+describe("saveLinkChoiceAction rebuilds the rows it saves", () => {
+  const saved = (key: "distilleries" | "mashbills") => (patchLabelRow.mock.calls[0]![2] as Record<string, Array<Record<string, unknown>>>)[key]!;
+
+  it("keeps a mashbill's distillery only when it is one of the label's own, and a clean share, and drops everything else the row carried", async () => {
+    selectRows = [{ id: 21 }, { id: 22 }];
+    const result = await choose({
+      field: "mashbill",
+      rows: [
+        { id: 21, distilleryId: 5, amount: "30", share: "99", mashbills: [{ id: 1 }], unfinished: true, label: "x", place: { city: "A", state: "B", country: "C" } },
+        { id: 22, distilleryId: 999, amount: "abc" },
+      ],
+    });
+    expect(result).toMatchObject({ ok: true });
+    const rows = saved("mashbills");
+    expect(rows).toEqual([
+      { id: 21, amount: "30", distilleryId: 5, inferred: false },
+      { id: 22, amount: "", distilleryId: null, inferred: false },
+    ]);
+  });
+
+  it("saves an undisclosed place typed into the picker (a negative id and its place) as a choice, and refuses one with no place", async () => {
+    selectRows = [];
+    const placed = await choose({ rows: [{ id: -1, place: { city: "Bardstown", state: "KY", country: "USA" } }] });
+    expect(placed).toMatchObject({ ok: true });
+    expect(saved("distilleries")).toEqual([{ id: -1, amount: "", distilleryId: null, inferred: false, place: { city: "Bardstown", state: "KY", country: "USA" } }]);
+    patchLabelRow.mockClear();
+    expect(await choose({ rows: [{ id: -1 }] })).toEqual({ ok: false, error: "Choose a distillery." });
+    expect(await choose({ rows: [{ id: -1, place: { city: "", state: "KY", country: "USA" } }] })).toEqual({ ok: false, error: "That request did not make sense. Reload the page and try again." });
+    expect(patchLabelRow).not.toHaveBeenCalled();
+  });
+
+  it("refuses a negative id on the mashbill list, drops duplicate ids, and keeps the Inferred tick", async () => {
+    selectRows = [{ id: 21 }];
+    expect(await choose({ field: "mashbill", rows: [{ id: -3, place: { city: "A", state: "B", country: "C" } }] })).toMatchObject({ ok: false });
+    expect(patchLabelRow).not.toHaveBeenCalled();
+    selectRows = [{ id: 11 }];
+    await choose({ rows: [{ id: 11, inferred: true, amount: "50" }, { id: 11, amount: "10" }] });
+    expect(saved("distilleries")).toEqual([{ id: 11, amount: "50", distilleryId: null, inferred: true }]);
+  });
+});

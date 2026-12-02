@@ -117,6 +117,43 @@ export async function labelPickerAction(input: { field: string; id: number }): P
   };
 }
 
+const shareOf = (value: unknown): string => (typeof value === "string" && /^\d{1,3}(\.\d{1,2})?$/.test(value.trim()) ? value.trim() : "");
+const textOf = (value: unknown): string | null => (typeof value === "string" && value.trim() !== "" && value.trim().length <= 80 ? value.trim() : null);
+
+/**
+ * The rows to save, rebuilt from checked values only: never the client's objects. A row is its id (the account's own), its share, and
+ * for a distillery whether it was inferred, or an undisclosed place typed into the picker (a negative id; the save makes the account's
+ * placeholder for it). A mashbill's `distilleryId` (which of the label's distilleries made it) is kept only when it is one of the
+ * label's own distilleries, so a row cannot point at another account's. Anything else a row carries is dropped. Null: a row that
+ * is not one of these.
+ */
+function cleanRows(field: Field, rows: unknown[], owned: ReadonlySet<number>, labelDistilleries: ReadonlySet<number>): LinkedRow[] | null {
+  const seen = new Set<number>();
+  const out: LinkedRow[] = [];
+  for (const raw of rows) {
+    if (!raw || typeof raw !== "object") return null;
+    const row = raw as Record<string, unknown>;
+    const id = row.id;
+    if (typeof id !== "number" || !Number.isSafeInteger(id)) return null;
+    if (id < 0) {
+      if (field !== "distillery") return null;
+      const place = row.place as Record<string, unknown> | undefined;
+      const city = textOf(place?.city);
+      const state = textOf(place?.state);
+      const country = textOf(place?.country);
+      if (!city || !state || !country) return null;
+      out.push({ id, label: "", amount: "", place: { city, state, country } });
+      continue;
+    }
+    if (id === 0 || !owned.has(id)) return null;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const distilleryId = typeof row.distilleryId === "number" && labelDistilleries.has(row.distilleryId) ? row.distilleryId : null;
+    out.push(field === "distillery" ? { id, label: "", amount: shareOf(row.amount), inferred: row.inferred === true } : { id, label: "", amount: shareOf(row.amount), distilleryId });
+  }
+  return out.length > 0 ? out : null;
+}
+
 /**
  * Saves what the picker holds for the pill's own list. The ids are checked to be the signed-in account's (the save links
  * what it is given), the other two lists are read fresh, and an empty choice is refused (it would not fill the pill).
@@ -128,7 +165,9 @@ export async function saveLinkChoiceAction(input: { field: string; id: number; n
   const rows = Array.isArray(input?.rows) ? input.rows.slice(0, 50) : null;
   if (!field || !id || !rows) return BAD_REQUEST;
   const wanted = [...new Set(rows.map((row) => row?.id).filter((value): value is number => typeof value === "number" && Number.isSafeInteger(value) && value > 0))];
-  if (wanted.length === 0) return { ok: false, error: field === "distillery" ? "Choose a distillery." : "Choose a mashbill." };
+  // An undisclosed place typed into the picker is a choice too (a negative id with its place); the save makes the placeholder.
+  const placed = field === "distillery" && rows.some((row) => typeof row?.id === "number" && row.id < 0 && typeof row.place === "object" && row.place !== null);
+  if (wanted.length === 0 && !placed) return { ok: false, error: field === "distillery" ? "Choose a distillery." : "Choose a mashbill." };
   try {
     if (!(await missingBelongsTo(user.id, "labels", id))) return GONE;
     // A distillery or mashbill the picker made on the spot is the account's already; anything else must be.
@@ -136,12 +175,15 @@ export async function saveLinkChoiceAction(input: { field: string; id: number; n
       ? await db.select({ id: distilleries.id }).from(distilleries).where(and(eq(distilleries.ownerId, user.id), inArray(distilleries.id, wanted)))
       : await db.select({ id: mashbills.id }).from(mashbills).where(and(eq(mashbills.ownerId, user.id), inArray(mashbills.id, wanted)));
     if (owned.length !== wanted.length) return BAD_REQUEST;
+    const ownedIds = new Set(owned.map((row) => row.id));
     return await withRecordLock("labels", id, async (): Promise<ActionResult> => {
       if (!(await stillLacking(user.id, "labels", field, id))) return FILLED;
       const loaded = await loadLinks(id);
       const lists: Lists = { distilleries: loaded.distilleries, mashbills: loaded.mashbills, finishes: loaded.finishes };
-      if (field === "distillery") lists.distilleries = rows;
-      else lists.mashbills = rows;
+      const clean = cleanRows(field, rows, ownedIds, new Set(loaded.distilleries.map((row) => row.id)));
+      if (!clean) return BAD_REQUEST;
+      if (field === "distillery") lists.distilleries = clean;
+      else lists.mashbills = clean;
       return save(user.id, id, lists, input.name);
     });
   } catch (error) {

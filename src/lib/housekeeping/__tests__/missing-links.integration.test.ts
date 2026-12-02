@@ -171,6 +171,16 @@ describe.skipIf(!url)("mashbill and distillery suggestions against a real databa
       expect(await r.suggestionToAccept(owner, "distillery", target.id)).toEqual({ distilleryIds: [a.id, b.id].sort((x, y) => x - y) });
     });
 
+    it("suggests a blend in the siblings' own order, not sorted by id", async () => {
+      const home = await brand();
+      const first = await distillery();
+      const second = await distillery();
+      // The second-made distillery is listed first on every sibling.
+      for (let i = 0; i < 3; i += 1) await link((await label(home.id, "bourbon")).id, second.id, first.id);
+      const target = await label(home.id, "bourbon");
+      expect(await r.suggestionToAccept(owner, "distillery", target.id)).toEqual({ distilleryIds: [second.id, first.id] });
+    });
+
     it("never reads another account's labels or distilleries", async () => {
       const home = await brand();
       const theirs = await brand({}, other);

@@ -182,7 +182,8 @@ async function resolveSuggestions(ownerId: number, field: "mashbill" | "distille
       .select({ expressionId: expressionDistilleries.expressionId, id: distilleries.id, name: distilleries.name })
       .from(expressionDistilleries)
       .innerJoin(distilleries, eq(expressionDistilleries.distilleryId, distilleries.id))
-      .where(and(inArray(expressionDistilleries.expressionId, siblingIds), eq(distilleries.ownerId, ownerId), eq(distilleries.disclosure, "named")));
+      .where(and(inArray(expressionDistilleries.expressionId, siblingIds), eq(distilleries.ownerId, ownerId), eq(distilleries.disclosure, "named")))
+      .orderBy(asc(expressionDistilleries.position));
     for (const row of rows) {
       keysOf.set(row.expressionId, [...(keysOf.get(row.expressionId) ?? []), String(row.id)]);
       names.set(String(row.id), row.name);
@@ -192,7 +193,8 @@ async function resolveSuggestions(ownerId: number, field: "mashbill" | "distille
       .select({ expressionId: expressionMashbills.expressionId, mashbillId: mashbills.id, name: mashbills.name, isSecret: mashbills.isSecret })
       .from(expressionMashbills)
       .innerJoin(mashbills, eq(expressionMashbills.mashbillId, mashbills.id))
-      .where(and(inArray(expressionMashbills.expressionId, siblingIds), eq(mashbills.ownerId, ownerId)));
+      .where(and(inArray(expressionMashbills.expressionId, siblingIds), eq(mashbills.ownerId, ownerId)))
+      .orderBy(asc(expressionMashbills.position));
     const grains = links.length === 0 ? [] : await db.select().from(mashbillGrains).where(inArray(mashbillGrains.mashbillId, [...new Set(links.map((row) => row.mashbillId))]));
     const grainsOf = new Map<number, typeof grains>();
     for (const grain of grains) grainsOf.set(grain.mashbillId, [...(grainsOf.get(grain.mashbillId) ?? []), grain]);
@@ -212,11 +214,15 @@ async function resolveSuggestions(ownerId: number, field: "mashbill" | "distille
     const agreement = siblingAgreement(others.map((id) => keysOf.get(id) ?? []));
     const resolved: Resolved = { agreement, brand: target.brand };
     if (agreement.kind === "agree") {
-      resolved.valueText = agreement.value.map((key) => names.get(key) ?? key).join(", ");
-      if (field === "distillery") resolved.distilleryIds = agreement.value.map(Number);
+      // Order is meaningful in these lists: the first agreeing sibling's own order, not the sorted one.
+      const agreed = new Set(agreement.value);
+      const first = others.map((id) => [...new Set(keysOf.get(id) ?? [])]).find((keys) => keys.length === agreed.size && keys.every((key) => agreed.has(key)));
+      const ordered = first ?? agreement.value;
+      resolved.valueText = ordered.map((key) => names.get(key) ?? key).join(", ");
+      if (field === "distillery") resolved.distilleryIds = ordered.map(Number);
       else {
         // The mashbill row to link for each recipe: the most common among the siblings that carry it.
-        const picked = agreement.value.map((key) => mostCommonId(idsOfKey.get(key) ?? []));
+        const picked = ordered.map((key) => mostCommonId(idsOfKey.get(key) ?? []));
         if (picked.every((id): id is number => id !== null)) resolved.mashbillIds = picked;
       }
     }

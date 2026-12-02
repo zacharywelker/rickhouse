@@ -17,6 +17,7 @@ const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, "-");
  *   Ml Mixed     three Bourbons with distillery A; a Rye label Target has none                                <- no same-category siblings
  *   Ml Sourced   a non-distiller producer: label Target has none                                              <- not asked for a distillery
  *   Ml Quiet     a Bourbon whose distillery is an undisclosed placeholder                                     <- asked for neither
+ *   Ml Pair      four Bourbons with distillery A and the mashbill; label Target Linked has A but no mashbill    <- mashbill only; accepting it must keep A
  *   Every other label is complete (MSRP, proof, age), so only the pills under test list anything.
  */
 export async function seedLinksField(): Promise<void> {
@@ -73,6 +74,14 @@ export async function seedLinksField(): Promise<void> {
 
     const sourced = await brand("Ml Sourced", true);
     await label(sourced, "Target");
+
+    const pair = await brand("Ml Pair");
+    for (let i = 1; i <= 4; i++) {
+      const id = await label(pair, `Sibling ${i}`);
+      await linkDistillery(id, distA);
+      await linkMashbill(id);
+    }
+    await linkDistillery(await label(pair, "Target Linked"), distA);
 
     const quiet = await brand("Ml Quiet");
     await linkDistillery(await label(quiet, "Hidden"), placeholder);
