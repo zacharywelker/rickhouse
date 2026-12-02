@@ -15,6 +15,7 @@ describe("parseMissing", () => {
     ["finishes", "type"],
     ["stores", "location"],
     ["labels", "msrp"], ["labels", "proof"], ["labels", "age"],
+    ["labels", "mashbill"], ["labels", "distillery"],
     ["bottles", "price"], ["bottles", "store"], ["bottles", "date"],
   ])("parses a fully set address for %s", (mt, mf) => {
     expect(parseMissing({ mt, mf, mo: "17", mp: "24" })).toEqual({ missingTab: mt, missingField: mf, missingOffset: 17, missingPer: 24 });
@@ -27,6 +28,7 @@ describe("parseMissing", () => {
     ["distilleries", "type", "location"],
     ["labels", "store", "msrp"],
     ["bottles", "age", "price"],
+    ["bottles", "mashbill", "price"],
   ])("rejects %s field %s", (mt, mf, missingField) => {
     expect(parseMissing({ mt, mf })).toEqual({ ...defaults, missingTab: mt, missingField });
   });
@@ -76,7 +78,7 @@ describe("tab fields", () => {
     expect(MISSING_TAB_LABELS.labels).toBe("Labels");
     expect(MISSING_TAB_LABELS.bottles).toBe("Bottles");
     expect(MISSING_FIELD_LABELS).toMatchObject({
-      msrp: "MSRP", proof: "Proof / ABV", age: "Age",
+      msrp: "MSRP", proof: "Proof / ABV", age: "Age", mashbill: "Mashbill", distillery: "Distillery",
       price: "Price paid", store: "Store", date: "Date acquired",
     });
   });
@@ -85,7 +87,7 @@ describe("tab fields", () => {
     ["distilleries", ["location", "registry"]],
     ["finishes", ["type"]],
     ["stores", ["location"]],
-    ["labels", ["msrp", "proof", "age"]],
+    ["labels", ["msrp", "proof", "age", "mashbill", "distillery"]],
     ["bottles", ["price", "store", "date"]],
   ] as const)("provides the fields and default for %s", (tab, fields) => {
     expect(fieldsOf(tab)).toEqual(fields);
@@ -107,6 +109,7 @@ describe("registryKind", () => {
 describe("new missing tabs", () => {
   it.each([
     ["labels", "msrp"], ["labels", "proof"], ["labels", "age"],
+    ["labels", "mashbill"], ["labels", "distillery"],
     ["bottles", "price"], ["bottles", "store"], ["bottles", "date"],
   ] as const)("round-trips %s:%s through pageHref", (missingTab, missingField) => {
     const state = { ...parsePageState({}), missingTab, missingField };
