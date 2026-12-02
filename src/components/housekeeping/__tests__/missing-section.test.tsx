@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }), useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/app/(app)/housekeeping/missing-actions", () => ({ fixMissingAction: vi.fn(), leaveBlankAction: vi.fn() }));
+vi.mock("@/app/(app)/housekeeping/missing-link-actions", () => ({ acceptSuggestionAction: vi.fn(), labelPickerAction: vi.fn(), saveLinkChoiceAction: vi.fn() }));
+vi.mock("@/components/expressions/label-link-pickers", () => ({ DistilleryPicker: () => null, MashbillPicker: () => null }));
 
 import { MissingSection } from "../missing-section";
 import { pageWindow } from "@/lib/housekeeping/photo-params";
@@ -208,5 +210,73 @@ describe("MissingSection", () => {
     expect(html).toContain("Binny&#x27;s");
     expect(html).toContain("Total Wine");
     expect(html).toContain('value="9"');
+  });
+});
+
+describe("MissingSection, label mashbill and distillery pills", () => {
+  const labelCounts = { ...counts, "labels:msrp": 3, "labels:proof": 2, "labels:age": 4, "labels:mashbill": 4, "labels:distillery": 6 };
+  const labelState: PageState = { ...state, tab: "labels", missingTab: "labels", missingField: "distillery" };
+  const busyLabels: PageState = { ...state, tab: "barrels", per: 12, offset: 5, dup: "stores", ttbOffset: 8, missingOffset: 16, missingTab: "labels", missingField: "mashbill" };
+
+  it("lists the label pills in order, with their counts, and marks Distillery current", () => {
+    const html = renderToStaticMarkup(<MissingSection state={labelState} counts={labelCounts} rows={[]} window={pageWindow(0, 8, 0)} total={0} />);
+    const links = [...pillNav(html).matchAll(/<a [^>]*>([^<]+)<span[^>]*>(\d+)<\/span>/g)].map((m) => [m[1], m[2]]);
+    expect(links).toEqual([
+      ["MSRP", "3"],
+      ["Proof / ABV", "2"],
+      ["Age", "4"],
+      ["Mashbill", "4"],
+      ["Distillery", "6"],
+    ]);
+    expect(pillNav(html)).toMatch(/<a [^>]*aria-current="page"[^>]*>Distillery</);
+    expect(pillNav(html)).not.toMatch(/aria-current="page"[^>]*>Mashbill</);
+  });
+
+  it("links the Mashbill pill with its field and keeps the other sections' places", () => {
+    const html = renderToStaticMarkup(<MissingSection state={busyLabels} counts={labelCounts} rows={[]} window={pageWindow(0, 8, 0)} total={0} />);
+    const mashbill = hrefOf(html, "Mashbill");
+    expect(mashbill).toContain("mt=labels");
+    expect(mashbill).toContain("mf=mashbill");
+    expect(mashbill).toContain("tab=barrels");
+    expect(mashbill).toContain("per=12");
+    expect(mashbill).toContain("dup=stores");
+    expect(mashbill).toContain("to=8");
+    expect(mashbill).not.toContain("mo=");
+  });
+
+  it("renders mashbill rows as link rows, not plain rows", () => {
+    const html = renderToStaticMarkup(<MissingSection state={{ ...labelState, missingField: "mashbill" }} counts={labelCounts} rows={rows} window={window} total={2} />);
+    expect(html).toContain('aria-label="Four Roses Distillery: no mashbill"');
+    expect(html).toContain('aria-label="Hibiki Distillery: no mashbill"');
+    expect(html.match(/>Choose another<\/button>/g)).toHaveLength(2);
+    expect(html).not.toContain(">Save</button>");
+  });
+
+  it("renders distillery rows as link rows, not plain rows", () => {
+    const html = renderToStaticMarkup(<MissingSection state={labelState} counts={labelCounts} rows={rows} window={window} total={2} />);
+    expect(html).toContain('aria-label="Four Roses Distillery: no distillery"');
+    expect(html).toContain('aria-label="Hibiki Distillery: no distillery"');
+    expect(html.match(/>Choose another<\/button>/g)).toHaveLength(2);
+    expect(html).not.toContain(">Save</button>");
+  });
+
+  it("keeps the plain rows with their MSRP input for the MSRP pill", () => {
+    const html = renderToStaticMarkup(<MissingSection state={{ ...labelState, missingField: "msrp" }} counts={labelCounts} rows={rows} window={window} total={2} />);
+    expect(html).toContain('aria-label="Four Roses Distillery: no MSRP"');
+    expect(html.match(/name="msrp"/g)).toHaveLength(2);
+    expect(html).toContain(">Save</button>");
+    expect(html).not.toContain(">Choose another</button>");
+  });
+
+  it("says so when a label mashbill list is empty", () => {
+    const html = renderToStaticMarkup(<MissingSection state={{ ...labelState, missingField: "mashbill" }} counts={labelCounts} rows={[]} window={pageWindow(0, 8, 0)} total={0} />);
+    expect(html).toContain("Every label that takes a mashbill has one, or its distillery is undisclosed, or you left it blank.");
+    expect(html).not.toContain('role="group"');
+  });
+
+  it("says so when a label distillery list is empty", () => {
+    const html = renderToStaticMarkup(<MissingSection state={labelState} counts={labelCounts} rows={[]} window={pageWindow(0, 8, 0)} total={0} />);
+    expect(html).toContain("Every label has a distillery, or its brand is a non-distiller producer, or you left it blank.");
+    expect(html).not.toContain('role="group"');
   });
 });

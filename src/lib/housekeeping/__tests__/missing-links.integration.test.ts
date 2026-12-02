@@ -62,7 +62,7 @@ describe.skipIf(!url)("mashbill and distillery suggestions against a real databa
     ]);
     return row!;
   };
-  const useMashbill = (expressionId: number, mashbillId: number) => db.insert(expressionMashbills).values({ expressionId, mashbillId, position: 0 });
+  const linkMashbill = (expressionId: number, mashbillId: number) => db.insert(expressionMashbills).values({ expressionId, mashbillId, position: 0 });
 
   const gap = async (field: "mashbill" | "distillery", ownerId = owner) => new Set(await r.labelGapIds(ownerId, field));
   const suggestion = async (field: "mashbill" | "distillery", id: number) => (await r.labelSuggestions(owner, field, [id])).get(id);
@@ -116,7 +116,7 @@ describe.skipIf(!url)("mashbill and distillery suggestions against a real databa
       const rum = await label(home.id, "rum");
       const vodka = await label(home.id, "vodka");
       const hasOne = await label(home.id, "bourbon");
-      await useMashbill(hasOne.id, (await recipe(75, 13, 12)).id);
+      await linkMashbill(hasOne.id, (await recipe(75, 13, 12)).id);
       const hidden = await label(home.id, "bourbon");
       await link(hidden.id, (await distillery({ disclosure: "undisclosed", name: `Undisclosed (Indiana) ${++n}` })).id);
       const set = await gap("mashbill");
@@ -188,10 +188,10 @@ describe.skipIf(!url)("mashbill and distillery suggestions against a real databa
       const first = await recipe(75, 13, 12);
       const second = await recipe(75, 13, 12);
       const third = await recipe(75, 13, 12);
-      await useMashbill((await label(home.id, "bourbon")).id, first.id);
-      await useMashbill((await label(home.id, "bourbon")).id, first.id);
-      await useMashbill((await label(home.id, "bourbon")).id, second.id);
-      await useMashbill((await label(home.id, "bourbon")).id, third.id);
+      await linkMashbill((await label(home.id, "bourbon")).id, first.id);
+      await linkMashbill((await label(home.id, "bourbon")).id, first.id);
+      await linkMashbill((await label(home.id, "bourbon")).id, second.id);
+      await linkMashbill((await label(home.id, "bourbon")).id, third.id);
       const target = await label(home.id, "bourbon");
       const shown = await suggestion("mashbill", target.id);
       expect(shown).toMatchObject({ accept: true });
@@ -205,7 +205,7 @@ describe.skipIf(!url)("mashbill and distillery suggestions against a real databa
       const home = await brand();
       const standard = await recipe(75, 13, 12);
       const close = await recipe(74, 14, 12);
-      for (const m of [standard, standard, close]) await useMashbill((await label(home.id, "bourbon")).id, m.id);
+      for (const m of [standard, standard, close]) await linkMashbill((await label(home.id, "bourbon")).id, m.id);
       const target = await label(home.id, "bourbon");
       expect(await suggestion("mashbill", target.id)).toMatchObject({ accept: false, evidence: `The other ${home.name} labels use 2 different mashbills` });
     });
