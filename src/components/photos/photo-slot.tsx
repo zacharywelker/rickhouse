@@ -5,7 +5,7 @@ import Image from "next/image";
 import { X } from "lucide-react";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { cn } from "@/lib/utils";
-import { addPhoto, makeHero, removePhoto, setAttach, type SlotPhoto } from "@/lib/photos/photo-slot-model";
+import { addPhoto, heroWouldChange, makeHero, removePhoto, setAttach, type SlotPhoto } from "@/lib/photos/photo-slot-model";
 import { classifyText, imageFiles, isTypingTarget, newPhotoId } from "@/lib/photos/photo-slot-input";
 
 const NOT_A_LINK = "That does not look like a link.";
@@ -221,7 +221,7 @@ export function PhotoSlot({
             <>
               <ContextMenuItem onSelect={() => onChange((previous) => setAttach(previous, menuPhoto.id, "label"))}>{menuPhoto.attach === "label" ? "✓ " : ""}Attach to the label</ContextMenuItem>
               <ContextMenuItem onSelect={() => onChange((previous) => setAttach(previous, menuPhoto.id, "bottle"))}>{menuPhoto.attach === "bottle" ? "✓ " : ""}Attach to this bottle only</ContextMenuItem>
-              <ContextMenuItem disabled={value[0]?.id === menuPhoto.id && (!newLabel || menuPhoto.attach === "label")} onSelect={() => onChange((previous) => makeHero(previous, menuPhoto.id, ctx))}>Make hero photo</ContextMenuItem>
+              <ContextMenuItem disabled={!heroWouldChange(value, menuPhoto.id)} onSelect={() => onChange((previous) => makeHero(previous, menuPhoto.id))}>Make hero photo</ContextMenuItem>
               <ContextMenuItem danger onSelect={() => { onChange((previous) => removePhoto(previous, menuPhoto.id)); setWarning(null); }}>Remove</ContextMenuItem>
               <ContextMenuSeparator />
             </>

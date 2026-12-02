@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { bottleImages, bottles, expressions } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
+import { listLabelPhotos, removeLabelPhoto, setLabelHero, addLabelPhoto } from "@/lib/expressions/label-photos";
 import { mapDbError } from "@/lib/db-errors";
 import { contentTypeFor, deleteStoredImage, resolveUpload, storeBottleImageBytes } from "@/lib/images";
 import { readFile } from "node:fs/promises";
@@ -15,7 +16,7 @@ async function copyStored(relative: string) {
   return storeBottleImageBytes(await readFile(resolveUpload(relative)), contentTypeFor(relative));
 }
 
-/** Makes one of a bottle's photos the photo of its label. */
+/** Makes one of a bottle's photos the hero of its label: a copy joins the label's gallery and the old hero stays in it. */
 export async function setLabelPhotoFromBottleImageAction(imageId: number): Promise<ActionResult> {
   const user = await requireSession();
   try {
@@ -27,18 +28,12 @@ export async function setLabelPhotoFromBottleImageAction(imageId: number): Promi
       .limit(1);
     if (!row) return { ok: false, error: "That image is already gone." };
 
-    const [previous] = await db
-      .select({ photoPath: expressions.photoPath, photoThumbPath: expressions.photoThumbPath })
-      .from(expressions)
-      .where(and(eq(expressions.id, row.expressionId), eq(expressions.ownerId, user.id)))
-      .limit(1);
-
     const stored = await copyStored(row.filePath);
-    await db
-      .update(expressions)
-      .set({ photoPath: stored.filePath, photoThumbPath: stored.thumbPath, photoIsCutout: stored.isCutout })
-      .where(and(eq(expressions.id, row.expressionId), eq(expressions.ownerId, user.id)));
-    if (previous?.photoPath) await deleteStoredImage(previous.photoPath, previous.photoThumbPath);
+    const added = await addLabelPhoto(user.id, row.expressionId, stored, { hero: true });
+    if (!added) {
+      await deleteStoredImage(stored.filePath, stored.thumbPath);
+      return { ok: false, error: "That label is gone." };
+    }
 
     revalidatePath(`/expressions/${row.expressionId}`);
     revalidatePath(`/bottles/${row.bottleId}`);
@@ -48,22 +43,36 @@ export async function setLabelPhotoFromBottleImageAction(imageId: number): Promi
   }
 }
 
-export async function removeLabelPhotoAction(expressionId: number): Promise<ActionResult> {
+/**
+ * Removes one of a label's photos, and its file once nothing else names it. Without a photo id it removes the hero, which is
+ * what "remove the label's photo" has always meant (the label page's Remove button and the phone API); the next photo, if any,
+ * becomes the hero.
+ */
+export async function removeLabelPhotoAction(expressionId: number, photoId?: number): Promise<ActionResult> {
   const user = await requireSession();
   try {
-    const [previous] = await db
-      .select({ photoPath: expressions.photoPath, photoThumbPath: expressions.photoThumbPath })
-      .from(expressions)
-      .where(and(eq(expressions.id, expressionId), eq(expressions.ownerId, user.id)))
-      .limit(1);
-    if (!previous) return { ok: false, error: "That label is gone." };
-    await db
-      .update(expressions)
-      .set({ photoPath: null, photoThumbPath: null, photoIsCutout: null })
-      .where(and(eq(expressions.id, expressionId), eq(expressions.ownerId, user.id)));
-    if (previous.photoPath) await deleteStoredImage(previous.photoPath, previous.photoThumbPath);
+    const target = photoId ?? (await listLabelPhotos(expressionId, user.id)).find((photo) => photo.isHero)?.id;
+    const removed = target === undefined ? null : await removeLabelPhoto(user.id, expressionId, target);
+    if (!removed) {
+      // A label with no gallery photo is a label that is gone, or one with nothing to remove; the old action said so the same way.
+      const [label] = await db.select({ id: expressions.id }).from(expressions).where(and(eq(expressions.id, expressionId), eq(expressions.ownerId, user.id))).limit(1);
+      return label ? { ok: true, message: "Photo removed." } : { ok: false, error: "That label is gone." };
+    }
+    if (removed.orphan) await deleteStoredImage(removed.orphan.filePath, removed.orphan.thumbPath);
     revalidatePath(`/expressions/${expressionId}`);
     return { ok: true, message: "Photo removed." };
+  } catch (error: unknown) {
+    return mapDbError(error, { singular: "Label" });
+  }
+}
+
+/** Makes one of a label's photos its hero. */
+export async function setLabelHeroAction(expressionId: number, photoId: number): Promise<ActionResult> {
+  const user = await requireSession();
+  try {
+    if (!(await setLabelHero(user.id, expressionId, photoId))) return { ok: false, error: "That photo is gone." };
+    revalidatePath(`/expressions/${expressionId}`);
+    return { ok: true, message: "Hero photo set." };
   } catch (error: unknown) {
     return mapDbError(error, { singular: "Label" });
   }

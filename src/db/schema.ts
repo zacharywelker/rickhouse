@@ -453,6 +453,33 @@ export const expressionIngredients = pgTable("expression_ingredients", {
 }, (t) => [primaryKey({ columns: [t.expressionId, t.ingredientId] })]);
 
 /**
+ * A label's photos (phase 5B). One of them is the hero. `expressions.photo_path/photo_thumb_path/photo_is_cutout` stay as a
+ * pointer to the hero's file, rewritten only by src/lib/expressions/label-photos.ts, until the phone app reads the gallery.
+ */
+export const expressionPhotos = pgTable(
+  "expression_photos",
+  {
+    id: serial("id").primaryKey(),
+    expressionId: integer("expression_id")
+      .notNull()
+      .references(() => expressions.id, { onDelete: "cascade" }),
+    /** Relative to the uploads volume. */
+    filePath: text("file_path").notNull(),
+    thumbPath: text("thumb_path"),
+    /** Whether the photo is a cutout. Null: not yet known. */
+    isCutout: boolean("is_cutout"),
+    caption: text("caption"),
+    isHero: boolean("is_hero").notNull().default(false),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("expression_photos_expression_idx").on(t.expressionId),
+    uniqueIndex("expression_photos_one_hero").on(t.expressionId).where(sql`${t.isHero}`),
+  ],
+);
+
+/**
  * Older names a label has gone by. A bottle may say which version it is
  * (`bottles.expression_name_id`); the years are optional and display only.
  */

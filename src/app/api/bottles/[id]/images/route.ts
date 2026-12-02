@@ -7,6 +7,7 @@ import { requireSession } from "@/lib/auth";
 import { mapDbError } from "@/lib/db-errors";
 import { ImageError, copyToBottleImage, storeBottleImage, storeBottleImageBytes } from "@/lib/images";
 import { fetchRemoteImage } from "@/lib/remote-image";
+import { addLabelPhoto } from "@/lib/expressions/label-photos";
 import type { Claim } from "@/lib/photo-staging";
 import { takeStaged } from "@/lib/photo-stage-link";
 import { housekeepingStoreOptions } from "@/lib/housekeeping/upload-options";
@@ -107,10 +108,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       if (isFirst && !owned.labelPhoto && !bottleOnly) {
         const labelCopy = await copyToBottleImage(stored.filePath);
         labelCopyThumb = labelCopy.thumbPath;
-        await db
-          .update(expressions)
-          .set({ photoPath: labelCopy.filePath, photoThumbPath: labelCopy.thumbPath, photoIsCutout: labelCopy.isCutout })
-          .where(and(eq(expressions.id, owned.expressionId), eq(expressions.ownerId, user.id)));
+        await addLabelPhoto(user.id, owned.expressionId, labelCopy);
         revalidatePath(`/expressions/${owned.expressionId}`);
       }
       await release?.();

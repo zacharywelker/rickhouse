@@ -6,13 +6,17 @@ import { expressions } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import { mapDbError } from "@/lib/db-errors";
 import { ImageError, deleteStoredImage, storeBottleImage, storeBottleImageBytes } from "@/lib/images";
+import { addLabelPhoto } from "@/lib/expressions/label-photos";
 import { fetchRemoteImage } from "@/lib/remote-image";
 import type { Claim } from "@/lib/photo-staging";
 import { takeStaged } from "@/lib/photo-stage-link";
 import { housekeepingStoreOptions } from "@/lib/housekeeping/upload-options";
 import type { ActionResult } from "@/lib/admin/types";
 
-/** A label's photo, uploaded or fetched from a link. A route handler for the same reason as bottles/[id]/images. */
+/**
+ * Adds a photo to a label's gallery, uploaded or fetched from a link. The newest photo becomes the hero (so the phone's "Replace
+ * the label photo", which sends no `hero` field, still changes what it shows); `hero=0` adds it without taking the hero from the
+ * current one (the add page, for the label photos it did not flag). The old photo stays in the gallery. A route handler for the same reason as bottles/[id]/images. */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }): Promise<NextResponse<ActionResult>> {
   const user = await requireSession();
 
@@ -28,18 +32,20 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   // A link the page already checked and kept (POST /api/photos/stage): stored as it was previewed, with no second download.
   const staged = String(formData.get("staged") ?? "").trim();
   const options = housekeepingStoreOptions(formData);
+  const hero = String(formData.get("hero") ?? "") !== "0";
   const upload = file instanceof File && file.size > 0 ? file : null;
   if (!upload && link === "" && staged === "") return NextResponse.json({ ok: false, error: "No image was selected." });
 
   // The staged photo this save holds (see claimStaged): given back if the save fails, so it can be tried again.
   let claim: Claim | null = null;
   try {
-    const [existing] = await db
-      .select({ photoPath: expressions.photoPath, photoThumbPath: expressions.photoThumbPath })
+    // Checked before anything is downloaded or written, so a stranger's label id costs nothing.
+    const [owned] = await db
+      .select({ id: expressions.id })
       .from(expressions)
       .where(and(eq(expressions.id, expressionId), eq(expressions.ownerId, user.id)))
       .limit(1);
-    if (!existing) return NextResponse.json({ ok: false, error: "That label is gone." }, { status: 404 });
+    if (!owned) return NextResponse.json({ ok: false, error: "That label is gone." }, { status: 404 });
 
     let stored;
     if (upload) stored = await storeBottleImage(upload, options);
@@ -50,16 +56,18 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       const remote = await fetchRemoteImage(link);
       stored = await storeBottleImageBytes(remote.bytes, remote.contentType, options);
     }
-    await db
-      .update(expressions)
-      .set({ photoPath: stored.filePath, photoThumbPath: stored.thumbPath, photoIsCutout: stored.isCutout })
-      .where(and(eq(expressions.id, expressionId), eq(expressions.ownerId, user.id)));
-    if (existing.photoPath) await deleteStoredImage(existing.photoPath, existing.photoThumbPath);
-    // The label points at the new file, so the staged copy has done its job.
+    const added = await addLabelPhoto(user.id, expressionId, stored, { hero });
+    if (!added) {
+      // The label went between the check and the add: nothing may be left behind, and the staged copy goes back.
+      await deleteStoredImage(stored.filePath, stored.thumbPath);
+      await claim?.release();
+      return NextResponse.json({ ok: false, error: "That label is gone." }, { status: 404 });
+    }
+    // The gallery holds the new file, so the staged copy has done its job.
     await claim?.done();
 
     revalidatePath(`/expressions/${expressionId}`);
-    return NextResponse.json({ ok: true, message: "Label photo set.", photoThumb: stored.thumbPath });
+    return NextResponse.json({ ok: true, message: "Label photo added.", photoThumb: stored.thumbPath, photoId: added.id });
   } catch (error: unknown) {
     await claim?.release();
     if (error instanceof ImageError) return NextResponse.json({ ok: false, error: error.message });

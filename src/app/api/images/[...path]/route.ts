@@ -2,7 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import { NextResponse } from "next/server";
 import { and, eq, or } from "drizzle-orm";
 import { db } from "@/db";
-import { bottleImages, bottles, colaImages, expressionColas, expressionReleases, expressions, groups } from "@/db/schema";
+import { bottleImages, bottles, colaImages, expressionColas, expressionPhotos, expressionReleases, expressions, groups } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import { thumbPathForTile } from "@/lib/cutout-tile";
 import { ImageError, contentTypeFor, ensureTile, resolveUpload } from "@/lib/images";
@@ -48,6 +48,14 @@ async function ownsUpload(relative: string, ownerId: number): Promise<boolean> {
     or(eq(expressions.photoPath, relative), eq(expressions.photoThumbPath, relative)),
   );
   if ((await db.$count(expressions, labelPhoto)) > 0) return true;
+  // The rest of a label's gallery: only the hero is named by the label itself.
+  const [galleryPhoto] = await db
+    .select({ id: expressionPhotos.id })
+    .from(expressionPhotos)
+    .innerJoin(expressions, eq(expressions.id, expressionPhotos.expressionId))
+    .where(and(eq(expressions.ownerId, ownerId), or(eq(expressionPhotos.filePath, relative), eq(expressionPhotos.thumbPath, relative))))
+    .limit(1);
+  if (galleryPhoto) return true;
   const [release] = await db
     .select({ id: expressionReleases.id })
     .from(expressionReleases)

@@ -112,7 +112,7 @@ test("the label page's own photo form still takes a small image", async ({ page 
   const id = await labelIdByName("Hk Lab 11");
   await page.goto(`/expressions/${id}`);
   await page.getByLabel("Upload label photo").setInputFiles(TINY);
-  await expect(page.getByText("Label photo set.")).toBeVisible();
+  await expect(page.getByText("Label photo added.")).toBeVisible();
   LABELS -= 1;
 });
 

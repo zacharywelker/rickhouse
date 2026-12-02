@@ -1,9 +1,9 @@
 import "server-only";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { bottles, expressionColas, expressionNames, expressionReleases, expressions } from "@/db/schema";
+import { bottles, expressionColas, expressionNames, expressionPhotos, expressionReleases, expressions } from "@/db/schema";
 import { colaFilesForCola, deleteColaFiles } from "@/lib/cola/store";
-import { deleteStoredImage } from "@/lib/images";
+import { syncHero } from "@/lib/expressions/label-photos";
 import { deleteStoredPhotos, type StoredPhoto } from "@/lib/releases-store";
 
 /**
@@ -48,7 +48,7 @@ export async function mergeLabels(
   if (sourceId === intoId) throw new MergeError("same");
 
   // Files are removed only once the rows are gone for good.
-  const orphans = { labelPhoto: null as StoredPhoto | null, releasePhotos: [] as StoredPhoto[], colaFiles: [] as Awaited<ReturnType<typeof colaFilesForCola>> };
+  const orphans = { releasePhotos: [] as StoredPhoto[], colaFiles: [] as Awaited<ReturnType<typeof colaFilesForCola>> };
 
   const result = await db.transaction(async (tx) => {
     // Locked in id order, so two merges touching the same pair cannot wait on each other.
@@ -77,15 +77,23 @@ export async function mergeLabels(
     if (options.withCompanions && kept.includes("ageYears")) {
       Object.assign(facts, { ageMonths: source.ageMonths, ageDays: source.ageDays, ageYearsSource: source.ageYearsSource });
     }
-    // The photo: the survivor's own, else the other's.
-    if (!target.photoPath && source.photoPath) {
-      facts.photoPath = source.photoPath;
-      facts.photoThumbPath = source.photoThumbPath;
-      facts.photoIsCutout = source.photoIsCutout;
-    } else if (source.photoPath) {
-      orphans.labelPhoto = { filePath: source.photoPath, thumbPath: source.photoThumbPath };
-    }
     if (Object.keys(facts).length > 0) await tx.update(expressions).set(facts).where(eq(expressions.id, intoId));
+
+    // The photos: every one of the other label's joins the survivor's gallery, after its own. The survivor's hero stays the
+    // hero; the other's is the hero only when the survivor had none. Nothing is deleted, so no file is orphaned.
+    const [ownPhotos] = await tx
+      .select({ next: sql<number>`coalesce(max(${expressionPhotos.sortOrder}), -1)::int + 1`, hasHero: sql<boolean>`coalesce(bool_or(${expressionPhotos.isHero}), false)` })
+      .from(expressionPhotos)
+      .where(eq(expressionPhotos.expressionId, intoId));
+    await tx
+      .update(expressionPhotos)
+      .set({
+        expressionId: intoId,
+        sortOrder: sql`${expressionPhotos.sortOrder} + ${ownPhotos?.next ?? 0}`,
+        isHero: ownPhotos?.hasHero ? false : sql`${expressionPhotos.isHero}`,
+      })
+      .where(eq(expressionPhotos.expressionId, sourceId));
+    await syncHero(tx, intoId);
 
     // Older names. A name the survivor already has is reused, and the bottles that pointed at the other's are re-pointed.
     const targetNames = await tx.select().from(expressionNames).where(eq(expressionNames.expressionId, intoId));
@@ -209,7 +217,6 @@ export async function mergeLabels(
     return done;
   });
 
-  if (orphans.labelPhoto) await deleteStoredImage(orphans.labelPhoto.filePath, orphans.labelPhoto.thumbPath).catch(() => {});
   await deleteStoredPhotos(orphans.releasePhotos).catch(() => {});
   await deleteColaFiles(orphans.colaFiles);
   return result;

@@ -26,6 +26,8 @@ export async function seedHousekeepingField(): Promise<void> {
         INSERT INTO expressions (brand_id, category_id, name, slug, owner_id, photo_path)
         VALUES (${brand!.id}, ${category.id}, ${name}, ${slug}, ${owner.id}, ${photo})
         RETURNING id`;
+      // A label's photo is a gallery row (its hero) as well as the label's own pointer, as the app leaves it.
+      if (photo) await sql`INSERT INTO expression_photos (expression_id, file_path, is_hero) VALUES (${row!.id}, ${photo}, true)`;
       return row!.id;
     };
     for (let i = 1; i <= HK_LABELS; i++) {
