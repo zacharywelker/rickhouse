@@ -1,12 +1,15 @@
 import "server-only";
 import { and, asc, count, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { ACQUISITIONS, type FieldGroup, bottles, brands, categories, expressionReleases, expressions, stores } from "@/db/schema";
+import { ACQUISITIONS, type FieldGroup, bottles, brands, categories, distilleries, expressionDistilleries, expressionMashbills, expressionReleases, expressions, mashbillGrains, mashbills, stores } from "@/db/schema";
 import { categoryFieldGroups, categoryKindsById, categorySlugById } from "@/lib/expressions/queries";
-import { hiddenFields, type CategoryKind } from "@/lib/expressions/rules";
+import { hiddenFields, isSingleMaltCategory, type CategoryKind } from "@/lib/expressions/rules";
+import { describeMashbill, mashbillTitle, recipeKey } from "@/lib/mashbills";
 import { listDismissed } from "./dismissals";
 import { BOTTLE_STATUSES_LEFT_OUT, asksForPurchaseDetails, coveredByVintages, labelLacksAge, type AgeInput } from "./missing-label-rules";
+import { labelNeedsDistillery, labelNeedsMashbill } from "./missing-link-rules";
 import { missingScope } from "./missing-rules";
+import { evidenceLine, mostCommonId, siblingAgreement, type Agreement } from "./missing-suggestions";
 
 /**
  * Labels and bottles that lack something the Missing details section can fill in (spec 2026-11-17, "Labels" and "Bottles").
@@ -14,7 +17,7 @@ import { missingScope } from "./missing-rules";
  * tab's distinct total, the page of rows and the stale-page check. Owner-scoped, minus what was left blank.
  */
 
-export type LabelField = "msrp" | "proof" | "age";
+export type LabelField = "msrp" | "proof" | "age" | "mashbill" | "distillery";
 export type BottleField = "price" | "store" | "date";
 
 /** The ids the owner marked "Leave blank" for this pill. */
@@ -30,6 +33,7 @@ const isBlank = (value: unknown) => value === null || value === undefined || (ty
  * only asked for where the label form asks for one (`labelLacksAge`, built on the form's own `hiddenFields`).
  */
 export async function labelGapIds(ownerId: number, field: LabelField, onlyId?: number): Promise<number[]> {
+  if (field === "mashbill" || field === "distillery") return linkGapIds(ownerId, field, onlyId);
   const skip = await skipped(ownerId, "labels", field);
   const blankAge = and(
     isNull(expressions.ageYears),
@@ -94,6 +98,164 @@ export async function labelGapIds(ownerId: number, field: LabelField, onlyId?: n
     .map((row) => row.id);
 }
 
+/**
+ * Labels with no distillery, or no mashbill, in brand, name, id order. A distillery is asked of every label whose brand is a
+ * distiller (not a non-distiller producer); a mashbill only where the category's form has a mashbill picker, and not where
+ * the label's distillery is an undisclosed placeholder. The "has one" sets come from grouped queries joined in code.
+ */
+async function linkGapIds(ownerId: number, field: "mashbill" | "distillery", onlyId?: number): Promise<number[]> {
+  const skip = await skipped(ownerId, "labels", field);
+  const only = onlyId === undefined ? undefined : eq(expressions.id, onlyId);
+  const labels = await db
+    .select({ id: expressions.id, categoryId: expressions.categoryId, isNdp: brands.isNdp })
+    .from(expressions)
+    .innerJoin(brands, eq(expressions.brandId, brands.id))
+    .where(and(eq(expressions.ownerId, ownerId), only))
+    .orderBy(asc(brands.name), asc(expressions.name), asc(expressions.id));
+  const open = labels.filter((row) => !skip.has(row.id));
+  if (open.length === 0) return [];
+
+  if (field === "distillery") {
+    const have = new Set(
+      (await db.selectDistinct({ id: expressionDistilleries.expressionId }).from(expressionDistilleries).innerJoin(expressions, eq(expressionDistilleries.expressionId, expressions.id)).where(and(eq(expressions.ownerId, ownerId), only))).map((row) => row.id),
+    );
+    return open.filter((row) => labelNeedsDistillery({ isNdp: row.isNdp, hasDistillery: have.has(row.id) })).map((row) => row.id);
+  }
+
+  const [have, undisclosed, groups, slugs, kinds] = await Promise.all([
+    db.selectDistinct({ id: expressionMashbills.expressionId }).from(expressionMashbills).innerJoin(expressions, eq(expressionMashbills.expressionId, expressions.id)).where(and(eq(expressions.ownerId, ownerId), only)),
+    db
+      .selectDistinct({ id: expressionDistilleries.expressionId })
+      .from(expressionDistilleries)
+      .innerJoin(distilleries, eq(expressionDistilleries.distilleryId, distilleries.id))
+      .innerJoin(expressions, eq(expressionDistilleries.expressionId, expressions.id))
+      .where(and(eq(expressions.ownerId, ownerId), eq(distilleries.disclosure, "undisclosed"), only)),
+    categoryFieldGroups(),
+    categorySlugById(),
+    categoryKindsById(),
+  ]);
+  const haveSet = new Set(have.map((row) => row.id));
+  const undisclosedSet = new Set(undisclosed.map((row) => row.id));
+  return open
+    .filter((row) =>
+      labelNeedsMashbill({
+        fieldGroup: groups[row.categoryId] ?? "other",
+        kind: kinds[row.categoryId] ?? null,
+        singleMalt: isSingleMaltCategory(slugs[row.categoryId] ?? null),
+        hasMashbill: haveSet.has(row.id),
+        anyUndisclosed: undisclosedSet.has(row.id),
+      }),
+    )
+    .map((row) => row.id);
+}
+
+/** What a row says about a suggestion: the evidence line, and whether there is something to accept. */
+export type Suggestion = { evidence: string; accept: boolean };
+
+type Resolved = { agreement: Agreement; brand: string; valueText?: string; distilleryIds?: number[]; mashbillIds?: number[] };
+
+/**
+ * For each of these labels, what its siblings (the other labels of the same brand AND category) say. A sibling with no value
+ * is ignored; a placeholder distillery gives nothing to infer; a recipe is the same recipe whichever mashbill row carries
+ * it (`recipeKey`), and a mashbill with no recipe is only itself. The saved ids come from here too, so Accept never takes
+ * an id from the page.
+ */
+async function resolveSuggestions(ownerId: number, field: "mashbill" | "distillery", ids: number[]): Promise<Map<number, Resolved>> {
+  const out = new Map<number, Resolved>();
+  if (ids.length === 0) return out;
+  const targets = await db
+    .select({ id: expressions.id, brandId: expressions.brandId, categoryId: expressions.categoryId, brand: brands.name })
+    .from(expressions)
+    .innerJoin(brands, eq(expressions.brandId, brands.id))
+    .where(and(eq(expressions.ownerId, ownerId), inArray(expressions.id, ids)));
+  if (targets.length === 0) return out;
+  const siblings = await db
+    .select({ id: expressions.id, brandId: expressions.brandId, categoryId: expressions.categoryId })
+    .from(expressions)
+    .where(and(eq(expressions.ownerId, ownerId), inArray(expressions.brandId, [...new Set(targets.map((row) => row.brandId))])));
+  const siblingIds = siblings.map((row) => row.id);
+
+  // Each sibling's value as a list of keys, and what a key stands for.
+  const keysOf = new Map<number, string[]>();
+  const names = new Map<string, string>();
+  const idsOfKey = new Map<string, number[]>();
+  if (field === "distillery") {
+    const rows = await db
+      .select({ expressionId: expressionDistilleries.expressionId, id: distilleries.id, name: distilleries.name })
+      .from(expressionDistilleries)
+      .innerJoin(distilleries, eq(expressionDistilleries.distilleryId, distilleries.id))
+      .where(and(inArray(expressionDistilleries.expressionId, siblingIds), eq(distilleries.ownerId, ownerId), eq(distilleries.disclosure, "named")))
+      .orderBy(asc(expressionDistilleries.position));
+    for (const row of rows) {
+      keysOf.set(row.expressionId, [...(keysOf.get(row.expressionId) ?? []), String(row.id)]);
+      names.set(String(row.id), row.name);
+    }
+  } else {
+    const links = await db
+      .select({ expressionId: expressionMashbills.expressionId, mashbillId: mashbills.id, name: mashbills.name, isSecret: mashbills.isSecret })
+      .from(expressionMashbills)
+      .innerJoin(mashbills, eq(expressionMashbills.mashbillId, mashbills.id))
+      .where(and(inArray(expressionMashbills.expressionId, siblingIds), eq(mashbills.ownerId, ownerId)))
+      .orderBy(asc(expressionMashbills.position));
+    const grains = links.length === 0 ? [] : await db.select().from(mashbillGrains).where(inArray(mashbillGrains.mashbillId, [...new Set(links.map((row) => row.mashbillId))]));
+    const grainsOf = new Map<number, typeof grains>();
+    for (const grain of grains) grainsOf.set(grain.mashbillId, [...(grainsOf.get(grain.mashbillId) ?? []), grain]);
+    for (const link of links) {
+      const recipe = grainsOf.get(link.mashbillId) ?? [];
+      const key = recipe.length > 0 ? recipeKey(recipe) : `id:${link.mashbillId}`;
+      keysOf.set(link.expressionId, [...(keysOf.get(link.expressionId) ?? []), key]);
+      idsOfKey.set(key, [...(idsOfKey.get(key) ?? []), link.mashbillId]);
+      if (!names.has(key)) names.set(key, mashbillTitle({ isSecret: link.isSecret, name: link.name }, describeMashbill(recipe)));
+    }
+  }
+
+  const byPair = new Map<string, number[]>();
+  for (const row of siblings) byPair.set(`${row.brandId}:${row.categoryId}`, [...(byPair.get(`${row.brandId}:${row.categoryId}`) ?? []), row.id]);
+  for (const target of targets) {
+    const others = (byPair.get(`${target.brandId}:${target.categoryId}`) ?? []).filter((id) => id !== target.id);
+    const agreement = siblingAgreement(others.map((id) => keysOf.get(id) ?? []));
+    const resolved: Resolved = { agreement, brand: target.brand };
+    if (agreement.kind === "agree") {
+      // Order is meaningful in these lists: the first agreeing sibling's own order, not the sorted one.
+      const agreed = new Set(agreement.value);
+      const first = others.map((id) => [...new Set(keysOf.get(id) ?? [])]).find((keys) => keys.length === agreed.size && keys.every((key) => agreed.has(key)));
+      const ordered = first ?? agreement.value;
+      resolved.valueText = ordered.map((key) => names.get(key) ?? key).join(", ");
+      if (field === "distillery") resolved.distilleryIds = ordered.map(Number);
+      else {
+        // The mashbill row to link for each recipe: the most common among the siblings that carry it.
+        const picked = ordered.map((key) => mostCommonId(idsOfKey.get(key) ?? []));
+        if (picked.every((id): id is number => id !== null)) resolved.mashbillIds = picked;
+      }
+    }
+    out.set(target.id, resolved);
+  }
+  return out;
+}
+
+/** The suggestion each of these labels shows. */
+export async function labelSuggestions(ownerId: number, field: "mashbill" | "distillery", ids: number[]): Promise<Map<number, Suggestion>> {
+  const thing = field;
+  const resolved = await resolveSuggestions(ownerId, field, ids);
+  return new Map(
+    [...resolved].map(([id, item]) => [
+      id,
+      {
+        evidence: evidenceLine(item.agreement, { brand: item.brand, thing, ...(item.valueText ? { valueText: item.valueText } : {}) }),
+        accept: item.agreement.kind === "agree" && (field === "distillery" ? (item.distilleryIds?.length ?? 0) > 0 : (item.mashbillIds?.length ?? 0) > 0),
+      },
+    ]),
+  );
+}
+
+/** The rows to link if the owner accepts this label's suggestion, worked out again here; null when there is none. */
+export async function suggestionToAccept(ownerId: number, field: "mashbill" | "distillery", id: number): Promise<{ distilleryIds?: number[]; mashbillIds?: number[] } | null> {
+  const item = (await resolveSuggestions(ownerId, field, [id])).get(id);
+  if (!item || item.agreement.kind !== "agree") return null;
+  if (field === "distillery") return item.distilleryIds?.length ? { distilleryIds: item.distilleryIds } : null;
+  return item.mashbillIds?.length ? { mashbillIds: item.mashbillIds } : null;
+}
+
 /** The acquisitions a price and a store are asked of, from the one rule. */
 const PURCHASED = ACQUISITIONS.filter((kind) => asksForPurchaseDetails(kind));
 
@@ -122,7 +284,7 @@ export async function bottleGapIds(ownerId: number, field: BottleField, onlyId?:
 /** Which age boxes the label form has for a label: years, months, and the NAS button. */
 export type AgeBoxes = { years: boolean; months: boolean; nas: boolean };
 
-export type RecordRow = { id: number; name: string; meta: string; acquisition: string | null; age?: AgeBoxes };
+export type RecordRow = { id: number; name: string; meta: string; acquisition: string | null; age?: AgeBoxes; suggestion?: Suggestion };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -150,10 +312,12 @@ export async function labelRows(ownerId: number, ids: number[], field?: LabelFie
   );
   const byId = new Map(rows.map((row) => [row.id, row]));
   const [groups, kinds, slugs] = field === "age" ? await Promise.all([categoryFieldGroups(), categoryKindsById(), categorySlugById()]) : [{}, {}, {}];
+  const suggestions = field === "mashbill" || field === "distillery" ? await labelSuggestions(ownerId, field, ids) : new Map<number, Suggestion>();
   return ids.flatMap((id) => {
     const row = byId.get(id);
     if (!row) return [];
-    const base = { id, name: `${row.brand} ${row.name}`, meta: `${row.category} · ${plural(counts.get(id) ?? 0, "bottle", "bottles")}`, acquisition: null };
+    const suggestion = suggestions.get(id);
+    const base = { id, name: `${row.brand} ${row.name}`, meta: `${row.category} · ${plural(counts.get(id) ?? 0, "bottle", "bottles")}`, acquisition: null, ...(suggestion ? { suggestion } : {}) };
     if (field !== "age") return [base];
     const hidden = hiddenFields({
       group: (groups as Record<number, FieldGroup>)[row.categoryId] ?? "other",

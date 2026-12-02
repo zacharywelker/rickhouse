@@ -7,7 +7,7 @@ export const MISSING_FIELDS = {
   distilleries: ["location", "registry"],
   finishes: ["type"],
   stores: ["location"],
-  labels: ["msrp", "proof", "age"],
+  labels: ["msrp", "proof", "age", "mashbill", "distillery"],
   bottles: ["price", "store", "date"],
 } as const satisfies Record<MissingTab, readonly string[]>;
 export type MissingField = (typeof MISSING_FIELDS)[MissingTab][number];
@@ -25,6 +25,8 @@ export const MISSING_FIELD_LABELS: Record<MissingField, string> = {
   msrp: "MSRP",
   proof: "Proof / ABV",
   age: "Age",
+  mashbill: "Mashbill",
+  distillery: "Distillery",
   price: "Price paid",
   store: "Store",
   date: "Date acquired",

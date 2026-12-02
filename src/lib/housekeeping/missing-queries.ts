@@ -26,6 +26,8 @@ export type MissingRow = {
   acquisition?: string | null;
   /** Labels, age pill: which age boxes the label has. */
   age?: { years: boolean; months: boolean; nas: boolean };
+  /** Labels, mashbill and distillery pills: what the brand's other labels say, and whether there is something to accept. */
+  suggestion?: { evidence: string; accept: boolean };
 };
 
 /** The tabs read from their own tables by a SQL predicate; labels and bottles have id queues of their own (missing-record-queries). */

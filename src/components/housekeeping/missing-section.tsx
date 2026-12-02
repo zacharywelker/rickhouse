@@ -1,5 +1,6 @@
 import type { Route } from "next";
 import Link from "next/link";
+import { MissingLinkRowView } from "@/components/housekeeping/missing-link-row";
 import { MissingRowView } from "@/components/housekeeping/missing-row";
 import { PerPageSelect } from "@/components/housekeeping/per-page-select";
 import { SectionNoticeList, SectionNoticesProvider } from "@/components/housekeeping/section-notices";
@@ -26,6 +27,8 @@ const EMPTY: Record<string, string> = {
   "labels:msrp": "Every label has an MSRP, or its vintages do, or you left it blank.",
   "labels:proof": "Every label has a proof, or its vintages do, or you left it blank.",
   "labels:age": "Every label that takes an age has one, or is marked NAS, or you left it blank.",
+  "labels:mashbill": "Every label that takes a mashbill has one, or its distillery is undisclosed, or you left it blank.",
+  "labels:distillery": "Every label has a distillery, or its brand is a non-distiller producer, or you left it blank.",
   "bottles:price": "Every bought bottle has a price, or you left it blank.",
   "bottles:store": "Every bought bottle has a store, or you left it blank.",
   "bottles:date": "Every bottle has a date acquired, or you left it blank.",
@@ -120,9 +123,13 @@ export function MissingSection({
           <p className="border border-border bg-card px-4 py-5 text-sm text-muted-foreground">{EMPTY[missingKey(tab, field)] ?? "Nothing is missing here."}</p>
         ) : (
           <div>
-            {rows.map((row) => (
-              <MissingRowView key={`${tab}:${field}:${row.id}`} tab={tab} field={field} row={row} stores={stores} />
-            ))}
+            {rows.map((row) =>
+              tab === "labels" && (field === "mashbill" || field === "distillery") ? (
+                <MissingLinkRowView key={`${tab}:${field}:${row.id}`} field={field} row={row} />
+              ) : (
+                <MissingRowView key={`${tab}:${field}:${row.id}`} tab={tab} field={field} row={row} stores={stores} />
+              ),
+            )}
           </div>
         )}
       </SectionNoticesProvider>
