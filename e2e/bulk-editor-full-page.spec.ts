@@ -247,3 +247,17 @@ test("the bottom rows scroll clear of the delete bar", async ({ page }) => {
   const lastRow = (await grid(page).locator("tbody tr").last().boundingBox())!;
   expect(lastRow.y + lastRow.height).toBeLessThanOrEqual(barBox.y + 1);
 });
+
+// ---- half width ----
+
+test("the hidden pane's control is just its icon and covers no data", async ({ page }) => {
+  await openLaptop(page);
+  await hidePane(page);
+  const tab = pane(page).getByRole("button", { name: "Show the details panel" });
+  await expect(tab).toBeVisible();
+  const t = (await tab.boundingBox())!;
+  expect(t.width).toBeLessThanOrEqual(32);
+  expect(t.height).toBeLessThanOrEqual(32);
+  const firstRow = (await grid(page).locator("tbody tr").first().boundingBox())!;
+  expect(t.y + t.height).toBeLessThanOrEqual(firstRow.y + 1);
+});

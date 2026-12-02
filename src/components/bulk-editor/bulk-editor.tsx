@@ -2342,8 +2342,8 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
               <RailContent rail={rail} shelf={shelf} reach={railReach} changes={railChanges} />
             </div>
           </div>
-          <button type="button" onClick={toggleRail} aria-label="Show the details panel" aria-expanded={false} className={cn("pointer-events-auto ml-auto h-24 w-9 items-start justify-center border border-foreground bg-card pt-2 text-muted-foreground shadow-[4px_4px_0_color-mix(in_srgb,var(--foreground)_24%,transparent)] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", railChoice === null ? "flex xl:hidden" : railChoice === "closed" ? "flex" : "hidden")}>
-            <PanelRightOpen aria-hidden className="size-4" />
+          <button type="button" onClick={toggleRail} aria-label="Show the details panel" aria-expanded={false} className={cn("pointer-events-auto -mt-2.5 ml-auto size-6 items-center justify-center border border-foreground bg-card text-muted-foreground shadow-[3px_3px_0_color-mix(in_srgb,var(--foreground)_24%,transparent)] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", railChoice === null ? "flex xl:hidden" : railChoice === "closed" ? "flex" : "hidden")}>
+            <PanelRightOpen aria-hidden className="size-3.5" />
           </button>
         </aside>
         <DeleteBar className={DELETE_BAR_OVER} count={ticked.length} noun={view.bottles ? "bottle" : "label"} ids={idsOfKeys(ticked)} onClear={() => setSelected(new Set())} onDone={afterDelete} />
