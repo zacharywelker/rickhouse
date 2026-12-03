@@ -10,6 +10,7 @@ import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Polaroid } from "@/components/ui/polaroid";
 import { BottleImages } from "@/components/expressions/bottle-images";
+import { bottlePhotosFor } from "@/lib/bottles/photo-layout-store";
 import { BottleGroups } from "@/components/bottles/bottle-groups";
 import { BottleStamps, StampDesignations, type StampSpec } from "@/components/bottles/bottle-stamp";
 import { DeleteBottleButton } from "@/components/bottles/delete-bottle-button";
@@ -21,7 +22,7 @@ import { CharLevelSpec, Chips, Mashbills, Spec } from "@/components/expressions/
 import { ColaApprovals } from "@/components/expressions/cola-approvals";
 import { Tape } from "@/components/ui/tape";
 import { categoryBackdropClass, categoryTextClass } from "@/lib/bottles/category-color";
-import { bottleImagesFor, categoryKindsById, expressionLinks, getBottle, tastingNotesFor } from "@/lib/expressions/queries";
+import { categoryKindsById, expressionLinks, getBottle, tastingNotesFor } from "@/lib/expressions/queries";
 import { allGroupOptions, groupsForBottle } from "@/lib/groups/queries";
 import { requireSession } from "@/lib/auth";
 import { nameWithYears } from "@/lib/other-names";
@@ -65,8 +66,8 @@ export default async function BottlePage({
   const row = await getBottle(bottleId, user.id);
   if (!row) notFound();
 
-  const [images, notes, links, memberOf, allGroups, colas] = await Promise.all([
-    bottleImagesFor(bottleId),
+  const [photoLayout, notes, links, memberOf, allGroups, colas] = await Promise.all([
+    bottlePhotosFor(bottleId, user.id),
     tastingNotesFor(bottleId),
     expressionLinks(row.expression.id),
     groupsForBottle(bottleId),
@@ -93,10 +94,12 @@ export default async function BottlePage({
     (release.ageYears !== null || release.ageMonths !== null || release.ageDays !== null || release.ageStatement !== null);
   const ageSource = releaseHasAge ? release : row.expression;
 
-  const ownHero = images.find((image) => image.isPrimary) ?? images[0] ?? null;
-  // No photo of its own: show the release's, then the label's.
-  const fallbackPath = release?.photoPath ?? row.expression.photoPath;
-  const hero = ownHero ?? (fallbackPath ? { filePath: fallbackPath } : null);
+  // The first photo in the bottle's order is its hero (its own photos, then its label's, unless the person chose another order). With
+  // none shown, the vintage's photo stands in; a label photo hidden for this bottle never does.
+  const shownPhotos = photoLayout?.shown ?? [];
+  const hiddenPhotos = photoLayout?.hidden ?? [];
+  const firstShown = shownPhotos[0] ?? null;
+  const hero = firstShown ?? (release?.photoPath ? { filePath: release.photoPath } : null);
   const e = row.expression;
   const b = row.bottle;
   const group = row.category.fieldGroup;
@@ -229,7 +232,8 @@ export default async function BottlePage({
           </div>
           <BottleImages
             bottleId={bottleId}
-            images={images}
+            shown={shownPhotos}
+            hidden={hiddenPhotos}
             initialError={photos === "failed" ? "The bottle saved, but its photos didn't upload. Add them again here." : null}
           />
         </div>
