@@ -59,9 +59,11 @@ describe("evidenceLine", () => {
     expect(evidenceLine({ kind: "few", count: 2 }, input)).toBe("Only 2 other Example labels have one");
   });
 
-  it("requires value text for agreement", () => {
+  it("never fails for want of value text, which is chosen while the page renders", () => {
     const agreement: Agreement = { kind: "agree", value: ["1"], count: 3 };
-    expect(() => evidenceLine(agreement, { brand: "Example", thing: "distillery" })).toThrow("valueText is required");
+    // Never throws: this runs while the page renders. A value with nothing to show reads as "the same one".
+    expect(evidenceLine(agreement, { brand: "Example", thing: "distillery" })).toBe("3 of 3 other Example labels use the same one");
+    expect(evidenceLine(agreement, { brand: "Example", thing: "mashbill", valueText: "  " })).toBe("3 of 3 other Example labels use the same one");
   });
 });
 

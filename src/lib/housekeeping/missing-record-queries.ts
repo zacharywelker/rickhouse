@@ -192,7 +192,7 @@ async function resolveSuggestions(ownerId: number, field: "mashbill" | "distille
     }
   } else {
     const links = await db
-      .select({ expressionId: expressionMashbills.expressionId, mashbillId: mashbills.id, name: mashbills.name, isSecret: mashbills.isSecret })
+      .select({ expressionId: expressionMashbills.expressionId, mashbillId: mashbills.id, name: mashbills.name, isSecret: mashbills.isSecret, isGeneric: mashbills.isGeneric })
       .from(expressionMashbills)
       .innerJoin(mashbills, eq(expressionMashbills.mashbillId, mashbills.id))
       .where(and(inArray(expressionMashbills.expressionId, siblingIds), eq(mashbills.ownerId, ownerId)))
@@ -205,7 +205,8 @@ async function resolveSuggestions(ownerId: number, field: "mashbill" | "distille
       const key = recipe.length > 0 ? recipeKey(recipe) : `id:${link.mashbillId}`;
       keysOf.set(link.expressionId, [...(keysOf.get(link.expressionId) ?? []), key]);
       idsOfKey.set(key, [...(idsOfKey.get(key) ?? []), link.mashbillId]);
-      if (!names.has(key)) names.set(key, mashbillTitle({ isSecret: link.isSecret, name: link.name }, describeMashbill(recipe)));
+      // A generic mashbill ("High Rye") has no grains: it is named by its style, as everywhere else. One with neither a recipe nor a name still gets words.
+      if (!names.has(key)) names.set(key, mashbillTitle({ isSecret: link.isSecret, isGeneric: link.isGeneric, name: link.name }, describeMashbill(recipe)).trim() || "a mashbill with no recipe");
     }
   }
 
@@ -220,7 +221,7 @@ async function resolveSuggestions(ownerId: number, field: "mashbill" | "distille
       const agreed = new Set(agreement.value);
       const first = others.map((id) => [...new Set(keysOf.get(id) ?? [])]).find((keys) => keys.length === agreed.size && keys.every((key) => agreed.has(key)));
       const ordered = first ?? agreement.value;
-      resolved.valueText = ordered.map((key) => names.get(key) ?? key).join(", ");
+      resolved.valueText = ordered.map((key) => names.get(key) || key).join(", ");
       if (field === "distillery") resolved.distilleryIds = ordered.map(Number);
       else {
         // The mashbill row to link for each recipe: the most common among the siblings that carry it.
@@ -241,7 +242,7 @@ export async function labelSuggestions(ownerId: number, field: "mashbill" | "dis
     [...resolved].map(([id, item]) => [
       id,
       {
-        evidence: evidenceLine(item.agreement, { brand: item.brand, thing, ...(item.valueText ? { valueText: item.valueText } : {}) }),
+        evidence: evidenceLine(item.agreement, { brand: item.brand, thing, valueText: item.valueText ?? "" }),
         accept: item.agreement.kind === "agree" && (field === "distillery" ? (item.distilleryIds?.length ?? 0) > 0 : (item.mashbillIds?.length ?? 0) > 0),
       },
     ]),

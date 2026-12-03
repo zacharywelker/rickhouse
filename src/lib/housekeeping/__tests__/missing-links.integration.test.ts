@@ -215,6 +215,20 @@ describe.skipIf(!url)("mashbill and distillery suggestions against a real databa
       expect(await r.suggestionToAccept(owner, "mashbill", target.id)).toEqual({ mashbillIds: [first.id] });
     });
 
+    it("suggests a generic mashbill (a style with no grains) by its name, and never fails the page for want of a recipe to show", async () => {
+      const home = await brand();
+      const [generic] = await db.insert(mashbills).values({ ownerId: owner, name: `High Rye ${++n}`, isGeneric: true }).returning();
+      mine.mashbills.push(generic!.id);
+      for (let i = 0; i < 3; i += 1) await linkMashbill((await label(home.id, "bourbon")).id, generic!.id);
+      const target = await label(home.id, "bourbon");
+      const shown = await suggestion("mashbill", target.id);
+      expect(shown).toMatchObject({ accept: true });
+      expect(shown!.evidence).toBe(`3 of 3 other ${home.name} labels use ${generic!.name}`);
+      expect(await r.suggestionToAccept(owner, "mashbill", target.id)).toEqual({ mashbillIds: [generic!.id] });
+      // The row list the page renders carries it too.
+      expect((await q.listMissing(owner, "labels", "mashbill", 0, 5000)).find((row) => row.id === target.id)?.suggestion?.accept).toBe(true);
+    });
+
     it("is exact: a different percentage is a different recipe, so no suggestion", async () => {
       const home = await brand();
       const standard = await recipe(75, 13, 12);

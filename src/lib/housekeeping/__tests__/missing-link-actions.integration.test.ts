@@ -161,6 +161,19 @@ describe.skipIf(!url)("accepting a suggestion saves the label's three lists toge
     expect(after.finishes.map((row) => row.id)).toEqual(before.finishes.map((row) => row.id));
   });
 
+  it("accepting a generic mashbill (a style with no grains) saves it on a bourbon and reads back by its style name", async () => {
+    const [dist] = await db.insert(distilleries).values({ ownerId: owner, name: `Ml7 Dist ${++n}`, slug: `ml7-dist-${n}`, city: "Frankfort" }).returning();
+    mine.distilleries.push(dist!.id);
+    const [generic] = await db.insert(mashbills).values({ ownerId: owner, name: `High Rye ${++n}`, isGeneric: true }).returning();
+    mine.mashbills.push(generic!.id);
+    const home = await brandWithSiblings(dist!.id, generic!.id);
+    const target = await label(home.id);
+    const result = await actions.acceptSuggestionAction({ field: "mashbill", id: target.id, name: "Target" });
+    expect(result).toMatchObject({ ok: true });
+    const after = await forms.loadLinks(target.id);
+    expect(after.mashbills).toEqual([expect.objectContaining({ id: generic!.id, label: generic!.name })]);
+  });
+
   it("refuses to accept for a label that no longer lacks it, and changes nothing", async () => {
     const [dist] = await db.insert(distilleries).values({ ownerId: owner, name: `Ml7 Dist ${++n}`, slug: `ml7-dist-${n}`, city: "Frankfort" }).returning();
     mine.distilleries.push(dist!.id);
