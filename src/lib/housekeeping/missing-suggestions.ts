@@ -15,13 +15,15 @@ export function siblingAgreement(siblings: ReadonlyArray<ReadonlyArray<string>>,
   return { kind: "disagree", sets, count };
 }
 
-/** Words for the row; agreement requires the names or title of the suggested value. */
+/**
+ * Words for the row. The names or title of the suggested value should be given; if there is none to show (a value with no name) the
+ * line says "the same one" rather than failing: this runs while the page renders, and a missing label must never take the page down.
+ */
 export function evidenceLine(agreement: Agreement, input: { brand: string; thing: "distillery" | "mashbill"; valueText?: string }): string {
   const { brand, thing, valueText } = input;
   const { count } = agreement;
   if (agreement.kind === "agree") {
-    if (valueText === undefined) throw new Error("valueText is required for agreement");
-    return `${count} of ${count} other ${brand} labels use ${valueText}`;
+    return `${count} of ${count} other ${brand} labels use ${valueText?.trim() || "the same one"}`;
   }
   if (agreement.kind === "disagree") {
     return `The other ${brand} labels use ${agreement.sets} different ${thing === "distillery" ? "distilleries" : "mashbills"}`;
