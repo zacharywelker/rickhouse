@@ -13,6 +13,14 @@ const col = (id: string): SheetColumn => SHEET_COLUMNS.find((c) => c.id === id)!
 const ctx: SheetContext = { currency: "USD", kinds: {} };
 const ed = (id: string): CellEditor => EDITORS[id]!;
 
+describe("the Status cell", () => {
+  it("offers Owned and Open only: the sheet lists open and unopened bottles, so a finished status is set elsewhere", () => {
+    const spec = ed("status").spec;
+    expect(spec.kind).toBe("select");
+    expect(spec.kind === "select" ? spec.options.map((o) => o.value) : []).toEqual(["owned", "open"]);
+  });
+});
+
 describe("editorFor", () => {
   const both = { labels: true, bottles: true };
   const labelsOnly = { labels: true, bottles: false };

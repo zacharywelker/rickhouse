@@ -1350,10 +1350,9 @@ test("a new row can make a vintage, and the proof typed into it is the vintage's
 // Where a bottle is in its life: level, Opened, status
 // ---------------------------------------------------------------------------
 
-test("a level opens the bottle, a status the bottle contradicts is refused with the reason, and a sold bottle leaves with a notice", async ({ page }) => {
+test("a level opens the bottle, a status the bottle contradicts is refused with the reason, and Status offers only Owned and Open", async ({ page }) => {
   await showColumns(page, "Fill", "Opened");
   const [fill, status, opened] = [await col(page, "Fill"), await col(page, "Status"), await col(page, "Opened")];
-  const rowsShown = () => sheet(page).locator('td[data-c="0"]').count();
   const row = 5;
 
   // A level under full means it has been poured from: the bottle is opened, as on the bottle page.
@@ -1373,16 +1372,12 @@ test("a level opens the bottle, a status the bottle contradicts is refused with 
   await page.keyboard.press("Enter");
   await expect(page.getByText(/has been opened/).first()).toBeVisible();
 
-  // Sold is allowed, and the bottle is no longer one of the sheet's rows: the notice says so.
-  const before = await rowsShown();
+  // The sheet lists open and unopened bottles only, so the Status cell offers just those two.
+  await page.keyboard.press("Escape");
   await cell(page, row, status).click();
   await page.keyboard.press("Enter");
-  await sheet(page).locator("select").selectOption({ label: "Sold" });
-  await page.keyboard.press("Enter");
-  await expect(page.getByText(/is now sold, so it is no longer listed here/)).toBeVisible();
-  await expect.poll(rowsShown, { timeout: 10_000 }).toBe(before - 1);
-  await page.getByRole("button", { name: "Dismiss" }).click();
-  await expect(page.getByText(/no longer listed here/)).toHaveCount(0);
+  await expect(sheet(page).locator("select option")).toHaveText(["Owned", "Open"]);
+  await page.keyboard.press("Escape");
 });
 
 test("Opened is ticked with Space, Favorite likewise, and a date killed before it was opened is refused", async ({ page }) => {
