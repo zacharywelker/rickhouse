@@ -270,6 +270,10 @@ const BOTTLE_HEADER: Readonly<Record<string, string>> = {
 const SHOWN_BY_DEFAULT: ReadonlySet<string> = new Set(["releaseId", "singleBarrel", "privateSelection"]);
 const shown = (column: SheetColumn): SheetColumn => (SHOWN_BY_DEFAULT.has(column.id) ? { ...column, defaultHidden: false } : column);
 
+/** The two yes/no pick columns are narrow, with short headers: they are mostly empty, and a half-width window needs the room. */
+const NARROW: Readonly<Record<string, { short: string; width: number }>> = { singleBarrel: { short: "SB", width: 46 }, privateSelection: { short: "PS", width: 46 } };
+const narrow = (column: SheetColumn): SheetColumn => (NARROW[column.id] ? { ...column, ...NARROW[column.id] } : column);
+
 function generatedBottleColumns(): Generated[] {
   const out: Generated[] = [];
   for (const section of [...BOTTLE_SECTIONS, BOTTLE_STATE_SECTION]) {
@@ -288,7 +292,7 @@ function generatedBottleColumns(): Generated[] {
       }
       if (!isSimple(spec)) continue;
       const editor = editorFrom(spec, id, "bottle", (row) => row.bottle, (row, kinds) => reason(row, kinds) === null);
-      out.push({ column: shown(columnFrom(spec, id, BOTTLE_HEADER[spec.name] ?? spec.label, "bottle", section.title, editor, reason)), editor });
+      out.push({ column: narrow(shown(columnFrom(spec, id, BOTTLE_HEADER[spec.name] ?? spec.label, "bottle", section.title, editor, reason))), editor });
     }
   }
   return out;

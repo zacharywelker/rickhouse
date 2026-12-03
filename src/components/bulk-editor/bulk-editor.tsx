@@ -84,8 +84,13 @@ const WIDTHS_KEY = "bulk-editor:widths";
 /** The width from which the rail is open until the person chooses: with it open the sheet still has about 900px at this width. */
 const RAIL_AUTO_OPEN = "(min-width: 1280px)";
 
-/** Brand and Label are held at the left while the rest of the sheet scrolls. Label sits against Brand, so it is offset by Brand's width. */
-const FROZEN: Record<string, { left: string; width: number }> = { brand: { left: "0px", width: 156 }, name: { left: "var(--cw-brand, 156px)", width: 180 } };
+/**
+ * Brand and Label are held at the left while the rest of the sheet scrolls. Label sits against Brand, so it is offset by
+ * Brand's width. Their starting widths are `--cwd-brand` and `--cwd-name` on the sheet: 156 and 180px, and narrower below
+ * `xl` (1280px) so a half-width window shows more columns. A width the person dragged (`--cw-<id>`) wins over either.
+ */
+const FROZEN: Record<string, { left: string; width: string }> = { brand: { left: "0px", width: "var(--cwd-brand)" }, name: { left: "var(--cw-brand, var(--cwd-brand))", width: "var(--cwd-name)" } };
+const FROZEN_DEFAULTS = "[--cwd-brand:156px] [--cwd-name:180px] max-xl:[--cwd-brand:128px] max-xl:[--cwd-name:152px]";
 
 /**
  * A column's width is a CSS variable on the sheet (`--cw-<id>`), set from the widths a person has dragged. Cells only
@@ -94,8 +99,8 @@ const FROZEN: Record<string, { left: string; width: number }> = { brand: { left:
  */
 const widthVar = (id: string) => `--cw-${id}`;
 function widthStyle(column: SheetColumn): React.CSSProperties {
-  const own = FROZEN[column.id]?.width ?? column.width;
-  const v = `var(${widthVar(column.id)}, ${own === undefined ? "" : `${own}px`})`;
+  const own = FROZEN[column.id]?.width ?? (column.width === undefined ? undefined : `${column.width}px`);
+  const v = `var(${widthVar(column.id)}, ${own ?? ""})`;
   return own === undefined
     ? { width: `var(${widthVar(column.id)}, auto)`, minWidth: `var(${widthVar(column.id)}, 0px)`, maxWidth: `var(${widthVar(column.id)}, none)` }
     : { width: v, minWidth: v, maxWidth: v };
@@ -2113,7 +2118,7 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
     <div
       ref={sheetRef}
       style={Object.fromEntries(Object.entries(widths).map(([id, w]) => [widthVar(id), `${w}px`])) as React.CSSProperties}
-      className="flex min-w-0 flex-col gap-3 md:min-h-0 md:flex-1"
+      className={cn("flex min-w-0 flex-col gap-3 md:min-h-0 md:flex-1", FROZEN_DEFAULTS)}
     >
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="w-full text-3xl text-accent md:mr-3 md:w-auto">Bulk editor</h1>
@@ -2182,11 +2187,11 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
 
       <div className="flex min-w-0 flex-col border border-border bg-card md:min-h-80 md:flex-1">
         {/* From md up the sheet scrolls inside a box that fits the window, so the headers stay put and the keyboard's scroll-into-view keeps the active cell clear of them, of the frozen columns and, while the Details pane floats over the sheet, of the pane. The pane takes no room from the sheet, so no column is resized: room to scroll the last column clear of it is the table's right margin, and the scroll padding keeps arrowed-to cells out from under it. */}
-        <div ref={bodyRef} data-rail={railChoice ?? "auto"} data-bar={ticked.length > 0 ? "on" : "off"} className="group/body relative flex min-h-0 flex-1 flex-col md:[&>.overflow-x-auto]:min-h-0 md:[&>.overflow-x-auto]:flex-1 md:[&>.overflow-x-auto]:overflow-y-auto md:[&>.overflow-x-auto]:scroll-pl-[calc(var(--cw-brand,156px)+var(--cw-name,180px))] md:[&>.overflow-x-auto]:scroll-pt-16 md:data-[rail=open]:[&>.overflow-x-auto>table]:mr-[19.5rem] md:data-[rail=open]:[&>.overflow-x-auto]:scroll-pr-[19.5rem] xl:data-[rail=auto]:[&>.overflow-x-auto>table]:mr-[19.5rem] xl:data-[rail=auto]:[&>.overflow-x-auto]:scroll-pr-[19.5rem] md:data-[bar=on]:[&>.overflow-x-auto]:pb-20 md:data-[bar=on]:[&>.overflow-x-auto]:scroll-pb-20">
+        <div ref={bodyRef} data-rail={railChoice ?? "auto"} data-bar={ticked.length > 0 ? "on" : "off"} className="group/body relative flex min-h-0 flex-1 flex-col md:[&>.overflow-x-auto]:min-h-0 md:[&>.overflow-x-auto]:flex-1 md:[&>.overflow-x-auto]:overflow-y-auto md:[&>.overflow-x-auto]:scroll-pl-[calc(var(--cw-brand,var(--cwd-brand))+var(--cw-name,var(--cwd-name)))] md:[&>.overflow-x-auto]:scroll-pt-16 md:data-[rail=open]:[&>.overflow-x-auto>table]:mr-[19.5rem] md:data-[rail=open]:[&>.overflow-x-auto]:scroll-pr-[19.5rem] xl:data-[rail=auto]:[&>.overflow-x-auto>table]:mr-[19.5rem] xl:data-[rail=auto]:[&>.overflow-x-auto]:scroll-pr-[19.5rem] md:data-[bar=on]:[&>.overflow-x-auto]:pb-20 md:data-[bar=on]:[&>.overflow-x-auto]:scroll-pb-20">
       <Table role="grid" aria-label="Bulk editor" aria-rowcount={rows.length + 1} className="border-separate border-spacing-0 whitespace-nowrap tabular-nums">
         <TableHeader>
           <TableRow className="border-b-0 hover:bg-transparent">
-            <TableHead colSpan={frozenCount} className="sticky top-0 z-30 h-7 bg-card text-[11px] tracking-wider md:left-0" style={{ minWidth: "calc(var(--cw-brand, 156px) + var(--cw-name, 180px))" }}>
+            <TableHead colSpan={frozenCount} className="sticky top-0 z-30 h-7 bg-card text-[11px] tracking-wider md:left-0" style={{ minWidth: "calc(var(--cw-brand, var(--cwd-brand)) + var(--cw-name, var(--cwd-name)))" }}>
               Label
             </TableHead>
             {runs.map((run, i) => (
@@ -2229,6 +2234,7 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
                   key={column.id}
                   id={`bulk-editor-col-${column.id}`}
                   scope="col"
+                  {...(column.short ? { title: column.label, "aria-label": column.label } : {})}
                   aria-sort={activeSort?.column === column.id ? (activeSort.desc ? "descending" : "ascending") : undefined}
                   className={cn(HEAD_CELL, "font-medium", column.align === "right" && "text-right", column.width && "px-2", ruleClass(index, column, columns[index - 1]), frozen.className)}
                   style={{ ...frozen.style, top: hasBand ? 52 : 28, ...widthStyle(column) }}
@@ -2254,11 +2260,11 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
                       onClick={() => changeFind({ ...find, sort: nextSort(activeSort, column.id) })}
                       className="inline-flex items-center gap-1 uppercase hover:text-foreground"
                     >
-                      {column.label}
+                      {column.short ?? column.label}
                       {activeSort?.column === column.id ? activeSort.desc ? <ArrowDown aria-hidden className="size-3" /> : <ArrowUp aria-hidden className="size-3" /> : null}
                     </button>
                   ) : (
-                    column.label
+                    (column.short ?? column.label)
                   )}
                   <ResizeHandle
                     measure={() => headWidth(column.id)}
@@ -2342,8 +2348,8 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
               <RailContent rail={rail} shelf={shelf} reach={railReach} changes={railChanges} />
             </div>
           </div>
-          <button type="button" onClick={toggleRail} aria-label="Show the details panel" aria-expanded={false} className={cn("pointer-events-auto ml-auto h-24 w-9 items-start justify-center border border-foreground bg-card pt-2 text-muted-foreground shadow-[4px_4px_0_color-mix(in_srgb,var(--foreground)_24%,transparent)] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", railChoice === null ? "flex xl:hidden" : railChoice === "closed" ? "flex" : "hidden")}>
-            <PanelRightOpen aria-hidden className="size-4" />
+          <button type="button" onClick={toggleRail} aria-label="Show the details panel" aria-expanded={false} className={cn("pointer-events-auto -mt-2.5 ml-auto size-6 items-center justify-center border border-foreground bg-card text-muted-foreground shadow-[3px_3px_0_color-mix(in_srgb,var(--foreground)_24%,transparent)] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", railChoice === null ? "flex xl:hidden" : railChoice === "closed" ? "flex" : "hidden")}>
+            <PanelRightOpen aria-hidden className="size-3.5" />
           </button>
         </aside>
         <DeleteBar className={DELETE_BAR_OVER} count={ticked.length} noun={view.bottles ? "bottle" : "label"} ids={idsOfKeys(ticked)} onClear={() => setSelected(new Set())} onDone={afterDelete} />

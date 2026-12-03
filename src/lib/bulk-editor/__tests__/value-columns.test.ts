@@ -14,6 +14,16 @@ const col = (id: string) => SHEET_COLUMNS.find((c) => c.id === id)!;
 
 const FIRST = ["brand", "name", "category", "releaseId", "singleBarrel", "privateSelection", "sizeMl", "proof", "abv", "ageYears", "ageMonths", "ageDays", "ageStatement"];
 
+describe("the two yes/no pick columns are narrow", () => {
+  it("have a short header and a narrow width, and keep their full names for the picker and messages", () => {
+    expect(col("singleBarrel")).toMatchObject({ label: "Single barrel", short: "SB", width: 46 });
+    expect(col("privateSelection")).toMatchObject({ label: "Private selection", short: "PS", width: 46 });
+  });
+  it("leaves every other column's header as its label", () => {
+    expect(SHEET_COLUMNS.filter((c) => c.short !== undefined).map((c) => c.id).sort()).toEqual(["privateSelection", "singleBarrel"]);
+  });
+});
+
 describe("one Size, Proof and Age column, in the new order", () => {
   it("lists Brand, Label, Category, Vintage, Single barrel, Private selection, then the values, in the view that shows bottles", () => {
     expect(columnsFor({ labels: true, bottles: true }, DEFAULT_HIDDEN).map((c) => c.id).slice(0, FIRST.length)).toEqual(FIRST);
