@@ -803,6 +803,34 @@ export const bottleImages = pgTable(
   ],
 );
 
+/**
+ * A bottle's own order of its photos and its hidden label photos (phase 5C). A row refers to one of the bottle's own photos or to
+ * one of its label's gallery photos, never both; only a label photo can be hidden. A bottle with no rows keeps the default order.
+ * The card photo in `bottle_list` is chosen by the SQL function `bottle_hero_photo`, which applies the same rule as
+ * src/lib/bottles/photo-layout.ts.
+ */
+export const bottlePhotoLayout = pgTable(
+  "bottle_photo_layout",
+  {
+    id: serial("id").primaryKey(),
+    bottleId: integer("bottle_id")
+      .notNull()
+      .references(() => bottles.id, { onDelete: "cascade" }),
+    bottleImageId: integer("bottle_image_id").references(() => bottleImages.id, { onDelete: "cascade" }),
+    labelPhotoId: integer("label_photo_id").references(() => expressionPhotos.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    hidden: boolean("hidden").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("bottle_photo_layout_bottle_idx").on(t.bottleId),
+    uniqueIndex("bottle_photo_layout_image_unique").on(t.bottleId, t.bottleImageId).where(sql`${t.bottleImageId} IS NOT NULL`),
+    uniqueIndex("bottle_photo_layout_label_unique").on(t.bottleId, t.labelPhotoId).where(sql`${t.labelPhotoId} IS NOT NULL`),
+    check("bottle_photo_layout_one_photo", sql`(${t.bottleImageId} IS NULL) <> (${t.labelPhotoId} IS NULL)`),
+    check("bottle_photo_layout_hide_label_only", sql`NOT ${t.hidden} OR ${t.labelPhotoId} IS NOT NULL`),
+  ],
+);
+
 /** Where a tasting happened. A bottle of your own is "owned"; the rest are pours from elsewhere. */
 export const TASTING_SOURCES = ["owned", "bar", "bottle_share", "sample", "store_pour"] as const;
 export type TastingSource = (typeof TASTING_SOURCES)[number];

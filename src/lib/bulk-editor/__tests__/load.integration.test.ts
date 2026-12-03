@@ -94,6 +94,8 @@ describe.skipIf(!url)("what the bulk editor loads, against a real database", () 
     const without = await fx.mkLabel(owner, cat.whiskey, "Sheet No Photo");
     const theirs = await fx.mkLabel(stranger, cat.whiskey, "Sheet Photo Theirs");
     await m.sql(`UPDATE expressions SET photo_thumb_path = 'labels/t.jpg', photo_path = 'labels/f.jpg', photo_is_cutout = true WHERE id = $1`, withPhoto);
+    // A label's photo is a gallery row (its hero) as well as the pointer, as the app leaves it; a bottle's card photo reads the gallery.
+    await m.sql(`INSERT INTO expression_photos (expression_id, file_path, thumb_path, is_cutout, is_hero) VALUES ($1, 'labels/f.jpg', 'labels/t.jpg', true, true)`, withPhoto);
     await m.sql(`UPDATE expressions SET photo_path = 'labels/theirs.jpg' WHERE id = $1`, theirs);
     const onPhoto = await fx.mkBottle(owner, withPhoto);
     const onNone = await fx.mkBottle(owner, without);
