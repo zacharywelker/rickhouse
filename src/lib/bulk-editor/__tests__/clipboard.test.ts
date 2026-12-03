@@ -51,7 +51,8 @@ describe("what a pasted piece of text means for a cell", () => {
   it("reads a choice by its label or its value, in any case", () => {
     expect(read("privateSelection", "yes")).toEqual({ ok: true, value: "true" });
     expect(read("singleBarrel", "No")).toEqual({ ok: true, value: "false" });
-    expect(read("status", "SOLD")).toEqual({ ok: true, value: "sold" });
+    expect(read("status", "OPEN")).toEqual({ ok: true, value: "open" });
+    expect(read("status", "sold")).toMatchObject({ ok: false }); // a finished status is not one of the sheet's choices
     expect(read("fillPct", "½")).toEqual({ ok: true, value: "50" });
     expect(read("fillPct", "75")).toEqual({ ok: true, value: "75" });
     expect(read("status", "lost")).toMatchObject({ ok: false });
@@ -79,7 +80,7 @@ describe("what a cell copies", () => {
     expect(copyText(null, "", shown("12"))).toBe("12");
   });
   it("round trips: what is copied pastes back as the same value", () => {
-    for (const [id, value] of [["dateAcquired", "2025-11-01"], ["pricePaid", "47.00"], ["privateSelection", "true"], ["status", "traded"], ["fillPct", "25"], ["isFavorite", "true"]] as const) {
+    for (const [id, value] of [["dateAcquired", "2025-11-01"], ["pricePaid", "47.00"], ["privateSelection", "true"], ["status", "open"], ["fillPct", "25"], ["isFavorite", "true"]] as const) {
       const editor = EDITORS[id]!;
       expect(readPasted(editor, copyText(editor, value, shown("x")))).toEqual({ ok: true, value });
     }

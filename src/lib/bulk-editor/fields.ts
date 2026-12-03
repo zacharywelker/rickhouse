@@ -33,6 +33,7 @@ export const NOT_HERE: Readonly<Record<string, string>> = {
   expressionId: "Moving a bottle: the Brand and Label cells",
   // Deliberately not in the sheet.
   slug: "A system field, made from the name",
+  dateKilled: "The sheet lists open and unopened bottles only, so a killed date has no row to sit on",
 };
 
 /**

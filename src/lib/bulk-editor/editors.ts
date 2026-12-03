@@ -65,6 +65,16 @@ const bottleSpec = (name: string): FieldSpec => {
   if (!spec) throw new Error(`The bottle form has no field "${name}".`);
   return spec;
 };
+
+/**
+ * The Status cell offers Owned and Open only. The sheet lists open and unopened bottles, so a bottle set to anything
+ * else would leave it; finishing a bottle is done on its page or on the phone.
+ */
+const STATUSES_HERE = ["owned", "open"];
+const statusSpec = (): FieldSpec => {
+  const spec = bottleSpec("status");
+  return spec.kind === "select" ? { ...spec, options: STATUSES_HERE.flatMap((value) => spec.options.filter((o) => o.value === value)) } : spec;
+};
 const labelSpec = (name: string): FieldSpec => {
   const spec = EXPRESSION_SECTIONS.flatMap((section) => section.fields).find((field) => field.name === name);
   if (!spec) throw new Error(`The label form has no field "${name}".`);
@@ -102,7 +112,7 @@ const BY_HAND: Readonly<Record<string, CellEditor>> = {
   // A saved label's category is kept in an edit as `id:N` and shown by name (`ctx.categories`).
   category: { column: "category", field: "categoryId", scope: "label", combo: "category", spec: NO_SPEC, typeToReplace: true, initial: (r) => r.label.category, display: (v, c) => text(v.startsWith("id:") ? (c.categories?.[Number(v.slice(3))] ?? "") : v) },
   // Where the bottle is in its life: held to the same rules as the bottle page (see `status-rules.ts`).
-  status: { column: "status", field: "status", scope: "bottle", spec: bottleSpec("status"), required: true, typeToReplace: false, initial: (r) => r.bottle?.status ?? "", display: (v) => ({ text: humanise(v) }) },
+  status: { column: "status", field: "status", scope: "bottle", spec: statusSpec(), required: true, typeToReplace: false, initial: (r) => r.bottle?.status ?? "", display: (v) => ({ text: humanise(v) }) },
   // The bottle's own.
   pricePaid: { column: "pricePaid", field: "pricePaid", scope: "bottle", spec: bottleSpec("pricePaid"), typeToReplace: true, initial: (r) => r.bottle?.pricePaid ?? "", display: (v, c) => money(v, c) },
   dateAcquired: { column: "dateAcquired", field: "dateAcquired", scope: "bottle", spec: bottleSpec("dateAcquired"), pastOnly: true, typeToReplace: false, initial: (r) => r.bottle?.dateAcquired ?? "", display: (v) => (v === "" ? DASH : { text: formatDate(v) }) },

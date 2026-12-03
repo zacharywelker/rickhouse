@@ -3,6 +3,7 @@ import { BOTTLE_SECTIONS, BOTTLE_STATE_SECTION } from "@/lib/expressions/bottle-
 import { EXPRESSION_SECTIONS } from "@/lib/expressions/fields";
 import { EDITORS } from "../editors";
 import { NOT_HERE } from "../fields";
+import { SHEET_COLUMNS } from "../sheet";
 
 /**
  * The gate that let the old inline Edit and Bulk add be retired (#319): every field on the bottle form and the label form either
@@ -66,5 +67,12 @@ describe("the list of what is not here yet", () => {
   });
   it("has nothing left for a later step: what is not a cell of its own is a reviewed reason", () => {
     expect(Object.entries(NOT_HERE).filter(([, why]) => why.startsWith("#"))).toEqual([]);
+  });
+});
+
+describe("Date killed", () => {
+  it("is not in the sheet, which lists open and unopened bottles only, and says why", () => {
+    expect(NOT_HERE.dateKilled).toBeTruthy();
+    expect(SHEET_COLUMNS.map((c) => c.id)).not.toContain("dateKilled");
   });
 });
