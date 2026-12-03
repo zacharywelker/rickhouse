@@ -153,3 +153,15 @@ Branch from 5C-1's. Spec §11.1 and screenshot 19: on an existing label the slot
 
 - [ ] **Step 1:** As Task 5, plus the Part B specs; screenshot the Add page on an existing label with one hidden photo.
 - [ ] **Step 2:** "What was built" section, PR against 5C-1's branch (or `main` once it has merged), memory note updated.
+
+## What was built in Part B (2026-12-03)
+
+Built as planned (Tasks 6 and 7), with these notes:
+
+- **Where a new photo goes on a chosen label.** The plan said the slot lists the label's photos and the person's additions. A new photo is inserted **before** the label's own, so the slot shows the order the bottle will have (its own photos first), and a bottle left untouched keeps the default order with no layout rows. Only hiding, or placing a label photo before the bottle's own, saves a layout (`layoutFor` returns null otherwise).
+- **Inherited photos** (`source.kind === "label"`) are never uploaded (`labelPhotos` and `bottlePhotos` leave them out), cannot be removed or re-tagged, can be hidden and shown (shown goes last), and *Make hero photo* on one places it first for this bottle without touching the label's hero flag.
+- **Photos added for the label** while on a chosen label are not placed in the bottle's layout (they are the label's and follow the placed ones).
+- The chosen label now comes with its gallery (`CatalogLabel.photos`), the Add page seeds the slot on pick and on `?expression=`, the bottle images route returns `imageIds` (in the order stored), and a layout that fails to save adds `?photoOrder=failed` with a line on the bottle page.
+- **Found while checking #462:** the bottle page's hero ignored the vintage layer the card has; `pickHero` in the pure model now applies the card's rule and the random-layout test includes a vintage photo.
+- e2e: the old "link finishes after the label was left" test now uses its own label with no photos (a chosen label seeds the slot), and label choosing waits for the first result to be the label before Enter (Enter takes whatever is first, which can be an earlier query's results).
+

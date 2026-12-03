@@ -247,6 +247,9 @@ test("Save waits for a link that is still being checked, then saves its photo", 
 
 test("a link that finishes after the label was left does not land on the next one", async ({ page }) => {
   const photo = await staged();
+  // A label with no photos of its own, so any photo in the slot afterwards is the late link.
+  const target = `Left target ${stamp()}`;
+  await labelWithGallery(target, 0);
   await page.route("**/api/photos/stage", async (route) => {
     if (route.request().method() !== "POST") return route.continue();
     await new Promise((resolve) => setTimeout(resolve, 1200));
@@ -256,12 +259,139 @@ test("a link that finishes after the label was left does not land on the next on
   await paste(page, { text: "https://example.com/late.png" });
   await page.getByRole("button", { name: "Back to search" }).click();
   const search = page.getByRole("combobox", { name: "Find the label" });
-  await search.fill("Pursuit");
+  await search.fill(target);
+  // Enter takes whatever is first when it is pressed, which can be the results of an earlier query: wait for the first result to be this label.
+  await expect(page.getByRole("option").first()).toContainText(target);
   await search.press("Enter");
-  await expect(page.getByText(/You have \d+ bottle/)).toBeVisible();
+  await expect(page.getByText(/None of this label on your shelf yet|You have \d+ bottle/).first()).toBeVisible();
   // Past the answer's arrival.
   await page.waitForTimeout(2000);
   await expect(page.getByRole("img", { name: "First photo" })).toHaveCount(0);
   await expect(page.getByRole("alert").filter({ hasText: /link|image/i })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Save bottle", exact: true })).toBeEnabled();
+});
+
+/** A label with two gallery photos (the first the hero) as files and rows, for the tests where a bottle is added to an existing label. */
+async function labelWithGallery(name: string, photos = 2): Promise<{ id: number; files: string[]; photoIds: number[] }> {
+  await mkdir(path.join(UPLOADS, "bottles", "thumbs"), { recursive: true });
+  const [brand] = await query<{ id: number }>((sql) => sql`INSERT INTO brands (name, slug, owner_id) VALUES (${`Inherit ${name}`}, ${`inherit-${name.replace(/\W+/g, "-").toLowerCase()}`}, ${adminId}) RETURNING id`);
+  const [category] = await query<{ id: number }>((sql) => sql`SELECT id FROM categories WHERE name = 'Bourbon' LIMIT 1`);
+  const [label] = await query<{ id: number }>((sql) => sql`
+    INSERT INTO expressions (brand_id, category_id, name, slug, owner_id) VALUES (${brand!.id}, ${category!.id}, ${name}, ${`inh-${name.replace(/\W+/g, "-").toLowerCase()}`}, ${adminId}) RETURNING id`);
+  const files: string[] = [];
+  const photoIds: number[] = [];
+  for (let i = 0; i < photos; i++) {
+    const file = `e2e-inh-${name.replace(/\W+/g, "")}-${i}.jpg`;
+    const image = sharp({ create: { width: 700, height: 700, channels: 3, background: { r: 60 + i * 90, g: 100, b: 150 } } }).jpeg();
+    await image.clone().toFile(path.join(UPLOADS, "bottles", file));
+    await image.clone().resize(200).toFile(path.join(UPLOADS, "bottles", "thumbs", file));
+    files.push(file);
+    const [row] = await query<{ id: number }>((sql) => sql`
+      INSERT INTO expression_photos (expression_id, file_path, thumb_path, is_hero, sort_order) VALUES (${label!.id}, ${`bottles/${file}`}, ${`bottles/thumbs/${file}`}, ${i === 0}, ${i}) RETURNING id`);
+    photoIds.push(row!.id);
+  }
+  return { id: label!.id, files, photoIds };
+}
+
+async function chooseLabel(page: Page, name: string) {
+  await page.goto("/bottles/add?look=new");
+  const search = page.getByRole("combobox", { name: "Find the label" });
+  await search.fill(name);
+  await expect(page.getByRole("option").first()).toContainText(name);
+  await search.press("Enter");
+  await expect(page.getByText(/None of this label on your shelf yet|You have \d+ bottle/).first()).toBeVisible({ timeout: 15_000 });
+}
+
+async function saveBottle(page: Page): Promise<number> {
+  await page.getByRole("button", { name: "Save bottle", exact: true }).click();
+  await expect(page).toHaveURL(/\/bottles\/\d+(\?.*)?$/, { timeout: 20_000 });
+  return Number(/\/bottles\/(\d+)/.exec(page.url())![1]);
+}
+
+const layoutOf = (bottle: number) => query<{ bottle_image_id: number | null; label_photo_id: number | null; position: number; hidden: boolean }>((sql) => sql`SELECT bottle_image_id, label_photo_id, position, hidden FROM bottle_photo_layout WHERE bottle_id = ${bottle} ORDER BY position`);
+const cardOf = async (bottle: number) => (await query<{ thumb_path: string | null }>((sql) => sql`SELECT thumb_path FROM bottle_list WHERE id = ${bottle}`))[0]!.thumb_path;
+
+test("on a chosen label the slot lists the label's photos, tagged label, with Hide for this bottle and no Remove", async ({ page }) => {
+  const name = `Slot inherit ${stamp()}`;
+  await labelWithGallery(name);
+  await chooseLabel(page, name);
+  await expect(page.getByRole("img", { name: "First photo" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Photo 2" })).toBeVisible();
+  await expect(page.getByText("label", { exact: true })).toHaveCount(2);
+  await expect(page.getByRole("button", { name: /^Hide photo \d for this bottle$/ })).toHaveCount(2);
+  await expect(page.getByRole("button", { name: /^Remove photo/ })).toHaveCount(0);
+  await page.getByRole("img", { name: "Photo 2" }).click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Hide for this bottle" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Make hero photo" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Remove" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: /Attach to/ })).toHaveCount(0);
+});
+
+test("a new bottle on a chosen label with the slot untouched has no layout, so the default order", async ({ page }) => {
+  const name = `Slot untouched ${stamp()}`;
+  const label = await labelWithGallery(name);
+  await chooseLabel(page, name);
+  const bottle = await saveBottle(page);
+  expect(await layoutOf(bottle)).toEqual([]);
+  expect(await cardOf(bottle)).toBe(`bottles/thumbs/${label.files[0]}`);
+});
+
+test("hiding one of the label's photos saves it hidden on the new bottle and leaves the label's photos alone", async ({ page }) => {
+  const name = `Slot hide ${stamp()}`;
+  const label = await labelWithGallery(name);
+  await chooseLabel(page, name);
+  await page.getByRole("button", { name: "Hide photo 2 for this bottle" }).click();
+  const tray = page.getByRole("region", { name: "Hidden photos" });
+  await expect(tray.getByText("Hidden for this bottle (1)")).toBeVisible();
+  await expect(page.getByRole("img", { name: "Photo 2" })).toHaveCount(0);
+  const bottle = await saveBottle(page);
+  const rows = await layoutOf(bottle);
+  expect(rows.find((row) => row.hidden)?.label_photo_id).toBe(label.photoIds[1]);
+  expect(rows.filter((row) => !row.hidden).map((row) => row.label_photo_id)).toEqual([label.photoIds[0]]);
+  expect(await query((sql) => sql`SELECT 1 FROM expression_photos WHERE expression_id = ${label.id}`)).toHaveLength(2);
+  await expect(page.getByRole("region", { name: "Hidden photos" }).getByText("Hidden for this bottle (1)")).toBeVisible();
+});
+
+test("making the label's second photo the hero saves it first, and the bottle's card shows it", async ({ page }) => {
+  const name = `Slot hero ${stamp()}`;
+  const label = await labelWithGallery(name);
+  await chooseLabel(page, name);
+  await page.getByRole("img", { name: "Photo 2" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Make hero photo" }).click();
+  const bottle = await saveBottle(page);
+  const rows = await layoutOf(bottle);
+  expect(rows[0]?.label_photo_id).toBe(label.photoIds[1]);
+  expect(await cardOf(bottle)).toBe(`bottles/thumbs/${label.files[1]}`);
+});
+
+test("a photo added to the slot goes first and is the bottle's hero; the label's follow with no layout rows", async ({ page }) => {
+  const name = `Slot added ${stamp()}`;
+  const label = await labelWithGallery(name);
+  await chooseLabel(page, name);
+  await paste(page, { image: true });
+  // The new photo is the frame's first photo, tagged for the bottle; the label's two follow.
+  await expect(page.getByRole("img", { name: "First photo" })).toBeVisible();
+  await expect(page.getByText("bottle", { exact: true })).toHaveCount(1);
+  await expect(page.getByText("label", { exact: true })).toHaveCount(2);
+  const bottle = await saveBottle(page);
+  expect(await layoutOf(bottle)).toEqual([]);
+  const own = await query<{ thumb_path: string }>((sql) => sql`SELECT thumb_path FROM bottle_images WHERE bottle_id = ${bottle} AND is_primary`);
+  expect(own).toHaveLength(1);
+  expect(await cardOf(bottle)).toBe(own[0]!.thumb_path);
+  // The label did not take the bottle's photo.
+  expect(await query((sql) => sql`SELECT 1 FROM expression_photos WHERE expression_id = ${label.id}`)).toHaveLength(2);
+});
+
+test("a new photo placed after a label photo made the hero keeps that order on the new bottle", async ({ page }) => {
+  const name = `Slot placed ${stamp()}`;
+  const label = await labelWithGallery(name);
+  await chooseLabel(page, name);
+  await paste(page, { image: true });
+  await page.getByRole("img", { name: "Photo 3" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Make hero photo" }).click();
+  const bottle = await saveBottle(page);
+  const rows = await layoutOf(bottle);
+  expect(rows[0]?.label_photo_id).toBe(label.photoIds[1]);
+  expect(rows[1]?.bottle_image_id).not.toBeNull();
+  expect(await cardOf(bottle)).toBe(`bottles/thumbs/${label.files[1]}`);
 });

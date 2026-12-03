@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  addPhoto, bottlePhotos, heroWouldChange, labelPhotos, makeHero, removePhoto, setAttach,
+  addPhoto, bottlePhotos, heroWouldChange, hidePhoto, inheritedPhotos, labelPhotos, layoutFor, makeHero, removePhoto, setAttach, showPhoto, visiblePhotos,
   type SlotPhoto,
 } from "../photo-slot-model";
 
@@ -146,5 +146,104 @@ describe("photo slot model", () => {
       expect(result).toEqual([]);
       expect(result).not.toBe(list);
     }
+  });
+});
+
+describe("photos the chosen label already has", () => {
+  const inherited = () => inheritedPhotos([{ id: 10, filePath: "bottles/l10.jpg", thumbPath: "bottles/thumbs/l10.jpg" }, { id: 11, filePath: "bottles/l11.jpg", thumbPath: null }]);
+
+  it("are listed as label photos with a preview of the stored file", () => {
+    const list = inherited();
+    expect(list.map((item) => item.id)).toEqual(["label-10", "label-11"]);
+    expect(list.map((item) => item.attach)).toEqual(["label", "label"]);
+    expect(list[0]!.source).toEqual({ kind: "label", photoId: 10 });
+    expect(list.map((item) => item.previewUrl)).toEqual(["/api/images/bottles/thumbs/l10.jpg", "/api/images/bottles/l11.jpg"]);
+  });
+
+  it("an added photo goes before them, in the order it was added, so the slot shows the bottle's own-photos-first order", () => {
+    const list = addPhoto(addPhoto(inherited(), photo("n1"), existingLabel), photo("n2"), existingLabel);
+    expect(ids(list)).toEqual(["n1", "n2", "label-10", "label-11"]);
+    expect(list[0]!.attach).toBe("bottle");
+  });
+
+  it("are never uploaded: labelPhotos and bottlePhotos leave them out", () => {
+    const list = addPhoto(inherited(), photo("n1"), existingLabel);
+    expect(labelPhotos(list)).toEqual([]);
+    expect(ids(bottlePhotos(list))).toEqual(["n1"]);
+  });
+
+  it("cannot be removed or re-attached to the bottle", () => {
+    const list = inherited();
+    expect(ids(removePhoto(list, "label-10"))).toEqual(["label-10", "label-11"]);
+    expect(setAttach(list, "label-10", "bottle").map((item) => item.attach)).toEqual(["label", "label"]);
+  });
+
+  it("can be hidden and shown; showing puts the photo last", () => {
+    const hidden = hidePhoto(inherited(), "label-10");
+    expect(hidden[0]!.hidden).toBe(true);
+    expect(ids(visiblePhotos(hidden))).toEqual(["label-11"]);
+    const shown = showPhoto(hidden, "label-10");
+    expect(ids(shown)).toEqual(["label-11", "label-10"]);
+    expect(shown.every((item) => item.hidden === undefined)).toBe(true);
+  });
+
+  it("a photo added on this page is never hidden", () => {
+    const list = addPhoto(inherited(), photo("n1"), existingLabel);
+    expect(hidePhoto(list, "n1")).toEqual(list);
+  });
+
+  it("makeHero on one places it first without touching the hero flag of the photos added for the label", () => {
+    const list = [{ ...photo("new-label"), attach: "label" as const, hero: true }, ...inherited()];
+    const result = makeHero(list, "label-11");
+    expect(ids(result)).toEqual(["label-11", "new-label", "label-10"]);
+    expect(result.find((item) => item.id === "new-label")!.hero).toBe(true);
+    expect(result[0]!.hero).toBeUndefined();
+  });
+
+  it("heroWouldChange is false for a label photo already first", () => {
+    const list = inherited();
+    expect(heroWouldChange(list, "label-10")).toBe(false);
+    expect(heroWouldChange(list, "label-11")).toBe(true);
+  });
+});
+
+describe("layoutFor", () => {
+  const inherited = () => inheritedPhotos([{ id: 10, filePath: "a.jpg", thumbPath: null }, { id: 11, filePath: "b.jpg", thumbPath: null }, { id: 12, filePath: "c.jpg", thumbPath: null }]);
+  const order = [10, 11, 12];
+
+  it("is null when nothing changed, with or without new photos on the bottle", () => {
+    expect(layoutFor(inherited(), [], order)).toBeNull();
+    const withNew = addPhoto(addPhoto(inherited(), photo("n1"), existingLabel), photo("n2"), existingLabel);
+    expect(layoutFor(withNew, [501, 502], order)).toBeNull();
+  });
+
+  it("is null for photos added for the label, which are not placed", () => {
+    const list = [...inherited(), { ...photo("nl"), attach: "label" as const }];
+    expect(layoutFor(list, [], order)).toBeNull();
+  });
+
+  it("lists a hidden photo and keeps the rest in order", () => {
+    const list = hidePhoto(inherited(), "label-11");
+    expect(layoutFor(list, [], order)).toEqual({ order: [{ kind: "label", id: 10 }, { kind: "label", id: 12 }], hidden: [11] });
+  });
+
+  it("places a label photo made the hero before the bottle's new photos", () => {
+    const list = makeHero(addPhoto(inherited(), photo("n1"), existingLabel), "label-12");
+    expect(layoutFor(list, [501], order)).toEqual({ order: [{ kind: "label", id: 12 }, { kind: "own", id: 501 }, { kind: "label", id: 10 }, { kind: "label", id: 11 }], hidden: [] });
+  });
+
+  it("a reordered set of the label's photos is a change", () => {
+    const list = makeHero(inherited(), "label-11");
+    expect(layoutFor(list, [], order)).toEqual({ order: [{ kind: "label", id: 11 }, { kind: "label", id: 10 }, { kind: "label", id: 12 }], hidden: [] });
+  });
+
+  it("leaves out new photos whose upload gave no id, but still saves the hidden ones", () => {
+    const list = hidePhoto(addPhoto(inherited(), photo("n1"), existingLabel), "label-10");
+    expect(layoutFor(list, [], order)).toEqual({ order: [{ kind: "label", id: 11 }, { kind: "label", id: 12 }], hidden: [10] });
+  });
+
+  it("maps the new bottle photos to their ids in the order they were posted", () => {
+    const list = hidePhoto(addPhoto(addPhoto(inherited(), photo("n1"), existingLabel), photo("n2"), existingLabel), "label-12");
+    expect(layoutFor(list, [901, 902], order)).toEqual({ order: [{ kind: "own", id: 901 }, { kind: "own", id: 902 }, { kind: "label", id: 10 }, { kind: "label", id: 11 }], hidden: [12] });
   });
 });

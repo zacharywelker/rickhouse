@@ -55,9 +55,9 @@ export default async function BottlePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ photos?: string; labelPhoto?: string }>;
+  searchParams: Promise<{ photos?: string; labelPhoto?: string; photoOrder?: string }>;
 }) {
-  const [{ id }, { photos, labelPhoto }] = await Promise.all([params, searchParams]);
+  const [{ id }, { photos, labelPhoto, photoOrder }] = await Promise.all([params, searchParams]);
   const bottleId = Number(id);
   if (!Number.isInteger(bottleId)) notFound();
 
@@ -193,6 +193,12 @@ export default async function BottlePage({
       {labelPhoto === "failed" ? (
         <p role="alert" className="text-sm text-destructive">
           The label photo could not be uploaded. <Link className="underline" href={`/expressions/${e.id}`}>Open the label</Link> to try again.
+        </p>
+      ) : null}
+
+      {photoOrder === "failed" ? (
+        <p role="alert" className="text-sm text-destructive">
+          The bottle saved, but the order of its photos and the ones you hid were not kept. Set them again in Photos below.
         </p>
       ) : null}
 

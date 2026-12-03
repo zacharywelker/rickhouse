@@ -153,6 +153,8 @@ test("a photo added to the label afterwards appears last on the bottle", async (
   await photos(page).nth(0).getByRole("button", { name: "Hide for this bottle" }).click({ force: true });
   await page.getByRole("region", { name: "Hidden photos" }).getByRole("button", { name: "Show this photo again" }).click();
   await expect(photos(page)).toHaveCount(1);
+  // The save of that layout has to land before the label gets another photo, or the order below is not the one under test.
+  await expect.poll(async () => (await query<{ hidden: boolean }>((sql) => sql`SELECT hidden FROM bottle_photo_layout WHERE bottle_id = ${bottle}`)).map((row) => row.hidden)).toEqual([false]);
   const late = await photoFile("late", 10);
   await query((sql) => sql`INSERT INTO expression_photos (expression_id, file_path, thumb_path, is_hero, sort_order) VALUES (${label}, ${`bottles/${late}`}, ${`bottles/thumbs/${late}`}, false, 0) RETURNING id`);
   await page.reload();

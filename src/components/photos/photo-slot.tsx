@@ -2,10 +2,10 @@
 
 import * as React from "react";
 import Image from "next/image";
-import { X } from "lucide-react";
+import { Eye, EyeOff, X } from "lucide-react";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { cn } from "@/lib/utils";
-import { addPhoto, heroWouldChange, makeHero, removePhoto, setAttach, type SlotPhoto } from "@/lib/photos/photo-slot-model";
+import { addPhoto, heroWouldChange, hidePhoto, isInherited, makeHero, removePhoto, setAttach, showPhoto, visiblePhotos, type SlotPhoto } from "@/lib/photos/photo-slot-model";
 import { classifyText, imageFiles, isTypingTarget, newPhotoId } from "@/lib/photos/photo-slot-input";
 
 const NOT_A_LINK = "That does not look like a link.";
@@ -22,7 +22,8 @@ function useBrowser(read: () => boolean): boolean {
  * "Ctrl+V to paste" under it. A photo comes in by pasting (⌘V / Ctrl+V, ignored while a field has the cursor), dropping a file,
  * clicking to choose one, or the right-click menu. A pasted link is checked on the server and kept until Save (the stage route),
  * so what shows here is what is stored. The first photo fills the frame; the others are thumbnails, each tagged label or bottle.
- * Right-click a photo to attach it to the label or to this bottle only, make it the hero, or remove it.
+ * Right-click a photo to attach it to the label or to this bottle only, make it the hero, or remove it. On a chosen label the slot
+ * also lists the label's own photos: those can be hidden for this bottle (and shown again), never removed.
  */
 export function PhotoSlot({
   value,
@@ -151,20 +152,31 @@ export function PhotoSlot({
     takeText(event.dataTransfer.getData("text/uri-list") || event.dataTransfer.getData("text/plain"));
   };
 
-  const hero = value[0];
-  const menuPhoto = value.find((photo) => photo.id === menuFor);
+  const visible = visiblePhotos(value);
+  const hiddenPhotos = value.filter((photo) => photo.hidden === true);
+  const hero = visible[0];
+  const menuPhoto = visible.find((photo) => photo.id === menuFor);
   const pasteKey = mac ? "⌘V" : "Ctrl+V";
   const tag = (photo: SlotPhoto) => (photo.attach === "label" ? "label" : "bottle");
 
-  const remove = (photo: SlotPhoto, index: number) => (
-    <button
-      type="button" aria-label={`Remove photo ${index + 1}`}
-      onClick={(event) => { event.stopPropagation(); onChange((previous) => removePhoto(previous, photo.id)); setWarning(null); }}
-      className="absolute right-0.5 top-0.5 z-10 bg-background/90 p-0.5 text-foreground hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <X className="size-3" aria-hidden="true" />
-    </button>
-  );
+  const remove = (photo: SlotPhoto, index: number) =>
+    isInherited(photo) ? (
+      <button
+        type="button" aria-label={`Hide photo ${index + 1} for this bottle`}
+        onClick={(event) => { event.stopPropagation(); onChange((previous) => hidePhoto(previous, photo.id)); }}
+        className="absolute right-0.5 top-0.5 z-10 bg-background/90 p-0.5 text-foreground hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <EyeOff className="size-3" aria-hidden="true" />
+      </button>
+    ) : (
+      <button
+        type="button" aria-label={`Remove photo ${index + 1}`}
+        onClick={(event) => { event.stopPropagation(); onChange((previous) => removePhoto(previous, photo.id)); setWarning(null); }}
+        className="absolute right-0.5 top-0.5 z-10 bg-background/90 p-0.5 text-foreground hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <X className="size-3" aria-hidden="true" />
+      </button>
+    );
 
   return (
     <div className="flex w-full flex-col items-start gap-1.5" style={{ "--photo-frame": frame.hex, "--photo-ink": frame.dark ? "#ffffff" : "#171717" } as React.CSSProperties}>
@@ -195,9 +207,9 @@ export function PhotoSlot({
               {hero ? remove(hero, 0) : null}
             </div>
 
-            {value.length > 0 ? (
+            {visible.length > 0 ? (
               <ul className="flex w-full flex-wrap gap-1.5" aria-label="More photos">
-                {value.slice(1).map((photo, i) => (
+                {visible.slice(1).map((photo, i) => (
                   <li key={photo.id} data-photo-id={photo.id} className="relative size-[46px] border border-foreground bg-card">
                     <Image src={photo.previewUrl} alt={`Photo ${i + 2}`} fill unoptimized className="object-contain p-0.5" />
                     <span className="absolute bottom-0 left-0 right-0 bg-foreground text-center text-[8px] uppercase leading-[11px] tracking-wide text-background">{tag(photo)}</span>
@@ -210,6 +222,28 @@ export function PhotoSlot({
               </ul>
             ) : null}
 
+            {hiddenPhotos.length > 0 ? (
+              <section aria-label="Hidden photos" className="flex w-full flex-col gap-1 border-t border-border pt-1.5">
+                <h4 className="text-[10px] text-muted-foreground">Hidden for this bottle ({hiddenPhotos.length})</h4>
+                <ul className="flex w-full flex-wrap gap-1.5">
+                  {hiddenPhotos.map((photo) => (
+                    <li key={photo.id} className="flex w-[46px] flex-col gap-0.5">
+                      <div className="relative size-[46px] border border-foreground bg-card opacity-60">
+                        <Image src={photo.previewUrl} alt="" fill unoptimized className="object-contain p-0.5" />
+                      </div>
+                      <button
+                        type="button" aria-label="Show this photo again"
+                        onClick={() => onChange((previous) => showPhoto(previous, photo.id))}
+                        className="inline-flex items-center gap-0.5 text-[10px] underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <Eye className="size-2.5" aria-hidden="true" />Show
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+
             <input
               ref={fileInput} type="file" accept="image/*" multiple className="sr-only" aria-label="Photo files"
               onChange={(event) => { addFiles(Array.from(event.target.files ?? [])); event.target.value = ""; }}
@@ -219,10 +253,18 @@ export function PhotoSlot({
         <ContextMenuContent>
           {menuPhoto ? (
             <>
-              <ContextMenuItem onSelect={() => onChange((previous) => setAttach(previous, menuPhoto.id, "label"))}>{menuPhoto.attach === "label" ? "✓ " : ""}Attach to the label</ContextMenuItem>
-              <ContextMenuItem onSelect={() => onChange((previous) => setAttach(previous, menuPhoto.id, "bottle"))}>{menuPhoto.attach === "bottle" ? "✓ " : ""}Attach to this bottle only</ContextMenuItem>
-              <ContextMenuItem disabled={!heroWouldChange(value, menuPhoto.id)} onSelect={() => onChange((previous) => makeHero(previous, menuPhoto.id))}>Make hero photo</ContextMenuItem>
-              <ContextMenuItem danger onSelect={() => { onChange((previous) => removePhoto(previous, menuPhoto.id)); setWarning(null); }}>Remove</ContextMenuItem>
+              {isInherited(menuPhoto) ? null : (
+                <>
+                  <ContextMenuItem onSelect={() => onChange((previous) => setAttach(previous, menuPhoto.id, "label"))}>{menuPhoto.attach === "label" ? "✓ " : ""}Attach to the label</ContextMenuItem>
+                  <ContextMenuItem onSelect={() => onChange((previous) => setAttach(previous, menuPhoto.id, "bottle"))}>{menuPhoto.attach === "bottle" ? "✓ " : ""}Attach to this bottle only</ContextMenuItem>
+                </>
+              )}
+              <ContextMenuItem disabled={!heroWouldChange(visible, menuPhoto.id)} onSelect={() => onChange((previous) => makeHero(previous, menuPhoto.id))}>Make hero photo</ContextMenuItem>
+              {isInherited(menuPhoto) ? (
+                <ContextMenuItem danger onSelect={() => onChange((previous) => hidePhoto(previous, menuPhoto.id))}>Hide for this bottle</ContextMenuItem>
+              ) : (
+                <ContextMenuItem danger onSelect={() => { onChange((previous) => removePhoto(previous, menuPhoto.id)); setWarning(null); }}>Remove</ContextMenuItem>
+              )}
               <ContextMenuSeparator />
             </>
           ) : null}

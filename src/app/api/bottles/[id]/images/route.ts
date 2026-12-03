@@ -89,6 +89,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
 
     let last: { thumb: string; imageId: number } | null = null;
+    // The ids of the photos stored, in the order they were sent, for the Add page to place them in the bottle's order.
+    const imageIds: number[] = [];
     let labelCopyThumb: string | undefined;
     for (const { store, release } of sources) {
       const stored = await store();
@@ -102,7 +104,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         kind: isFirst ? "catalog" : "life",
         sortOrder: order,
       }).returning({ id: bottleImages.id });
-      if (row) last = { thumb: stored.thumbPath, imageId: row.id };
+      if (row) {
+        last = { thumb: stored.thumbPath, imageId: row.id };
+        imageIds.push(row.id);
+      }
       // A label with no photo yet takes its first bottle photo, so the two
       // never need linking by hand. A copy, so deleting one leaves the other.
       if (isFirst && !owned.labelPhoto && !bottleOnly) {
@@ -118,7 +123,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     revalidatePath(`/bottles/${bottleId}`);
     revalidatePath("/bottles");
-    return NextResponse.json({ ok: true, message: `${sources.length} image${sources.length === 1 ? "" : "s"} added.`, ...(last ? { photoThumb: last.thumb, imageId: last.imageId } : {}), ...(labelCopyThumb ? { labelCopyThumb } : {}) });
+    return NextResponse.json({ ok: true, message: `${sources.length} image${sources.length === 1 ? "" : "s"} added.`, ...(last ? { photoThumb: last.thumb, imageId: last.imageId } : {}), imageIds, ...(labelCopyThumb ? { labelCopyThumb } : {}) });
   } catch (error: unknown) {
     // Whatever was not stored is given back (one already done is gone, and giving it back is a no-op).
     await Promise.all(claims.map((claim) => claim.release()));
