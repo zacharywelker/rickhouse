@@ -49,6 +49,7 @@ export function DuplicatesSection({
           const current = key === kind;
           return (
             <Link
+              scroll={false}
               key={key}
               href={pageHref(state, { dup: key }) as Route}
               aria-current={current ? "page" : undefined}

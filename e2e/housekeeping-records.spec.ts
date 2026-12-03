@@ -172,3 +172,31 @@ test("each section keeps its place when the Missing details tab changes", async 
   await expect(page).toHaveURL(/mf=age/);
   await expect(page).toHaveURL(/mt=labels/);
 });
+
+test("switching a pill, a tab or the page size keeps you where you were on the page", async ({ page }) => {
+  // The Housekeeping page is long and Missing details is its last section: a navigation that scrolls to the top throws you far from your work.
+  await page.setViewportSize({ width: 1100, height: 700 });
+  await page.goto("/housekeeping?mt=labels&mp=8");
+  const heading = section(page).getByRole("heading", { name: "Missing details" });
+  await heading.scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.scrollBy(0, 160));
+  const scrollY = () => page.evaluate(() => Math.round(window.scrollY));
+  const before = await scrollY();
+  expect(before).toBeGreaterThan(500);
+
+  await pill(page, /^Proof/).click();
+  await expect(page).toHaveURL(/mf=proof/);
+  await page.waitForTimeout(600);
+  expect(await scrollY()).toBeGreaterThan(before - 600);
+
+  await section(page).getByLabel("Missing details per page").selectOption("12");
+  await expect(page).toHaveURL(/mp=12/);
+  await page.waitForTimeout(600);
+  expect(await scrollY()).toBeGreaterThan(before - 600);
+
+  await tab(page, /^Bottles/).click();
+  await expect(page).toHaveURL(/mt=bottles/);
+  await page.waitForTimeout(600);
+  expect(await scrollY()).toBeGreaterThan(before - 600);
+});
+

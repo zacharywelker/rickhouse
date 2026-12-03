@@ -34,7 +34,8 @@ export function PerPageSelect({
           const next = new URLSearchParams(params.toString());
           next.set(param, event.target.value);
           next.delete(resetParam);
-          router.replace(`/housekeeping?${next.toString()}` as Route);
+          // Stay where you are: the sections are long, and the default is to scroll to the top of the page.
+          router.replace(`/housekeeping?${next.toString()}` as Route, { scroll: false });
         }}
       >
         {options.map((option) => (

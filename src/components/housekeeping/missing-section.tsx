@@ -75,6 +75,7 @@ export function MissingSection({
           const n = counts[key] ?? 0;
           return (
             <Link
+              scroll={false}
               key={key}
               href={pageHref(state, { missingTab: key, missingField: defaultFieldOf(key), missingOffset: 0 }) as Route}
               aria-current={current ? "page" : undefined}
@@ -97,6 +98,7 @@ export function MissingSection({
             const current = key === field;
             return (
               <Link
+                scroll={false}
                 key={key}
                 href={pageHref(state, { missingField: key, missingOffset: 0 }) as Route}
                 aria-current={current ? "page" : undefined}

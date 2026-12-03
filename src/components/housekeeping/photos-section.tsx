@@ -48,6 +48,7 @@ export function PhotosSection({
           const current = key === tab;
           return (
             <Link
+              scroll={false}
               key={key}
               href={pageHref(state, { tab: key, offset: 0 }) as Route}
               aria-current={current ? "page" : undefined}

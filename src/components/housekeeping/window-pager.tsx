@@ -32,7 +32,7 @@ export function WindowPager({
       <span className="flex gap-2">
         {window.hasPrev ? (
           <Button asChild variant="outline" size="sm">
-            <Link href={pageHref(state, at(previousOffset(window.offset, per))) as Route}>Previous</Link>
+            <Link scroll={false} href={pageHref(state, at(previousOffset(window.offset, per))) as Route}>Previous</Link>
           </Button>
         ) : (
           <Button variant="outline" size="sm" disabled>
@@ -41,7 +41,7 @@ export function WindowPager({
         )}
         {window.hasNext ? (
           <Button asChild variant="outline" size="sm">
-            <Link href={pageHref(state, at(window.offset + per)) as Route}>Next</Link>
+            <Link scroll={false} href={pageHref(state, at(window.offset + per)) as Route}>Next</Link>
           </Button>
         ) : (
           <Button variant="outline" size="sm" disabled>
