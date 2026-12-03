@@ -573,11 +573,11 @@ test("Proof and ABV are both shown and editable: the one with a value drives, th
   await page.keyboard.press("Enter");
   await editors(page).fill("101.05");
   await page.keyboard.press("Enter");
-  await expect(cell(page, 1, abv)).toContainText("50.53");
+  await expect(cell(page, 1, abv)).toContainText("50.53%");
   await expect(cell(page, 1, abv).locator("svg")).toHaveCount(1);
   await reloaded(page);
   await expect(cell(page, 1, proof)).toContainText("101.05");
-  await expect(cell(page, 1, abv)).toContainText("50.53");
+  await expect(cell(page, 1, abv)).toContainText("50.53%");
 
   // A locked ABV opens with a triple-click, and typing one writes the proof, the same level a Proof edit would.
   await cell(page, 1, abv).click({ clickCount: 3 });
@@ -587,7 +587,7 @@ test("Proof and ABV are both shown and editable: the one with a value drives, th
   await expect(cell(page, 1, proof)).toContainText("92.7");
   await reloaded(page);
   await expect(cell(page, 1, proof)).toContainText("92.7");
-  await expect(cell(page, 1, abv)).toContainText("46.35");
+  await expect(cell(page, 1, abv)).toContainText("46.35%");
 
   // Pasting both together keeps the proof as typed: the locked ABV does not overwrite it.
   await select(page, 1, proof);

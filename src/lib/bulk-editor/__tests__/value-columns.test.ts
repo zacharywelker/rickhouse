@@ -24,6 +24,17 @@ describe("the two yes/no pick columns are narrow", () => {
   });
 });
 
+describe("the ABV cell", () => {
+  const ctx: SheetContext = { currency: "USD", kinds: { 5: "american" } };
+  it("shows a percent sign next to the number, and a dash when there is no proof", () => {
+    expect(col("abv").cell(row(label({ proof: "100" }), null), ctx)).toMatchObject({ text: "50%" });
+    expect(col("abv").cell(row(label({ proof: null }), null), ctx)).toMatchObject({ text: "—" });
+  });
+  it("still copies the plain number, with no percent sign", () => {
+    expect(copyValue("abv", row(label({ proof: "100" }), null), ctx)).toBe("50");
+  });
+});
+
 describe("one Size, Proof and Age column, in the new order", () => {
   it("lists Brand, Label, Category, Vintage, Single barrel, Private selection, then the values, in the view that shows bottles", () => {
     expect(columnsFor({ labels: true, bottles: true }, DEFAULT_HIDDEN).map((c) => c.id).slice(0, FIRST.length)).toEqual(FIRST);
@@ -50,7 +61,7 @@ describe("what the value cells show", () => {
   const ctx: SheetContext = { currency: "USD", kinds: { 5: "american" }, index: indexSheet([l], [b], [v]) };
   it("shows a bottle on a vintage the vintage's proof, age and ABV, each with the V marker", () => {
     expect(col("proof").cell(row(l, b), ctx)).toMatchObject({ text: "112", marker: "V" });
-    expect(col("abv").cell(row(l, b), ctx)).toMatchObject({ text: "56", marker: "V" });
+    expect(col("abv").cell(row(l, b), ctx)).toMatchObject({ text: "56%", marker: "V" });
     expect(col("ageYears").cell(row(l, b), ctx)).toMatchObject({ text: "7", marker: "V" });
   });
   it("shows the label's own value with no marker", () => {
