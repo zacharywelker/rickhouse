@@ -114,6 +114,17 @@
 - [ ] **Step 1:** Run on the throwaway DB: Tasks 2 and 3 integration suites, `src/lib/housekeeping` integration suites and the 5B ones (`label-photos`, `label-gallery`), each file at a time; full `npx vitest run`, `tsc`, `eslint`. Record counts.
 - [ ] **Step 2:** Add a "What was built" section to this plan for Part A, open the PR against `main` (or against `claude/p5b-label-gallery` if #457 has not merged), with the counts and anything not run, and update the project memory note.
 
+## What was built in Part A (2026-12-02)
+
+Built as planned (Tasks 1 to 4), with these notes:
+
+- **Migration 0061** adds `bottle_photo_layout`, the function `bottle_hero_photo(bottle_id)`, and `bottle_list` redefined to read the card photo from it through a lateral join. The view text came from `pg_get_viewdef` on the migrated database with only the two photo expressions replaced (the column list is identical). The first version of the migration omitted `CREATE OR REPLACE VIEW`, so its view statement was a no-op `SELECT`; the integration tests caught it. The down script restores the old view exactly (checked against the saved definition) before dropping the function and table; up, down, up was run.
+- **The pure model** (`src/lib/bottles/photo-layout.ts`) was written by a Haiku agent and reviewed; **the SQL and TypeScript rules are held together** by a random-layout test (120 layouts). Removing the hero preference or the primary preference from the SQL function each makes it fail.
+- **Own photos with no thumbnail** are skipped by the card photo (the old view would have picked the first row and then fallen through to the vintage's photo).
+- **Saving** (`saveBottlePhotoLayout`) locks the bottle row, refuses any photo that is not this bottle's own or this bottle's label's (or is repeated, or hidden but not a label photo) with nothing written, and also keeps `bottle_images.sort_order` and `is_primary` in step (the first own photo in the order is the primary) because the phone app still reads them. `setPrimaryImageAction` and `reorderBottleImagesAction` are unchanged and no longer called by the web page.
+- **A test seed fixed:** `bulk-editor/load.integration.test.ts` set a label's photo through the old pointer columns only; it now also inserts the gallery row, since the card photo reads the gallery.
+- **Verification notes:** integration files were run one at a time; two new files have a 30 s timeout because the shared machine was heavily loaded (a 5 s default flaked). `rickhouse_housekeeping_test` was dropped twice by other sessions and recreated; the Housekeeping suites (24 files, 477 tests) pass on it.
+
 ---
 
 # Part B: 5C-2, the Add page for an existing label
