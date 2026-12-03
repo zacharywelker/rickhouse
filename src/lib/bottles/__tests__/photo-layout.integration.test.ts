@@ -5,7 +5,7 @@ import { orderBottlePhotos, type LabelPhotoItem, type LayoutRow, type OwnPhoto }
 vi.mock("server-only", () => ({}));
 
 /** Opt-in: needs TOURNAMENT_TEST_DATABASE_URL naming a throwaway migrated database. */
-describe.skipIf(!url)("the bottle photo layout and the card photo, against a real database", () => {
+describe.skipIf(!url)("the bottle photo layout and the card photo, against a real database", { timeout: 30_000 }, () => {
   let m: Db;
   let fx: Fixtures;
   let cat: Cat;
@@ -151,7 +151,7 @@ describe.skipIf(!url)("the bottle photo layout and the card photo, against a rea
     expect(await m.sql(`SELECT 1 FROM bottle_photo_layout WHERE bottle_id = $1`, bottle)).toHaveLength(0);
   });
 
-  it("the card photo equals the first shown photo of orderBottlePhotos for 120 random layouts", async () => {
+  it("the card photo equals the first shown photo of orderBottlePhotos for 120 random layouts", { timeout: 120_000 }, async () => {
     // A small seeded generator, so a failure repeats. No vintage photo: the TypeScript order has no vintage layer.
     let seed = 20261202;
     const random = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
