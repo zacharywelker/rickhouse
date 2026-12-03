@@ -28,7 +28,7 @@ export function PhotoPager({
       <span className="flex gap-2">
         {window.hasPrev ? (
           <Button asChild variant="outline" size="sm">
-            <Link href={pageHref(state, { offset: previousOffset(window.offset, per) }) as Route}>Previous</Link>
+            <Link scroll={false} href={pageHref(state, { offset: previousOffset(window.offset, per) }) as Route}>Previous</Link>
           </Button>
         ) : (
           <Button variant="outline" size="sm" disabled>
@@ -37,7 +37,7 @@ export function PhotoPager({
         )}
         {window.hasNext ? (
           <Button asChild variant="outline" size="sm">
-            <Link href={pageHref(state, { offset: nextOffset(window.offset, per, saved) }) as Route}>Next</Link>
+            <Link scroll={false} href={pageHref(state, { offset: nextOffset(window.offset, per, saved) }) as Route}>Next</Link>
           </Button>
         ) : (
           <Button variant="outline" size="sm" disabled>
