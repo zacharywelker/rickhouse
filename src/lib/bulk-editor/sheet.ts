@@ -140,6 +140,8 @@ export type SheetColumn = {
   band?: string;
   /** A narrow column, in pixels. */
   width?: number;
+  /** The header text when the full label does not fit the width: the label is then its hover text and its accessible name, and stays what the Fields picker and the messages say. */
+  short?: string;
   /** Shown and hidden with this other column, and not offered in the Fields picker on its own. */
   with?: string;
   /** What the Sort control calls it, when its own label is only a letter. */

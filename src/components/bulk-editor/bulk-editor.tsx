@@ -2234,6 +2234,7 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
                   key={column.id}
                   id={`bulk-editor-col-${column.id}`}
                   scope="col"
+                  {...(column.short ? { title: column.label, "aria-label": column.label } : {})}
                   aria-sort={activeSort?.column === column.id ? (activeSort.desc ? "descending" : "ascending") : undefined}
                   className={cn(HEAD_CELL, "font-medium", column.align === "right" && "text-right", column.width && "px-2", ruleClass(index, column, columns[index - 1]), frozen.className)}
                   style={{ ...frozen.style, top: hasBand ? 52 : 28, ...widthStyle(column) }}
@@ -2259,11 +2260,11 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
                       onClick={() => changeFind({ ...find, sort: nextSort(activeSort, column.id) })}
                       className="inline-flex items-center gap-1 uppercase hover:text-foreground"
                     >
-                      {column.label}
+                      {column.short ?? column.label}
                       {activeSort?.column === column.id ? activeSort.desc ? <ArrowDown aria-hidden className="size-3" /> : <ArrowUp aria-hidden className="size-3" /> : null}
                     </button>
                   ) : (
-                    column.label
+                    (column.short ?? column.label)
                   )}
                   <ResizeHandle
                     measure={() => headWidth(column.id)}

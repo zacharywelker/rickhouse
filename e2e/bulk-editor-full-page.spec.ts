@@ -288,3 +288,21 @@ test("a width the person dragged still wins below 1280px, and Label follows Bran
   await expect.poll(() => frozenHeaders(page)).toEqual({ brand: 200, label: 152, gap: 0 });
   await page.evaluate(() => window.localStorage.removeItem("bulk-editor:widths"));
 });
+
+test("Single barrel and Private selection are narrow columns with short headers that keep their full names", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/bulk-editor");
+  await expect(grid(page)).toBeVisible();
+  const heads = grid(page).locator("thead tr:last-child th");
+  for (const [short, full] of [["SB", "Single barrel"], ["PS", "Private selection"]] as const) {
+    const head = heads.filter({ hasText: new RegExp(`^${short}$`) });
+    await expect(head).toHaveCount(1);
+    await expect(head).toHaveAttribute("title", full);
+    await expect(head).toHaveAttribute("aria-label", full);
+    expect((await head.boundingBox())!.width).toBeLessThanOrEqual(50);
+  }
+  // The Fields picker still lists them by their full names.
+  await page.getByRole("button", { name: /^Fields/ }).click();
+  await expect(page.getByRole("checkbox", { name: "Single barrel", exact: true })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Private selection", exact: true })).toBeVisible();
+});

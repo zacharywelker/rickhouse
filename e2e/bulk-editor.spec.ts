@@ -260,7 +260,7 @@ const liquidOf = async (labelName: string) => {
 };
 
 test("marking a new row a private selection after typing its proof and age moves them to the bottle", async ({ page }) => {
-  const [selection] = [await col(page, "Private selection")];
+  const [selection] = [await col(page, "PS")];
   const row = await newLabelRow(page, "Late Marking Co", "Cask Select");
   await cell(page, row, selection).click();
   await page.keyboard.press("Space");
@@ -272,7 +272,7 @@ test("marking a new row a private selection after typing its proof and age moves
 });
 
 test("Undo on the late-marking notice keeps the proof and age on the new label", async ({ page }) => {
-  const [selection] = [await col(page, "Private selection")];
+  const [selection] = [await col(page, "PS")];
   const row = await newLabelRow(page, "Late Undo Co", "Undo Select");
   await cell(page, row, selection).click();
   await page.keyboard.press("Space");
@@ -283,7 +283,7 @@ test("Undo on the late-marking notice keeps the proof and age on the new label",
 });
 
 test("Ctrl+Z takes back the newest notice's change while it is showing, as the Undo button does", async ({ page }) => {
-  const [selection] = [await col(page, "Private selection")];
+  const [selection] = [await col(page, "PS")];
   const row = await newLabelRow(page, "Late Zed Co", "Zed Select");
   await cell(page, row, selection).click();
   await page.keyboard.press("Space");
@@ -296,7 +296,7 @@ test("Ctrl+Z takes back the newest notice's change while it is showing, as the U
 });
 
 test("a row saved first and marked later, in the same session, moves them and says so; after a reload nothing moves", async ({ page }) => {
-  const [selection, proof] = [await col(page, "Private selection"), await col(page, "Proof")];
+  const [selection, proof] = [await col(page, "PS"), await col(page, "Proof")];
   /** The saved row of a label, found by its name each time, since the sheet places a saved row in its sorted place a moment after it saves. */
   const rowOf = (name: string) => sheet(page).locator("tbody tr", { hasText: name }).last();
   const row = await newLabelRow(page, "Late Net Co", "Net Select");
@@ -325,7 +325,7 @@ test("a row saved first and marked later, in the same session, moves them and sa
 
 test("corner notices stack with the newest on top, go by themselves after about ten seconds, and wait while the pointer is on them", async ({ page }) => {
   test.setTimeout(75_000);
-  const selection = await col(page, "Private selection");
+  const selection = await col(page, "PS");
   const first = await newLabelRow(page, "Stack One Co", "Stack One");
   await cell(page, first, selection).click();
   await page.keyboard.press("Space");
@@ -1076,7 +1076,7 @@ test("Cask / Bonded is one cell: a letter picks, it saves, and it is there after
 
 test("Private selection: a private selection opens its pick details before it has saved", async ({ page }) => {
   await showColumns(page, "Pick name", "Picked By");
-  const [singleBarrel, selection, pickName] = [await col(page, "Single barrel"), await col(page, "Private selection"), await col(page, "Pick name")];
+  const [singleBarrel, selection, pickName] = [await col(page, "SB"), await col(page, "PS"), await col(page, "Pick name")];
   await cell(page, 0, pickName).click();
   await page.keyboard.press("Enter");
   await expect(editors(page)).toHaveCount(0); // not a private selection yet: nothing to type into
