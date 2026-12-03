@@ -79,6 +79,27 @@ describe.skipIf(!url)("saving and reading a bottle's photo layout, against a rea
     expect(await store.bottlePhotosFor(bottle, stranger)).toBeNull();
   });
 
+  it("the hero of an untouched bottle with a vintage photo is the vintage's, as the card shows, not the first label photo", async () => {
+    const label = await mkLabel();
+    await gallery(label, `lv-${n}`, { hero: true });
+    const bottle = await fx.mkBottle(owner, label);
+    const [release] = await m.sql<{ id: number }>(
+      `INSERT INTO expression_releases (expression_id, name, photo_path, photo_thumb_path) VALUES ($1, $2, $3, $4) RETURNING id`,
+      label, `Vint ${n}`, `bottles/vint-${n}.jpg`, `bottles/thumbs/vint-${n}.jpg`,
+    );
+    await m.sql(`UPDATE bottles SET release_id = $1 WHERE id = $2`, release!.id, bottle);
+    const photos = (await store.bottlePhotosFor(bottle, owner))!;
+    expect(photos.hero).toMatchObject({ kind: "vintage", vintage: { thumbPath: `bottles/thumbs/vint-${n}.jpg` } });
+    const [card] = await m.sql<{ thumb_path: string }>(`SELECT thumb_path FROM bottle_list WHERE id = $1`, bottle);
+    expect(card!.thumb_path).toBe(`bottles/thumbs/vint-${n}.jpg`);
+    // The label's photo is still listed, after nothing: it is not the hero.
+    expect(keys(photos.shown)).toHaveLength(1);
+    // A photo the person places makes it the hero.
+    const [labelPhoto] = photos.shown;
+    await save(bottle, [labelPhoto!.ref], []);
+    expect((await store.bottlePhotosFor(bottle, owner))!.hero).toMatchObject({ kind: "photo", photo: { ref: labelPhoto!.ref } });
+  });
+
   it("puts a label photo first and the next read returns that order, and the card follows", async () => {
     const { bottle, l1, l2, o1, o2 } = await setup();
     expect(await save(bottle, [label_(l2), own_(o1), label_(l1), own_(o2)], [])).toMatchObject({ ok: true });

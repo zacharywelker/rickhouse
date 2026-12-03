@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { connect, fixtures, url, type Cat, type Db, type Fixtures } from "@/lib/tournaments/__tests__/fixtures";
-import { orderBottlePhotos, type LabelPhotoItem, type LayoutRow, type OwnPhoto } from "../photo-layout";
+import { orderBottlePhotos, pickHero, type LabelPhotoItem, type LayoutRow, type OwnPhoto, type VintagePhoto } from "../photo-layout";
 
 vi.mock("server-only", () => ({}));
 
@@ -151,14 +151,17 @@ describe.skipIf(!url)("the bottle photo layout and the card photo, against a rea
     expect(await m.sql(`SELECT 1 FROM bottle_photo_layout WHERE bottle_id = $1`, bottle)).toHaveLength(0);
   });
 
-  it("the card photo equals the first shown photo of orderBottlePhotos for 120 random layouts", { timeout: 120_000 }, async () => {
-    // A small seeded generator, so a failure repeats. No vintage photo: the TypeScript order has no vintage layer.
+  it("the card photo equals pickHero of orderBottlePhotos for 120 random layouts, with and without a vintage photo", { timeout: 120_000 }, async () => {
+    // A small seeded generator, so a failure repeats.
     let seed = 20261202;
     const random = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
     const pick = (max: number) => Math.floor(random() * max);
     for (let round = 0; round < 120; round++) {
       const label = await mkLabel();
       const bottle = await fx.mkBottle(owner, label);
+      const hasVintage = random() < 0.4;
+      if (hasVintage) await vintage(label, bottle, `r${round}-v`);
+      const vintagePhoto: VintagePhoto | null = hasVintage ? { filePath: `bottles/r${round}-v.jpg`, thumbPath: thumb(`r${round}-v`), isCutout: true } : null;
       const ownRows: OwnPhoto[] = [];
       const labelRows: LabelPhotoItem[] = [];
       const primaryAt = random() < 0.5 ? pick(3) : -1;
@@ -189,7 +192,9 @@ describe.skipIf(!url)("the bottle photo layout and the card photo, against a rea
         await m.sql(`INSERT INTO bottle_photo_layout (bottle_id, bottle_image_id, label_photo_id, position, hidden) VALUES ($1, $2, $3, $4, $5)`, bottle, row.ref.kind === "own" ? row.ref.id : null, row.ref.kind === "label" ? row.ref.id : null, row.position, row.hidden);
       }
       const { shown } = orderBottlePhotos(ownRows, labelRows, layout);
-      expect((await card(bottle)).thumb_path, `round ${round}`).toBe(shown[0]?.thumbPath ?? null);
+      const hero = pickHero(shown, layout, vintagePhoto);
+      const expected = hero === null ? null : hero.kind === "photo" ? hero.photo.thumbPath : hero.vintage.thumbPath ?? hero.vintage.filePath;
+      expect((await card(bottle)).thumb_path, `round ${round}`).toBe(expected);
     }
   });
 

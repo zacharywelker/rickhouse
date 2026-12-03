@@ -33,11 +33,14 @@ export function BottleImages({
   bottleId,
   shown,
   hidden,
+  heroKey,
   initialError = null,
 }: {
   bottleId: number;
   shown: BottlePhoto[];
   hidden: BottlePhoto[];
+  /** `refKey` of the shown photo that is the bottle's hero; null when its card shows something that is not in the list (its vintage's photo). */
+  heroKey: string | null;
   /** Said on arrival, as when the add page saved the bottle but not its photos. */
   initialError?: string | null;
 }) {
@@ -259,7 +262,7 @@ export function BottleImages({
                   </div>
                 )}
 
-                {index === 0 ? (
+                {refKey(image.ref) === heroKey ? (
                   <span className="absolute left-2 top-2 rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">
                     Hero
                   </span>
@@ -281,11 +284,11 @@ export function BottleImages({
                       size="sm"
                       className="size-7 p-0 text-white hover:bg-white/20"
                       onClick={() => void persist(moveFirst(order, image.ref), hiddenList)}
-                      disabled={index === 0}
+                      disabled={refKey(image.ref) === heroKey}
                       aria-label="Make hero photo"
                       title="Make hero photo"
                     >
-                      <Star className={cn("size-4", index === 0 && "fill-current")} />
+                      <Star className={cn("size-4", refKey(image.ref) === heroKey && "fill-current")} />
                     </Button>
                     {own ? (
                       <>

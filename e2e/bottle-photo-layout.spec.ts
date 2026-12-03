@@ -160,3 +160,21 @@ test("a photo added to the label afterwards appears last on the bottle", async (
   // The saved layout placed the first photo; the late one follows it.
   await expect(hero(page, name)).toHaveAttribute("src", new RegExp(labelFiles[0]!));
 });
+
+test("an untouched bottle with a vintage photo shows the vintage's photo as its hero, and Make hero photo on a label photo changes that", async ({ page }) => {
+  const { bottle, label, labelFiles, name } = await seed("Vintage", 1, 0);
+  const vintageFile = await photoFile("v", 120);
+  const [release] = await query<{ id: number }>((sql) => sql`
+    INSERT INTO expression_releases (expression_id, name, photo_path, photo_thumb_path) VALUES (${label}, ${`V ${stamp()}`}, ${`bottles/${vintageFile}`}, ${`bottles/thumbs/${vintageFile}`}) RETURNING id`);
+  await query((sql) => sql`UPDATE bottles SET release_id = ${release!.id} WHERE id = ${bottle} RETURNING id`);
+  expect(await card(bottle)).toBe(`bottles/thumbs/${vintageFile}`);
+  await page.goto(`/bottles/${bottle}`);
+  await expect(hero(page, name)).toHaveAttribute("src", new RegExp(vintageFile));
+  // The vintage's photo is not in the list, so no photo in it is badged Hero.
+  await expect(photos(page)).toHaveCount(1);
+  await expect(photos(page).nth(0).getByText("Hero", { exact: true })).toHaveCount(0);
+  await photos(page).nth(0).getByRole("button", { name: "Make hero photo" }).click({ force: true });
+  await expect(photos(page).nth(0).getByText("Hero", { exact: true })).toBeVisible();
+  await expect(hero(page, name)).toHaveAttribute("src", new RegExp(labelFiles[0]!), { timeout: 10_000 });
+  await expect.poll(() => card(bottle)).toBe(`bottles/thumbs/${labelFiles[0]}`);
+});

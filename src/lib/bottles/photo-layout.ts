@@ -98,6 +98,27 @@ export function orderBottlePhotos(
   };
 }
 
+/** The vintage's photo, which the card falls back on between the bottle's own photos and its label's; there is no layer for it on the page until 5D. */
+export type VintagePhoto = { filePath: string | null; thumbPath: string | null; isCutout: boolean | null };
+
+export type BottleHero = { kind: "photo"; photo: BottlePhoto } | { kind: "vintage"; vintage: VintagePhoto } | null;
+
+/**
+ * The bottle's hero: what its card shows (the SQL function `bottle_hero_photo` applies the same rule). A photo the person placed
+ * comes first; after those, in the default order, the bottle's own photos, then its vintage's photo, then its label's. `shown` is
+ * what `orderBottlePhotos` returned and `layout` the rows it was given.
+ */
+export function pickHero(shown: readonly BottlePhoto[], layout: readonly LayoutRow[], vintage: VintagePhoto | null): BottleHero {
+  const placed = new Set(layout.filter((row) => !row.hidden || row.ref.kind === "own").map((row) => refKey(row.ref)));
+  const pick = (photo: BottlePhoto | undefined): BottleHero => (photo ? { kind: "photo", photo: copyPhoto(photo) } : null);
+  const first = pick(shown.find((photo) => placed.has(refKey(photo.ref))));
+  if (first) return first;
+  const own = pick(shown.find((photo) => photo.ref.kind === "own"));
+  if (own) return own;
+  if (vintage && (vintage.thumbPath ?? vintage.filePath) !== null) return { kind: "vintage", vintage: { ...vintage } };
+  return pick(shown[0]);
+}
+
 export function moveFirst(shown: readonly BottlePhoto[], ref: PhotoRef): BottlePhoto[] {
   const key = refKey(ref);
   const target = shown.find((photo) => refKey(photo.ref) === key);

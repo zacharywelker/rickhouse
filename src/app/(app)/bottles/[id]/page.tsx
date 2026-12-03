@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Polaroid } from "@/components/ui/polaroid";
 import { BottleImages } from "@/components/expressions/bottle-images";
 import { bottlePhotosFor } from "@/lib/bottles/photo-layout-store";
+import { refKey } from "@/lib/bottles/photo-layout";
 import { BottleGroups } from "@/components/bottles/bottle-groups";
 import { BottleStamps, StampDesignations, type StampSpec } from "@/components/bottles/bottle-stamp";
 import { DeleteBottleButton } from "@/components/bottles/delete-bottle-button";
@@ -94,12 +95,13 @@ export default async function BottlePage({
     (release.ageYears !== null || release.ageMonths !== null || release.ageDays !== null || release.ageStatement !== null);
   const ageSource = releaseHasAge ? release : row.expression;
 
-  // The first photo in the bottle's order is its hero (its own photos, then its label's, unless the person chose another order). With
-  // none shown, the vintage's photo stands in; a label photo hidden for this bottle never does.
+  // The hero is what the bottle's card shows: a photo the person placed, else its own photos, then its vintage's, then its label's.
+  // A label photo hidden for this bottle is never the hero.
   const shownPhotos = photoLayout?.shown ?? [];
   const hiddenPhotos = photoLayout?.hidden ?? [];
-  const firstShown = shownPhotos[0] ?? null;
-  const hero = firstShown ?? (release?.photoPath ? { filePath: release.photoPath } : null);
+  const heroPick = photoLayout?.hero ?? null;
+  const heroFile = heroPick === null ? null : heroPick.kind === "photo" ? heroPick.photo.filePath : heroPick.vintage.filePath ?? heroPick.vintage.thumbPath;
+  const hero = heroFile === null ? null : { filePath: heroFile };
   const e = row.expression;
   const b = row.bottle;
   const group = row.category.fieldGroup;
@@ -234,6 +236,7 @@ export default async function BottlePage({
             bottleId={bottleId}
             shown={shownPhotos}
             hidden={hiddenPhotos}
+            heroKey={heroPick?.kind === "photo" ? refKey(heroPick.photo.ref) : null}
             initialError={photos === "failed" ? "The bottle saved, but its photos didn't upload. Add them again here." : null}
           />
         </div>

@@ -7,6 +7,7 @@ import {
   moveFirst,
   moveTo,
   orderBottlePhotos,
+  pickHero,
   refKey,
   toLayout,
   unhide,
@@ -187,5 +188,45 @@ describe("photo layout", () => {
     expect({ ownInput, labelInput, layout }).toEqual(snapshot);
     expect(shown).toEqual(shownSnapshot);
     expect(hidden).toEqual(hiddenSnapshot);
+  });
+});
+
+describe("pickHero", () => {
+  const own = (id: number, over: Partial<OwnPhoto> = {}): OwnPhoto => ({ id, filePath: `o${id}.jpg`, thumbPath: `to${id}.jpg`, isCutout: null, isPrimary: false, sortOrder: id, caption: null, photoKind: "life", ...over });
+  const lab = (id: number, over: Partial<LabelPhotoItem> = {}): LabelPhotoItem => ({ id, filePath: `l${id}.jpg`, thumbPath: `tl${id}.jpg`, isCutout: null, isHero: false, sortOrder: id, caption: null, ...over });
+  const vintage = { filePath: "v.jpg", thumbPath: "tv.jpg", isCutout: true };
+  const heroKey = (hero: ReturnType<typeof pickHero>) => (hero === null ? null : hero.kind === "photo" ? refKey(hero.photo.ref) : "vintage");
+
+  it("with no layout the bottle's own photo comes before its vintage's, and its vintage's before its label's", () => {
+    const withOwn = orderBottlePhotos([own(1)], [lab(1, { isHero: true })], []);
+    expect(heroKey(pickHero(withOwn.shown, [], vintage))).toBe("own:1");
+    const noOwn = orderBottlePhotos([], [lab(1, { isHero: true })], []);
+    expect(heroKey(pickHero(noOwn.shown, [], vintage))).toBe("vintage");
+    expect(heroKey(pickHero(noOwn.shown, [], null))).toBe("label:1");
+  });
+
+  it("a photo the person placed beats the vintage and the bottle's other photos", () => {
+    const layout = [{ ref: { kind: "label" as const, id: 2 }, position: 0, hidden: false }];
+    const { shown } = orderBottlePhotos([own(1)], [lab(1, { isHero: true }), lab(2)], layout);
+    expect(heroKey(pickHero(shown, layout, vintage))).toBe("label:2");
+  });
+
+  it("a hidden label photo is never the hero, and with nothing else the vintage is", () => {
+    const layout = [{ ref: { kind: "label" as const, id: 1 }, position: 0, hidden: true }];
+    const { shown } = orderBottlePhotos([], [lab(1, { isHero: true })], layout);
+    expect(shown).toEqual([]);
+    expect(heroKey(pickHero(shown, layout, vintage))).toBe("vintage");
+    expect(pickHero(shown, layout, null)).toBeNull();
+  });
+
+  it("a vintage with no photo is ignored", () => {
+    const { shown } = orderBottlePhotos([], [lab(1)], []);
+    expect(heroKey(pickHero(shown, [], { filePath: null, thumbPath: null, isCutout: null }))).toBe("label:1");
+  });
+
+  it("a placed own photo that is not first in the list still beats the vintage, and unplaced photos follow the default order", () => {
+    const layout = [{ ref: { kind: "own" as const, id: 2 }, position: 0, hidden: false }];
+    const { shown } = orderBottlePhotos([own(1, { isPrimary: true }), own(2)], [], layout);
+    expect(heroKey(pickHero(shown, layout, vintage))).toBe("own:2");
   });
 });

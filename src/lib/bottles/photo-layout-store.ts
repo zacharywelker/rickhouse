@@ -1,8 +1,8 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { bottleImages, bottlePhotoLayout, bottles, expressionPhotos } from "@/db/schema";
-import { orderBottlePhotos, refKey, type BottlePhoto, type LabelPhotoItem, type LayoutRow, type OwnPhoto, type PhotoRef } from "./photo-layout";
+import { bottleImages, bottlePhotoLayout, bottles, expressionPhotos, expressionReleases } from "@/db/schema";
+import { orderBottlePhotos, pickHero, refKey, type BottleHero, type BottlePhoto, type LabelPhotoItem, type LayoutRow, type OwnPhoto, type PhotoRef, type VintagePhoto } from "./photo-layout";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -40,16 +40,29 @@ async function loadPhotos(tx: Tx | typeof db, bottleId: number, expressionId: nu
   return { ownPhotos, labelPhotos, layoutRows };
 }
 
-/** The photos of the owner's bottle in its order, and the label photos it hides. Null: not the owner's bottle. */
-export async function bottlePhotosFor(bottleId: number, ownerId: number): Promise<{ shown: BottlePhoto[]; hidden: BottlePhoto[] } | null> {
+/**
+ * The photos of the owner's bottle in its order, the label photos it hides, and its hero (what its card shows: that can be its
+ * vintage's photo, which is not in the list). Null: not the owner's bottle.
+ */
+export async function bottlePhotosFor(bottleId: number, ownerId: number): Promise<{ shown: BottlePhoto[]; hidden: BottlePhoto[]; hero: BottleHero } | null> {
   const [bottle] = await db
-    .select({ expressionId: bottles.expressionId })
+    .select({ expressionId: bottles.expressionId, releaseId: bottles.releaseId })
     .from(bottles)
     .where(and(eq(bottles.id, bottleId), eq(bottles.ownerId, ownerId)))
     .limit(1);
   if (!bottle) return null;
-  const { ownPhotos, labelPhotos, layoutRows } = await loadPhotos(db, bottleId, bottle.expressionId);
-  return orderBottlePhotos(ownPhotos, labelPhotos, layoutRows);
+  const [{ ownPhotos, labelPhotos, layoutRows }, vintageRows] = await Promise.all([
+    loadPhotos(db, bottleId, bottle.expressionId),
+    bottle.releaseId === null
+      ? Promise.resolve([])
+      : db
+          .select({ filePath: expressionReleases.photoPath, thumbPath: expressionReleases.photoThumbPath, isCutout: expressionReleases.photoIsCutout })
+          .from(expressionReleases)
+          .where(and(eq(expressionReleases.id, bottle.releaseId), eq(expressionReleases.expressionId, bottle.expressionId))),
+  ]);
+  const vintage: VintagePhoto | null = vintageRows[0] ?? null;
+  const ordered = orderBottlePhotos(ownPhotos, labelPhotos, layoutRows);
+  return { ...ordered, hero: pickHero(ordered.shown, layoutRows, vintage) };
 }
 
 /**
