@@ -61,10 +61,10 @@ describe("what a new row hands to the form", () => {
   });
   it("names typed bottle state cells the creation form cannot carry", () => {
     const prefill = expandPrefill(newRow(), {
-      isOpen: "true", fillPct: "50", dateOpened: "2026-01-01", dateKilled: "2026-02-01", isFavorite: "true", pricePaid: "45",
+      isOpen: "true", fillPct: "50", dateOpened: "2026-01-01", isFavorite: "true", pricePaid: "45",
     }, undefined, BOTH);
     expect(prefill.bottle).toEqual({ pricePaid: "45" });
-    expect(prefill.dropped).toEqual(["Opened", "Fill", "Date Opened", "Date Killed", "Favorite"]);
+    expect(prefill.dropped).toEqual(["Opened", "Fill", "Date Opened", "Favorite"]);
   });
   it.each(["singleBarrel", "privateSelection"])("routes typed proof and age to the bottle when %s is marked", (column) => {
     const prefill = expandPrefill(newRow(), { proof: "101", ageYears: "8", sizeMl: "700", [column]: "true" }, undefined, BOTH);

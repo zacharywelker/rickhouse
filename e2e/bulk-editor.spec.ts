@@ -1380,9 +1380,9 @@ test("a level opens the bottle, a status the bottle contradicts is refused with 
   await page.keyboard.press("Escape");
 });
 
-test("Opened is ticked with Space, Favorite likewise, and a date killed before it was opened is refused", async ({ page }) => {
-  await showColumns(page, "Opened", "Favorite", "Date Opened", "Date Killed");
-  const [opened, fav, dateOpened, dateKilled] = [await col(page, "Opened"), await col(page, "Favorite"), await col(page, "Date Opened"), await col(page, "Date Killed")];
+test("Opened is ticked with Space, Favorite likewise, and the sheet has no Date Killed column", async ({ page }) => {
+  await showColumns(page, "Opened", "Favorite", "Date Opened");
+  const [opened, fav, dateOpened] = [await col(page, "Opened"), await col(page, "Favorite"), await col(page, "Date Opened")];
   const row = 6;
   await cell(page, row, fav).click();
   await page.keyboard.press("Space");
@@ -1395,15 +1395,12 @@ test("Opened is ticked with Space, Favorite likewise, and a date killed before i
   await expect(cell(page, row, opened)).toHaveText("Yes");
   await expect(cell(page, row, dateOpened)).not.toHaveText("—"); // stamped
 
-  await cell(page, row, dateOpened).click();
-  await page.keyboard.press("Enter");
-  await page.keyboard.type("03012026");
-  await page.keyboard.press("Enter");
-  await cell(page, row, dateKilled).click();
-  await page.keyboard.press("Enter");
-  await page.keyboard.type("02012026");
-  await page.keyboard.press("Enter");
-  await expect(page.getByText(/Killed before it was opened/).first()).toBeVisible();
+  // The sheet lists open and unopened bottles only, so there is no killed date to set: neither a column nor a Fields entry.
+  expect((await sheet(page).locator("thead tr:last-child th").allTextContents()).map((t) => t.trim())).not.toContain("Date Killed");
+  await fieldsButton(page).click();
+  await expect(page.getByRole("checkbox", { name: "Date Opened", exact: true })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Date Killed", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 });
 
 // ---------------------------------------------------------------------------
