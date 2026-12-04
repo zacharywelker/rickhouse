@@ -164,3 +164,48 @@ test("another pointer's release does not end a drag", async ({ page }) => {
   await page.mouse.up();
   await expect(dropLine(page)).toHaveCount(0);
 });
+
+/** A gesture made of synthetic pointer events, for the paths a real mouse cannot take (a browser that cancels, a window that loses focus). */
+async function press(page: Page, id: string) {
+  await header(page, id).evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1, isPrimary: true, clientX: r.left + r.width / 2, clientY: r.top + 10 }));
+  });
+}
+const moveTo = (page: Page, x: number) => page.evaluate((x) => window.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, isPrimary: true, clientX: x, clientY: 200 })), x);
+
+test("after a drag is cancelled by the browser or a lost focus, the next click on a header is not swallowed", async ({ page }) => {
+  const proof = await centre(page, "proof");
+  await press(page, "abv");
+  await moveTo(page, proof.left + 20);
+  await moveTo(page, proof.left + 6);
+  await expect(dropLine(page)).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("blur"))); // focus lost: no pointerup will ever come for this press
+  await expect(dropLine(page)).toHaveCount(0);
+  await header(page, "proof").getByRole("button").click();
+  await expect(header(page, "proof")).toHaveAttribute("aria-sort", "ascending");
+});
+
+test("losing focus before the pointer has moved 5px ends the gesture: no phantom drag afterwards", async ({ page }) => {
+  const before = await order(page);
+  const abv = await centre(page, "abv");
+  await press(page, "abv");
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await moveTo(page, abv.x + 60);
+  await expect(dropLine(page)).toHaveCount(0);
+  expect(await order(page)).toEqual(before);
+});
+
+test("scrolled sideways, an unpinned header dragged onto the pinned area still takes the first unpinned slot", async ({ page }) => {
+  await pinThrough(page, ["proof"]);
+  await sheet(page).evaluate((table) => ((table.closest(".overflow-x-auto") as HTMLElement).scrollLeft = 420));
+  const proof = await centre(page, "proof");
+  const frozenRight = proof.right;
+  // Any unpinned header that is on screen beyond the frozen area.
+  const id = await sheet(page).locator("thead th[data-col]").evaluateAll((cells, edge) => {
+    const found = cells.find((c) => c.getBoundingClientRect().left > edge + 20 && (c as HTMLElement).dataset.col !== "proof" && !(c as HTMLElement).dataset.col!.startsWith("age")); // not a linked unit
+    return (found as HTMLElement).dataset.col!;
+  }, frozenRight);
+  await drag(page, id, proof.left + 10);
+  expect((await order(page)).slice(0, 4)).toEqual(["brand", "name", "proof", id]);
+});

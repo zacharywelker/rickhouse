@@ -50,7 +50,8 @@ export function startColumnDrag(
     const spans = o.spansFor();
     from = spans.findIndex((s) => s.unit === o.unit);
     if (from < 0) return;
-    slot = dropSlot(x, spans, from);
+    // Over the frozen columns an unpinned drag takes the first unpinned slot, whatever has been scrolled under them.
+    slot = !o.held && x < o.frozenRight() ? 0 : dropSlot(x, spans, from);
     // Before the unit now at the slot when moving left, after it when moving right, at the unit's own left edge when it stays.
     const lineX = slot < from ? spans[slot]!.left : slot > from ? spans[slot]!.right : spans[from]!.left;
     const frame_ = o.box.getBoundingClientRect();
@@ -83,30 +84,45 @@ export function startColumnDrag(
       live = true;
       document.body.style.userSelect = "none";
       window.addEventListener("click", swallow, true);
-      // Escape and blur only matter, and only take the key, once a drag is under way.
+      // Escape only matters, and only takes the key, once a drag is under way.
       window.addEventListener("keydown", key, true);
-      window.addEventListener("blur", cancel);
       frame = requestAnimationFrame(scrollLoop);
     }
     update();
   };
 
-  const finish = (drop: boolean, released: boolean) => {
+  const finish = (drop: boolean, ended: boolean) => {
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
     window.removeEventListener("pointercancel", cancel);
     window.removeEventListener("keydown", key, true);
-    window.removeEventListener("blur", cancel);
+    window.removeEventListener("blur", blurred);
     running = false;
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
     if (live) {
       document.body.style.userSelect = savedSelect;
       // The click that follows a release is the drag's, not a press on the header; a click later than this is the person's.
-      // After Escape or a cancel the pointer may still be down: its release, whenever it comes, is still the drag's.
+      // After Escape or a lost focus the pointer may still be down: its release is still the drag's, but if its release goes to
+      // another window no click ever comes, so the person's next press ends the suppression too.
       const lift = () => setTimeout(() => window.removeEventListener("click", swallow, true), 50);
-      if (released) lift();
-      else window.addEventListener("pointerup", lift, { capture: true, once: true });
+      if (ended) lift();
+      else {
+        const stop = () => {
+          window.removeEventListener("pointerup", release, true);
+          window.removeEventListener("pointerdown", press, true);
+        };
+        const release = () => {
+          stop();
+          lift();
+        };
+        const press = () => {
+          stop();
+          window.removeEventListener("click", swallow, true);
+        };
+        window.addEventListener("pointerup", release, true);
+        window.addEventListener("pointerdown", press, true);
+      }
       o.onLive(null);
       if (drop && from >= 0 && slot !== from) o.onDrop(o.unit, slot);
     }
@@ -115,10 +131,11 @@ export function startColumnDrag(
   const up = (event: PointerEvent) => {
     if (event.pointerId === start.pointerId) finish(true, true);
   };
-  const cancel = (event?: Event) => {
-    if (event instanceof PointerEvent && event.pointerId !== start.pointerId) return;
-    finish(false, false);
+  // The browser took the pointer (no release will follow, so no click), or the window lost focus (the release may never reach us).
+  const cancel = (event: PointerEvent) => {
+    if (event.pointerId === start.pointerId) finish(false, true);
   };
+  const blurred = () => finish(false, false);
   const key = (event: KeyboardEvent) => {
     if (event.key !== "Escape") return;
     event.stopPropagation();
@@ -128,4 +145,5 @@ export function startColumnDrag(
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", up);
   window.addEventListener("pointercancel", cancel);
+  window.addEventListener("blur", blurred);
 }
