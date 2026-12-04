@@ -10,7 +10,8 @@ import { GridCell } from "@/components/bulk/grid-cell";
 import { useColumnWidths } from "@/components/bulk/use-column-widths";
 import { useHiddenColumns } from "@/components/bulk/use-hidden-columns";
 import { useColumnLayout } from "@/components/bulk/use-column-layout";
-import { arrange as arrangeColumns, PINNED_DEFAULT_WIDTH, pinnedWidth } from "@/lib/bulk-editor/layout";
+import { arrange as arrangeColumns, moveUnit, PINNED_DEFAULT_WIDTH, pinnedWidth, pinProblem, pinUnit, resetLayout, unitOf, unpinAll, unpinUnit } from "@/lib/bulk-editor/layout";
+import { columnMenuItems } from "@/lib/bulk-editor/column-menu";
 import { clampWidth } from "@/lib/bulk-editor/widths";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -71,6 +72,7 @@ import { FindBar } from "./find-bar";
 import { RailContent } from "./rail-panel";
 import { DeleteBar, DeleteDialog } from "./delete-bar";
 import { RowMenuContent } from "./row-menu";
+import { ColumnMenuContent } from "./column-menu";
 import type { ComboData, Editing, Finish } from "./types";
 import { EditNote } from "./edit-note";
 import { Notices, type Notice } from "./notices";
@@ -673,6 +675,8 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
   const [deletedKeys, setDeletedKeys] = React.useState<ReadonlySet<string>>(new Set());
   /** The row the right-click menu was opened on (by key, since the row can change or go while it is open), and a delete it has asked about. */
   const [menuRowKey, setMenuRowKey] = React.useState<string | null>(null);
+  /** The column whose header was right-clicked, for its menu. */
+  const [menuColId, setMenuColId] = React.useState<string | null>(null);
   const [deleteAsk, setDeleteAsk] = React.useState<DeleteIds | null>(null);
   const askedDelete = React.useRef(false);
   const toggleSelected = React.useCallback((key: string) => setSelected((prev) => { const next = new Set(prev); if (!next.delete(key)) next.add(key); return next; }), []);
@@ -1252,6 +1256,18 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
       event.preventDefault();
       const row = rows[pos.row];
       if (row) openPage(row);
+      return;
+    }
+
+    // Alt+F10 opens the menu of the column the cursor is in, for people with no mouse (the header's menu is otherwise a right-click).
+    if (key === "F10" && event.altKey && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      const id = columns[pos.col]?.id;
+      const head = id ? sheetRef.current?.querySelector<HTMLElement>(`#bulk-editor-col-${CSS.escape(id)}`) : null;
+      if (head) {
+        const at = head.getBoundingClientRect();
+        head.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: at.left + 8, clientY: at.bottom }));
+      }
       return;
     }
 
@@ -2085,6 +2101,34 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
       if (row?.draft) discardDraft(row.key);
     },
   };
+  // The column header's menu: pins and moves go through the layout rules, on the columns the sheet could show (not only the ones held now).
+  const menuColumn = menuColId === null ? undefined : columns.find((c) => c.id === menuColId);
+  const menuUnit = menuColumn ? unitOf(menuColumn) : "";
+  const columnItems = menuColumn
+    ? columnMenuItems(menuColumn, layout, {
+        problem: pinProblem(shownColumns, layout, menuUnit, pinBudget, (c) => pinnedWidth(c, widths)),
+        canMoveLeft: moveUnit(layout, shownColumns, menuUnit, -1) !== layout,
+        canMoveRight: moveUnit(layout, shownColumns, menuUnit, 1) !== layout,
+      })
+    : [];
+  const columnHandlers = {
+    pin: () => setLayout(pinUnit(layout, shownColumns, menuUnit)),
+    unpin: () => setLayout(unpinUnit(layout, menuUnit)),
+    moveLeft: () => setLayout(moveUnit(layout, shownColumns, menuUnit, -1)),
+    moveRight: () => setLayout(moveUnit(layout, shownColumns, menuUnit, 1)),
+    unpinAll: () => setLayout(unpinAll(layout)),
+    reset: () => setLayout(resetLayout(layout)),
+  };
+  function onHeaderContextMenu(event: React.MouseEvent<HTMLTableSectionElement>) {
+    const id = (event.target as HTMLElement).closest<HTMLElement>("th[data-col]")?.dataset.col;
+    const column = columns.find((c) => c.id === id);
+    // Brand, Label and the captions have no column menu, and the browser's own is not wanted on a header either.
+    if (!column || column.identity) {
+      event.preventDefault();
+      return;
+    }
+    setMenuColId(column.id);
+  }
   // A new row being expanded: held back from saving while its popup is open, and let go (or replaced by what the popup made) when it is over.
   const pathname = usePathname();
   const heldRef = React.useRef<{ key: string; token: string } | null>(null);
@@ -2254,7 +2298,9 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
         {/* From md up the sheet scrolls inside a box that fits the window, so the headers stay put and the keyboard's scroll-into-view keeps the active cell clear of them, of the frozen columns and, while the Details pane floats over the sheet, of the pane. The pane takes no room from the sheet, so no column is resized: room to scroll the last column clear of it is the table's right margin, and the scroll padding keeps arrowed-to cells out from under it. */}
         <div ref={bodyRef} data-rail={railChoice ?? "auto"} data-bar={ticked.length > 0 ? "on" : "off"} className="group/body relative flex min-h-0 flex-1 flex-col md:[&>.overflow-x-auto]:min-h-0 md:[&>.overflow-x-auto]:flex-1 md:[&>.overflow-x-auto]:overflow-y-auto md:[&>.overflow-x-auto]:scroll-pl-[var(--frozen-w)] md:[&>.overflow-x-auto]:scroll-pt-16 md:data-[rail=open]:[&>.overflow-x-auto>table]:mr-[19.5rem] md:data-[rail=open]:[&>.overflow-x-auto]:scroll-pr-[19.5rem] xl:data-[rail=auto]:[&>.overflow-x-auto>table]:mr-[19.5rem] xl:data-[rail=auto]:[&>.overflow-x-auto]:scroll-pr-[19.5rem] md:data-[bar=on]:[&>.overflow-x-auto]:pb-20 md:data-[bar=on]:[&>.overflow-x-auto]:scroll-pb-20">
       <Table role="grid" aria-label="Bulk editor" aria-rowcount={rows.length + 1} className="border-separate border-spacing-0 whitespace-nowrap tabular-nums">
-        <TableHeader>
+        <ContextMenu onOpenChange={(open) => { if (!open) setMenuColId(null); }}>
+        <ContextMenuTrigger asChild>
+        <TableHeader onContextMenu={onHeaderContextMenu}>
           <TableRow className="border-b-0 hover:bg-transparent">
             <TableHead colSpan={frozenCount} className="sticky top-0 z-30 h-7 bg-card text-[11px] tracking-wider md:left-0" style={{ minWidth: `calc(${IDENTITY_WIDTH})` }}>
               Label
@@ -2307,6 +2353,7 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
                 <TableHead
                   key={column.id}
                   id={`bulk-editor-col-${column.id}`}
+                  data-col={column.id}
                   scope="col"
                   {...(column.short ? { title: column.label, "aria-label": column.label } : {})}
                   aria-sort={activeSort?.column === column.id ? (activeSort.desc ? "descending" : "ascending") : undefined}
@@ -2354,6 +2401,9 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
             })}
           </TableRow>
         </TableHeader>
+        </ContextMenuTrigger>
+        <ColumnMenuContent items={columnItems} handlers={columnHandlers} onCloseAutoFocus={menuCloseFocus} />
+        </ContextMenu>
         {/* The row is forgotten when the menu closes, so a menu can never open on an earlier row's items. */}
         <ContextMenu onOpenChange={(open) => { if (!open) setMenuRowKey(null); }}>
           {/* While a cell editor is open the browser's own menu stays, so Paste is there. */}

@@ -124,3 +124,115 @@ test("with no saved layout nothing is pinned: only Brand and Label are held", as
   expect(proof.x).toBeLessThan(label.x + label.width); // scrolled out from under Label, not held after it
   expect(await header(page, "proof").count()).toBe(1);
 });
+
+/* The header's right-click menu. */
+
+const menu = (page: Page) => page.getByRole("menu");
+const menuItem = (page: Page, name: string) => menu(page).getByRole("menuitem", { name, exact: true });
+async function choose(page: Page, columnId: string, item: string) {
+  await header(page, columnId).click({ button: "right" });
+  await expect(menu(page)).toBeVisible();
+  await menuItem(page, item).click();
+  await expect(menu(page)).toHaveCount(0);
+}
+const savedPins = (page: Page, view = "both") => page.evaluate((key) => JSON.parse(window.localStorage.getItem(`bulk-editor:layout:${key}`) ?? "null")?.pinned ?? [], view);
+const headerOrder = (page: Page) => sheet(page).locator("thead th[data-col]").evaluateAll((cells) => cells.map((cell) => (cell as HTMLElement).dataset.col!));
+
+test("Pin column from a header's menu holds it after Label, the menu then offers Unpin, and a reload keeps it", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await header(page, "proof").click({ button: "right" });
+  await expect(menu(page).getByRole("menuitem").first()).toHaveText("Pin column");
+  await menuItem(page, "Pin column").click();
+  await expect(pinnedCaption(page)).toBeVisible();
+  const label = await box(page, "#bulk-editor-col-name");
+  const proof = await box(page, "#bulk-editor-col-proof");
+  expect(Math.abs(proof.x - (label.x + label.width))).toBeLessThan(1.5);
+
+  await header(page, "proof").click({ button: "right" });
+  await expect(menu(page).getByRole("menuitem").first()).toHaveText("Unpin column");
+  await page.keyboard.press("Escape");
+
+  await page.reload();
+  await expect(pinnedCaption(page)).toBeVisible();
+  expect(await savedPins(page)).toEqual(["proof"]);
+});
+
+test("Unpin column releases it", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await pinThrough(page, ["proof"]);
+  await choose(page, "proof", "Unpin column");
+  await expect(pinnedCaption(page)).toHaveCount(0);
+  expect(await savedPins(page)).toEqual([]);
+});
+
+test("a pin that would take more than half the sheet is dimmed with the reason", async ({ page }) => {
+  await page.setViewportSize({ width: 864, height: 900 });
+  await pinThrough(page, ["proof"]);
+  await header(page, "abv").click({ button: "right" });
+  const pin = menuItem(page, "Pin column");
+  await expect(pin).toHaveAttribute("aria-disabled", "true");
+  await expect(pin).toHaveAttribute("title", "Pinned columns can use at most half the sheet");
+});
+
+test("pins belong to a view: pinned in Both, not in Labels only", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await choose(page, "proof", "Pin column");
+  await expect(pinnedCaption(page)).toBeVisible();
+  await page.getByRole("group", { name: "What the sheet shows" }).getByRole("button", { name: "Bottles", exact: true }).click(); // Bottles off: Labels only
+  await expect(pinnedCaption(page)).toHaveCount(0);
+  expect(await savedPins(page, "labels")).toEqual([]);
+  await page.getByRole("group", { name: "What the sheet shows" }).getByRole("button", { name: "Bottles", exact: true }).click(); // and back to both
+  await expect(pinnedCaption(page)).toBeVisible();
+});
+
+test("a pinned column hidden in Fields comes back still pinned", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await pinThrough(page, ["proof"]);
+  await page.getByRole("button", { name: /^Fields/ }).click();
+  await page.getByLabel("Proof", { exact: true }).uncheck();
+  await page.keyboard.press("Escape");
+  await expect(header(page, "proof")).toHaveCount(0);
+  await expect(pinnedCaption(page)).toHaveCount(0);
+  await page.getByRole("button", { name: /^Fields/ }).click();
+  const proofBox = page.getByLabel("Proof", { exact: true });
+  await proofBox.focus();
+  await page.keyboard.press("Space");
+  await expect(proofBox).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(pinnedCaption(page)).toBeVisible();
+  expect(await savedPins(page)).toEqual(["proof"]);
+});
+
+test("Unpin all columns and Reset column order", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await pinThrough(page, ["proof", "abv"]);
+  await choose(page, "abv", "Unpin all columns");
+  await expect(pinnedCaption(page)).toHaveCount(0);
+
+  const before = await headerOrder(page);
+  await choose(page, "abv", "Move left");
+  const moved = await headerOrder(page);
+  expect(moved).not.toEqual(before);
+  expect(moved.indexOf("abv")).toBe(before.indexOf("abv") - 1);
+  await choose(page, "abv", "Reset column order");
+  expect(await headerOrder(page)).toEqual(before);
+});
+
+test("Alt+F10 on a cell opens the menu for its column", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  const index = await col(page, "Proof");
+  await sheet(page).locator(`td[data-r="0"][data-c="${index}"]`).click();
+  await page.keyboard.press("Alt+F10");
+  await expect(menu(page)).toBeVisible();
+  await expect(menu(page).getByRole("menuitem").first()).toHaveText("Pin column");
+  await page.keyboard.press("Enter");
+  await expect(pinnedCaption(page)).toBeVisible();
+});
+
+test("Brand and Label have no column menu", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await header(page, "brand").click({ button: "right", position: { x: 80, y: 8 } });
+  await expect(menu(page)).toHaveCount(0);
+  await header(page, "name").click({ button: "right" });
+  await expect(menu(page)).toHaveCount(0);
+});
