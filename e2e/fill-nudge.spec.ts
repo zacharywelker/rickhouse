@@ -61,6 +61,8 @@ test("dragging the dial from the prompt does not shift it under the pointer, and
   await expect(page.getByText(PROMPT)).toBeVisible();
 
   const gauge = page.getByRole("slider", { name: "Fill level" });
+  // Saving the note leaves the page scrolled to the notes, with the dial above the fold: bring it into view before aiming the mouse at it.
+  await gauge.scrollIntoViewIfNeeded();
   const box = (await gauge.boundingBox())!;
   const at = (fx: number, fy: number) => [box.x + box.width * fx, box.y + box.height * fy] as const;
 

@@ -24,7 +24,8 @@ async function pick(page: Page, comboboxLabel: string, search: string) {
 
 async function addGrape(page: Page, name: string) {
   await page.getByLabel("Add distillate").fill(name);
-  await page.getByRole("button", { name: "Add", exact: true }).click();
+  // The Add beside this input: with TTB lookup off the form has a second Add (paste a TTB ID), so a bare "Add" is ambiguous.
+  await page.getByLabel("Add distillate").locator("xpath=ancestor::*[.//button[normalize-space()='Add']][1]").getByRole("button", { name: "Add", exact: true }).click();
 }
 
 test("a Cognac's grapes have a share, a note when they do not add up, and show on the label's page", async ({ page }) => {

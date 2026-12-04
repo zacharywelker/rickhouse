@@ -248,11 +248,11 @@ test("the label suggests matching recipes and distilleries and carries the brand
   await page.getByRole("option", { name: /Create with details Pursuit Spirits Distillery/ }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("combobox", { name: "Company" })).toContainText("Pursuit Spirits");
-  await expect(dialog.getByLabel("Scotch Region")).toBeHidden();
-  await expect(dialog.getByLabel("DSP Number")).toBeVisible();
+  await expect(dialog.getByLabel("Region", { exact: true })).toBeHidden();
+  await expect(dialog.getByLabel("DSP", { exact: true })).toBeVisible();
   await dialog.getByLabel("Country", { exact: true }).fill("Scotland");
-  await expect(dialog.getByLabel("Scotch Region")).toBeVisible();
-  await expect(dialog.getByLabel("DSP Number")).toBeHidden();
+  await expect(dialog.getByLabel("Region", { exact: true })).toBeVisible();
+  await expect(dialog.getByLabel("DSP", { exact: true })).toBeHidden();
 });
 
 test("the switch in Configuration makes Add bottle search-first", async ({ page }) => {
