@@ -395,3 +395,15 @@ test("a new photo placed after a label photo made the hero keeps that order on t
   expect(rows[1]?.bottle_image_id).not.toBeNull();
   expect(await cardOf(bottle)).toBe(`bottles/thumbs/${label.files[1]}`);
 });
+
+test("an upload answered with a page instead of JSON still saves the bottle and says its photos failed", async ({ page }) => {
+  const name = `Slot not json ${stamp()}`;
+  await labelWithGallery(name, 0);
+  // What a body-size rejection or a gateway error looks like: HTML, not the route's JSON.
+  await page.route("**/api/bottles/*/images", (route) => route.fulfill({ status: 413, contentType: "text/html", body: "<html><body>Request Entity Too Large</body></html>" }));
+  await chooseLabel(page, name);
+  await paste(page, { image: true });
+  await page.getByRole("button", { name: "Save bottle", exact: true }).click();
+  await expect(page).toHaveURL(/\/bottles\/\d+\?photos=failed$/, { timeout: 20_000 });
+});
+

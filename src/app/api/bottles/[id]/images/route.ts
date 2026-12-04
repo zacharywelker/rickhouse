@@ -48,6 +48,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   // The staged photos this save holds (see claimStaged): given back if the save fails, so it can be tried again.
   const claims: Claim[] = [];
+  // The ids of the photos stored, in the order they were sent, for the Add page to place them in the bottle's order. A save that
+  // fails part way still says which were stored (and an error that stored nothing says nothing extra).
+  const imageIds: number[] = [];
   try {
     // Checked before any file is written, so a stranger's bottle id stores nothing.
     const [owned] = await db
@@ -89,8 +92,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
 
     let last: { thumb: string; imageId: number } | null = null;
-    // The ids of the photos stored, in the order they were sent, for the Add page to place them in the bottle's order.
-    const imageIds: number[] = [];
     let labelCopyThumb: string | undefined;
     for (const { store, release } of sources) {
       const stored = await store();
@@ -127,7 +128,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   } catch (error: unknown) {
     // Whatever was not stored is given back (one already done is gone, and giving it back is a no-op).
     await Promise.all(claims.map((claim) => claim.release()));
-    if (error instanceof ImageError) return NextResponse.json({ ok: false, error: error.message });
-    return NextResponse.json(mapDbError(error, { singular: "Image" }));
+    // Said only when some were stored (a failure part way), so every other error reads as it always did.
+    const stored = imageIds.length > 0 ? { imageIds } : {};
+    if (error instanceof ImageError) return NextResponse.json({ ok: false, error: error.message, ...stored });
+    return NextResponse.json({ ...mapDbError(error, { singular: "Image" }), ...stored });
   }
 }

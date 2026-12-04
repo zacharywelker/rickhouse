@@ -373,7 +373,8 @@ export function CatalogBottle({
     const params = new URLSearchParams();
     type Answer = { ok: boolean; imageIds?: number[] };
     const postForAnswer = (url: string, body: FormData): Promise<Answer> =>
-      fetch(url, { method: "POST", body }).then((response) => response.json() as Promise<Answer>, () => ({ ok: false }));
+      // A reply that is not JSON (an HTML size rejection, a gateway error) is a failed upload, not an exception: the bottle is already saved.
+      fetch(url, { method: "POST", body }).then((response) => response.json() as Promise<Answer>).catch((): Answer => ({ ok: false }));
     const post = (url: string, body: FormData) => postForAnswer(url, body).then((answer) => answer.ok);
     /** A photo added on this page, as the form field the route reads: a file or a staged link. A photo the label already has is never sent. */
     const attachPhoto = (body: FormData, field: string, photo: SlotPhoto) => {

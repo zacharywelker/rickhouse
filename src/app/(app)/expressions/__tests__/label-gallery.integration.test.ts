@@ -182,6 +182,24 @@ describe.skipIf(!url)("label photo routes and actions against a real database", 
     expect(await gallery(label)).toHaveLength(0);
   });
 
+  it.each([
+    ["a file that is not an image", "image/jpeg"],
+    ["a file of a type the app does not take", "text/plain"],
+  ])("when a later photo fails (%s) the route still reports the ids of the ones it stored", async (_what, type) => {
+    const label = await mkLabel();
+    const bottle = await fx.mkBottle(owner, label);
+    const form = new FormData();
+    form.append("images", new File([new Uint8Array(await jpeg())], "good.jpg", { type: "image/jpeg" }));
+    form.append("images", new File([new TextEncoder().encode("this is not an image")], "bad.txt", { type }));
+    form.set("bottleOnly", "1");
+    const response = await bottleImagesRoute.POST(new NextRequest(`http://localhost/api/bottles/${bottle}/images`, { method: "POST", body: form }), { params: Promise.resolve({ id: String(bottle) }) });
+    const body = (await response.json()) as { ok: boolean; imageIds?: number[] };
+    expect(body.ok).toBe(false);
+    const rows = await m.sql<{ id: number }>(`SELECT id FROM bottle_images WHERE bottle_id = $1`, bottle);
+    expect(rows).toHaveLength(1);
+    expect(body.imageIds).toEqual([rows[0]!.id]);
+  });
+
   it("serves a non-hero gallery photo to its owner and not to anyone else", async () => {
     const label = await mkLabel();
     await post(label);

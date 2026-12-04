@@ -150,6 +150,16 @@ describe.skipIf(!url)("saving and reading a bottle's photo layout, against a rea
     expect({ layout: await layoutRows(mine.bottle), own: await ownRows(mine.bottle) }).toEqual(before);
   });
 
+  it("a layout that names none of the bottle's own photos leaves their primary and order alone", async () => {
+    const { bottle, l1, o1, o2 } = await setup();
+    const before = await ownRows(bottle);
+    expect(await save(bottle, [label_(l1)], [])).toMatchObject({ ok: true });
+    expect(await ownRows(bottle)).toEqual(before);
+    expect(before.find((row) => row.id === o1)).toMatchObject({ is_primary: true });
+    // The placed label photo is first on the page; the own photos follow it in their own order.
+    expect(keys((await store.bottlePhotosFor(bottle, owner))!.shown).slice(0, 3)).toEqual([`label:${l1}`, `own:${o1}`, `own:${o2}`]);
+  });
+
   it("refuses a repeated photo, or one both shown and hidden", async () => {
     const { bottle, l1, o1 } = await setup();
     expect(await save(bottle, [own_(o1), own_(o1)], [])).toMatchObject({ ok: false });

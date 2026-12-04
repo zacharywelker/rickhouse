@@ -108,8 +108,10 @@ export async function saveBottlePhotoLayout(ownerId: number, bottleId: number, o
     if (rows.length > 0) await tx.insert(bottlePhotoLayout).values(rows);
 
     // The one-primary-per-bottle index means the old primary steps down before the new one is set.
+    // A layout that names none of the bottle's own photos leaves them as they are: it has no order to give them, and clearing the
+    // primary would leave a bottle with photos and no primary.
     const ownOrder = order.flatMap((ref) => (ref.kind === "own" ? [ref.id] : []));
-    await tx.update(bottleImages).set({ isPrimary: false, kind: "life" }).where(eq(bottleImages.bottleId, bottleId));
+    if (ownOrder.length > 0) await tx.update(bottleImages).set({ isPrimary: false, kind: "life" }).where(eq(bottleImages.bottleId, bottleId));
     for (const [index, id] of ownOrder.entries()) {
       await tx
         .update(bottleImages)
