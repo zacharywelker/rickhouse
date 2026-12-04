@@ -2126,16 +2126,16 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
   const columnItems = menuColumn
     ? columnMenuItems(menuColumn, layout, {
         problem: pinProblem(shownColumns, layout, menuUnit, pinBudget, (c) => pinnedWidth(c, widths)),
-        canMoveLeft: moveUnit(layout, shownColumns, menuUnit, -1) !== layout,
-        canMoveRight: moveUnit(layout, shownColumns, menuUnit, 1) !== layout,
+        canMoveLeft: moveUnit(layout, shownColumns, menuUnit, -1, heldIds) !== layout,
+        canMoveRight: moveUnit(layout, shownColumns, menuUnit, 1, heldIds) !== layout,
       })
     : [];
   const applyLayout = (next: Layout) => setLayout(next);
   const columnHandlers = {
     pin: () => applyLayout(pinUnit(layout, shownColumns, menuUnit)),
     unpin: () => applyLayout(unpinUnit(layout, menuUnit)),
-    moveLeft: () => applyLayout(moveUnit(layout, shownColumns, menuUnit, -1)),
-    moveRight: () => applyLayout(moveUnit(layout, shownColumns, menuUnit, 1)),
+    moveLeft: () => applyLayout(moveUnit(layout, shownColumns, menuUnit, -1, heldIds)),
+    moveRight: () => applyLayout(moveUnit(layout, shownColumns, menuUnit, 1, heldIds)),
     unpinAll: () => applyLayout(unpinAll(layout)),
     reset: () => applyLayout(resetLayout(layout)),
   };
@@ -2167,6 +2167,11 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
         return spans;
       },
       frozenRight: () => Math.max(0, ...heads().filter((h) => h.dataset.col === "name" || heldIds.includes(h.dataset.col ?? "")).map((h) => h.getBoundingClientRect().right)),
+      visibleRight: () => {
+        const pane = root.querySelector<HTMLElement>("[data-bulk-editor-panel]")?.getBoundingClientRect();
+        const edge = box.getBoundingClientRect().right;
+        return pane && pane.width > 0 && pane.left < edge ? pane.left : edge;
+      },
       onLive: setDrag,
       onDrop: (dropped, slot) => applyLayout(placeUnit(layout, shownColumns, dropped, slot, heldIds)),
     });
@@ -2387,11 +2392,13 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
                 let span = 1;
                 while (column.band && columns[index + span]?.band === column.band) span += 1;
                 const frozen = frozenProps(column, true, pins);
+                // A caption over the last pinned column carries the pinned area's right edge, as that column's header does.
+                const edge = pins.last !== null && columns.slice(index, index + span).some((c) => c.id === pins.last);
                 return (
                   <TableHead
                     key={column.id}
                     colSpan={span}
-                    className={cn(HEAD_CELL, "h-6 text-center text-[10px] tracking-wider", ruleClass(index, column, columns[index - 1]), frozen.className)}
+                    className={cn(HEAD_CELL, "h-6 text-center text-[10px] tracking-wider", ruleClass(index, column, columns[index - 1]), frozen.className, edge && "md:shadow-[1px_0_0_var(--border),0_1px_0_var(--border)]")}
                     style={{ ...frozen.style, top: 28 }}
                   >
                     {column.band ?? null}

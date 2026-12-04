@@ -108,16 +108,19 @@ export const unpinAll = (layout: Layout): Layout => ({ order: layout.order, pinn
 /** Forget the remembered order; the pins stay. */
 export const resetLayout = (layout: Layout): Layout => ({ order: [], pinned: layout.pinned });
 
-/** Swap a unit with its neighbour in the same area (pinned, or not), skipping units not shown; never crosses between areas. */
-export function moveUnit(layout: Layout, columns: ReadonlyArray<SheetColumn>, unit: string, delta: -1 | 1): Layout {
+/**
+ * Swap a unit with its neighbour in the same area, skipping units not shown; never crosses between areas. `held` is the column
+ * ids `arrange` held (a pinned unit that did not fit is drawn among the unpinned, so it moves among them); left out, every pinned unit counts as held.
+ */
+export function moveUnit(layout: Layout, columns: ReadonlyArray<SheetColumn>, unit: string, delta: -1 | 1, held?: ReadonlyArray<string>): Layout {
   const units = unitsOf(columns);
   if (!units.has(unit)) return layout;
+  const heldUnits = new Set(columns.filter((c) => (held ? held.includes(c.id) : layout.pinned.includes(unitOf(c)))).map(unitOf));
   const order = settled(layout, units);
-  const pinned = layout.pinned.includes(unit);
-  const area = pinned ? layout.pinned : order.filter((u) => !layout.pinned.includes(u));
-  const shown = area.filter((u) => units.has(u));
-  const at = shown.indexOf(unit) + delta;
-  const other = shown[at];
+  const pinned = heldUnits.has(unit);
+  const area = pinned ? layout.pinned : order;
+  const shown = area.filter((u) => units.has(u) && heldUnits.has(u) === pinned);
+  const other = shown[shown.indexOf(unit) + delta];
   if (other === undefined) return layout;
   const swap = (list: string[]): string[] => {
     const next = [...list];
