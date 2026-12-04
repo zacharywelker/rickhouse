@@ -9,6 +9,9 @@ import { ColumnPicker, type PickerGroup } from "@/components/bulk/column-picker"
 import { GridCell } from "@/components/bulk/grid-cell";
 import { useColumnWidths } from "@/components/bulk/use-column-widths";
 import { useHiddenColumns } from "@/components/bulk/use-hidden-columns";
+import { useColumnLayout } from "@/components/bulk/use-column-layout";
+import { arrange as arrangeColumns, moveUnit, PINNED_DEFAULT_WIDTH, placeUnit, type Layout, pinnedWidth, pinProblem, pinUnit, resetLayout, unitOf, unpinAll, unpinUnit } from "@/lib/bulk-editor/layout";
+import { columnMenuItems } from "@/lib/bulk-editor/column-menu";
 import { clampWidth } from "@/lib/bulk-editor/widths";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -69,6 +72,8 @@ import { FindBar } from "./find-bar";
 import { RailContent } from "./rail-panel";
 import { DeleteBar, DeleteDialog } from "./delete-bar";
 import { RowMenuContent } from "./row-menu";
+import { ColumnMenuContent } from "./column-menu";
+import { startColumnDrag, type DragLive, type DragSpan } from "./column-drag";
 import type { ComboData, Editing, Finish } from "./types";
 import { EditNote } from "./edit-note";
 import { Notices, type Notice } from "./notices";
@@ -91,6 +96,27 @@ const RAIL_AUTO_OPEN = "(min-width: 1280px)";
  */
 const FROZEN: Record<string, { left: string; width: string }> = { brand: { left: "0px", width: "var(--cwd-brand)" }, name: { left: "var(--cw-brand, var(--cwd-brand))", width: "var(--cwd-name)" } };
 const FROZEN_DEFAULTS = "[--cwd-brand:156px] [--cwd-name:180px] max-xl:[--cwd-brand:128px] max-xl:[--cwd-name:152px]";
+/** Brand's and Label's widths as the sheet draws them, in CSS: where the pinned columns start. */
+const IDENTITY_WIDTH = "var(--cw-brand, var(--cwd-brand)) + var(--cw-name, var(--cwd-name))";
+
+/**
+ * The columns pinned after Label, held at the left like Brand and Label: each cell's `left` is the width of everything held
+ * before it, as CSS (so a dragged width moves them with no re-render), and the last one carries the right edge.
+ */
+type Pins = { left: Readonly<Record<string, string>>; last: string | null };
+const NO_PINS: Pins = { left: {}, last: null };
+const pinWidthCss = (column: SheetColumn) => `var(${widthVar(column.id)}, ${column.width ?? PINNED_DEFAULT_WIDTH}px)`;
+function pinsFor(columns: ReadonlyArray<SheetColumn>, held: ReadonlyArray<string>): Pins {
+  if (held.length === 0) return NO_PINS;
+  const left: Record<string, string> = {};
+  let offset = IDENTITY_WIDTH;
+  for (const id of held) {
+    const column = columns.find((c) => c.id === id)!;
+    left[id] = `calc(${offset})`;
+    offset += ` + ${pinWidthCss(column)}`;
+  }
+  return { left, last: held[held.length - 1]! };
+}
 
 /**
  * A column's width is a CSS variable on the sheet (`--cw-<id>`), set from the widths a person has dragged. Cells only
@@ -98,8 +124,9 @@ const FROZEN_DEFAULTS = "[--cwd-brand:156px] [--cwd-name:180px] max-xl:[--cwd-br
  * of its own and none dragged (`auto`) sizes to its content.
  */
 const widthVar = (id: string) => `--cw-${id}`;
-function widthStyle(column: SheetColumn): React.CSSProperties {
-  const own = FROZEN[column.id]?.width ?? (column.width === undefined ? undefined : `${column.width}px`);
+function widthStyle(column: SheetColumn, pins: Pins = NO_PINS): React.CSSProperties {
+  // A pinned column has a fixed width (its own, else the default) so the ones after it can be offset by it.
+  const own = FROZEN[column.id]?.width ?? (pins.left[column.id] !== undefined ? `${column.width ?? PINNED_DEFAULT_WIDTH}px` : column.width === undefined ? undefined : `${column.width}px`);
   const v = `var(${widthVar(column.id)}, ${own ?? ""})`;
   return own === undefined
     ? { width: `var(${widthVar(column.id)}, auto)`, minWidth: `var(${widthVar(column.id)}, 0px)`, maxWidth: `var(${widthVar(column.id)}, none)` }
@@ -190,6 +217,29 @@ function useScrollbarInsets(ref: React.RefObject<HTMLElement | null>) {
   }, [ref]);
 }
 
+/**
+ * What the pinned columns may use: half the sheet's width less Brand and Label as drawn. Nothing below `md`, where nothing is
+ * held. Unlimited until it has been measured.
+ */
+function usePinBudget(ref: React.RefObject<HTMLElement | null>, widths: Readonly<Record<string, number>>, needed: boolean) {
+  const [budget, setBudget] = React.useState(Infinity);
+  React.useEffect(() => {
+    const body = ref.current;
+    const box = body?.querySelector<HTMLElement>(":scope > .overflow-x-auto");
+    // Nothing to fit while nothing is pinned and no menu is open, so a sheet with no pins re-renders no more than before.
+    if (!needed || !body || !box) return;
+    const measure = () => {
+      const identity = ["brand", "name"].reduce((sum, id) => sum + (body.querySelector<HTMLElement>(`#bulk-editor-col-${id}`)?.offsetWidth ?? 0), 0);
+      setBudget(window.matchMedia("(min-width: 768px)").matches ? Math.max(0, Math.floor(box.clientWidth / 2 - identity)) : 0);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [ref, needed, widths.brand, widths.name]);
+  return needed ? budget : Infinity;
+}
+
 /** Where the delete bar sits from `md` up: over the bottom of the sheet, to the left of the pane (18rem and its margins) while it is shown, clear of the scrollbars. */
 const DELETE_BAR_OVER =
   "md:absolute md:bottom-[calc(1rem+var(--sbh,0px))] md:left-4 md:group-data-[rail=open]/body:right-[calc(19.5rem+var(--sbw,0px))] md:group-data-[rail=closed]/body:right-[calc(1rem+var(--sbw,0px))] md:group-data-[rail=auto]/body:right-[calc(1rem+var(--sbw,0px))] xl:group-data-[rail=auto]/body:right-[calc(19.5rem+var(--sbw,0px))]";
@@ -236,15 +286,25 @@ function ruleClass(index: number, column: SheetColumn, previous: SheetColumn | u
   return previous && previous.group !== column.group ? "border-l border-l-foreground" : "border-l border-l-border/40";
 }
 
-function frozenProps(column: SheetColumn, header: boolean) {
+function frozenProps(column: SheetColumn, header: boolean, pins: Pins) {
+  const pinned = pins.left[column.id];
+  if (pinned !== undefined) {
+    const last = pins.last === column.id;
+    return {
+      className: header ? cn("md:z-30", last && "md:shadow-[1px_0_0_var(--border),0_1px_0_var(--border)]") : cn("md:sticky md:z-10 md:bg-card md:group-hover:bg-muted", last && "md:shadow-[1px_0_0_var(--border)]"),
+      style: { left: pinned },
+    };
+  }
   const frozen = FROZEN[column.id];
   if (!frozen) return { className: "", style: undefined };
+  // With columns pinned after it, Label's right edge is the last pinned column's.
+  const edge = column.id === "name" && pins.last === null;
   return {
     // Held only where there is room for it: on a phone the two columns would be most of the screen. A frozen header
     // cell is already sticky at the top, and sits above both the other headers and the frozen body cells.
     className: header
-      ? cn("md:z-30", column.id === "name" && "md:shadow-[1px_0_0_var(--border),0_1px_0_var(--border)]")
-      : cn("md:sticky md:z-10 md:bg-card md:group-hover:bg-muted", column.id === "name" && "md:shadow-[1px_0_0_var(--border)]"),
+      ? cn("md:z-30", edge && "md:shadow-[1px_0_0_var(--border),0_1px_0_var(--border)]")
+      : cn("md:sticky md:z-10 md:bg-card md:group-hover:bg-muted", edge && "md:shadow-[1px_0_0_var(--border)]"),
     style: { left: frozen.left },
   };
 }
@@ -374,6 +434,7 @@ type RowProps = {
   row: SheetRow;
   rowIndex: number;
   columns: SheetColumn[];
+  pins: Pins;
   view: SheetView;
   context: SheetContext;
   rowEdits: Readonly<Record<string, string>> | undefined;
@@ -430,7 +491,7 @@ const storedId = (column: string): string => (column === "abv" ? "proof" : colum
 const sameValue = (a: string, b: string): boolean => a === b || (a !== "" && b !== "" && Number.isFinite(Number(a)) && Number(a) === Number(b));
 
 /** A row of text cells. Memoised: moving between cells re-renders two rows, not the whole sheet. */
-const SheetRowView = React.memo(function SheetRowView({ row, rowIndex, columns, view, context, rowEdits, labelEdits, unlocked, status, flash, rangeFrom, rangeTo, selected, onSelect, blockedColumn, blockedShort, blockedMessage, activeCol, editing, error, combo, linksNode, panelNode, pendingCols, onFinish, onInvalid, onInput, scopeNote, onStep }: RowProps) {
+const SheetRowView = React.memo(function SheetRowView({ row, rowIndex, columns, pins, view, context, rowEdits, labelEdits, unlocked, status, flash, rangeFrom, rangeTo, selected, onSelect, blockedColumn, blockedShort, blockedMessage, activeCol, editing, error, combo, linksNode, panelNode, pendingCols, onFinish, onInvalid, onInput, scopeNote, onStep }: RowProps) {
   return (
     <TableRow key={row.key} className="group">
       {columns.map((column, index) => {
@@ -445,7 +506,7 @@ const SheetRowView = React.memo(function SheetRowView({ row, rowIndex, columns, 
         const reach = editor && editor.scope === "label" && !editor.combo && !row.draft && row.bottle ? row.label.bottleCount : null;
         const isBlocked = blockedColumn === column.id;
         const moved = row.moved === true && (column.id === "brand" || column.id === "name");
-        const frozen = frozenProps(column, false);
+        const frozen = frozenProps(column, false, pins);
         const isActive = index === activeCol;
         const isEditing = isActive && editing !== null && editor !== null;
         return (
@@ -474,7 +535,7 @@ const SheetRowView = React.memo(function SheetRowView({ row, rowIndex, columns, 
               ruleClass(index, column, columns[index - 1]),
               frozen.className,
             )}
-            style={{ ...frozen.style, ...widthStyle(column) }}
+            style={{ ...frozen.style, ...widthStyle(column, pins) }}
           >
             <span className={cn("flex items-center gap-1.5", column.align === "right" && "justify-end", isEditing && "invisible")} title={isBlocked ? blockedMessage : locked ? (spec?.lock?.(row, context.kinds) ?? "Triple-click to edit") : reach !== null ? changesText(reach) : (cell.note ?? cell.text)}>
               {column.id === "brand" ? (
@@ -584,7 +645,20 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
     return new Set(SHEET_COLUMNS.filter((c) => columnFitsAny(c, chosen)).map((c) => c.id));
   }, [find.categoryIds, groups, kinds, categories]);
   const inScope = React.useCallback((c: SheetColumn) => fitting.has(c.id), [fitting]);
-  const columns = React.useMemo(() => columnsFor(view, hidden, oneCategoryId !== null, inScope), [view, hidden, oneCategoryId, inScope]);
+  const shownColumns = React.useMemo(() => columnsFor(view, hidden, oneCategoryId !== null, inScope), [view, hidden, oneCategoryId, inScope]);
+  // Pinned columns follow Label and are held while the sheet scrolls, as many as fit in what the half-sheet limit leaves; the rest of the sheet keeps its order.
+  const { layout, setLayout } = useColumnLayout(view);
+  /** The column whose header was right-clicked, for its menu. */
+  const [menuColId, setMenuColId] = React.useState<string | null>(null);
+  /** A header being dragged: set only while the drag is live. */
+  const [drag, setDrag] = React.useState<DragLive | null>(null);
+  const bodyRef = React.useRef<HTMLDivElement>(null);
+  const pinBudget = usePinBudget(bodyRef, widths, layout.pinned.length > 0 || menuColId !== null);
+  const { columns, held: heldIds } = React.useMemo(() => {
+    const out = arrangeColumns(shownColumns, layout, pinBudget, (c) => pinnedWidth(c, widths));
+    return { columns: out.columns, held: out.held };
+  }, [shownColumns, layout, pinBudget, widths]);
+  const pins = React.useMemo(() => pinsFor(columns, heldIds), [columns, heldIds]);
   const pickerGroups = React.useMemo(() => PICKER_GROUPS.map((group) => ({
     ...group,
     columns: group.columns.filter((c) => fitting.has(c.id)).map((c) => c.id === "category"
@@ -775,7 +849,6 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
   /** Set when Tab follows a row that has just moved to its sorted place: the view then goes with it. */
   const followRow = React.useRef(false);
   const sheetRef = React.useRef<HTMLDivElement>(null);
-  const bodyRef = React.useRef<HTMLDivElement>(null);
   useScrollbarInsets(bodyRef);
 
   const dims = { rows: rows.length, cols: columns.length };
@@ -800,6 +873,21 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
    * clears every cell in it that can be cleared. Moving the cursor or editing a cell puts it away.
    */
   const [range, setRange] = React.useState<{ anchor: Pos; end: Pos } | null>(null);
+  // Columns can change places without the person asking: a pin moved, or released when the window narrows or a column is resized. The cursor stays on the column it was on (not the same position), and a block selected by position is put away.
+  const columnIds = columns.map((c) => c.id).join("\u0000");
+  const lastColumnIds = React.useRef(columnIds);
+  React.useLayoutEffect(() => {
+    const before = lastColumnIds.current.split("\u0000");
+    lastColumnIds.current = columnIds;
+    const now = columnIds.split("\u0000");
+    // Only a pure reorder: when columns come or go (hidden, a filter, another view) the cursor keeps its position as it always has.
+    if (before.length !== now.length || [...before].sort().join() !== [...now].sort().join() || before.every((id, i) => id === now[i])) return;
+    const id = active ? before[active.col] : undefined;
+    const col = id ? now.indexOf(id) : -1;
+    if (active && col >= 0) setActive({ ...active, col });
+    if (col >= 0) anchorCol.current = col;
+    setRange(null);
+  }, [columnIds]); // eslint-disable-line react-hooks/exhaustive-deps -- reads the cursor as it was when the columns changed
   const place = (pos: Pos, list: SheetRow[] = rows) => {
     setRange(null);
     setActive({ key: list[pos.row]?.key ?? "", col: pos.col, row: pos.row });
@@ -1187,6 +1275,18 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
       event.preventDefault();
       const row = rows[pos.row];
       if (row) openPage(row);
+      return;
+    }
+
+    // Alt+F10 opens the menu of the column the cursor is in, for people with no mouse (the header's menu is otherwise a right-click).
+    if (key === "F10" && event.altKey && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      const id = columns[pos.col]?.id;
+      const head = id ? sheetRef.current?.querySelector<HTMLElement>(`#bulk-editor-col-${CSS.escape(id)}`) : null;
+      if (head) {
+        const at = head.getBoundingClientRect();
+        head.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: at.left + 8, clientY: at.bottom }));
+      }
       return;
     }
 
@@ -2020,6 +2120,67 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
       if (row?.draft) discardDraft(row.key);
     },
   };
+  // The column header's menu: pins and moves go through the layout rules, on the columns the sheet could show (not only the ones held now).
+  const menuColumn = menuColId === null ? undefined : columns.find((c) => c.id === menuColId);
+  const menuUnit = menuColumn ? unitOf(menuColumn) : "";
+  const columnItems = menuColumn
+    ? columnMenuItems(menuColumn, layout, {
+        problem: pinProblem(shownColumns, layout, menuUnit, pinBudget, (c) => pinnedWidth(c, widths)),
+        canMoveLeft: moveUnit(layout, shownColumns, menuUnit, -1) !== layout,
+        canMoveRight: moveUnit(layout, shownColumns, menuUnit, 1) !== layout,
+      })
+    : [];
+  const applyLayout = (next: Layout) => setLayout(next);
+  const columnHandlers = {
+    pin: () => applyLayout(pinUnit(layout, shownColumns, menuUnit)),
+    unpin: () => applyLayout(unpinUnit(layout, menuUnit)),
+    moveLeft: () => applyLayout(moveUnit(layout, shownColumns, menuUnit, -1)),
+    moveRight: () => applyLayout(moveUnit(layout, shownColumns, menuUnit, 1)),
+    unpinAll: () => applyLayout(unpinAll(layout)),
+    reset: () => applyLayout(resetLayout(layout)),
+  };
+  // Press on a header and move: the column (with its linked columns) follows the pointer within its own area, and drops where the drop line shows.
+  function beginDrag(event: React.PointerEvent<HTMLElement>, column: SheetColumn) {
+    if (event.button !== 0 || column.identity || !window.matchMedia("(min-width: 768px)").matches) return;
+    const root = sheetRef.current;
+    const box = root?.querySelector<HTMLElement>(".overflow-x-auto");
+    if (!root || !box) return;
+    const unit = unitOf(column);
+    const isHeld = heldIds.includes(column.id);
+    const heads = () => [...root.querySelectorAll<HTMLElement>("thead th[data-col]")];
+    startColumnDrag(event, {
+      unit,
+      held: isHeld,
+      box,
+      spansFor: () => {
+        const spans: DragSpan[] = [];
+        for (const head of heads()) {
+          const mine = columns.find((c) => c.id === head.dataset.col);
+          if (!mine || mine.identity || heldIds.includes(mine.id) !== isHeld) continue;
+          const rect = head.getBoundingClientRect();
+          const last = spans[spans.length - 1];
+          if (last && last.unit === unitOf(mine)) {
+            last.left = Math.min(last.left, rect.left);
+            last.right = Math.max(last.right, rect.right);
+          } else spans.push({ unit: unitOf(mine), left: rect.left, right: rect.right });
+        }
+        return spans;
+      },
+      frozenRight: () => Math.max(0, ...heads().filter((h) => h.dataset.col === "name" || heldIds.includes(h.dataset.col ?? "")).map((h) => h.getBoundingClientRect().right)),
+      onLive: setDrag,
+      onDrop: (dropped, slot) => applyLayout(placeUnit(layout, shownColumns, dropped, slot, heldIds)),
+    });
+  }
+  function onHeaderContextMenu(event: React.MouseEvent<HTMLTableSectionElement>) {
+    const id = (event.target as HTMLElement).closest<HTMLElement>("th[data-col]")?.dataset.col;
+    const column = columns.find((c) => c.id === id);
+    // Brand, Label and the captions have no column menu, and the browser's own is not wanted on a header either.
+    if (!column || column.identity) {
+      event.preventDefault();
+      return;
+    }
+    setMenuColId(column.id);
+  }
   // A new row being expanded: held back from saving while its popup is open, and let go (or replaced by what the popup made) when it is over.
   const pathname = usePathname();
   const heldRef = React.useRef<{ key: string; token: string } | null>(null);
@@ -2105,7 +2266,7 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
   const frozenCount = columns.filter((c) => FROZEN[c.id]).length;
   // After the frozen Brand and Label, a caption for each run of columns of one group: the sheet interleaves what a bottle is (Label, Bottle) with its values.
   const runs = columns
-    .filter((c) => !FROZEN[c.id])
+    .filter((c) => !FROZEN[c.id] && pins.left[c.id] === undefined)
     .reduce<Array<{ group: SheetColumn["group"]; span: number }>>((out, c) => {
       const last = out[out.length - 1];
       if (last && last.group === c.group) last.span += 1;
@@ -2117,7 +2278,7 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
   return (
     <div
       ref={sheetRef}
-      style={Object.fromEntries(Object.entries(widths).map(([id, w]) => [widthVar(id), `${w}px`])) as React.CSSProperties}
+      style={{ ...Object.fromEntries(Object.entries(widths).map(([id, w]) => [widthVar(id), `${w}px`])), "--frozen-w": `calc(${[IDENTITY_WIDTH, ...heldIds.map((id) => pinWidthCss(columns.find((c) => c.id === id)!))].join(" + ")})` } as React.CSSProperties}
       className={cn("flex min-w-0 flex-col gap-3 md:min-h-0 md:flex-1", FROZEN_DEFAULTS)}
     >
       <div className="flex flex-wrap items-center gap-3">
@@ -2187,13 +2348,26 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
 
       <div className="flex min-w-0 flex-col border border-border bg-card md:min-h-80 md:flex-1">
         {/* From md up the sheet scrolls inside a box that fits the window, so the headers stay put and the keyboard's scroll-into-view keeps the active cell clear of them, of the frozen columns and, while the Details pane floats over the sheet, of the pane. The pane takes no room from the sheet, so no column is resized: room to scroll the last column clear of it is the table's right margin, and the scroll padding keeps arrowed-to cells out from under it. */}
-        <div ref={bodyRef} data-rail={railChoice ?? "auto"} data-bar={ticked.length > 0 ? "on" : "off"} className="group/body relative flex min-h-0 flex-1 flex-col md:[&>.overflow-x-auto]:min-h-0 md:[&>.overflow-x-auto]:flex-1 md:[&>.overflow-x-auto]:overflow-y-auto md:[&>.overflow-x-auto]:scroll-pl-[calc(var(--cw-brand,var(--cwd-brand))+var(--cw-name,var(--cwd-name)))] md:[&>.overflow-x-auto]:scroll-pt-16 md:data-[rail=open]:[&>.overflow-x-auto>table]:mr-[19.5rem] md:data-[rail=open]:[&>.overflow-x-auto]:scroll-pr-[19.5rem] xl:data-[rail=auto]:[&>.overflow-x-auto>table]:mr-[19.5rem] xl:data-[rail=auto]:[&>.overflow-x-auto]:scroll-pr-[19.5rem] md:data-[bar=on]:[&>.overflow-x-auto]:pb-20 md:data-[bar=on]:[&>.overflow-x-auto]:scroll-pb-20">
+        {/* Where the dragged column would land: a line over the sheet's frame at the edge of the header it goes beside. */}
+        {drag ? <div data-drop-line aria-hidden className="pointer-events-none fixed z-40 w-0.5 bg-foreground" style={{ left: drag.lineX - 1, top: drag.top, height: drag.height }} /> : null}
+        <div ref={bodyRef} data-rail={railChoice ?? "auto"} data-bar={ticked.length > 0 ? "on" : "off"} className="group/body relative flex min-h-0 flex-1 flex-col md:[&>.overflow-x-auto]:min-h-0 md:[&>.overflow-x-auto]:flex-1 md:[&>.overflow-x-auto]:overflow-y-auto md:[&>.overflow-x-auto]:scroll-pl-[var(--frozen-w)] md:[&>.overflow-x-auto]:scroll-pt-16 md:data-[rail=open]:[&>.overflow-x-auto>table]:mr-[19.5rem] md:data-[rail=open]:[&>.overflow-x-auto]:scroll-pr-[19.5rem] xl:data-[rail=auto]:[&>.overflow-x-auto>table]:mr-[19.5rem] xl:data-[rail=auto]:[&>.overflow-x-auto]:scroll-pr-[19.5rem] md:data-[bar=on]:[&>.overflow-x-auto]:pb-20 md:data-[bar=on]:[&>.overflow-x-auto]:scroll-pb-20">
       <Table role="grid" aria-label="Bulk editor" aria-rowcount={rows.length + 1} className="border-separate border-spacing-0 whitespace-nowrap tabular-nums">
-        <TableHeader>
+        <ContextMenu onOpenChange={(open) => { if (!open) setMenuColId(null); }}>
+        <ContextMenuTrigger asChild>
+        <TableHeader onContextMenu={onHeaderContextMenu}>
           <TableRow className="border-b-0 hover:bg-transparent">
-            <TableHead colSpan={frozenCount} className="sticky top-0 z-30 h-7 bg-card text-[11px] tracking-wider md:left-0" style={{ minWidth: "calc(var(--cw-brand, var(--cwd-brand)) + var(--cw-name, var(--cwd-name)))" }}>
+            <TableHead colSpan={frozenCount} className="sticky top-0 z-30 h-7 bg-card text-[11px] tracking-wider md:left-0" style={{ minWidth: `calc(${IDENTITY_WIDTH})` }}>
               Label
             </TableHead>
+            {heldIds.length > 0 ? (
+              <TableHead
+                colSpan={heldIds.length}
+                className="sticky top-0 z-30 h-7 border-l border-l-border/40 bg-card text-[11px] tracking-wider md:shadow-[1px_0_0_var(--border)]"
+                style={{ left: `calc(${IDENTITY_WIDTH})`, minWidth: heldIds.map((id) => pinWidthCss(columns.find((c) => c.id === id)!)).join(" + ").replace(/^/, "calc(").concat(")") }}
+              >
+                Pinned
+              </TableHead>
+            ) : null}
             {runs.map((run, i) => (
               <TableHead
                 key={i}
@@ -2212,7 +2386,7 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
                 if (column.band && columns[index - 1]?.band === column.band) return null;
                 let span = 1;
                 while (column.band && columns[index + span]?.band === column.band) span += 1;
-                const frozen = frozenProps(column, true);
+                const frozen = frozenProps(column, true, pins);
                 return (
                   <TableHead
                     key={column.id}
@@ -2228,16 +2402,18 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
           ) : null}
           <TableRow className="hover:bg-transparent">
             {columns.map((column, index) => {
-              const frozen = frozenProps(column, true);
+              const frozen = frozenProps(column, true, pins);
               return (
                 <TableHead
                   key={column.id}
                   id={`bulk-editor-col-${column.id}`}
+                  data-col={column.id}
+                  onPointerDown={(event) => beginDrag(event, column)}
                   scope="col"
                   {...(column.short ? { title: column.label, "aria-label": column.label } : {})}
                   aria-sort={activeSort?.column === column.id ? (activeSort.desc ? "descending" : "ascending") : undefined}
-                  className={cn(HEAD_CELL, "font-medium", column.align === "right" && "text-right", column.width && "px-2", ruleClass(index, column, columns[index - 1]), frozen.className)}
-                  style={{ ...frozen.style, top: hasBand ? 52 : 28, ...widthStyle(column) }}
+                  className={cn(HEAD_CELL, "font-medium", column.align === "right" && "text-right", column.width && "px-2", !column.identity && "md:select-none", drag?.unit === unitOf(column) && "opacity-60", ruleClass(index, column, columns[index - 1]), frozen.className)}
+                  style={{ ...frozen.style, top: hasBand ? 52 : 28, ...widthStyle(column, pins) }}
                 >
                   {column.id === "brand" ? (
                     <input
@@ -2280,6 +2456,9 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
             })}
           </TableRow>
         </TableHeader>
+        </ContextMenuTrigger>
+        <ColumnMenuContent items={columnItems} handlers={columnHandlers} onCloseAutoFocus={menuCloseFocus} />
+        </ContextMenu>
         {/* The row is forgotten when the menu closes, so a menu can never open on an earlier row's items. */}
         <ContextMenu onOpenChange={(open) => { if (!open) setMenuRowKey(null); }}>
           {/* While a cell editor is open the browser's own menu stays, so Paste is there. */}
@@ -2293,6 +2472,7 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
                         row={row}
                         rowIndex={rowIndex}
                         columns={columns}
+                        pins={pins}
                         view={view}
                         context={context}
                         rowEdits={edits[row.key]}
