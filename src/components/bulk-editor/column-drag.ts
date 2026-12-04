@@ -1,0 +1,109 @@
+import { dropSlot } from "@/lib/bulk-editor/layout";
+
+/** The sheet shows this while a header is being dragged: which unit, where it would land, and where to draw the drop line (screen pixels). */
+export type DragLive = { unit: string; slot: number; lineX: number; top: number; height: number };
+export type DragSpan = { unit: string; left: number; right: number };
+
+/** How far the pointer must move before a press on a header becomes a drag (below it, the press is the header's own click). */
+const THRESHOLD = 5;
+/** Within this many pixels of the scroll box's left or right edge, the sheet scrolls by `STEP` a frame. */
+const EDGE = 40;
+const STEP = 12;
+
+/**
+ * A drag of a column header, by pointer. Listeners live on `window` for the length of the gesture and are always removed:
+ * on release, on Escape, on a cancelled pointer and when the window loses focus. Nothing is reported until the pointer has
+ * moved `THRESHOLD`; from then on `onLive` reports each move, and the header's click that follows the release is swallowed once.
+ * `spansFor` measures the headers of the dragged unit's own area (so an unpinned drag never lands among the pinned).
+ */
+export function startColumnDrag(
+  start: { clientX: number },
+  o: {
+    unit: string;
+    held: boolean;
+    box: HTMLElement;
+    spansFor: () => DragSpan[];
+    frozenRight: () => number;
+    onLive: (state: DragLive | null) => void;
+    onDrop: (unit: string, slot: number) => void;
+  },
+) {
+  let live = false;
+  let x = start.clientX;
+  let slot = -1;
+  let from = -1;
+  let frame = 0;
+  const savedSelect = document.body.style.userSelect;
+
+  const swallow = (event: Event) => {
+    event.stopPropagation();
+    event.preventDefault();
+  };
+
+  const update = () => {
+    const spans = o.spansFor();
+    from = spans.findIndex((s) => s.unit === o.unit);
+    if (from < 0) return;
+    slot = dropSlot(x, spans, from);
+    // Before the unit now at the slot when moving left, after it when moving right, at the unit's own left edge when it stays.
+    const lineX = slot < from ? spans[slot]!.left : slot > from ? spans[slot]!.right : spans[from]!.left;
+    const frame_ = o.box.getBoundingClientRect();
+    o.onLive({ unit: o.unit, slot, lineX, top: frame_.top, height: frame_.height });
+  };
+
+  const scrollLoop = () => {
+    frame = 0;
+    if (!live || o.held) return;
+    const rect = o.box.getBoundingClientRect();
+    const left = Math.max(rect.left, o.frozenRight());
+    const dx = x < left + EDGE ? -STEP : x > rect.right - EDGE ? STEP : 0;
+    if (dx !== 0) {
+      o.box.scrollLeft += dx;
+      update();
+    }
+    frame = requestAnimationFrame(scrollLoop);
+  };
+
+  const move = (event: PointerEvent) => {
+    x = event.clientX;
+    if (!live) {
+      if (Math.abs(x - start.clientX) < THRESHOLD) return;
+      live = true;
+      document.body.style.userSelect = "none";
+      window.addEventListener("click", swallow, true);
+      frame = requestAnimationFrame(scrollLoop);
+    }
+    update();
+  };
+
+  const finish = (drop: boolean) => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", cancel);
+    window.removeEventListener("keydown", key, true);
+    window.removeEventListener("blur", cancel);
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    if (live) {
+      document.body.style.userSelect = savedSelect;
+      // The click that follows a release is the drag's, not a press on the header; a click later than this is the person's.
+      setTimeout(() => window.removeEventListener("click", swallow, true), 50);
+      o.onLive(null);
+      if (drop && from >= 0 && slot !== from) o.onDrop(o.unit, slot);
+    }
+    live = false;
+  };
+  const up = () => finish(true);
+  const cancel = () => finish(false);
+  const key = (event: KeyboardEvent) => {
+    if (event.key !== "Escape") return;
+    event.stopPropagation();
+    finish(false);
+  };
+
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", cancel);
+  window.addEventListener("keydown", key, true);
+  window.addEventListener("blur", cancel);
+}

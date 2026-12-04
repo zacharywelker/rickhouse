@@ -10,7 +10,7 @@ import { GridCell } from "@/components/bulk/grid-cell";
 import { useColumnWidths } from "@/components/bulk/use-column-widths";
 import { useHiddenColumns } from "@/components/bulk/use-hidden-columns";
 import { useColumnLayout } from "@/components/bulk/use-column-layout";
-import { arrange as arrangeColumns, moveUnit, PINNED_DEFAULT_WIDTH, type Layout, pinnedWidth, pinProblem, pinUnit, resetLayout, unitOf, unpinAll, unpinUnit } from "@/lib/bulk-editor/layout";
+import { arrange as arrangeColumns, moveUnit, PINNED_DEFAULT_WIDTH, placeUnit, type Layout, pinnedWidth, pinProblem, pinUnit, resetLayout, unitOf, unpinAll, unpinUnit } from "@/lib/bulk-editor/layout";
 import { columnMenuItems } from "@/lib/bulk-editor/column-menu";
 import { clampWidth } from "@/lib/bulk-editor/widths";
 import { Button } from "@/components/ui/button";
@@ -73,6 +73,7 @@ import { RailContent } from "./rail-panel";
 import { DeleteBar, DeleteDialog } from "./delete-bar";
 import { RowMenuContent } from "./row-menu";
 import { ColumnMenuContent } from "./column-menu";
+import { startColumnDrag, type DragLive, type DragSpan } from "./column-drag";
 import type { ComboData, Editing, Finish } from "./types";
 import { EditNote } from "./edit-note";
 import { Notices, type Notice } from "./notices";
@@ -649,6 +650,8 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
   const { layout, setLayout } = useColumnLayout(view);
   /** The column whose header was right-clicked, for its menu. */
   const [menuColId, setMenuColId] = React.useState<string | null>(null);
+  /** A header being dragged: set only while the drag is live. */
+  const [drag, setDrag] = React.useState<DragLive | null>(null);
   const bodyRef = React.useRef<HTMLDivElement>(null);
   const pinBudget = usePinBudget(bodyRef, widths, layout.pinned.length > 0 || menuColId !== null);
   const { columns, held: heldIds } = React.useMemo(() => {
@@ -2132,6 +2135,38 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
     unpinAll: () => applyLayout(unpinAll(layout)),
     reset: () => applyLayout(resetLayout(layout)),
   };
+  // Press on a header and move: the column (with its linked columns) follows the pointer within its own area, and drops where the drop line shows.
+  function beginDrag(event: React.PointerEvent<HTMLElement>, column: SheetColumn) {
+    if (event.button !== 0 || column.identity || !window.matchMedia("(min-width: 768px)").matches) return;
+    const root = sheetRef.current;
+    const box = root?.querySelector<HTMLElement>(".overflow-x-auto");
+    if (!root || !box) return;
+    const unit = unitOf(column);
+    const isHeld = heldIds.includes(column.id);
+    const heads = () => [...root.querySelectorAll<HTMLElement>("thead th[data-col]")];
+    startColumnDrag(event, {
+      unit,
+      held: isHeld,
+      box,
+      spansFor: () => {
+        const spans: DragSpan[] = [];
+        for (const head of heads()) {
+          const mine = columns.find((c) => c.id === head.dataset.col);
+          if (!mine || mine.identity || heldIds.includes(mine.id) !== isHeld) continue;
+          const rect = head.getBoundingClientRect();
+          const last = spans[spans.length - 1];
+          if (last && last.unit === unitOf(mine)) {
+            last.left = Math.min(last.left, rect.left);
+            last.right = Math.max(last.right, rect.right);
+          } else spans.push({ unit: unitOf(mine), left: rect.left, right: rect.right });
+        }
+        return spans;
+      },
+      frozenRight: () => Math.max(0, ...heads().filter((h) => h.dataset.col === "name" || heldIds.includes(h.dataset.col ?? "")).map((h) => h.getBoundingClientRect().right)),
+      onLive: setDrag,
+      onDrop: (dropped, slot) => applyLayout(placeUnit(layout, shownColumns, dropped, slot, heldIds)),
+    });
+  }
   function onHeaderContextMenu(event: React.MouseEvent<HTMLTableSectionElement>) {
     const id = (event.target as HTMLElement).closest<HTMLElement>("th[data-col]")?.dataset.col;
     const column = columns.find((c) => c.id === id);
@@ -2309,6 +2344,8 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
 
       <div className="flex min-w-0 flex-col border border-border bg-card md:min-h-80 md:flex-1">
         {/* From md up the sheet scrolls inside a box that fits the window, so the headers stay put and the keyboard's scroll-into-view keeps the active cell clear of them, of the frozen columns and, while the Details pane floats over the sheet, of the pane. The pane takes no room from the sheet, so no column is resized: room to scroll the last column clear of it is the table's right margin, and the scroll padding keeps arrowed-to cells out from under it. */}
+        {/* Where the dragged column would land: a line over the sheet's frame at the edge of the header it goes beside. */}
+        {drag ? <div data-drop-line aria-hidden className="pointer-events-none fixed z-40 w-0.5 bg-foreground" style={{ left: drag.lineX - 1, top: drag.top, height: drag.height }} /> : null}
         <div ref={bodyRef} data-rail={railChoice ?? "auto"} data-bar={ticked.length > 0 ? "on" : "off"} className="group/body relative flex min-h-0 flex-1 flex-col md:[&>.overflow-x-auto]:min-h-0 md:[&>.overflow-x-auto]:flex-1 md:[&>.overflow-x-auto]:overflow-y-auto md:[&>.overflow-x-auto]:scroll-pl-[var(--frozen-w)] md:[&>.overflow-x-auto]:scroll-pt-16 md:data-[rail=open]:[&>.overflow-x-auto>table]:mr-[19.5rem] md:data-[rail=open]:[&>.overflow-x-auto]:scroll-pr-[19.5rem] xl:data-[rail=auto]:[&>.overflow-x-auto>table]:mr-[19.5rem] xl:data-[rail=auto]:[&>.overflow-x-auto]:scroll-pr-[19.5rem] md:data-[bar=on]:[&>.overflow-x-auto]:pb-20 md:data-[bar=on]:[&>.overflow-x-auto]:scroll-pb-20">
       <Table role="grid" aria-label="Bulk editor" aria-rowcount={rows.length + 1} className="border-separate border-spacing-0 whitespace-nowrap tabular-nums">
         <ContextMenu onOpenChange={(open) => { if (!open) setMenuColId(null); }}>
@@ -2367,10 +2404,11 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
                   key={column.id}
                   id={`bulk-editor-col-${column.id}`}
                   data-col={column.id}
+                  onPointerDown={(event) => beginDrag(event, column)}
                   scope="col"
                   {...(column.short ? { title: column.label, "aria-label": column.label } : {})}
                   aria-sort={activeSort?.column === column.id ? (activeSort.desc ? "descending" : "ascending") : undefined}
-                  className={cn(HEAD_CELL, "font-medium", column.align === "right" && "text-right", column.width && "px-2", ruleClass(index, column, columns[index - 1]), frozen.className)}
+                  className={cn(HEAD_CELL, "font-medium", column.align === "right" && "text-right", column.width && "px-2", !column.identity && "md:select-none", drag?.unit === unitOf(column) && "opacity-60", ruleClass(index, column, columns[index - 1]), frozen.className)}
                   style={{ ...frozen.style, top: hasBand ? 52 : 28, ...widthStyle(column, pins) }}
                 >
                   {column.id === "brand" ? (
