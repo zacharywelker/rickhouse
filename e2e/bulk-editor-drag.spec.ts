@@ -143,3 +143,24 @@ test("dragging to the right edge scrolls the sheet sideways", async ({ page }) =
   await page.waitForTimeout(250);
   expect(await scrollLeft()).toBe(after); // it stops when the drag ends
 });
+
+test("after Escape, releasing later over the same header does not sort it", async ({ page }) => {
+  const proof = await centre(page, "proof");
+  const abv = await centre(page, "abv");
+  await drag(page, "proof", abv.right - 6, { release: false });
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(250); // longer than any grace period after a drag ends
+  await page.mouse.move(proof.x, proof.y, { steps: 3 });
+  await page.mouse.up(); // the press began on this header's sort button, so the release is a click on it
+  await expect(header(page, "proof")).not.toHaveAttribute("aria-sort", /.+/);
+});
+
+test("another pointer's release does not end a drag", async ({ page }) => {
+  const proof = await centre(page, "proof");
+  await drag(page, "abv", proof.left + 6, { release: false });
+  await expect(dropLine(page)).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new PointerEvent("pointerup", { pointerId: 99, isPrimary: false, bubbles: true })));
+  await expect(dropLine(page)).toBeVisible();
+  await page.mouse.up();
+  await expect(dropLine(page)).toHaveCount(0);
+});

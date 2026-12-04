@@ -16,8 +16,11 @@ const STEP = 12;
  * moved `THRESHOLD`; from then on `onLive` reports each move, and the header's click that follows the release is swallowed once.
  * `spansFor` measures the headers of the dragged unit's own area (so an unpinned drag never lands among the pinned).
  */
+/** One drag at a time: a second press (another finger, a pen beside the mouse) is ignored while one is running. */
+let running = false;
+
 export function startColumnDrag(
-  start: { clientX: number },
+  start: { clientX: number; pointerId: number; isPrimary: boolean },
   o: {
     unit: string;
     held: boolean;
@@ -28,7 +31,10 @@ export function startColumnDrag(
     onDrop: (unit: string, slot: number) => void;
   },
 ) {
+  if (running || !start.isPrimary) return;
+  running = true;
   let live = false;
+  let last = "";
   let x = start.clientX;
   let slot = -1;
   let from = -1;
@@ -48,7 +54,12 @@ export function startColumnDrag(
     // Before the unit now at the slot when moving left, after it when moving right, at the unit's own left edge when it stays.
     const lineX = slot < from ? spans[slot]!.left : slot > from ? spans[slot]!.right : spans[from]!.left;
     const frame_ = o.box.getBoundingClientRect();
-    o.onLive({ unit: o.unit, slot, lineX, top: frame_.top, height: frame_.height });
+    // Only a change is reported: each report re-renders the sheet.
+    const state: DragLive = { unit: o.unit, slot, lineX, top: frame_.top, height: frame_.height };
+    const signature = `${slot}:${lineX}:${state.top}:${state.height}`;
+    if (signature === last) return;
+    last = signature;
+    o.onLive(state);
   };
 
   const scrollLoop = () => {
@@ -65,45 +76,56 @@ export function startColumnDrag(
   };
 
   const move = (event: PointerEvent) => {
+    if (event.pointerId !== start.pointerId) return;
     x = event.clientX;
     if (!live) {
       if (Math.abs(x - start.clientX) < THRESHOLD) return;
       live = true;
       document.body.style.userSelect = "none";
       window.addEventListener("click", swallow, true);
+      // Escape and blur only matter, and only take the key, once a drag is under way.
+      window.addEventListener("keydown", key, true);
+      window.addEventListener("blur", cancel);
       frame = requestAnimationFrame(scrollLoop);
     }
     update();
   };
 
-  const finish = (drop: boolean) => {
+  const finish = (drop: boolean, released: boolean) => {
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
     window.removeEventListener("pointercancel", cancel);
     window.removeEventListener("keydown", key, true);
     window.removeEventListener("blur", cancel);
+    running = false;
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
     if (live) {
       document.body.style.userSelect = savedSelect;
       // The click that follows a release is the drag's, not a press on the header; a click later than this is the person's.
-      setTimeout(() => window.removeEventListener("click", swallow, true), 50);
+      // After Escape or a cancel the pointer may still be down: its release, whenever it comes, is still the drag's.
+      const lift = () => setTimeout(() => window.removeEventListener("click", swallow, true), 50);
+      if (released) lift();
+      else window.addEventListener("pointerup", lift, { capture: true, once: true });
       o.onLive(null);
       if (drop && from >= 0 && slot !== from) o.onDrop(o.unit, slot);
     }
     live = false;
   };
-  const up = () => finish(true);
-  const cancel = () => finish(false);
+  const up = (event: PointerEvent) => {
+    if (event.pointerId === start.pointerId) finish(true, true);
+  };
+  const cancel = (event?: Event) => {
+    if (event instanceof PointerEvent && event.pointerId !== start.pointerId) return;
+    finish(false, false);
+  };
   const key = (event: KeyboardEvent) => {
     if (event.key !== "Escape") return;
     event.stopPropagation();
-    finish(false);
+    finish(false, false);
   };
 
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", up);
   window.addEventListener("pointercancel", cancel);
-  window.addEventListener("keydown", key, true);
-  window.addEventListener("blur", cancel);
 }
