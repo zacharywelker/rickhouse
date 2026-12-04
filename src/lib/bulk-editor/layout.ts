@@ -1,0 +1,145 @@
+import type { SheetColumn, SheetView } from "./sheet";
+
+/**
+ * Which columns are pinned beside Brand and Label, and in what order the rest go: pure rules, no React.
+ * The sheet draws what `arrange` returns; the header menu changes the layout through the functions below.
+ * A "unit" is a column's `with ?? id`, so the three age boxes (or any linked columns) pin and move together.
+ */
+
+export type ViewKey = "both" | "labels" | "bottles";
+
+/** The key a view's layout is saved under: pins and order are remembered per view. */
+export function viewKey(view: SheetView): ViewKey {
+  if (view.labels && view.bottles) return "both";
+  return view.labels ? "labels" : "bottles";
+}
+
+/**
+ * `order` is the order of every unit the person has seen, including ones not shown right now (hidden, another category,
+ * another view), so a unit that comes back returns to its slot. `pinned` is the pinned units, in the order they were pinned.
+ */
+export type Layout = { order: string[]; pinned: string[] };
+
+export const EMPTY_LAYOUT: Layout = { order: [], pinned: [] };
+
+const strings = (raw: unknown): string[] => (Array.isArray(raw) ? [...new Set(raw.filter((x): x is string => typeof x === "string"))] : []);
+
+/** Whatever was in storage, as a layout: anything that is not a list of text is ignored. */
+export function parseLayout(raw: unknown): Layout {
+  if (typeof raw !== "object" || raw === null) return EMPTY_LAYOUT;
+  const { order, pinned } = raw as Record<string, unknown>;
+  return { order: strings(order), pinned: strings(pinned) };
+}
+
+/** A pinned column with no width of its own is this wide. */
+export const PINNED_DEFAULT_WIDTH = 120;
+
+export const unitOf = (column: SheetColumn): string => column.with ?? column.id;
+
+/** A pinned column's width: as dragged, else its own, else the default. */
+export function pinnedWidth(column: SheetColumn, dragged: Readonly<Record<string, number>>): number {
+  return dragged[column.id] ?? column.width ?? PINNED_DEFAULT_WIDTH;
+}
+
+/** The shown columns that are not Brand or Label, grouped by unit in the order the units first appear. */
+function unitsOf(columns: ReadonlyArray<SheetColumn>): Map<string, SheetColumn[]> {
+  const units = new Map<string, SheetColumn[]>();
+  for (const column of columns) {
+    if (column.identity) continue;
+    const unit = unitOf(column);
+    const group = units.get(unit);
+    if (group) group.push(column);
+    else units.set(unit, [column]);
+  }
+  return units;
+}
+
+/** The remembered order with every shown unit that has no slot yet placed after the unit before it (else first). */
+function settled(layout: Layout, units: ReadonlyMap<string, SheetColumn[]>): string[] {
+  const order = [...new Set(layout.order)];
+  let before: string | null = null;
+  for (const unit of units.keys()) {
+    if (!order.includes(unit)) order.splice(before === null ? 0 : order.indexOf(before) + 1, 0, unit);
+    before = unit;
+  }
+  return order;
+}
+
+/**
+ * Put the columns in the order the sheet draws them: Brand and Label, then the pinned units (each taken while the pinned
+ * width stays within `budget`, stopping at the first that does not fit), then every other unit in its remembered order.
+ * `held` is the ids of the columns in the pinned area.
+ */
+export function arrange(
+  columns: ReadonlyArray<SheetColumn>,
+  layout: Layout,
+  budget: number,
+  widthOf: (column: SheetColumn) => number,
+): { columns: SheetColumn[]; held: string[] } {
+  const units = unitsOf(columns);
+  const heldUnits: string[] = [];
+  let used = 0;
+  for (const unit of layout.pinned) {
+    const group = units.get(unit);
+    if (!group) continue;
+    used += group.reduce((sum, column) => sum + widthOf(column), 0);
+    if (used > budget) break;
+    heldUnits.push(unit);
+  }
+  const held = new Set(heldUnits);
+  const rest = settled(layout, units).filter((unit) => units.has(unit) && !held.has(unit));
+  const out = columns.filter((column) => column.identity);
+  for (const unit of [...heldUnits, ...rest]) out.push(...units.get(unit)!);
+  const heldIds = heldUnits.flatMap((unit) => units.get(unit)!.map((column) => column.id));
+  return { columns: out, held: heldIds };
+}
+
+/** Pin a unit (after the ones already pinned), keeping the slot it has now so unpinning puts it back. */
+export function pinUnit(layout: Layout, columns: ReadonlyArray<SheetColumn>, unit: string): Layout {
+  if (columns.some((column) => column.identity && column.id === unit)) return layout;
+  const order = settled(layout, unitsOf(columns));
+  return { order, pinned: layout.pinned.includes(unit) ? layout.pinned : [...layout.pinned, unit] };
+}
+
+export const unpinUnit = (layout: Layout, unit: string): Layout => ({ order: layout.order, pinned: layout.pinned.filter((p) => p !== unit) });
+
+export const unpinAll = (layout: Layout): Layout => ({ order: layout.order, pinned: [] });
+
+/** Forget the remembered order; the pins stay. */
+export const resetLayout = (layout: Layout): Layout => ({ order: [], pinned: layout.pinned });
+
+/** Swap a unit with its neighbour in the same area (pinned, or not), skipping units not shown; never crosses between areas. */
+export function moveUnit(layout: Layout, columns: ReadonlyArray<SheetColumn>, unit: string, delta: -1 | 1): Layout {
+  const units = unitsOf(columns);
+  if (!units.has(unit)) return layout;
+  const order = settled(layout, units);
+  const pinned = layout.pinned.includes(unit);
+  const area = pinned ? layout.pinned : order.filter((u) => !layout.pinned.includes(u));
+  const shown = area.filter((u) => units.has(u));
+  const at = shown.indexOf(unit) + delta;
+  const other = shown[at];
+  if (other === undefined) return layout;
+  const swap = (list: string[]): string[] => {
+    const next = [...list];
+    const i = next.indexOf(unit);
+    const j = next.indexOf(other);
+    [next[i], next[j]] = [next[j]!, next[i]!];
+    return next;
+  };
+  return pinned ? { order, pinned: swap(layout.pinned) } : { order: swap(order), pinned: layout.pinned };
+}
+
+/** Why a unit cannot be pinned right now, or null when it can. */
+export function pinProblem(
+  columns: ReadonlyArray<SheetColumn>,
+  layout: Layout,
+  unit: string,
+  budget: number,
+  widthOf: (column: SheetColumn) => number,
+): string | null {
+  if (columns.some((column) => column.identity && column.id === unit)) return "Brand and Label are always pinned";
+  if (layout.pinned.includes(unit)) return "Already pinned";
+  const { held } = arrange(columns, pinUnit(layout, columns, unit), budget, widthOf);
+  const fits = columns.some((column) => unitOf(column) === unit && held.includes(column.id));
+  return fits ? null : "Pinned columns can use at most half the sheet";
+}
