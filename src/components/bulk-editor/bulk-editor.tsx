@@ -682,7 +682,7 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
   /** The row the right-click menu was opened on (by key, since the row can change or go while it is open), and a delete it has asked about. */
   const [menuRowKey, setMenuRowKey] = React.useState<string | null>(null);
   const [deleteAsk, setDeleteAsk] = React.useState<DeleteIds | null>(null);
-  const askedDelete = React.useRef(false);
+  const askedDelete = React.useRef<DeleteIds | null>(null);
   const toggleSelected = React.useCallback((key: string) => setSelected((prev) => { const next = new Set(prev); if (!next.delete(key)) next.add(key); return next; }), []);
   const [touched, setTouched] = React.useState<ReadonlySet<string>>(new Set());
   const touch = (key: string) => setTouched((prev) => (prev.has(key) ? prev : new Set(prev).add(key)));
@@ -2011,8 +2011,8 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
   const askDelete = (id: "deleteLabel" | "deleteBottle") => {
     const row = menuTarget();
     if (!row || row.draft || (id === "deleteBottle" && !row.bottle)) return;
-    askedDelete.current = true;
-    setDeleteAsk(menuDeleteIds(id, row));
+    // Asked for once the menu has closed (see `menuCloseFocus`): a dialog opened while the menu is still going away is left with the menu's `pointer-events: none` on the page when it closes.
+    askedDelete.current = menuDeleteIds(id, row);
   };
   /** A new row directly below the clicked one, starting with its brand (and label), and the cursor on its first empty cell that can be typed in. */
   function insertBelow() {
@@ -2254,7 +2254,9 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
     event.preventDefault();
     // An item that opened the delete dialog leaves focus to the dialog.
     if (askedDelete.current) {
-      askedDelete.current = false;
+      const ids = askedDelete.current;
+      askedDelete.current = null;
+      setTimeout(() => setDeleteAsk(ids), 0);
       return;
     }
     if (current) sheetRef.current?.querySelector<HTMLElement>(`td[data-r="${current.row}"][data-c="${current.col}"]`)?.focus({ preventScroll: true });
