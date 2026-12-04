@@ -260,3 +260,15 @@ test("a selected range is still tinted on a pinned cell", async ({ page }) => {
   const tinted = await sheet(page).locator(`td[data-r="0"][data-c="${index}"]`).evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(tinted).not.toBe(plain); // the held cell's own background does not hide the selection (a review worried it would; it does not)
 });
+
+test("a window that shrinks and releases a pin leaves the cursor on the same column", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await pinThrough(page, ["proof", "abv"]);
+  const index = (await headerOrder(page)).indexOf("abv");
+  await sheet(page).locator(`td[data-r="0"][data-c="${index}"]`).click();
+  await page.setViewportSize({ width: 864, height: 900 }); // only one pin fits now: ABV goes back to its own place
+  await expect.poll(async () => (await pinnedCaption(page).boundingBox())?.width ?? 0).toBeLessThan(200);
+  const now = (await headerOrder(page)).indexOf("abv");
+  expect(now).toBeGreaterThan(index);
+  await expect(sheet(page).locator(`td[tabindex="0"]`)).toHaveAttribute("data-c", String(now));
+});
