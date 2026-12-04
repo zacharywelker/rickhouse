@@ -120,3 +120,16 @@
 
 - [ ] **Step 1:** One at a time: `tsc` (check the exit code), `eslint`, the full `npx vitest run`, the integration suites (the 5B and 5C ones, merge-fks, bulk-editor, grid, roulette, catalog) against the throwaway DB one file at a time, the Housekeeping suites on `rickhouse_housekeeping_test` (recreate it, migrate, reset, seed if another session dropped it), and the e2e specs above. Record counts.
 - [ ] **Step 2:** Add a "What was built" section here, open the PR (against `main` once #462 and #464 have merged, else against `claude/p5c2-add-page`) with the counts and anything not run, ask Codex to review the diff, and update the project memory note.
+
+## What was built (2026-12-03)
+
+Built as planned (Tasks 1 to 6), with these notes:
+
+- **Task 1 (model) was written by a Haiku agent and reviewed:** `orderBottlePhotos` takes the vintage as a fourth argument; `pickHero`, `BottleHero` and `VintagePhoto` are gone (the hero is `shown[0]`); `hide`, `unhide` and `toLayout` work with refs.
+- **Migration 0062** adds `bottle_photo_layout.release_id`, replaces the two checks (`num_nonnulls(...) = 1`; a hidden row cannot be an own photo), adds the unique index, and replaces `bottle_hero_photo()` so the vintage's photo takes its layout position and can be hidden; the view is untouched (44 columns). Up, down (the 0061 function restored exactly, checked against its text) and up again were run. Each of three mutations of the new SQL (vintage loses its position, loses its hiding, moves after the label's photos) fails a test.
+- **The store** accepts a `vintage` ref only for the bottle's current vintage while it has a photo; `removeReleasePhotoAction` deletes the layout rows for the release in the same transaction (replacing the photo keeps them). Mutations of both fail a test.
+- **The bottle page**: the tag for a vintage photo reads "vintage" plus the vintage's name and wraps over lines rather than truncating; the "Hero" badge and the disabled star are `index === 0` again (the `heroKey` prop from 5C is gone).
+- **The label page** has a read-only "Vintages" row (a server component) listing each vintage that has a photo, with its name wrapped, linking to the vintage's page.
+- **The Add page** needed only the `hidden` shape change (label ids become refs); nothing is shown on it for vintages (spec 11.4).
+- Not run clean here: `catalog.spec.ts` "DSP Number" (known failure), `release-remove.integration.test.ts` (fails on main). A run of the e2e batch had four Housekeeping photo tests fail with `ERR_CONNECTION_REFUSED` (the dev server died under memory pressure); they pass when re-run alone.
+

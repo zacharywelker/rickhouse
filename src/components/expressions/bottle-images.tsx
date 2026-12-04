@@ -265,7 +265,7 @@ export function BottleImages({
                   </span>
                 ) : null}
                 {own ? null : (
-                  <span className="absolute right-2 top-2 max-w-[85%] truncate rounded-full bg-black/60 px-2 py-0.5 text-[10px] uppercase tracking-wide text-white">
+                  <span className="absolute right-2 top-2 max-w-[85%] whitespace-normal break-words rounded-xl bg-black/60 px-2 py-0.5 text-center text-[10px] uppercase leading-tight tracking-wide text-white">
                     {image.ref.kind === "vintage" ? (image.note ? `vintage ${image.note}` : "vintage") : "label"}
                   </span>
                 )}

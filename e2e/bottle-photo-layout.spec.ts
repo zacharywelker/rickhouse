@@ -163,20 +163,87 @@ test("a photo added to the label afterwards appears last on the bottle", async (
   await expect(hero(page, name)).toHaveAttribute("src", new RegExp(labelFiles[0]!));
 });
 
-test("an untouched bottle with a vintage photo shows the vintage's photo as its hero, and Make hero photo on a label photo changes that", async ({ page }) => {
-  const { bottle, label, labelFiles, name } = await seed("Vintage", 1, 0);
-  const vintageFile = await photoFile("v", 120);
+/** A vintage of the bottle's label with a photo; the bottle is moved to it unless `assign` is false. */
+async function addVintage(label: number, bottle: number, tag: string, assign = true) {
+  const file = await photoFile(`v-${tag}`, 120);
   const [release] = await query<{ id: number }>((sql) => sql`
-    INSERT INTO expression_releases (expression_id, name, photo_path, photo_thumb_path) VALUES (${label}, ${`V ${stamp()}`}, ${`bottles/${vintageFile}`}, ${`bottles/thumbs/${vintageFile}`}) RETURNING id`);
-  await query((sql) => sql`UPDATE bottles SET release_id = ${release!.id} WHERE id = ${bottle} RETURNING id`);
-  expect(await card(bottle)).toBe(`bottles/thumbs/${vintageFile}`);
+    INSERT INTO expression_releases (expression_id, name, release_year, photo_path, photo_thumb_path) VALUES (${label}, ${`Batch ${tag}`}, 2023, ${`bottles/${file}`}, ${`bottles/thumbs/${file}`}) RETURNING id`);
+  if (assign) await query((sql) => sql`UPDATE bottles SET release_id = ${release!.id} WHERE id = ${bottle} RETURNING id`);
+  return { id: release!.id, file };
+}
+
+test("a bottle from a vintage with a photo lists it between its own photo and the label's, tagged with the vintage's name", async ({ page }) => {
+  const { bottle, label, labelFiles, ownFiles } = await seed("VintageOrder", 1, 1);
+  const vintage = await addVintage(label, bottle, "A");
   await page.goto(`/bottles/${bottle}`);
-  await expect(hero(page, name)).toHaveAttribute("src", new RegExp(vintageFile));
-  // The vintage's photo is not in the list, so no photo in it is badged Hero.
-  await expect(photos(page)).toHaveCount(1);
-  await expect(photos(page).nth(0).getByText("Hero", { exact: true })).toHaveCount(0);
-  await photos(page).nth(0).getByRole("button", { name: "Make hero photo" }).click({ force: true });
+  await expect(photos(page)).toHaveCount(3);
   await expect(photos(page).nth(0).getByText("Hero", { exact: true })).toBeVisible();
+  await expect(photos(page).nth(1).getByText(/vintage Batch A/i)).toBeVisible();
+  await expect(photos(page).nth(2).getByText("label", { exact: true })).toBeVisible();
+  // Own, then the vintage's, then the label's: the card follows the first.
+  expect(await card(bottle)).toBe(`bottles/thumbs/${ownFiles[0]}`);
+  expect(labelFiles).toHaveLength(1);
+  expect(vintage.file).toContain("e2e-bpl-v-A");
+});
+
+test("an untouched bottle from a vintage with a photo and no photos of its own has the vintage's photo as its hero, badged Hero", async ({ page }) => {
+  const { bottle, label, labelFiles, name } = await seed("VintageHero", 1, 0);
+  const vintage = await addVintage(label, bottle, "B");
+  expect(await card(bottle)).toBe(`bottles/thumbs/${vintage.file}`);
+  await page.goto(`/bottles/${bottle}`);
+  await expect(hero(page, name)).toHaveAttribute("src", new RegExp(vintage.file));
+  await expect(photos(page)).toHaveCount(2);
+  await expect(photos(page).nth(0).getByText(/vintage Batch B/i)).toBeVisible();
+  await expect(photos(page).nth(0).getByText("Hero", { exact: true })).toBeVisible();
+  // Make hero photo on the label's photo places it first.
+  await photos(page).nth(1).getByRole("button", { name: "Make hero photo" }).click({ force: true });
   await expect(hero(page, name)).toHaveAttribute("src", new RegExp(labelFiles[0]!), { timeout: 10_000 });
   await expect.poll(() => card(bottle)).toBe(`bottles/thumbs/${labelFiles[0]}`);
+});
+
+test("Hide for this bottle on the vintage's photo moves it to the Hidden tray and the card moves on; Show brings it back last", async ({ page }) => {
+  const { bottle, label, labelFiles, name } = await seed("VintageHide", 1, 0);
+  const vintage = await addVintage(label, bottle, "C");
+  await page.goto(`/bottles/${bottle}`);
+  await expect(photos(page)).toHaveCount(2);
+  await photos(page).nth(0).getByRole("button", { name: "Hide for this bottle" }).click({ force: true });
+  const tray = page.getByRole("region", { name: "Hidden photos" });
+  await expect(tray.getByText("Hidden for this bottle (1)")).toBeVisible();
+  await expect(photos(page)).toHaveCount(1);
+  await expect(hero(page, name)).toHaveAttribute("src", new RegExp(labelFiles[0]!), { timeout: 10_000 });
+  await expect.poll(() => card(bottle)).toBe(`bottles/thumbs/${labelFiles[0]}`);
+  // Hidden only for this bottle: the vintage still has its photo.
+  expect((await query<{ photo_path: string | null }>((sql) => sql`SELECT photo_path FROM expression_releases WHERE id = ${vintage.id}`))[0]!.photo_path).toBe(`bottles/${vintage.file}`);
+  await tray.getByRole("button", { name: "Show this photo again" }).click();
+  await expect(photos(page)).toHaveCount(2);
+  await expect(photos(page).nth(1).getByText(/vintage Batch C/i)).toBeVisible();
+  await expect.poll(() => card(bottle)).toBe(`bottles/thumbs/${labelFiles[0]}`);
+});
+
+test("dragging the vintage's photo to the front makes it the hero, and the order is remembered", async ({ page }) => {
+  const { bottle, label, ownFiles, name } = await seed("VintageDrag", 0, 1);
+  const vintage = await addVintage(label, bottle, "D");
+  await page.goto(`/bottles/${bottle}`);
+  await expect(photos(page)).toHaveCount(2);
+  await photos(page).nth(1).dragTo(photos(page).nth(0));
+  await expect(hero(page, name)).toHaveAttribute("src", new RegExp(vintage.file), { timeout: 10_000 });
+  await expect.poll(() => card(bottle)).toBe(`bottles/thumbs/${vintage.file}`);
+  await page.reload();
+  await expect(photos(page).nth(0).getByText(/vintage Batch D/i)).toBeVisible();
+  expect(ownFiles).toHaveLength(1);
+});
+
+test("moving the bottle to another vintage drops the first vintage's photo from its page, and moving it back restores it", async ({ page }) => {
+  const { bottle, label } = await seed("VintageMove", 1, 0);
+  const first = await addVintage(label, bottle, "E");
+  const second = await addVintage(label, bottle, "F", false);
+  await page.goto(`/bottles/${bottle}`);
+  await expect(photos(page).nth(0).getByText(/vintage Batch E/i)).toBeVisible();
+  await query((sql) => sql`UPDATE bottles SET release_id = ${second.id} WHERE id = ${bottle} RETURNING id`);
+  await page.reload();
+  await expect(photos(page).nth(0).getByText(/vintage Batch F/i)).toBeVisible();
+  await expect(page.getByText(/vintage Batch E/i)).toHaveCount(0);
+  await query((sql) => sql`UPDATE bottles SET release_id = ${first.id} WHERE id = ${bottle} RETURNING id`);
+  await page.reload();
+  await expect(photos(page).nth(0).getByText(/vintage Batch E/i)).toBeVisible();
 });
