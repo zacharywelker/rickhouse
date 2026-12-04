@@ -12,7 +12,7 @@ The owner enters bottles and fills in blanks in the bulk editor, often in half o
 - **Pin and unpin only from a right-click menu on the column header.** The menu has Pin column or Unpin column for the column clicked, and an option to unpin all.
 - **Drag a header to reorder.** A pinned column reorders among the pinned ones; an unpinned column among the unpinned ones. **An unpinned column can never sit between pinned ones**: dragging one into the pinned area snaps it to the first unpinned slot (it is not pinned by being dragged).
 - **Linked columns move as one.** Age's Y, M and D, and any column that is shown with another (`with`), are pinned and moved together.
-- **Remembered in this browser, separately for the Labels, Bottles and both views.** Pins and order are saved per view, like the hidden columns and widths already are.
+- **Remembered in this browser, separately for the Labels, Bottles and both views.** Pins and order are saved per view. (The hidden columns and the widths are single settings for all views today, so the new store is keyed by view and does not copy their hook.)
 - **A limit.** The frozen area (Brand, Label and the pinned columns) may use at most half the sheet's width. At the limit Pin is dimmed in the menu with the reason. If the window later gets too narrow for what is pinned, the pinned columns that no longer fit scroll like unpinned ones until there is room; they are not forgotten.
 
 ## Calls I made (to be checked)
