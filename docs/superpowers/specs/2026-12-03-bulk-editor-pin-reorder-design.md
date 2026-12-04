@@ -1,6 +1,6 @@
 # Bulk editor: pin columns and drag to reorder (#359 item 11)
 
-**Status: awaiting the owner's approval.** The behaviour below was agreed in conversation on 2026-12-03; this document writes it down.
+**Status: approved by the owner, 2026-12-03.** The behaviour below was agreed in conversation on 2026-12-03 and this document was reviewed by the owner and by a fresh reader.
 
 ## Why
 
