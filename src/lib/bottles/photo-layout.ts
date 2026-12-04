@@ -1,4 +1,7 @@
-export type PhotoRef = { kind: "own"; id: number } | { kind: "label"; id: number };
+export type PhotoRef =
+  | { kind: "own"; id: number }
+  | { kind: "label"; id: number }
+  | { kind: "vintage"; id: number }; // for a vintage, id is the release id
 
 export type OwnPhoto = {
   id: number;
@@ -21,6 +24,15 @@ export type LabelPhotoItem = {
   caption: string | null;
 };
 
+/** The bottle's vintage (release) photo. `name` is the text for the photo's tag, e.g. "Vintage 2023". */
+export type VintageItem = {
+  id: number;
+  name: string;
+  filePath: string | null;
+  thumbPath: string | null;
+  isCutout: boolean | null;
+};
+
 export type LayoutRow = { ref: PhotoRef; position: number; hidden: boolean };
 
 export type BottlePhoto = {
@@ -29,7 +41,8 @@ export type BottlePhoto = {
   thumbPath: string | null;
   isCutout: boolean | null;
   caption: string | null;
-  photoKind: "catalog" | "life" | null; // null for label photos
+  photoKind: "catalog" | "life" | null; // null for label and vintage photos
+  note: string | null; // the vintage's name for a vintage photo; null otherwise
 };
 
 export function refKey(ref: PhotoRef): string {
@@ -43,6 +56,7 @@ const ownToBottle = (photo: OwnPhoto): BottlePhoto => ({
   isCutout: photo.isCutout,
   caption: photo.caption,
   photoKind: photo.photoKind,
+  note: null,
 });
 
 const labelToBottle = (photo: LabelPhotoItem): BottlePhoto => ({
@@ -52,20 +66,37 @@ const labelToBottle = (photo: LabelPhotoItem): BottlePhoto => ({
   isCutout: photo.isCutout,
   caption: photo.caption,
   photoKind: null,
+  note: null,
+});
+
+const vintageToBottle = (vintage: VintageItem, filePath: string): BottlePhoto => ({
+  ref: { kind: "vintage", id: vintage.id },
+  filePath,
+  thumbPath: vintage.thumbPath,
+  isCutout: vintage.isCutout,
+  caption: null,
+  photoKind: null,
+  note: vintage.name,
 });
 
 const copyPhoto = (photo: BottlePhoto): BottlePhoto => ({ ...photo, ref: { ...photo.ref } });
 
-/** Shown photos (layout order, then unplaced photos in default order) and hidden label photos. */
+/**
+ * Shown photos (layout order, then unplaced photos in default order) and hidden photos. The default order is own photos,
+ * then the vintage's photo (when usable), then label photos. The first shown photo is the bottle's hero.
+ */
 export function orderBottlePhotos(
   own: readonly OwnPhoto[],
   label: readonly LabelPhotoItem[],
   layout: readonly LayoutRow[],
+  vintage: VintageItem | null,
 ): { shown: BottlePhoto[]; hidden: BottlePhoto[] } {
+  const vintageFile = vintage === null ? null : (vintage.filePath ?? vintage.thumbPath);
   const defaults: BottlePhoto[] = [
     ...[...own]
       .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.sortOrder - b.sortOrder || a.id - b.id)
       .map(ownToBottle),
+    ...(vintage !== null && vintageFile !== null ? [vintageToBottle(vintage, vintageFile)] : []),
     ...[...label]
       .sort((a, b) => Number(b.isHero) - Number(a.isHero) || a.sortOrder - b.sortOrder || a.id - b.id)
       .map(labelToBottle),
@@ -84,7 +115,7 @@ export function orderBottlePhotos(
       photo: entry.photo,
       position: row.position,
       rank: entry.rank,
-      hidden: row.hidden && row.ref.kind === "label",
+      hidden: row.hidden && row.ref.kind !== "own",
     });
   }
   placed.sort((a, b) => a.position - b.position || a.rank - b.rank);
@@ -96,27 +127,6 @@ export function orderBottlePhotos(
     ],
     hidden: placed.filter((p) => p.hidden).map((p) => copyPhoto(p.photo)),
   };
-}
-
-/** The vintage's photo, which the card falls back on between the bottle's own photos and its label's; there is no layer for it on the page until 5D. */
-export type VintagePhoto = { filePath: string | null; thumbPath: string | null; isCutout: boolean | null };
-
-export type BottleHero = { kind: "photo"; photo: BottlePhoto } | { kind: "vintage"; vintage: VintagePhoto } | null;
-
-/**
- * The bottle's hero: what its card shows (the SQL function `bottle_hero_photo` applies the same rule). A photo the person placed
- * comes first; after those, in the default order, the bottle's own photos, then its vintage's photo, then its label's. `shown` is
- * what `orderBottlePhotos` returned and `layout` the rows it was given.
- */
-export function pickHero(shown: readonly BottlePhoto[], layout: readonly LayoutRow[], vintage: VintagePhoto | null): BottleHero {
-  const placed = new Set(layout.filter((row) => !row.hidden || row.ref.kind === "own").map((row) => refKey(row.ref)));
-  const pick = (photo: BottlePhoto | undefined): BottleHero => (photo ? { kind: "photo", photo: copyPhoto(photo) } : null);
-  const first = pick(shown.find((photo) => placed.has(refKey(photo.ref))));
-  if (first) return first;
-  const own = pick(shown.find((photo) => photo.ref.kind === "own"));
-  if (own) return own;
-  if (vintage && (vintage.thumbPath ?? vintage.filePath) !== null) return { kind: "vintage", vintage: { ...vintage } };
-  return pick(shown[0]);
 }
 
 export function moveFirst(shown: readonly BottlePhoto[], ref: PhotoRef): BottlePhoto[] {
@@ -135,20 +145,21 @@ export function moveTo(shown: readonly BottlePhoto[], from: number, to: number):
   return copy;
 }
 
-function takeLabel(list: readonly BottlePhoto[], labelPhotoId: number) {
-  const index = list.findIndex((photo) => photo.ref.kind === "label" && photo.ref.id === labelPhotoId);
+function takeRef(list: readonly BottlePhoto[], ref: PhotoRef) {
+  const key = refKey(ref);
+  const index = list.findIndex((photo) => refKey(photo.ref) === key);
   return { index, photo: list[index] };
 }
 
 export function hide(
   shown: readonly BottlePhoto[],
   hidden: readonly BottlePhoto[],
-  labelPhotoId: number,
+  ref: PhotoRef,
 ): { shown: BottlePhoto[]; hidden: BottlePhoto[] } {
-  const { index, photo } = takeLabel(shown, labelPhotoId);
+  const { index, photo } = takeRef(shown, ref);
   const keptShown = shown.map(copyPhoto);
   const keptHidden = hidden.map(copyPhoto);
-  if (!photo) return { shown: keptShown, hidden: keptHidden };
+  if (ref.kind === "own" || !photo) return { shown: keptShown, hidden: keptHidden };
   return {
     shown: keptShown.filter((_, i) => i !== index),
     hidden: [...keptHidden, copyPhoto(photo)],
@@ -158,9 +169,9 @@ export function hide(
 export function unhide(
   shown: readonly BottlePhoto[],
   hidden: readonly BottlePhoto[],
-  labelPhotoId: number,
+  ref: PhotoRef,
 ): { shown: BottlePhoto[]; hidden: BottlePhoto[] } {
-  const { index, photo } = takeLabel(hidden, labelPhotoId);
+  const { index, photo } = takeRef(hidden, ref);
   const keptShown = shown.map(copyPhoto);
   const keptHidden = hidden.map(copyPhoto);
   if (!photo) return { shown: keptShown, hidden: keptHidden };
@@ -173,9 +184,9 @@ export function unhide(
 export function toLayout(
   shown: readonly BottlePhoto[],
   hidden: readonly BottlePhoto[],
-): { order: PhotoRef[]; hidden: number[] } {
+): { order: PhotoRef[]; hidden: PhotoRef[] } {
   return {
     order: shown.map((photo) => ({ ...photo.ref })),
-    hidden: hidden.flatMap((photo) => (photo.ref.kind === "label" ? [photo.ref.id] : [])),
+    hidden: hidden.flatMap((photo) => (photo.ref.kind === "own" ? [] : [{ ...photo.ref }])),
   };
 }
