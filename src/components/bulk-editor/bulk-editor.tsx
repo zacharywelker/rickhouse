@@ -873,6 +873,21 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
    * clears every cell in it that can be cleared. Moving the cursor or editing a cell puts it away.
    */
   const [range, setRange] = React.useState<{ anchor: Pos; end: Pos } | null>(null);
+  // Columns can change places without the person asking: a pin moved, or released when the window narrows or a column is resized. The cursor stays on the column it was on (not the same position), and a block selected by position is put away.
+  const columnIds = columns.map((c) => c.id).join("\u0000");
+  const lastColumnIds = React.useRef(columnIds);
+  React.useLayoutEffect(() => {
+    const before = lastColumnIds.current.split("\u0000");
+    lastColumnIds.current = columnIds;
+    const now = columnIds.split("\u0000");
+    // Only a pure reorder: when columns come or go (hidden, a filter, another view) the cursor keeps its position as it always has.
+    if (before.length !== now.length || [...before].sort().join() !== [...now].sort().join() || before.every((id, i) => id === now[i])) return;
+    const id = active ? before[active.col] : undefined;
+    const col = id ? now.indexOf(id) : -1;
+    if (active && col >= 0) setActive({ ...active, col });
+    if (col >= 0) anchorCol.current = col;
+    setRange(null);
+  }, [columnIds]); // eslint-disable-line react-hooks/exhaustive-deps -- reads the cursor as it was when the columns changed
   const place = (pos: Pos, list: SheetRow[] = rows) => {
     setRange(null);
     setActive({ key: list[pos.row]?.key ?? "", col: pos.col, row: pos.row });
@@ -2115,18 +2130,7 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
         canMoveRight: moveUnit(layout, shownColumns, menuUnit, 1) !== layout,
       })
     : [];
-  // Columns change places when the layout does: the cursor stays on the column it was on (not the same position), and a block selected by position is put away.
-  const applyLayout = (next: Layout) => {
-    const id = current ? columns[current.col]?.id : undefined;
-    const after = arrangeColumns(shownColumns, next, pinBudget, (c) => pinnedWidth(c, widths)).columns;
-    const col = id ? after.findIndex((c) => c.id === id) : -1;
-    if (active && col >= 0) {
-      setActive({ ...active, col });
-      anchorCol.current = col;
-    }
-    setRange(null);
-    setLayout(next);
-  };
+  const applyLayout = (next: Layout) => setLayout(next);
   const columnHandlers = {
     pin: () => applyLayout(pinUnit(layout, shownColumns, menuUnit)),
     unpin: () => applyLayout(unpinUnit(layout, menuUnit)),
