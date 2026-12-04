@@ -11,8 +11,9 @@ export function ColumnMenuContent({ items, handlers, onCloseAutoFocus }: { items
       {items.map((item, index) => (
         <React.Fragment key={item.id}>
           {index > 0 && items[index - 1]!.group !== item.group ? <ContextMenuSeparator /> : null}
-          <ContextMenuItem disabled={item.disabled !== undefined} title={item.disabled} onSelect={() => handlers[item.id]()}>
+          <ContextMenuItem disabled={item.disabled !== undefined} title={item.disabled} aria-describedby={item.disabled ? `column-menu-why-${item.id}` : undefined} onSelect={() => handlers[item.id]()}>
             <span>{item.label}</span>
+            {item.disabled ? <span aria-hidden id={`column-menu-why-${item.id}`} className="text-xs opacity-80">{item.disabled}</span> : null}
           </ContextMenuItem>
         </React.Fragment>
       ))}
