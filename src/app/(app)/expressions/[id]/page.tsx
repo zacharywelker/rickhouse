@@ -17,6 +17,7 @@ import { ColaApprovals } from "@/components/expressions/cola-approvals";
 import { NoteWhen, pourNote } from "@/components/expressions/note-when";
 import { DeleteExpressionButton } from "@/components/expressions/delete-expression-button";
 import { LabelGallery } from "@/components/expressions/label-gallery";
+import { LabelVintagePhotos } from "@/components/expressions/label-vintage-photos";
 import { LabelPhotoControls } from "@/components/expressions/label-photo-controls";
 import { CharLevelSpec, Chips, Mashbills, Spec } from "@/components/expressions/label-specs";
 import { T8keHint } from "@/components/expressions/t8ke-hint";
@@ -217,6 +218,12 @@ export default async function LabelPage({
             key={gallery.map((photo) => `${photo.id}${photo.isHero ? "h" : ""}`).join(",")}
             expressionId={expressionId}
             photos={gallery.map(({ id, filePath, thumbPath, isHero }) => ({ id, filePath, thumbPath, isHero }))}
+          />
+          <LabelVintagePhotos
+            expressionId={expressionId}
+            vintages={releases.flatMap((release) =>
+              release.photoPath === null ? [] : [{ id: release.id, name: releaseLabel(release), filePath: release.photoPath, thumbPath: release.photoThumbPath }],
+            )}
           />
           <LabelPhotoControls
             expressionId={expressionId}

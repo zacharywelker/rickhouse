@@ -3,7 +3,7 @@
 import * as React from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { GripVertical, Loader2, Star, Tag, Trash2 } from "lucide-react";
+import { Eye, EyeOff, GripVertical, Loader2, Star, Tag, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,17 +12,10 @@ import { cn } from "@/lib/utils";
 import { seededRandom, seededRange } from "@/lib/seeded-random";
 import { scallopRectClipPath } from "@/lib/scallop-edge";
 import { setLabelPhotoFromBottleImageAction } from "@/app/(app)/expressions/photo-actions";
-import { deleteBottleImageAction, reorderBottleImagesAction, setPrimaryImageAction } from "@/app/(app)/bottles/actions";
+import { deleteBottleImageAction } from "@/app/(app)/bottles/actions";
+import { saveBottlePhotoLayoutAction } from "@/app/(app)/bottles/photo-layout-actions";
+import { hide, moveFirst, moveTo as moveInList, refKey, toLayout, unhide, type BottlePhoto } from "@/lib/bottles/photo-layout";
 import type { ActionResult } from "@/lib/admin/types";
-import type { PhotoKind } from "@/db/schema";
-
-export type BottleImage = {
-  id: number;
-  filePath: string;
-  thumbPath: string | null;
-  isPrimary: boolean;
-  kind: PhotoKind;
-};
 
 // A modern self-adhesive Forever stamp, not a water-activated one: a
 // continuous die-cut wavy edge rather than round perforation holes, a
@@ -32,29 +25,39 @@ const STAMP_MARGIN_X = 9;
 const STAMP_MARGIN_TOP = 9;
 const STAMP_MARGIN_BOTTOM = 16;
 
+/**
+ * A bottle's photos: its own and its label's, in the order the person chose (the first is the hero), and the label photos it hides.
+ * A label photo can be hidden for this bottle but not deleted here; an own photo can be deleted but not hidden.
+ */
 export function BottleImages({
   bottleId,
-  images,
+  shown,
+  hidden,
   initialError = null,
 }: {
   bottleId: number;
-  images: BottleImage[];
+  shown: BottlePhoto[];
+  hidden: BottlePhoto[];
   /** Said on arrival, as when the add page saved the bottle but not its photos. */
   initialError?: string | null;
 }) {
   const router = useRouter();
-  const [order, setOrder] = React.useState(images);
+  const [order, setOrder] = React.useState(shown);
+  const [hiddenList, setHiddenList] = React.useState(hidden);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(initialError);
   const [dragging, setDragging] = React.useState<number | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
 
-  // Reordering shows at once; a refresh (an upload, a delete) brings a new
-  // `images` and that wins.
-  const [prevImages, setPrevImages] = React.useState(images);
-  if (images !== prevImages) {
-    setPrevImages(images);
-    setOrder(images);
+  // A change shows at once; a refresh (an upload, a delete) brings new
+  // `shown` and `hidden` and those win.
+  const [prevShown, setPrevShown] = React.useState(shown);
+  const [prevHidden, setPrevHidden] = React.useState(hidden);
+  if (shown !== prevShown || hidden !== prevHidden) {
+    setPrevShown(shown);
+    setPrevHidden(hidden);
+    setOrder(shown);
+    setHiddenList(hidden);
   }
 
   const [linking, setLinking] = React.useState(false);
@@ -86,20 +89,26 @@ export function BottleImages({
     router.refresh();
   }
 
-  async function persist(next: BottleImage[]) {
-    setOrder(next);
-    await reorderBottleImagesAction(
-      bottleId,
-      next.map((image) => image.id),
-    );
+  /** Shows the change at once and saves the whole layout; a refusal puts the list back and says so. */
+  async function persist(nextShown: BottlePhoto[], nextHidden: BottlePhoto[]) {
+    const before = { shown: order, hidden: hiddenList };
+    setOrder(nextShown);
+    setHiddenList(nextHidden);
+    setError(null);
+    const { order: refs, hidden: hiddenRefs } = toLayout(nextShown, nextHidden);
+    const result = await saveBottlePhotoLayoutAction(bottleId, refs, hiddenRefs);
+    if (!result.ok) {
+      setOrder(before.shown);
+      setHiddenList(before.hidden);
+      setError(result.error);
+      router.refresh();
+    }
   }
 
   function moveTo(from: number, to: number) {
-    if (to < 0 || to >= order.length || from === to) return;
-    const next = [...order];
-    const [row] = next.splice(from, 1);
-    next.splice(to, 0, row!);
-    void persist(next);
+    const next = moveInList(order, from, to);
+    if (next.every((photo, index) => refKey(photo.ref) === refKey(order[index]!.ref))) return;
+    void persist(next, hiddenList);
   }
 
   return (
@@ -157,7 +166,7 @@ export function BottleImages({
         </p>
       ) : null}
 
-      {order.length === 0 ? (
+      {order.length === 0 && hiddenList.length === 0 ? (
         <p className="border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
           No photos yet. The first one you add becomes the hero image.
         </p>
@@ -169,13 +178,16 @@ export function BottleImages({
             // frame. Life photos (snapshots of the actual bottle) read as
             // postage stamps — white paper, a punched-hole border. Seeded
             // off the image id so the tilt is stable across visits.
-            const rng = seededRandom(image.id);
+            const own = image.ref.kind === "own";
+            // The tilt is seeded off the photo, and own and label ids are separate numbers, so the kind is part of the seed.
+            const rng = seededRandom(image.ref.id + (own ? 0 : 1_000_000));
             const rotateDeg = seededRange(rng, -6, 6);
-            const isSticker = image.kind === "catalog";
+            // A label photo is a sticker when it is a cutout and a stamp when it is not; an own photo follows its kind.
+            const isSticker = own ? image.photoKind === "catalog" : image.isCutout === true;
 
             return (
               <li
-                key={image.id}
+                key={refKey(image.ref)}
                 draggable
                 onDragStart={() => setDragging(index)}
                 onDragOver={(e) => e.preventDefault()}
@@ -247,11 +259,16 @@ export function BottleImages({
                   </div>
                 )}
 
-                {image.isPrimary ? (
+                {index === 0 ? (
                   <span className="absolute left-2 top-2 rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">
                     Hero
                   </span>
                 ) : null}
+                {own ? null : (
+                  <span className="absolute right-2 top-2 max-w-[85%] whitespace-normal break-words rounded-xl bg-black/60 px-2 py-0.5 text-center text-[10px] uppercase leading-tight tracking-wide text-white">
+                    {image.ref.kind === "vintage" ? (image.note ? `vintage ${image.note}` : "vintage") : "label"}
+                  </span>
+                )}
 
                 <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-1 bg-black/60 p-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
                   <span className="pl-1 text-white/70" aria-hidden="true">
@@ -263,35 +280,54 @@ export function BottleImages({
                       variant="ghost"
                       size="sm"
                       className="size-7 p-0 text-white hover:bg-white/20"
-                      onClick={() => void setPrimaryImageAction(image.id).then(() => router.refresh())}
-                      disabled={image.isPrimary}
-                      aria-label="Make hero image"
-                      title="Make hero image"
+                      onClick={() => void persist(moveFirst(order, image.ref), hiddenList)}
+                      disabled={index === 0}
+                      aria-label="Make hero photo"
+                      title="Make hero photo"
                     >
-                      <Star className={cn("size-4", image.isPrimary && "fill-current")} />
+                      <Star className={cn("size-4", index === 0 && "fill-current")} />
                     </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="size-7 p-0 text-white hover:bg-white/20"
-                      onClick={() => void setLabelPhotoFromBottleImageAction(image.id).then(() => router.refresh())}
-                      aria-label="Use as label photo"
-                      title="Use as label photo"
-                    >
-                      <Tag className="size-4" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="size-7 p-0 text-white hover:bg-white/20"
-                      onClick={() => void deleteBottleImageAction(image.id).then(() => router.refresh())}
-                      aria-label="Delete photo"
-                      title="Delete photo"
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
+                    {own ? (
+                      <>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="size-7 p-0 text-white hover:bg-white/20"
+                          onClick={() => void setLabelPhotoFromBottleImageAction(image.ref.id).then(() => router.refresh())}
+                          aria-label="Use as label photo"
+                          title="Use as label photo"
+                        >
+                          <Tag className="size-4" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="size-7 p-0 text-white hover:bg-white/20"
+                          onClick={() => void deleteBottleImageAction(image.ref.id).then(() => router.refresh())}
+                          aria-label="Delete photo"
+                          title="Delete photo"
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="size-7 p-0 text-white hover:bg-white/20"
+                        onClick={() => {
+                          const next = hide(order, hiddenList, image.ref);
+                          void persist(next.shown, next.hidden);
+                        }}
+                        aria-label="Hide for this bottle"
+                        title="Hide for this bottle"
+                      >
+                        <EyeOff className="size-4" />
+                      </Button>
+                    )}
                   </div>
                 </div>
               </li>
@@ -299,6 +335,33 @@ export function BottleImages({
           })}
         </ul>
       )}
+
+      {hiddenList.length > 0 ? (
+        <section aria-label="Hidden photos" className="flex flex-col gap-2 border-t border-border pt-3">
+          <h3 className="text-sm text-muted-foreground">Hidden for this bottle ({hiddenList.length})</h3>
+          <ul className="flex flex-wrap gap-3">
+            {hiddenList.map((photo) => (
+              <li key={refKey(photo.ref)} className="flex w-[72px] flex-col gap-1" data-photo-ref={refKey(photo.ref)}>
+                <div className="relative size-[72px] border border-foreground/20 bg-muted/30 opacity-60">
+                  <Image src={`/api/images/${photo.thumbPath ?? photo.filePath}`} alt="" fill unoptimized className="object-contain p-1" />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = unhide(order, hiddenList, photo.ref);
+                    void persist(next.shown, next.hidden);
+                  }}
+                  aria-label="Show this photo again"
+                  className="inline-flex items-center gap-1 text-xs underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Eye className="size-3" aria-hidden="true" />
+                  Show
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }

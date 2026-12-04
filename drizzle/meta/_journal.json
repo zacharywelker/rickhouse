@@ -428,6 +428,20 @@
       "when": 1793881800000,
       "tag": "0060_label_gallery",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1793968200000,
+      "tag": "0061_bottle_photo_layout",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1794054600000,
+      "tag": "0062_bottle_photo_layout_vintage",
+      "breakpoints": true
     }
   ]
 }

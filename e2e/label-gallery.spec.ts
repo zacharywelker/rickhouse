@@ -101,3 +101,40 @@ test("a photo added from the label page joins the gallery and becomes the hero",
   expect(await pointer(id)).not.toBe(`bottles/${names[0]}`);
   expect(await query((sql) => sql`SELECT 1 FROM expression_photos WHERE expression_id = ${id}`)).toHaveLength(2);
 });
+
+test("the label page lists each vintage's photo with its name, linking to the vintage", async ({ page }) => {
+  const { id } = await labelWithPhotos("Vintage Row", 1);
+  const vintages: number[] = [];
+  for (const [tag, withPhoto] of [["A", true], ["B", true], ["C", false]] as const) {
+    const file = `e2e-gal-vr-${tag}-${stamp()}.jpg`;
+    if (withPhoto) {
+      await mkdir(path.join(UPLOADS, "bottles", "thumbs"), { recursive: true });
+      const image = sharp({ create: { width: 700, height: 700, channels: 3, background: { r: 120, g: tag === "A" ? 60 : 160, b: 90 } } }).jpeg();
+      await image.clone().toFile(path.join(UPLOADS, "bottles", file));
+      await image.clone().resize(200).toFile(path.join(UPLOADS, "bottles", "thumbs", file));
+    }
+    const [row] = await query<{ id: number }>((sql) => sql`
+      INSERT INTO expression_releases (expression_id, name, release_year, photo_path, photo_thumb_path)
+      VALUES (${id}, ${`Batch ${tag}`}, 2023, ${withPhoto ? `bottles/${file}` : null}, ${withPhoto ? `bottles/thumbs/${file}` : null}) RETURNING id`);
+    vintages.push(row!.id);
+  }
+  await signIn(page);
+  await page.goto(`/expressions/${id}`);
+  const row = page.getByRole("region", { name: "Vintage photos" });
+  await expect(row).toBeVisible();
+  // The two vintages with a photo are listed, by name; the one without is not.
+  await expect(row.getByRole("link")).toHaveCount(2);
+  await expect(row.getByRole("link", { name: /Vintage Batch A \(2023\)/ })).toHaveAttribute("href", `/expressions/${id}/vintages/${vintages[0]}`);
+  await expect(row.getByRole("link", { name: /Vintage Batch B \(2023\)/ })).toBeVisible();
+  await expect(row.getByText("Batch C")).toHaveCount(0);
+  await row.getByRole("link", { name: /Vintage Batch A/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/expressions/${id}/vintages/${vintages[0]}$`));
+});
+
+test("a label whose vintages have no photos shows no vintage row", async ({ page }) => {
+  const { id } = await labelWithPhotos("No Vintage Row", 1);
+  await query((sql) => sql`INSERT INTO expression_releases (expression_id, name, release_year) VALUES (${id}, 'Plain', 2020) RETURNING id`);
+  await signIn(page);
+  await page.goto(`/expressions/${id}`);
+  await expect(page.getByRole("region", { name: "Vintage photos" })).toHaveCount(0);
+});

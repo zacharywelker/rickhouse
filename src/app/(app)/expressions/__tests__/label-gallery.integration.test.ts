@@ -25,6 +25,7 @@ describe.skipIf(!url)("label photo routes and actions against a real database", 
   let photos: typeof import("@/lib/expressions/label-photos");
   let photoRoute: typeof import("@/app/api/expressions/[id]/photo/route");
   let imagesRoute: typeof import("@/app/api/images/[...path]/route");
+  let bottleImagesRoute: typeof import("@/app/api/bottles/[id]/images/route");
   let n = 0;
 
   const jpeg = async () => {
@@ -58,6 +59,7 @@ describe.skipIf(!url)("label photo routes and actions against a real database", 
     photos = await import("@/lib/expressions/label-photos");
     photoRoute = await import("@/app/api/expressions/[id]/photo/route");
     imagesRoute = await import("@/app/api/images/[...path]/route");
+    bottleImagesRoute = await import("@/app/api/bottles/[id]/images/route");
   }, 60_000);
   afterAll(async () => {
     if (m) {
@@ -162,6 +164,40 @@ describe.skipIf(!url)("label photo routes and actions against a real database", 
     expect(await housekeeping.undoPhotoAction({ kind: "label", expressionId: label }, savedPhoto.thumbPath!)).toMatchObject({ ok: true });
     expect((await gallery(label)).map((photo) => photo.id)).not.toContain(savedPhoto.id);
     expect(await gallery(label)).toHaveLength(1);
+  });
+
+  it("the bottle images route answers with the ids of the photos it stored, in the order they were sent", async () => {
+    const label = await mkLabel();
+    const bottle = await fx.mkBottle(owner, label);
+    const form = new FormData();
+    for (let i = 0; i < 3; i++) form.append("images", new File([new Uint8Array(await jpeg())], `p${i}.jpg`, { type: "image/jpeg" }));
+    form.set("bottleOnly", "1");
+    const response = await bottleImagesRoute.POST(new NextRequest(`http://localhost/api/bottles/${bottle}/images`, { method: "POST", body: form }), { params: Promise.resolve({ id: String(bottle) }) });
+    const body = (await response.json()) as { ok: boolean; imageIds: number[] };
+    expect(body.ok).toBe(true);
+    const rows = await m.sql<{ id: number; sort_order: number }>(`SELECT id, sort_order FROM bottle_images WHERE bottle_id = $1 ORDER BY sort_order, id`, bottle);
+    expect(body.imageIds).toHaveLength(3);
+    expect(body.imageIds).toEqual(rows.map((row) => row.id));
+    // bottleOnly: the label took none of them.
+    expect(await gallery(label)).toHaveLength(0);
+  });
+
+  it.each([
+    ["a file that is not an image", "image/jpeg"],
+    ["a file of a type the app does not take", "text/plain"],
+  ])("when a later photo fails (%s) the route still reports the ids of the ones it stored", async (_what, type) => {
+    const label = await mkLabel();
+    const bottle = await fx.mkBottle(owner, label);
+    const form = new FormData();
+    form.append("images", new File([new Uint8Array(await jpeg())], "good.jpg", { type: "image/jpeg" }));
+    form.append("images", new File([new TextEncoder().encode("this is not an image")], "bad.txt", { type }));
+    form.set("bottleOnly", "1");
+    const response = await bottleImagesRoute.POST(new NextRequest(`http://localhost/api/bottles/${bottle}/images`, { method: "POST", body: form }), { params: Promise.resolve({ id: String(bottle) }) });
+    const body = (await response.json()) as { ok: boolean; imageIds?: number[] };
+    expect(body.ok).toBe(false);
+    const rows = await m.sql<{ id: number }>(`SELECT id FROM bottle_images WHERE bottle_id = $1`, bottle);
+    expect(rows).toHaveLength(1);
+    expect(body.imageIds).toEqual([rows[0]!.id]);
   });
 
   it("serves a non-hero gallery photo to its owner and not to anyone else", async () => {

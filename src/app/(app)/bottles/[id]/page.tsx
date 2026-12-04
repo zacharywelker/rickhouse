@@ -10,6 +10,7 @@ import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Polaroid } from "@/components/ui/polaroid";
 import { BottleImages } from "@/components/expressions/bottle-images";
+import { bottlePhotosFor } from "@/lib/bottles/photo-layout-store";
 import { BottleGroups } from "@/components/bottles/bottle-groups";
 import { BottleStamps, StampDesignations, type StampSpec } from "@/components/bottles/bottle-stamp";
 import { DeleteBottleButton } from "@/components/bottles/delete-bottle-button";
@@ -21,7 +22,7 @@ import { CharLevelSpec, Chips, Mashbills, Spec } from "@/components/expressions/
 import { ColaApprovals } from "@/components/expressions/cola-approvals";
 import { Tape } from "@/components/ui/tape";
 import { categoryBackdropClass, categoryTextClass } from "@/lib/bottles/category-color";
-import { bottleImagesFor, categoryKindsById, expressionLinks, getBottle, tastingNotesFor } from "@/lib/expressions/queries";
+import { categoryKindsById, expressionLinks, getBottle, tastingNotesFor } from "@/lib/expressions/queries";
 import { allGroupOptions, groupsForBottle } from "@/lib/groups/queries";
 import { requireSession } from "@/lib/auth";
 import { nameWithYears } from "@/lib/other-names";
@@ -53,9 +54,9 @@ export default async function BottlePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ photos?: string; labelPhoto?: string }>;
+  searchParams: Promise<{ photos?: string; labelPhoto?: string; photoOrder?: string }>;
 }) {
-  const [{ id }, { photos, labelPhoto }] = await Promise.all([params, searchParams]);
+  const [{ id }, { photos, labelPhoto, photoOrder }] = await Promise.all([params, searchParams]);
   const bottleId = Number(id);
   if (!Number.isInteger(bottleId)) notFound();
 
@@ -65,8 +66,8 @@ export default async function BottlePage({
   const row = await getBottle(bottleId, user.id);
   if (!row) notFound();
 
-  const [images, notes, links, memberOf, allGroups, colas] = await Promise.all([
-    bottleImagesFor(bottleId),
+  const [photoLayout, notes, links, memberOf, allGroups, colas] = await Promise.all([
+    bottlePhotosFor(bottleId, user.id),
     tastingNotesFor(bottleId),
     expressionLinks(row.expression.id),
     groupsForBottle(bottleId),
@@ -93,10 +94,11 @@ export default async function BottlePage({
     (release.ageYears !== null || release.ageMonths !== null || release.ageDays !== null || release.ageStatement !== null);
   const ageSource = releaseHasAge ? release : row.expression;
 
-  const ownHero = images.find((image) => image.isPrimary) ?? images[0] ?? null;
-  // No photo of its own: show the release's, then the label's.
-  const fallbackPath = release?.photoPath ?? row.expression.photoPath;
-  const hero = ownHero ?? (fallbackPath ? { filePath: fallbackPath } : null);
+  // The hero is the first photo in the bottle's order, which is what its card shows: its own photos, then its vintage's, then its
+  // label's, unless the person chose another order. A photo hidden for this bottle is never the hero.
+  const shownPhotos = photoLayout?.shown ?? [];
+  const hiddenPhotos = photoLayout?.hidden ?? [];
+  const hero = shownPhotos[0] ? { filePath: shownPhotos[0].filePath } : null;
   const e = row.expression;
   const b = row.bottle;
   const group = row.category.fieldGroup;
@@ -191,6 +193,12 @@ export default async function BottlePage({
         </p>
       ) : null}
 
+      {photoOrder === "failed" ? (
+        <p role="alert" className="text-sm text-destructive">
+          The bottle saved, but the order of its photos and the ones you hid were not kept. Set them again in Photos below.
+        </p>
+      ) : null}
+
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[320px_1fr]">
         <div className="flex flex-col gap-4">
           <div className="relative w-full">
@@ -229,7 +237,8 @@ export default async function BottlePage({
           </div>
           <BottleImages
             bottleId={bottleId}
-            images={images}
+            shown={shownPhotos}
+            hidden={hiddenPhotos}
             initialError={photos === "failed" ? "The bottle saved, but its photos didn't upload. Add them again here." : null}
           />
         </div>
