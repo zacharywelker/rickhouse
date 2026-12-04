@@ -10,7 +10,7 @@ import { GridCell } from "@/components/bulk/grid-cell";
 import { useColumnWidths } from "@/components/bulk/use-column-widths";
 import { useHiddenColumns } from "@/components/bulk/use-hidden-columns";
 import { useColumnLayout } from "@/components/bulk/use-column-layout";
-import { arrange as arrangeColumns, moveUnit, PINNED_DEFAULT_WIDTH, pinnedWidth, pinProblem, pinUnit, resetLayout, unitOf, unpinAll, unpinUnit } from "@/lib/bulk-editor/layout";
+import { arrange as arrangeColumns, moveUnit, PINNED_DEFAULT_WIDTH, type Layout, pinnedWidth, pinProblem, pinUnit, resetLayout, unitOf, unpinAll, unpinUnit } from "@/lib/bulk-editor/layout";
 import { columnMenuItems } from "@/lib/bulk-editor/column-menu";
 import { clampWidth } from "@/lib/bulk-editor/widths";
 import { Button } from "@/components/ui/button";
@@ -220,12 +220,13 @@ function useScrollbarInsets(ref: React.RefObject<HTMLElement | null>) {
  * What the pinned columns may use: half the sheet's width less Brand and Label as drawn. Nothing below `md`, where nothing is
  * held. Unlimited until it has been measured.
  */
-function usePinBudget(ref: React.RefObject<HTMLElement | null>, widths: Readonly<Record<string, number>>) {
+function usePinBudget(ref: React.RefObject<HTMLElement | null>, widths: Readonly<Record<string, number>>, needed: boolean) {
   const [budget, setBudget] = React.useState(Infinity);
   React.useEffect(() => {
     const body = ref.current;
     const box = body?.querySelector<HTMLElement>(":scope > .overflow-x-auto");
-    if (!body || !box) return;
+    // Nothing to fit while nothing is pinned and no menu is open, so a sheet with no pins re-renders no more than before.
+    if (!needed || !body || !box) return;
     const measure = () => {
       const identity = ["brand", "name"].reduce((sum, id) => sum + (body.querySelector<HTMLElement>(`#bulk-editor-col-${id}`)?.offsetWidth ?? 0), 0);
       setBudget(window.matchMedia("(min-width: 768px)").matches ? Math.max(0, Math.floor(box.clientWidth / 2 - identity)) : 0);
@@ -234,8 +235,8 @@ function usePinBudget(ref: React.RefObject<HTMLElement | null>, widths: Readonly
     const observer = new ResizeObserver(measure);
     observer.observe(box);
     return () => observer.disconnect();
-  }, [ref, widths.brand, widths.name]);
-  return budget;
+  }, [ref, needed, widths.brand, widths.name]);
+  return needed ? budget : Infinity;
 }
 
 /** Where the delete bar sits from `md` up: over the bottom of the sheet, to the left of the pane (18rem and its margins) while it is shown, clear of the scrollbars. */
@@ -646,8 +647,10 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
   const shownColumns = React.useMemo(() => columnsFor(view, hidden, oneCategoryId !== null, inScope), [view, hidden, oneCategoryId, inScope]);
   // Pinned columns follow Label and are held while the sheet scrolls, as many as fit in what the half-sheet limit leaves; the rest of the sheet keeps its order.
   const { layout, setLayout } = useColumnLayout(view);
+  /** The column whose header was right-clicked, for its menu. */
+  const [menuColId, setMenuColId] = React.useState<string | null>(null);
   const bodyRef = React.useRef<HTMLDivElement>(null);
-  const pinBudget = usePinBudget(bodyRef, widths);
+  const pinBudget = usePinBudget(bodyRef, widths, layout.pinned.length > 0 || menuColId !== null);
   const { columns, held: heldIds } = React.useMemo(() => {
     const out = arrangeColumns(shownColumns, layout, pinBudget, (c) => pinnedWidth(c, widths));
     return { columns: out.columns, held: out.held };
@@ -675,8 +678,6 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
   const [deletedKeys, setDeletedKeys] = React.useState<ReadonlySet<string>>(new Set());
   /** The row the right-click menu was opened on (by key, since the row can change or go while it is open), and a delete it has asked about. */
   const [menuRowKey, setMenuRowKey] = React.useState<string | null>(null);
-  /** The column whose header was right-clicked, for its menu. */
-  const [menuColId, setMenuColId] = React.useState<string | null>(null);
   const [deleteAsk, setDeleteAsk] = React.useState<DeleteIds | null>(null);
   const askedDelete = React.useRef(false);
   const toggleSelected = React.useCallback((key: string) => setSelected((prev) => { const next = new Set(prev); if (!next.delete(key)) next.add(key); return next; }), []);
@@ -2111,13 +2112,25 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
         canMoveRight: moveUnit(layout, shownColumns, menuUnit, 1) !== layout,
       })
     : [];
+  // Columns change places when the layout does: the cursor stays on the column it was on (not the same position), and a block selected by position is put away.
+  const applyLayout = (next: Layout) => {
+    const id = current ? columns[current.col]?.id : undefined;
+    const after = arrangeColumns(shownColumns, next, pinBudget, (c) => pinnedWidth(c, widths)).columns;
+    const col = id ? after.findIndex((c) => c.id === id) : -1;
+    if (active && col >= 0) {
+      setActive({ ...active, col });
+      anchorCol.current = col;
+    }
+    setRange(null);
+    setLayout(next);
+  };
   const columnHandlers = {
-    pin: () => setLayout(pinUnit(layout, shownColumns, menuUnit)),
-    unpin: () => setLayout(unpinUnit(layout, menuUnit)),
-    moveLeft: () => setLayout(moveUnit(layout, shownColumns, menuUnit, -1)),
-    moveRight: () => setLayout(moveUnit(layout, shownColumns, menuUnit, 1)),
-    unpinAll: () => setLayout(unpinAll(layout)),
-    reset: () => setLayout(resetLayout(layout)),
+    pin: () => applyLayout(pinUnit(layout, shownColumns, menuUnit)),
+    unpin: () => applyLayout(unpinUnit(layout, menuUnit)),
+    moveLeft: () => applyLayout(moveUnit(layout, shownColumns, menuUnit, -1)),
+    moveRight: () => applyLayout(moveUnit(layout, shownColumns, menuUnit, 1)),
+    unpinAll: () => applyLayout(unpinAll(layout)),
+    reset: () => applyLayout(resetLayout(layout)),
   };
   function onHeaderContextMenu(event: React.MouseEvent<HTMLTableSectionElement>) {
     const id = (event.target as HTMLElement).closest<HTMLElement>("th[data-col]")?.dataset.col;

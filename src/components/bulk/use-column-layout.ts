@@ -25,7 +25,7 @@ export function useColumnLayout(view: SheetView) {
       // Unreadable or unavailable: no layout.
     }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- storage is only readable after hydration
-    setSaved({ key, layout });
+    setSaved((prev) => (prev.key === key && layout === EMPTY_LAYOUT ? prev : { key, layout }));
   }, [key]);
 
   const setLayout = React.useCallback(

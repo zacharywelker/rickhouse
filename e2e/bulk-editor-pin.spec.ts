@@ -236,3 +236,27 @@ test("Brand and Label have no column menu", async ({ page }) => {
   await header(page, "name").click({ button: "right" });
   await expect(menu(page)).toHaveCount(0);
 });
+
+test("pinning a column leaves the cursor on the same column, not the same position", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  const abv = (await headerOrder(page)).indexOf("abv");
+  await sheet(page).locator(`td[data-r="0"][data-c="${abv}"]`).click();
+  await page.keyboard.press("Alt+F10");
+  await page.keyboard.press("Enter"); // Pin column
+  await expect(pinnedCaption(page)).toBeVisible();
+  const now = (await headerOrder(page)).indexOf("abv");
+  expect(now).toBeLessThan(abv);
+  expect(await active(page)).toEqual({ row: 0, col: now });
+});
+
+test("a selected range is still tinted on a pinned cell", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await pinThrough(page, ["proof"]);
+  const index = await col(page, "Proof");
+  const cell = sheet(page).locator(`td[data-r="0"][data-c="${index}"]`);
+  const plain = await cell.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await cell.click();
+  await page.keyboard.press("Shift+ArrowDown");
+  const tinted = await sheet(page).locator(`td[data-r="0"][data-c="${index}"]`).evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(tinted).not.toBe(plain); // the held cell's own background does not hide the selection (a review worried it would; it does not)
+});
