@@ -455,3 +455,26 @@ test("a popup opened and closed without touching anything closes at once", async
   await page.keyboard.press("Escape");
   await expect(popup(page)).toHaveCount(0, { timeout: 12_000 });
 });
+
+/** Deleting from inside the popup: the popup closes and the sheet is back, without the row, rather than leaving for the list page. */
+async function confirmDeleteInPopup(page: Page, what: "label") {
+  await popup(page).getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("dialog").filter({ hasText: `Delete this ${what}?` }).getByRole("button", { name: "Delete", exact: true }).click();
+}
+
+test("deleting a label from its Expand popup closes the popup, returns to the sheet and the row is gone", async ({ page }) => {
+  await chooseFromMenu(page, "Ostrava", "Duplicate label");
+  await slow(popup(page)).toBeVisible();
+  await popup(page).locator('input[name="name"]').fill("Ostrava Gone");
+  await popup(page).getByRole("button", { name: "Create Label", exact: true }).click();
+  await slow(popup(page)).toHaveCount(0);
+  await only(page, "Labels"); // a label with no bottle only appears in the Labels-only view
+  await slow(rowOf(page, "Ostrava Gone")).toHaveCount(1);
+  await chooseFromMenu(page, "Ostrava Gone", "Expand record");
+  await slow(popup(page)).toBeVisible();
+  await confirmDeleteInPopup(page, "label");
+  await slow(page).toHaveURL(/\/bulk-editor$/);
+  await slow(popup(page)).toHaveCount(0);
+  await slow(rowOf(page, "Ostrava Gone")).toHaveCount(0);
+  expect((await counts("Ostrava Gone")).labels).toBe(0);
+});

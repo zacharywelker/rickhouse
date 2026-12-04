@@ -14,10 +14,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { deleteExpressionAction } from "@/app/(app)/expressions/actions";
+import { usePopup } from "@/components/popup/popup";
 
 /** Same confirm-dialog convention as group delete (DESIGN.md §38: Destructive Actions). */
 export function DeleteExpressionButton({ expressionId, name }: { expressionId: number; name: string }) {
   const router = useRouter();
+  const popup = usePopup();
   const [open, setOpen] = React.useState(false);
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -32,6 +34,11 @@ export function DeleteExpressionButton({ expressionId, name }: { expressionId: n
       return;
     }
     setOpen(false);
+    // In the bulk editor's popup the person came from the sheet, so that is where they go back to.
+    if (popup) {
+      popup.deleted();
+      return;
+    }
     router.push("/expressions");
     router.refresh();
   }
