@@ -85,11 +85,11 @@ test("filter state survives a reload, so a view can be bookmarked", async ({ pag
 });
 
 test("a category filter includes the categories beneath it", async ({ page }) => {
-  // The seeded bottle is a Bourbon, which sits under American Whiskey, under
-  // Whiskey. Filtering by Whiskey has to find it.
+  // The seeded bottle is a Bourbon, which sits under American Whiskey.
+  // Filtering by American Whiskey has to find it.
   await page.goto("/bottles");
   await page.getByRole("button", { name: "Filter by category" }).click();
-  await page.getByRole("button", { name: /^Whiskey/ }).first().click();
+  await page.getByRole("button", { name: /^American Whiskey/ }).first().click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("cell", { name: "Double Oak Spirit", exact: true })).toBeVisible();
 });

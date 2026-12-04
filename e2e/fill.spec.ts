@@ -3,6 +3,9 @@ import { signIn } from "./support/auth";
 import { resetDatabase } from "./support/db";
 
 /** Opens the seeded Pursuit bottle. */
+/** The date the bottle was opened: the definition that holds the "Change the opened date" button (Status sits above it). */
+const openedDate = (page: Page) => page.getByRole("definition").filter({ has: page.getByRole("button", { name: /^Change the opened date/ }) });
+
 async function openSeededBottle(page: Page) {
   await page.goto("/bottles");
   await page.getByRole("link", { name: /Double Oak Spirit/ }).first().click();
@@ -218,17 +221,17 @@ test("opening a bottle stamps the date", async ({ page }) => {
   // Wait for the stamped date, not for the word "Opened" — the label carries
   // that text whether or not the write landed, so asserting on it would let
   // the reload below race an in-flight server action.
-  await expect(page.getByRole("definition").first()).toHaveText(/[A-Z][a-z]{2} \d{1,2}, \d{4}/);
+  await expect(openedDate(page)).toHaveText(/[A-Z][a-z]{2} \d{1,2}, \d{4}/);
 
   await page.reload();
   await expect(page.getByLabel("Opened", { exact: true })).toBeChecked();
-  await expect(page.getByRole("definition").first()).toHaveText(/[A-Z][a-z]{2} \d{1,2}, \d{4}/);
+  await expect(openedDate(page)).toHaveText(/[A-Z][a-z]{2} \d{1,2}, \d{4}/);
 });
 
 test("clearing the opened date asks, and keeping it open leaves the bottle open with no date", async ({ page }) => {
   await addFreshBottle(page);
   await page.getByLabel("Opened", { exact: true }).check();
-  await expect(page.getByRole("definition").first()).toHaveText(/[A-Z][a-z]{2} \d{1,2}, \d{4}/);
+  await expect(openedDate(page)).toHaveText(/[A-Z][a-z]{2} \d{1,2}, \d{4}/);
 
   await page.getByRole("button", { name: /^Change the opened date/ }).click();
   await page.getByRole("button", { name: "Clear", exact: true }).click();
@@ -259,7 +262,7 @@ test("clearing the opened date and marking it sealed closes the bottle at full",
   const gauge = page.getByRole("slider", { name: "Fill level" });
   await expect(gauge).toHaveAttribute("aria-valuenow", "50");
   // Pouring opens a sealed bottle and stamps today.
-  await expect(page.getByRole("definition").first()).toHaveText(/[A-Z][a-z]{2} \d{1,2}, \d{4}/, { timeout: 10000 });
+  await expect(openedDate(page)).toHaveText(/[A-Z][a-z]{2} \d{1,2}, \d{4}/, { timeout: 10000 });
 
   await page.getByRole("button", { name: /^Change the opened date/ }).click();
   await page.getByRole("button", { name: "Clear", exact: true }).click();

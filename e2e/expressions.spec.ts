@@ -65,10 +65,12 @@ test("single barrel reveals the pick detail on the bottle, not the label", async
   await expect(page.getByLabel("Single Barrel", { exact: true })).toBeHidden();
 
   await page.goto("/bottles/new");
-  await expect(page.getByRole("heading", { name: "Single-barrel detail" })).toBeHidden();
+  // A label first: Warehouse is hidden for spirits that have none, and the form does not know the spirit until one is chosen.
+  await pick(page, "Label", "Double Oak Spirit", "Pursuit Spirits Double Oak Spirit");
+  await expect(page.getByRole("heading", { name: /Single.barrel detail/ })).toBeHidden();
 
   await page.getByLabel("Single Barrel", { exact: true }).check();
-  await expect(page.getByRole("heading", { name: "Single-barrel detail" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Single.barrel detail/ })).toBeVisible();
   await expect(page.getByLabel("Warehouse")).toBeVisible();
   // A plain single barrel has no pick behind it; only a private selection does.
   await expect(page.getByLabel("Picked By")).toBeHidden();

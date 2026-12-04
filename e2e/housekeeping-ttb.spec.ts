@@ -4,6 +4,9 @@ import { resetDatabase } from "./support/db";
 import { approvalCount, isMarkedNotOnTtb, listedCount, seedTtbField } from "./support/housekeeping-ttb";
 import { assertThrowawayDatabase } from "./support/tournament-field";
 
+// Run the app with COLA_LOOKUP=false: the specs paste IDs and expect "Searching TTB is off on this server" and no "Find on TTB".
+// With lookup on, adding an ID fetches the record from TTB's registry, which a throwaway server may not reach.
+
 /** Labels listed at the start: the seeded eighteen plus whatever example data the reset adds. */
 let TOTAL = 0;
 

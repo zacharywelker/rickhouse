@@ -70,7 +70,8 @@ test("the bulk editor and the labels table only ever see your own collection", a
   await member.keyboard.press("Enter");
   await member.keyboard.type("Bourbon");
   await member.keyboard.press("Enter");
-  await member.getByRole("heading", { name: "Bulk editor" }).click(); // leaving the finished row saves it
+  // Leaving the finished row saves it: the cursor moves to the next row. (The heading is part of the sheet now, so clicking it is not leaving.)
+  await sheet.locator('td[data-r="1"][data-c="0"]').click();
   await expect(member.getByRole("status")).toHaveCount(0, { timeout: 10_000 });
   await member.waitForTimeout(800);
 

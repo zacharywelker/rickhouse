@@ -206,7 +206,7 @@ test("a draft can be edited before it starts", async ({ page }) => {
   await page.getByRole("button", { name: "Save name" }).click();
   await expect(page.getByRole("heading", { name: "Warm-up" })).toBeVisible();
   await expect(page.getByText("Yours")).toBeVisible();
-  await page.getByRole("button", { name: "Move Finish up" }).click();
+  await page.getByRole("button", { name: "Move Finish / Cask Type up" }).click();
   await expect(page.getByText("Yours")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Warm-up" })).toHaveCount(0);
 
@@ -303,7 +303,7 @@ test("a draft shows proof, mashbill with its category, age, distillery and finis
   await expect(aldous).toContainText("90");
   await expect(aldous).toContainText("60/28/12");
   await expect(aldous).toContainText("Bourbon"); // the category sits under the mashbill
-  await expect(aldous).toContainText("4 yr");
+  await expect(aldous).toContainText("4y");
   await expect(aldous).toContainText(RICH_DISTILLERIES[0]);
   await expect(rows(flights(page).nth(2)).filter({ hasText: rich(RICH_NAMES.rye[0]) })).toContainText(RICH_FINISH);
   await expect(rows(flights(page).nth(2)).filter({ hasText: rich(RICH_NAMES.rye[0]) })).toContainText("95/5");
