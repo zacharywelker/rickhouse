@@ -9,6 +9,8 @@ const THRESHOLD = 5;
 /** Within this many pixels of the scroll box's left or right edge, the sheet scrolls by `STEP` a frame. */
 const EDGE = 40;
 const STEP = 12;
+/** The pointer must have moved this far from where it pressed before the edges scroll the sheet. */
+const TRAVEL = 24;
 
 /**
  * A drag of a column header, by pointer. Listeners live on `window` for the length of the gesture and are always removed:
@@ -27,6 +29,8 @@ export function startColumnDrag(
     box: HTMLElement;
     spansFor: () => DragSpan[];
     frozenRight: () => number;
+    /** The right edge of what the person can see of the sheet: the window's, or the Details pane's while it floats over it. */
+    visibleRight: () => number;
     onLive: (state: DragLive | null) => void;
     onDrop: (unit: string, slot: number) => void;
   },
@@ -53,7 +57,9 @@ export function startColumnDrag(
     // Over the frozen columns an unpinned drag takes the first unpinned slot, whatever has been scrolled under them.
     slot = !o.held && x < o.frozenRight() ? 0 : dropSlot(x, spans, from);
     // Before the unit now at the slot when moving left, after it when moving right, at the unit's own left edge when it stays.
-    const lineX = slot < from ? spans[slot]!.left : slot > from ? spans[slot]!.right : spans[from]!.left;
+    const at = slot < from ? spans[slot]!.left : slot > from ? spans[slot]!.right : spans[from]!.left;
+    // The unit at the slot may be scrolled under the frozen columns or out of view: the line stays in what can be seen.
+    const lineX = Math.min(Math.max(at, o.held ? -Infinity : o.frozenRight()), o.visibleRight());
     const frame_ = o.box.getBoundingClientRect();
     // Only a change is reported: each report re-renders the sheet.
     const state: DragLive = { unit: o.unit, slot, lineX, top: frame_.top, height: frame_.height };
@@ -68,7 +74,10 @@ export function startColumnDrag(
     if (!live || o.held) return;
     const rect = o.box.getBoundingClientRect();
     const left = Math.max(rect.left, o.frozenRight());
-    const dx = x < left + EDGE ? -STEP : x > rect.right - EDGE ? STEP : 0;
+    const right = Math.min(rect.right, o.visibleRight());
+    // Not for a nudge: the pointer must have travelled before an edge counts.
+    const far = Math.abs(x - start.clientX) > TRAVEL;
+    const dx = !far ? 0 : x < left + EDGE ? -STEP : x > right - EDGE ? STEP : 0;
     if (dx !== 0) {
       o.box.scrollLeft += dx;
       update();

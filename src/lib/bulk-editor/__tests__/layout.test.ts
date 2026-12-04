@@ -260,3 +260,14 @@ describe("placeUnit", () => {
     expect(out.order).toEqual(["a", "c", "b", "d"]);
   });
 });
+
+describe("moveUnit with pins that did not fit", () => {
+  it("a pin that is not held moves among the unpinned, and the unpinned step over it only when it is theirs", () => {
+    const l = layout(["a", "b", "c", "d"], ["a", "c"]);
+    const held = ["a"]; // c did not fit: it is drawn among the unpinned
+    expect(moveUnit(l, ALL, "c", -1, held)).toEqual(layout(["a", "c", "b", "d"], ["a", "c"]));
+    expect(moveUnit(l, ALL, "b", 1, held)).toEqual(layout(["a", "c", "b", "d"], ["a", "c"]));
+    // the held pin has no held neighbour to swap with
+    expect(moveUnit(l, ALL, "a", 1, held)).toBe(l);
+  });
+});
