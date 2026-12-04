@@ -8,13 +8,13 @@ import type { PhotoRef } from "@/lib/bottles/photo-layout";
 import type { ActionResult } from "@/lib/admin/types";
 
 /**
- * Saves a bottle's photo order (its own photos and its label's, the first being the hero) and which label photos it hides. One
+ * Saves a bottle's photo order (its own photos, its vintage's and its label's, the first being the hero) and which label and vintage photos it hides. One
  * call replaces the whole layout, so the page always sends the complete list it is showing.
  */
-export async function saveBottlePhotoLayoutAction(bottleId: number, order: PhotoRef[], hiddenLabelPhotoIds: number[]): Promise<ActionResult> {
+export async function saveBottlePhotoLayoutAction(bottleId: number, order: PhotoRef[], hidden: PhotoRef[]): Promise<ActionResult> {
   const user = await requireSession();
   try {
-    if (!(await saveBottlePhotoLayout(user.id, bottleId, order, hiddenLabelPhotoIds))) return { ok: false, error: "That photo is gone." };
+    if (!(await saveBottlePhotoLayout(user.id, bottleId, order, hidden))) return { ok: false, error: "That photo is gone." };
     revalidatePath(`/bottles/${bottleId}`);
     revalidatePath("/bottles");
     return { ok: true, message: "Photos saved." };

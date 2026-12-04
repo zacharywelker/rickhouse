@@ -407,7 +407,7 @@ export function CatalogBottle({
       // changed: a bottle left as it was keeps the default order (its own photos, then the label's).
       if (phase.kind === "existing") {
         const layout = layoutFor(slotPhotos, imageIds, phase.label.photos.map((labelPhoto) => labelPhoto.id));
-        if (layout && !(await saveBottlePhotoLayoutAction(result.bottleId, layout.order, layout.hidden)).ok) params.set("photoOrder", "failed");
+        if (layout && !(await saveBottlePhotoLayoutAction(result.bottleId, layout.order, layout.hidden.map((id) => ({ kind: "label" as const, id })))).ok) params.set("photoOrder", "failed");
       }
     } else {
       const link = photoLink.trim();

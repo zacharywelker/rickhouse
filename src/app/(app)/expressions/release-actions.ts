@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { expressionReleases } from "@/db/schema";
+import { bottlePhotoLayout, expressionReleases } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import { mapDbError } from "@/lib/db-errors";
 import { deleteStoredImage } from "@/lib/images";
@@ -71,10 +71,15 @@ export async function removeReleasePhotoAction(releaseId: number): Promise<Actio
   const release = await releaseById(releaseId, user.id);
   if (!release) return { ok: false, error: "That vintage is gone." };
   try {
-    await db
-      .update(expressionReleases)
-      .set({ photoPath: null, photoThumbPath: null, photoIsCutout: null })
-      .where(eq(expressionReleases.id, releaseId));
+    await db.transaction(async (tx) => {
+      await tx
+        .update(expressionReleases)
+        .set({ photoPath: null, photoThumbPath: null, photoIsCutout: null })
+        .where(eq(expressionReleases.id, releaseId));
+      // A bottle's choice to place or hide this vintage's photo was about that photo: a photo added later is not born hidden.
+      // (Replacing the photo keeps the choice; only removing it ends it.)
+      await tx.delete(bottlePhotoLayout).where(eq(bottlePhotoLayout.releaseId, releaseId));
+    });
     if (release.photoPath) await deleteStoredImage(release.photoPath, release.photoThumbPath);
     revalidateRelease(release.expressionId, releaseId);
     return { ok: true, message: "Photo removed." };

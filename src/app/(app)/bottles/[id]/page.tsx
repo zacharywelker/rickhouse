@@ -11,7 +11,6 @@ import { Button } from "@/components/ui/button";
 import { Polaroid } from "@/components/ui/polaroid";
 import { BottleImages } from "@/components/expressions/bottle-images";
 import { bottlePhotosFor } from "@/lib/bottles/photo-layout-store";
-import { refKey } from "@/lib/bottles/photo-layout";
 import { BottleGroups } from "@/components/bottles/bottle-groups";
 import { BottleStamps, StampDesignations, type StampSpec } from "@/components/bottles/bottle-stamp";
 import { DeleteBottleButton } from "@/components/bottles/delete-bottle-button";
@@ -95,13 +94,11 @@ export default async function BottlePage({
     (release.ageYears !== null || release.ageMonths !== null || release.ageDays !== null || release.ageStatement !== null);
   const ageSource = releaseHasAge ? release : row.expression;
 
-  // The hero is what the bottle's card shows: a photo the person placed, else its own photos, then its vintage's, then its label's.
-  // A label photo hidden for this bottle is never the hero.
+  // The hero is the first photo in the bottle's order, which is what its card shows: its own photos, then its vintage's, then its
+  // label's, unless the person chose another order. A photo hidden for this bottle is never the hero.
   const shownPhotos = photoLayout?.shown ?? [];
   const hiddenPhotos = photoLayout?.hidden ?? [];
-  const heroPick = photoLayout?.hero ?? null;
-  const heroFile = heroPick === null ? null : heroPick.kind === "photo" ? heroPick.photo.filePath : heroPick.vintage.filePath ?? heroPick.vintage.thumbPath;
-  const hero = heroFile === null ? null : { filePath: heroFile };
+  const hero = shownPhotos[0] ? { filePath: shownPhotos[0].filePath } : null;
   const e = row.expression;
   const b = row.bottle;
   const group = row.category.fieldGroup;
@@ -242,7 +239,6 @@ export default async function BottlePage({
             bottleId={bottleId}
             shown={shownPhotos}
             hidden={hiddenPhotos}
-            heroKey={heroPick?.kind === "photo" ? refKey(heroPick.photo.ref) : null}
             initialError={photos === "failed" ? "The bottle saved, but its photos didn't upload. Add them again here." : null}
           />
         </div>

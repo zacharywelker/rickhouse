@@ -33,14 +33,11 @@ export function BottleImages({
   bottleId,
   shown,
   hidden,
-  heroKey,
   initialError = null,
 }: {
   bottleId: number;
   shown: BottlePhoto[];
   hidden: BottlePhoto[];
-  /** `refKey` of the shown photo that is the bottle's hero; null when its card shows something that is not in the list (its vintage's photo). */
-  heroKey: string | null;
   /** Said on arrival, as when the add page saved the bottle but not its photos. */
   initialError?: string | null;
 }) {
@@ -98,8 +95,8 @@ export function BottleImages({
     setOrder(nextShown);
     setHiddenList(nextHidden);
     setError(null);
-    const { order: refs, hidden: hiddenIds } = toLayout(nextShown, nextHidden);
-    const result = await saveBottlePhotoLayoutAction(bottleId, refs, hiddenIds);
+    const { order: refs, hidden: hiddenRefs } = toLayout(nextShown, nextHidden);
+    const result = await saveBottlePhotoLayoutAction(bottleId, refs, hiddenRefs);
     if (!result.ok) {
       setOrder(before.shown);
       setHiddenList(before.hidden);
@@ -262,14 +259,14 @@ export function BottleImages({
                   </div>
                 )}
 
-                {refKey(image.ref) === heroKey ? (
+                {index === 0 ? (
                   <span className="absolute left-2 top-2 rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">
                     Hero
                   </span>
                 ) : null}
                 {own ? null : (
-                  <span className="absolute right-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-[10px] uppercase tracking-wide text-white">
-                    label
+                  <span className="absolute right-2 top-2 max-w-[85%] truncate rounded-full bg-black/60 px-2 py-0.5 text-[10px] uppercase tracking-wide text-white">
+                    {image.ref.kind === "vintage" ? (image.note ? `vintage ${image.note}` : "vintage") : "label"}
                   </span>
                 )}
 
@@ -284,11 +281,11 @@ export function BottleImages({
                       size="sm"
                       className="size-7 p-0 text-white hover:bg-white/20"
                       onClick={() => void persist(moveFirst(order, image.ref), hiddenList)}
-                      disabled={refKey(image.ref) === heroKey}
+                      disabled={index === 0}
                       aria-label="Make hero photo"
                       title="Make hero photo"
                     >
-                      <Star className={cn("size-4", refKey(image.ref) === heroKey && "fill-current")} />
+                      <Star className={cn("size-4", index === 0 && "fill-current")} />
                     </Button>
                     {own ? (
                       <>
@@ -322,7 +319,7 @@ export function BottleImages({
                         size="sm"
                         className="size-7 p-0 text-white hover:bg-white/20"
                         onClick={() => {
-                          const next = hide(order, hiddenList, image.ref.id);
+                          const next = hide(order, hiddenList, image.ref);
                           void persist(next.shown, next.hidden);
                         }}
                         aria-label="Hide for this bottle"
@@ -351,7 +348,7 @@ export function BottleImages({
                 <button
                   type="button"
                   onClick={() => {
-                    const next = unhide(order, hiddenList, photo.ref.id);
+                    const next = unhide(order, hiddenList, photo.ref);
                     void persist(next.shown, next.hidden);
                   }}
                   aria-label="Show this photo again"
