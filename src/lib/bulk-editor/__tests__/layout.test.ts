@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { SheetColumn } from "../sheet";
 import {
   arrange,
+  dropSlot,
+  placeUnit,
   EMPTY_LAYOUT,
   moveUnit,
   parseLayout,
@@ -187,5 +189,74 @@ describe("pinProblem", () => {
   });
   it("counts pins that are not shown against no one: only held width counts", () => {
     expect(pinProblem([BRAND, NAME, A, B], layout([], ["c"]), "a", 100, widthOf)).toBeNull();
+  });
+});
+
+describe("dropSlot", () => {
+  const spans = [
+    { left: 0, right: 100 },
+    { left: 100, right: 200 },
+    { left: 200, right: 300 },
+  ];
+  it("is the number of other units whose middle is left of the pointer", () => {
+    expect(dropSlot(20, spans, 2)).toBe(0);
+    expect(dropSlot(150, spans, 0)).toBe(0);
+    expect(dropSlot(160, spans, 0)).toBe(1);
+    expect(dropSlot(999, spans, 0)).toBe(2);
+    expect(dropSlot(-50, spans, 1)).toBe(0);
+  });
+});
+
+describe("placeUnit", () => {
+  const order = ["a", "b", "c", "d"];
+  const noneHeld: string[] = [];
+
+  it("moves a unit to a slot among the shown units of its area", () => {
+    expect(placeUnit(layout(order, []), ALL, "c", 0, noneHeld).order).toEqual(["c", "a", "b", "d"]);
+    expect(placeUnit(layout(order, []), ALL, "a", 3, noneHeld).order).toEqual(["b", "c", "d", "a"]);
+    expect(placeUnit(layout(order, []), ALL, "b", 2, noneHeld).order).toEqual(["a", "c", "b", "d"]);
+  });
+
+  it("returns the same layout when the unit would not move", () => {
+    const l = layout(order, []);
+    expect(placeUnit(l, ALL, "c", 2, noneHeld)).toBe(l);
+  });
+
+  it("leaves units that are not shown where they are", () => {
+    const l = layout(["a", "b", "x", "c", "d"], []);
+    expect(placeUnit(l, ALL, "d", 1, noneHeld).order).toEqual(["a", "d", "b", "x", "c"]);
+  });
+
+  it("a held unit reorders the pinned list only, and cannot leave the held area", () => {
+    const l = layout(order, ["a", "b", "c"]);
+    const held = ["a", "b", "c"];
+    const out = placeUnit(l, ALL, "a", 2, held);
+    expect(out.pinned).toEqual(["b", "c", "a"]);
+    expect(out.order).toEqual(order);
+    expect(placeUnit(l, ALL, "a", 99, held).pinned).toEqual(["b", "c", "a"]);
+    expect(placeUnit(l, ALL, "c", -5, held).pinned).toEqual(["c", "a", "b"]);
+  });
+
+  it("an unpinned unit stays after every held unit and is never pinned", () => {
+    const l = layout(order, ["a"]);
+    const out = placeUnit(l, ALL, "d", 0, ["a"]);
+    expect(out.pinned).toEqual(["a"]);
+    expect(ids(arrange(ALL, out, Infinity, W).columns)).toEqual(["brand", "name", "a", "d", "b", "c"]);
+  });
+
+  it("moves a linked unit as one", () => {
+    const y = col("y");
+    const m = col("m", { with: "y" });
+    const dd = col("dd", { with: "y" });
+    const cols = [BRAND, NAME, A, y, m, dd, B];
+    const out = placeUnit(layout(["a", "y", "b"], []), cols, "y", 0, noneHeld);
+    expect(ids(arrange(cols, out, Infinity, W).columns)).toEqual(["brand", "name", "y", "m", "dd", "a", "b"]);
+  });
+
+  it("a pinned unit that was not held moves among the unpinned and stays pinned", () => {
+    const l = layout(order, ["a", "c"]);
+    const out = placeUnit(l, ALL, "c", 0, ["a"]);
+    expect(out.pinned).toEqual(["a", "c"]);
+    expect(out.order).toEqual(["a", "c", "b", "d"]);
   });
 });

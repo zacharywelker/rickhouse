@@ -129,6 +129,37 @@ export function moveUnit(layout: Layout, columns: ReadonlyArray<SheetColumn>, un
   return pinned ? { order, pinned: swap(layout.pinned) } : { order: swap(order), pinned: layout.pinned };
 }
 
+/**
+ * Where a dragged unit lands: `spans` are the on-screen extents of the units of its area in order, `from` its index in them.
+ * The slot is the number of the other units whose middle is left of the pointer, so a pointer past either end gives the first
+ * or last slot (which is how a drag into the other area snaps to its edge).
+ */
+export function dropSlot(x: number, spans: ReadonlyArray<{ left: number; right: number }>, from: number): number {
+  return spans.filter((span, i) => i !== from && (span.left + span.right) / 2 < x).length;
+}
+
+/**
+ * Move a unit to index `slot` among the shown units of its area: the held (pinned) units if it is held, else the shown units
+ * that are not held (a pinned unit that did not fit is drawn among those, and stays pinned). Units not shown keep their place.
+ * Never pins or unpins. Returns the same layout when nothing would change.
+ */
+export function placeUnit(layout: Layout, columns: ReadonlyArray<SheetColumn>, unit: string, slot: number, held: ReadonlyArray<string>): Layout {
+  const units = unitsOf(columns);
+  if (!units.has(unit)) return layout;
+  const heldUnits = new Set(columns.filter((c) => held.includes(c.id)).map(unitOf));
+  const isHeld = heldUnits.has(unit);
+  const order = settled(layout, units);
+  const list = isHeld ? layout.pinned : order;
+  const inArea = (u: string) => units.has(u) && heldUnits.has(u) === isHeld;
+  const others = list.filter((u) => u !== unit && inArea(u));
+  const at = Math.max(0, Math.min(slot, others.length));
+  const rest = list.filter((u) => u !== unit);
+  const before = others[at];
+  const next = before === undefined ? (others.length === 0 ? list : [...rest.slice(0, rest.indexOf(others[others.length - 1]!) + 1), unit, ...rest.slice(rest.indexOf(others[others.length - 1]!) + 1)]) : [...rest.slice(0, rest.indexOf(before)), unit, ...rest.slice(rest.indexOf(before))];
+  if (next.every((u, i) => u === list[i])) return layout;
+  return isHeld ? { order: layout.order, pinned: next } : { order: next, pinned: layout.pinned };
+}
+
 /** Why a unit cannot be pinned right now, or null when it can. */
 export function pinProblem(
   columns: ReadonlyArray<SheetColumn>,
