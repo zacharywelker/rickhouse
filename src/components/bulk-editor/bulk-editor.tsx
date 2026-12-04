@@ -1578,12 +1578,15 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
     if (!(range && single)) {
       const routes = routePasteRows(rows, at.row, grid.length);
       if (routes.length > 0) {
-        const made = fillNewRows(routes.slice(0, MAX_NEW_ROWS).map((route) => ({ cells: grid[route.line]!, into: route.into })), at.col, today, skipped);
+        const made = fillNewRows(routes.slice(0, MAX_NEW_ROWS).map((route) => ({ cells: grid[route.line]!, into: route.into, line: route.line })), at.col, today, skipped);
         added = made.made;
         pasted += made.cells;
         toChoose += made.waiting;
         beyondColumns += made.beyondColumns;
-        if (routes.length > MAX_NEW_ROWS) skipped.push(`only the first ${MAX_NEW_ROWS} new rows were added`);
+        if (routes.length > MAX_NEW_ROWS) {
+          const over = routes.length - MAX_NEW_ROWS;
+          skipped.push(`${over} ${over === 1 ? "line" : "lines"} past the limit of ${MAX_NEW_ROWS} new rows ${over === 1 ? "was" : "were"} not pasted`);
+        }
       }
     }
 
@@ -1610,7 +1613,7 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
    * or null for one past the last row, which makes a row of its own. The empty row at the bottom is one that is made.
    * `made` counts rows that were not new rows before, `filled` those that were, `cells` the values put into those.
    */
-  function fillNewRows(routes: Array<{ cells: string[]; into: string | null }>, startCol: number, today: string, skipped: string[]): { made: number; filled: number; cells: number; waiting: number; beyondColumns: number } {
+  function fillNewRows(routes: Array<{ cells: string[]; into: string | null; line: number }>, startCol: number, today: string, skipped: string[]): { made: number; filled: number; cells: number; waiting: number; beyondColumns: number } {
     // Keys for rows made here start past every key in use and every key this paste fills.
     let floor = Math.max(Number(nextDraftKey(drafts, keyFloor).slice(1)), ...routes.flatMap((r) => (r.into === null ? [] : [Number(r.into.slice(1)) + 1])));
     let waiting = 0;
@@ -1622,12 +1625,12 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
     const newEdits: Record<string, Record<string, string>> = {};
     const newPending: Record<string, string> = {};
     const stalePending: string[] = [];
-    routes.forEach(({ cells, into }, n) => {
+    routes.forEach(({ cells, into, line }) => {
       const key = into ?? `d${floor}`;
       if (into === null) floor += 1;
       const existing = into === null ? undefined : drafts.find((d) => d.key === into);
       // A row that is being created (or was, and has not been replaced yet) saves the values it was sent with; a fill now would be lost.
-      if (existing && saver.draftSaving(key)) return void skipped.push(`New row ${n + 1}: it is being saved, so nothing was pasted into it`);
+      if (existing && saver.draftSaving(key)) return void skipped.push(`Line ${line + 1}: its row is being saved, so nothing was pasted into it`);
       const texts: RowTexts = {};
       const typed: Record<string, string> = {};
       /** The columns whose pasted value was taken (or is waiting to be chosen): what they were waiting for is replaced. */
@@ -1638,7 +1641,7 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
           beyondColumns += 1;
           return;
         }
-        const where = `New row ${n + 1} · ${column.band ? `${column.band} ${column.label}` : column.label}`;
+        const where = `Line ${line + 1} · ${column.band ? `${column.band} ${column.label}` : column.label}`;
         const blank = matchName(text, []).kind === "blank";
         if (column.id === "brand" || column.id === "name" || column.id === "category") {
           if (!blank) {

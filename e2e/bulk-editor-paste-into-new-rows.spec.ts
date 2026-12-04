@@ -237,3 +237,24 @@ test("ten rows pasted at the empty row after two inserts give ten rows with keys
   expect(await rowIndex(rows.last())).toBe(at + 10);
   expect(await inDatabase("Ravenel")).toEqual({ labels: 1, bottles: 1 });
 });
+
+test("a paste of more lines than a paste can add says how many were left out, by the limit", async ({ page }) => {
+  const brand = await col(page, "Brand");
+  const rows = sheet(page).locator("tbody tr");
+  const at = await rowIndex(rows.last());
+  await cell(page, at, brand).click();
+  await paste(page, Array.from({ length: 302 }, (_, i) => `Tz\tCap ${i}`).join("\n"));
+  await expect(pasteNotice(page)).toContainText("Added 300 new rows");
+  await expect(pasteNotice(page)).toContainText("2 lines past the limit of 300 new rows were not pasted");
+});
+
+test("a value that cannot be pasted names the pasted line it was on, not a count of new rows", async ({ page }) => {
+  const at = await rowIndex(rowOf(page, "Tamsin"));
+  const price = await col(page, "Price paid");
+  await insertBelow(page, "Tamsin");
+  await cell(page, at, price).click();
+  // Line 1 lands on the saved row, line 2 on the inserted row.
+  await paste(page, "41\nnot a price");
+  await expect(pasteNotice(page)).toContainText("Line 2 · Price paid");
+  await expect(pasteNotice(page)).not.toContainText("New row");
+});
