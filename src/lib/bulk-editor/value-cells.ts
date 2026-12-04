@@ -19,9 +19,9 @@ export function valueCell(field: ValueField, row: SheetRow, ctx: Pick<SheetConte
   return { text: format(r.value), ...(r.marker ? { marker: r.marker } : {}) };
 }
 
-/** ABV is the proof halved, rounded as the form rounds it, shown wherever the proof is, with the same marker. */
+/** ABV is the proof halved, rounded as the form rounds it, shown wherever the proof is, with the same marker and a percent sign (a copy of it is the plain number). */
 export function abvCell(row: SheetRow, ctx: Pick<SheetContext, "kinds" | "index">): Cell {
-  return valueCell("proof", row, ctx, (proof) => proofToAbv(proof));
+  return valueCell("proof", row, ctx, (proof) => `${proofToAbv(proof)}%`);
 }
 
 /**

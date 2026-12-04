@@ -78,8 +78,8 @@ export async function seedRichField(): Promise<void> {
   try {
     const [owner] = await sql<{ id: number }[]>`SELECT id FROM users WHERE username = 'admin'`;
     const category = async (name: string) => (await sql<{ id: number }[]>`SELECT id FROM categories WHERE name = ${name} LIMIT 1`)[0]?.id;
-    const [bourbon, rye, malt] = [await category("Bourbon"), await category("Rye"), await category("Single Malt Scotch")];
-    if (!owner || !bourbon || !rye || !malt) throw new Error("seedRichField: run db:reset first (no admin or no Bourbon, Rye or Single Malt Scotch category).");
+    const [bourbon, rye, malt] = [await category("Bourbon"), await category("Rye"), await category("Single Malt Scotch Whisky")];
+    if (!owner || !bourbon || !rye || !malt) throw new Error("seedRichField: run db:reset first (no admin or no Bourbon, Rye or Single Malt Scotch Whisky category).");
     const [brand] = await sql<{ id: number }[]>`INSERT INTO brands (name, slug, owner_id) VALUES (${RICH_BRAND}, 'rh-e2e', ${owner.id}) RETURNING id`;
     const distilleries: number[] = [];
     for (const [i, name] of RICH_DISTILLERIES.entries()) {

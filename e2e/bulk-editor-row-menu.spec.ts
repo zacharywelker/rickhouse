@@ -308,3 +308,19 @@ test("a dimmed item says why in the menu itself, not only in a tooltip, and its 
   await expect(item.getByText("Nothing typed in this row")).toBeVisible();
   await expect(item).toHaveAccessibleDescription("Nothing typed in this row");
 });
+
+test("after cancelling a delete from the menu, the page still takes clicks, by the button and by Escape", async ({ page }) => {
+  for (const how of ["button", "escape"] as const) {
+    await (await labelCell(page, "Marlow")).click({ button: "right" });
+    await menu(page).getByRole("menuitem", { name: /Delete bottle/ }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    if (how === "button") await page.getByRole("button", { name: "Cancel" }).click();
+    else await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    // A leftover `pointer-events: none` on the page would make this click land on nothing.
+    expect(await page.evaluate(() => document.body.style.pointerEvents)).not.toBe("none");
+    const other = await labelCell(page, "Penhall");
+    await other.click({ timeout: 4000 });
+    expect(await active(page)).toEqual({ row: Number(await other.getAttribute("data-r")), col: Number(await other.getAttribute("data-c")) });
+  }
+});

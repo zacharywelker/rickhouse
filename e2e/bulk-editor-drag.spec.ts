@@ -209,3 +209,39 @@ test("scrolled sideways, an unpinned header dragged onto the pinned area still t
   await drag(page, id, proof.left + 10);
   expect((await order(page)).slice(0, 4)).toEqual(["brand", "name", "proof", id]);
 });
+
+test("with the Details pane open, edge-scrolling starts at the pane's edge, not the window's", async ({ page }) => {
+  const scrollLeft = () => sheet(page).evaluate((table) => (table.closest(".overflow-x-auto") as HTMLElement).scrollLeft);
+  const pane = await page.locator("aside[aria-label='Row details']").boundingBox();
+  expect(pane, "the pane is open at this width").not.toBeNull();
+  const before = await scrollLeft();
+  await drag(page, "abv", pane!.x - 15, { release: false });
+  await expect.poll(scrollLeft).toBeGreaterThan(before);
+  await page.mouse.up();
+});
+
+test("a small nudge of a header away from the edges never scrolls the sheet", async ({ page }) => {
+  const scrollLeft = () => sheet(page).evaluate((table) => (table.closest(".overflow-x-auto") as HTMLElement).scrollLeft);
+  const a = await centre(page, "abv");
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(a.x + 8, a.y, { steps: 3 });
+  await page.waitForTimeout(250);
+  expect(await scrollLeft()).toBe(0);
+  await page.mouse.up();
+});
+
+test("the drop line stays inside the visible sheet, clear of the frozen columns", async ({ page }) => {
+  await pinThrough(page, ["proof"]);
+  await sheet(page).evaluate((table) => ((table.closest(".overflow-x-auto") as HTMLElement).scrollLeft = 420));
+  const proof = await centre(page, "proof");
+  const id = await sheet(page).locator("thead th[data-col]").evaluateAll((cells, edge) => {
+    const found = cells.find((c) => c.getBoundingClientRect().left > edge + 20 && (c as HTMLElement).dataset.col !== "proof" && !(c as HTMLElement).dataset.col!.startsWith("age"));
+    return (found as HTMLElement).dataset.col!;
+  }, proof.right);
+  await drag(page, id, proof.left + 10, { release: false });
+  const line = await dropLine(page).boundingBox();
+  expect(line).not.toBeNull();
+  expect(line!.x).toBeGreaterThanOrEqual(proof.right - 2);
+  await page.mouse.up();
+});

@@ -160,7 +160,8 @@ test("the mashbill table sorts by any column, and the sort stays in the URL", as
   await page.getByRole("link", { name: "Sort by Generic" }).click();
   await expect(page).toHaveURL(/\?sort=generic$/);
   await page.reload();
-  await expect(page.locator("tbody tr").first().locator("td").nth(2)).toHaveText("Yes");
+  // Columns: Recipe, Style, Secret, Generic, so Generic is the fourth cell.
+  await expect(page.locator("tbody tr").first().locator("td").nth(3)).toHaveText("Yes");
 });
 
 // The whole point of the child table: the old fixed columns could hold exactly
@@ -207,11 +208,11 @@ test("creates a company inline from the distillery picker", async ({ page }) => 
 
 test("a category cannot be parented to its own descendant", async ({ page }) => {
   await page.goto("/admin/categories");
-  await page.getByRole("button", { name: "Edit Whiskey" }).click();
+  await page.getByRole("button", { name: "Edit American Whiskey" }).click();
 
   await page.getByRole("combobox", { name: "Parent category" }).click();
   const picker = page.getByRole("listbox");
-  // Bourbon sits under American Whiskey, which sits under Whiskey.
+  // Bourbon sits under American Whiskey, so it cannot be American Whiskey's parent.
   await expect(picker.getByRole("option", { name: "Bourbon" })).toHaveCount(0);
   await expect(picker.getByRole("option", { name: "Rum", exact: true })).toBeVisible();
 });

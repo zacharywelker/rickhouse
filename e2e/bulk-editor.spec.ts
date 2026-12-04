@@ -348,7 +348,9 @@ test("corner notices stack with the newest on top, go by themselves after about 
 test("tequila class, brandy grade and NAS are one cell each in the Fields picker, with none for the bottle's own", async ({ page }) => {
   await fieldsButton(page).click();
   const values = page.getByRole("group", { name: "Values: Strength and age", exact: true });
-  for (const name of ["Tequila Class", "Age Designation", "NAS"]) await expect(values.getByLabel(name, { exact: true })).toHaveCount(1);
+  for (const name of ["Tequila Class", "NAS"]) await expect(values.getByLabel(name, { exact: true })).toHaveCount(1);
+  // The brandy grade is the label's alone (the bottle's own was retired), so its one cell is under Label.
+  await expect(page.getByLabel("Age Designation", { exact: true })).toHaveCount(1);
   await expect(page.getByLabel("This bottle's tequila class")).toHaveCount(0);
   await expect(page.getByLabel("This bottle's age designation")).toHaveCount(0);
   await page.keyboard.press("Escape");
@@ -573,11 +575,11 @@ test("Proof and ABV are both shown and editable: the one with a value drives, th
   await page.keyboard.press("Enter");
   await editors(page).fill("101.05");
   await page.keyboard.press("Enter");
-  await expect(cell(page, 1, abv)).toContainText("50.53");
+  await expect(cell(page, 1, abv)).toContainText("50.53%");
   await expect(cell(page, 1, abv).locator("svg")).toHaveCount(1);
   await reloaded(page);
   await expect(cell(page, 1, proof)).toContainText("101.05");
-  await expect(cell(page, 1, abv)).toContainText("50.53");
+  await expect(cell(page, 1, abv)).toContainText("50.53%");
 
   // A locked ABV opens with a triple-click, and typing one writes the proof, the same level a Proof edit would.
   await cell(page, 1, abv).click({ clickCount: 3 });
@@ -587,7 +589,7 @@ test("Proof and ABV are both shown and editable: the one with a value drives, th
   await expect(cell(page, 1, proof)).toContainText("92.7");
   await reloaded(page);
   await expect(cell(page, 1, proof)).toContainText("92.7");
-  await expect(cell(page, 1, abv)).toContainText("46.35");
+  await expect(cell(page, 1, abv)).toContainText("46.35%");
 
   // Pasting both together keeps the proof as typed: the locked ABV does not overwrite it.
   await select(page, 1, proof);
@@ -1048,7 +1050,7 @@ const bothSwitch = (page: Page, name: "Labels" | "Bottles") => page.getByRole("g
 
 test("the form's other fields are columns, grouped by section and hidden until switched on", async ({ page }) => {
   await fieldsButton(page).click();
-  for (const group of ["Label: Process", "Label: Rum detail", "Label: Strength and age", "Bottle: Vintage", "Bottle: Single-barrel detail"]) {
+  for (const group of ["Label: Process", "Label: Rum detail", "Label: Strength and age", "Bottle: Which one", "Bottle: Single-barrel detail"]) {
     await expect(page.getByRole("group", { name: group })).toBeVisible();
   }
   await expect(page.getByLabel("Batch", { exact: true })).not.toBeChecked();
@@ -1758,7 +1760,11 @@ test("lines pasted at the empty row become new rows: complete names are taken, t
 
   // Leaving the finished row saves it; the other row is not made.
   await select(page, 0, brand);
-  await reloaded(page);
+  // The finished row saves; the other still has a choice to make, so it is the one row left "not saved yet" (reloaded() would wait for none).
+  await expect(page.getByRole("status")).toContainText("1 row not saved yet");
+  await page.waitForTimeout(800); // the sheet reads the save back
+  await page.reload();
+  await expect(sheet(page)).toBeVisible();
   await expect(sheet(page).getByRole("gridcell", { name: "Paste Made Label", exact: true })).toBeVisible();
   await expect(sheet(page).getByText("Nobody Distilling")).toHaveCount(0);
 });

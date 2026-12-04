@@ -682,7 +682,7 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
   /** The row the right-click menu was opened on (by key, since the row can change or go while it is open), and a delete it has asked about. */
   const [menuRowKey, setMenuRowKey] = React.useState<string | null>(null);
   const [deleteAsk, setDeleteAsk] = React.useState<DeleteIds | null>(null);
-  const askedDelete = React.useRef(false);
+  const askedDelete = React.useRef<DeleteIds | null>(null);
   const toggleSelected = React.useCallback((key: string) => setSelected((prev) => { const next = new Set(prev); if (!next.delete(key)) next.add(key); return next; }), []);
   const [touched, setTouched] = React.useState<ReadonlySet<string>>(new Set());
   const touch = (key: string) => setTouched((prev) => (prev.has(key) ? prev : new Set(prev).add(key)));
@@ -1578,12 +1578,15 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
     if (!(range && single)) {
       const routes = routePasteRows(rows, at.row, grid.length);
       if (routes.length > 0) {
-        const made = fillNewRows(routes.slice(0, MAX_NEW_ROWS).map((route) => ({ cells: grid[route.line]!, into: route.into })), at.col, today, skipped);
+        const made = fillNewRows(routes.slice(0, MAX_NEW_ROWS).map((route) => ({ cells: grid[route.line]!, into: route.into, line: route.line })), at.col, today, skipped);
         added = made.made;
         pasted += made.cells;
         toChoose += made.waiting;
         beyondColumns += made.beyondColumns;
-        if (routes.length > MAX_NEW_ROWS) skipped.push(`only the first ${MAX_NEW_ROWS} new rows were added`);
+        if (routes.length > MAX_NEW_ROWS) {
+          const over = routes.length - MAX_NEW_ROWS;
+          skipped.push(`${over} ${over === 1 ? "line" : "lines"} past the limit of ${MAX_NEW_ROWS} new rows ${over === 1 ? "was" : "were"} not pasted`);
+        }
       }
     }
 
@@ -1610,7 +1613,7 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
    * or null for one past the last row, which makes a row of its own. The empty row at the bottom is one that is made.
    * `made` counts rows that were not new rows before, `filled` those that were, `cells` the values put into those.
    */
-  function fillNewRows(routes: Array<{ cells: string[]; into: string | null }>, startCol: number, today: string, skipped: string[]): { made: number; filled: number; cells: number; waiting: number; beyondColumns: number } {
+  function fillNewRows(routes: Array<{ cells: string[]; into: string | null; line: number }>, startCol: number, today: string, skipped: string[]): { made: number; filled: number; cells: number; waiting: number; beyondColumns: number } {
     // Keys for rows made here start past every key in use and every key this paste fills.
     let floor = Math.max(Number(nextDraftKey(drafts, keyFloor).slice(1)), ...routes.flatMap((r) => (r.into === null ? [] : [Number(r.into.slice(1)) + 1])));
     let waiting = 0;
@@ -1622,12 +1625,12 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
     const newEdits: Record<string, Record<string, string>> = {};
     const newPending: Record<string, string> = {};
     const stalePending: string[] = [];
-    routes.forEach(({ cells, into }, n) => {
+    routes.forEach(({ cells, into, line }) => {
       const key = into ?? `d${floor}`;
       if (into === null) floor += 1;
       const existing = into === null ? undefined : drafts.find((d) => d.key === into);
       // A row that is being created (or was, and has not been replaced yet) saves the values it was sent with; a fill now would be lost.
-      if (existing && saver.draftSaving(key)) return void skipped.push(`New row ${n + 1}: it is being saved, so nothing was pasted into it`);
+      if (existing && saver.draftSaving(key)) return void skipped.push(`Line ${line + 1}: its row is being saved, so nothing was pasted into it`);
       const texts: RowTexts = {};
       const typed: Record<string, string> = {};
       /** The columns whose pasted value was taken (or is waiting to be chosen): what they were waiting for is replaced. */
@@ -1638,7 +1641,7 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
           beyondColumns += 1;
           return;
         }
-        const where = `New row ${n + 1} · ${column.band ? `${column.band} ${column.label}` : column.label}`;
+        const where = `Line ${line + 1} · ${column.band ? `${column.band} ${column.label}` : column.label}`;
         const blank = matchName(text, []).kind === "blank";
         if (column.id === "brand" || column.id === "name" || column.id === "category") {
           if (!blank) {
@@ -2011,8 +2014,8 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
   const askDelete = (id: "deleteLabel" | "deleteBottle") => {
     const row = menuTarget();
     if (!row || row.draft || (id === "deleteBottle" && !row.bottle)) return;
-    askedDelete.current = true;
-    setDeleteAsk(menuDeleteIds(id, row));
+    // Asked for once the menu has closed (see `menuCloseFocus`): a dialog opened while the menu is still going away is left with the menu's `pointer-events: none` on the page when it closes.
+    askedDelete.current = menuDeleteIds(id, row);
   };
   /** A new row directly below the clicked one, starting with its brand (and label), and the cursor on its first empty cell that can be typed in. */
   function insertBelow() {
@@ -2126,16 +2129,16 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
   const columnItems = menuColumn
     ? columnMenuItems(menuColumn, layout, {
         problem: pinProblem(shownColumns, layout, menuUnit, pinBudget, (c) => pinnedWidth(c, widths)),
-        canMoveLeft: moveUnit(layout, shownColumns, menuUnit, -1) !== layout,
-        canMoveRight: moveUnit(layout, shownColumns, menuUnit, 1) !== layout,
+        canMoveLeft: moveUnit(layout, shownColumns, menuUnit, -1, heldIds) !== layout,
+        canMoveRight: moveUnit(layout, shownColumns, menuUnit, 1, heldIds) !== layout,
       })
     : [];
   const applyLayout = (next: Layout) => setLayout(next);
   const columnHandlers = {
     pin: () => applyLayout(pinUnit(layout, shownColumns, menuUnit)),
     unpin: () => applyLayout(unpinUnit(layout, menuUnit)),
-    moveLeft: () => applyLayout(moveUnit(layout, shownColumns, menuUnit, -1)),
-    moveRight: () => applyLayout(moveUnit(layout, shownColumns, menuUnit, 1)),
+    moveLeft: () => applyLayout(moveUnit(layout, shownColumns, menuUnit, -1, heldIds)),
+    moveRight: () => applyLayout(moveUnit(layout, shownColumns, menuUnit, 1, heldIds)),
     unpinAll: () => applyLayout(unpinAll(layout)),
     reset: () => applyLayout(resetLayout(layout)),
   };
@@ -2167,6 +2170,11 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
         return spans;
       },
       frozenRight: () => Math.max(0, ...heads().filter((h) => h.dataset.col === "name" || heldIds.includes(h.dataset.col ?? "")).map((h) => h.getBoundingClientRect().right)),
+      visibleRight: () => {
+        const pane = root.querySelector<HTMLElement>("[data-bulk-editor-panel]")?.getBoundingClientRect();
+        const edge = box.getBoundingClientRect().right;
+        return pane && pane.width > 0 && pane.left < edge ? pane.left : edge;
+      },
       onLive: setDrag,
       onDrop: (dropped, slot) => applyLayout(placeUnit(layout, shownColumns, dropped, slot, heldIds)),
     });
@@ -2249,7 +2257,9 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
     event.preventDefault();
     // An item that opened the delete dialog leaves focus to the dialog.
     if (askedDelete.current) {
-      askedDelete.current = false;
+      const ids = askedDelete.current;
+      askedDelete.current = null;
+      setTimeout(() => setDeleteAsk(ids), 0);
       return;
     }
     if (current) sheetRef.current?.querySelector<HTMLElement>(`td[data-r="${current.row}"][data-c="${current.col}"]`)?.focus({ preventScroll: true });
@@ -2387,11 +2397,13 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
                 let span = 1;
                 while (column.band && columns[index + span]?.band === column.band) span += 1;
                 const frozen = frozenProps(column, true, pins);
+                // A caption over the last pinned column carries the pinned area's right edge, as that column's header does.
+                const edge = pins.last !== null && columns.slice(index, index + span).some((c) => c.id === pins.last);
                 return (
                   <TableHead
                     key={column.id}
                     colSpan={span}
-                    className={cn(HEAD_CELL, "h-6 text-center text-[10px] tracking-wider", ruleClass(index, column, columns[index - 1]), frozen.className)}
+                    className={cn(HEAD_CELL, "h-6 text-center text-[10px] tracking-wider", ruleClass(index, column, columns[index - 1]), frozen.className, edge && "md:shadow-[1px_0_0_var(--border),0_1px_0_var(--border)]")}
                     style={{ ...frozen.style, top: 28 }}
                   >
                     {column.band ?? null}

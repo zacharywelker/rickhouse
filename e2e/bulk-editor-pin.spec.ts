@@ -272,3 +272,11 @@ test("a window that shrinks and releases a pin leaves the cursor on the same col
   expect(now).toBeGreaterThan(index);
   await expect(sheet(page).locator(`td[tabindex="0"]`)).toHaveAttribute("data-c", String(now));
 });
+
+test("the Age caption carries the pinned area's right edge when the age boxes are the last pin", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await pinThrough(page, ["ageYears"]);
+  const band = sheet(page).getByRole("columnheader", { name: "Age", exact: true });
+  await expect(band).toBeVisible();
+  expect(await band.evaluate((el) => getComputedStyle(el).boxShadow)).toMatch(/\) 1px 0px 0px 0px/);
+});
