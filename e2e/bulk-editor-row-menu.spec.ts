@@ -299,3 +299,12 @@ test("a paste at the empty row after inserting makes a new row of its own, not o
   await expect(sheet(page).locator("tbody tr")).toHaveCount(before + 1);
   await expect(rowOf(page, "Pasted After Inserts")).toHaveCount(1);
 });
+
+test("a dimmed item says why in the menu itself, not only in a tooltip, and its name stays the same", async ({ page }) => {
+  const last = sheet(page).locator("tbody tr").last();
+  await last.locator("td").first().click({ button: "right" });
+  const item = menu(page).getByRole("menuitem", { name: "Discard new row", exact: true });
+  await expect(item).toHaveAttribute("aria-disabled", "true");
+  await expect(item.getByText("Nothing typed in this row")).toBeVisible();
+  await expect(item).toHaveAccessibleDescription("Nothing typed in this row");
+});
