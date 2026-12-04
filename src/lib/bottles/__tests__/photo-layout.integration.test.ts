@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { connect, fixtures, url, type Cat, type Db, type Fixtures } from "@/lib/tournaments/__tests__/fixtures";
-import { orderBottlePhotos, pickHero, type LabelPhotoItem, type LayoutRow, type OwnPhoto, type VintagePhoto } from "../photo-layout";
+import { orderBottlePhotos, type LabelPhotoItem, type LayoutRow, type OwnPhoto, type VintageItem } from "../photo-layout";
 
 vi.mock("server-only", () => ({}));
 
@@ -23,15 +23,18 @@ describe.skipIf(!url)("the bottle photo layout and the card photo, against a rea
       `INSERT INTO expression_photos (expression_id, file_path, thumb_path, is_cutout, is_hero, sort_order) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
       label, `bottles/${name}.jpg`, `bottles/thumbs/${name}.jpg`, opts.cutout ?? null, opts.hero ?? false, opts.sort ?? 0,
     ))[0]!.id;
-  const vintage = async (label: number, bottle: number, name: string) => {
+  /** A vintage of the label with a photo (none when `withPhoto` is false); the bottle is moved to it unless `assign` is false. Returns its id. */
+  const vintage = async (label: number, bottle: number, name: string, opts: { withPhoto?: boolean; assign?: boolean } = {}) => {
+    const withPhoto = opts.withPhoto ?? true;
     const [r] = await m.sql<{ id: number }>(
-      `INSERT INTO expression_releases (expression_id, name, photo_path, photo_thumb_path, photo_is_cutout) VALUES ($1, $2, $3, $4, true) RETURNING id`,
-      label, `V ${name}`, `bottles/${name}.jpg`, `bottles/thumbs/${name}.jpg`,
+      `INSERT INTO expression_releases (expression_id, name, photo_path, photo_thumb_path, photo_is_cutout) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+      label, `V ${name}`, withPhoto ? `bottles/${name}.jpg` : null, withPhoto ? `bottles/thumbs/${name}.jpg` : null, withPhoto ? true : null,
     );
-    await m.sql(`UPDATE bottles SET release_id = $1 WHERE id = $2`, r!.id, bottle);
+    if (opts.assign ?? true) await m.sql(`UPDATE bottles SET release_id = $1 WHERE id = $2`, r!.id, bottle);
+    return r!.id;
   };
-  const place = (bottle: number, rows: Array<{ image?: number; label?: number; position: number; hidden?: boolean }>) =>
-    Promise.all(rows.map((row) => m.sql(`INSERT INTO bottle_photo_layout (bottle_id, bottle_image_id, label_photo_id, position, hidden) VALUES ($1, $2, $3, $4, $5)`, bottle, row.image ?? null, row.label ?? null, row.position, row.hidden ?? false)));
+  const place = (bottle: number, rows: Array<{ image?: number; label?: number; release?: number; position: number; hidden?: boolean }>) =>
+    Promise.all(rows.map((row) => m.sql(`INSERT INTO bottle_photo_layout (bottle_id, bottle_image_id, label_photo_id, release_id, position, hidden) VALUES ($1, $2, $3, $4, $5, $6)`, bottle, row.image ?? null, row.label ?? null, row.release ?? null, row.position, row.hidden ?? false)));
   const card = async (bottle: number) => (await m.sql<{ thumb_path: string | null; thumb_is_cutout: boolean | null }>(`SELECT thumb_path, thumb_is_cutout FROM bottle_list WHERE id = $1`, bottle))[0]!;
   const thumb = (name: string) => `bottles/thumbs/${name}.jpg`;
 
@@ -151,7 +154,87 @@ describe.skipIf(!url)("the bottle photo layout and the card photo, against a rea
     expect(await m.sql(`SELECT 1 FROM bottle_photo_layout WHERE bottle_id = $1`, bottle)).toHaveLength(0);
   });
 
-  it("the card photo equals pickHero of orderBottlePhotos for 120 random layouts, with and without a vintage photo", { timeout: 120_000 }, async () => {
+  it("a layout can place the vintage's photo first or after the bottle's own, and the card follows", async () => {
+    const label = await mkLabel();
+    await gallery(label, "lv-hero", { hero: true });
+    const bottle = await fx.mkBottle(owner, label);
+    const own1 = await own(bottle, "ov-1", { primary: true });
+    const release = await vintage(label, bottle, "vv-1");
+    // The default: own, then the vintage's, then the label's.
+    expect((await card(bottle)).thumb_path).toBe(thumb("ov-1"));
+    await place(bottle, [{ release, position: 0 }, { image: own1, position: 1 }]);
+    expect((await card(bottle)).thumb_path).toBe(thumb("vv-1"));
+    await m.sql(`UPDATE bottle_photo_layout SET position = 5 WHERE bottle_id = $1 AND release_id = $2`, bottle, release);
+    expect((await card(bottle)).thumb_path).toBe(thumb("ov-1"));
+  });
+
+  it("hiding the vintage's photo moves the card on, and with every other photo gone leaves none", async () => {
+    const label = await mkLabel();
+    const labelPhoto = await gallery(label, "lh-1", { hero: true });
+    const bottle = await fx.mkBottle(owner, label);
+    const release = await vintage(label, bottle, "vh-1");
+    expect((await card(bottle)).thumb_path).toBe(thumb("vh-1"));
+    await place(bottle, [{ release, position: 0, hidden: true }]);
+    expect((await card(bottle)).thumb_path).toBe(thumb("lh-1"));
+    await place(bottle, [{ label: labelPhoto, position: 1, hidden: true }]);
+    expect(await card(bottle)).toEqual({ thumb_path: null, thumb_is_cutout: null });
+    await m.sql(`UPDATE bottle_photo_layout SET hidden = false WHERE bottle_id = $1 AND release_id = $2`, bottle, release);
+    expect((await card(bottle)).thumb_path).toBe(thumb("vh-1"));
+  });
+
+  it("a layout row for a vintage the bottle is no longer from is ignored, and counts again when it goes back", async () => {
+    const label = await mkLabel();
+    await gallery(label, "lm-1", { hero: true });
+    const bottle = await fx.mkBottle(owner, label);
+    const first = await vintage(label, bottle, "vm-a");
+    const second = await vintage(label, bottle, "vm-b", { assign: false });
+    // The row hides the first vintage's photo.
+    await place(bottle, [{ release: first, position: 0, hidden: true }]);
+    expect((await card(bottle)).thumb_path).toBe(thumb("lm-1"));
+    // Moved to the second vintage, which has its own photo: the first one's row is not about it.
+    await m.sql(`UPDATE bottles SET release_id = $1 WHERE id = $2`, second, bottle);
+    expect((await card(bottle)).thumb_path).toBe(thumb("vm-b"));
+    // Back again: the row counts again.
+    await m.sql(`UPDATE bottles SET release_id = $1 WHERE id = $2`, first, bottle);
+    expect((await card(bottle)).thumb_path).toBe(thumb("lm-1"));
+  });
+
+  it("a layout row for a vintage with no photo is ignored", async () => {
+    const label = await mkLabel();
+    await gallery(label, "ln-1", { hero: true });
+    const bottle = await fx.mkBottle(owner, label);
+    const release = await vintage(label, bottle, "vn-1", { withPhoto: false });
+    await place(bottle, [{ release, position: 0 }]);
+    expect((await card(bottle)).thumb_path).toBe(thumb("ln-1"));
+  });
+
+  it("the table refuses a row with two of the three references, none, a hidden own photo, or a repeated vintage, and allows a hidden vintage", async () => {
+    const label = await mkLabel();
+    const photo = await gallery(label, "lc-1");
+    const bottle = await fx.mkBottle(owner, label);
+    const image = await own(bottle, "oc-1");
+    const release = await vintage(label, bottle, "vc-1");
+    const insert = (image_: number | null, label_: number | null, release_: number | null, hidden = false) =>
+      m.sql(`INSERT INTO bottle_photo_layout (bottle_id, bottle_image_id, label_photo_id, release_id, position, hidden) VALUES ($1, $2, $3, $4, 0, $5)`, bottle, image_, label_, release_, hidden);
+    await expect(insert(image, null, release)).rejects.toThrow();
+    await expect(insert(null, photo, release)).rejects.toThrow();
+    await expect(insert(null, null, null)).rejects.toThrow();
+    await expect(insert(image, null, null, true)).rejects.toThrow();
+    await insert(null, null, release, true);
+    await expect(insert(null, null, release)).rejects.toThrow();
+  });
+
+  it("deleting the vintage deletes its layout rows", async () => {
+    const label = await mkLabel();
+    const bottle = await fx.mkBottle(owner, label);
+    const release = await vintage(label, bottle, "vd-1");
+    await place(bottle, [{ release, position: 0 }]);
+    await m.sql(`UPDATE bottles SET release_id = NULL WHERE id = $1`, bottle);
+    await m.sql(`DELETE FROM expression_releases WHERE id = $1`, release);
+    expect(await m.sql(`SELECT 1 FROM bottle_photo_layout WHERE bottle_id = $1`, bottle)).toHaveLength(0);
+  });
+
+  it("the card photo equals the first shown photo of orderBottlePhotos for 120 random layouts with a vintage that is sometimes placed or hidden", { timeout: 120_000 }, async () => {
     // A small seeded generator, so a failure repeats.
     let seed = 20261202;
     const random = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
@@ -159,9 +242,9 @@ describe.skipIf(!url)("the bottle photo layout and the card photo, against a rea
     for (let round = 0; round < 120; round++) {
       const label = await mkLabel();
       const bottle = await fx.mkBottle(owner, label);
-      const hasVintage = random() < 0.4;
-      if (hasVintage) await vintage(label, bottle, `r${round}-v`);
-      const vintagePhoto: VintagePhoto | null = hasVintage ? { filePath: `bottles/r${round}-v.jpg`, thumbPath: thumb(`r${round}-v`), isCutout: true } : null;
+      const hasVintage = random() < 0.5;
+      const releaseId = hasVintage ? await vintage(label, bottle, `r${round}-v`) : null;
+      const vintageItem: VintageItem | null = releaseId === null ? null : { id: releaseId, name: `V r${round}-v`, filePath: `bottles/r${round}-v.jpg`, thumbPath: thumb(`r${round}-v`), isCutout: true };
       const ownRows: OwnPhoto[] = [];
       const labelRows: LabelPhotoItem[] = [];
       const primaryAt = random() < 0.5 ? pick(3) : -1;
@@ -188,13 +271,15 @@ describe.skipIf(!url)("the bottle photo layout and the card photo, against a rea
       const positions = [...Array(8).keys()].sort(() => random() - 0.5);
       for (const row of ownRows) if (random() < 0.3) layout.push({ ref: { kind: "own", id: row.id }, position: positions.pop()!, hidden: false });
       for (const row of labelRows) if (random() < 0.3) layout.push({ ref: { kind: "label", id: row.id }, position: positions.pop()!, hidden: random() < 0.4 });
+      if (releaseId !== null && random() < 0.4) layout.push({ ref: { kind: "vintage", id: releaseId }, position: positions.pop()!, hidden: random() < 0.4 });
       for (const row of layout) {
-        await m.sql(`INSERT INTO bottle_photo_layout (bottle_id, bottle_image_id, label_photo_id, position, hidden) VALUES ($1, $2, $3, $4, $5)`, bottle, row.ref.kind === "own" ? row.ref.id : null, row.ref.kind === "label" ? row.ref.id : null, row.position, row.hidden);
+        await m.sql(
+          `INSERT INTO bottle_photo_layout (bottle_id, bottle_image_id, label_photo_id, release_id, position, hidden) VALUES ($1, $2, $3, $4, $5, $6)`,
+          bottle, row.ref.kind === "own" ? row.ref.id : null, row.ref.kind === "label" ? row.ref.id : null, row.ref.kind === "vintage" ? row.ref.id : null, row.position, row.hidden,
+        );
       }
-      const { shown } = orderBottlePhotos(ownRows, labelRows, layout);
-      const hero = pickHero(shown, layout, vintagePhoto);
-      const expected = hero === null ? null : hero.kind === "photo" ? hero.photo.thumbPath : hero.vintage.thumbPath ?? hero.vintage.filePath;
-      expect((await card(bottle)).thumb_path, `round ${round}`).toBe(expected);
+      const { shown } = orderBottlePhotos(ownRows, labelRows, layout, vintageItem);
+      expect((await card(bottle)).thumb_path, `round ${round}`).toBe(shown[0]?.thumbPath ?? null);
     }
   });
 
