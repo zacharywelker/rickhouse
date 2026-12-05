@@ -57,23 +57,23 @@ h1, h2, h3 { font-family: var(--display); font-weight: 400; margin: 0; }
 .badge.rust { color: var(--inferred); border-color: var(--inferred); background: transparent; }
 
 /* Table */
-.tbl { border: 1px solid var(--border); background: var(--card); }
+.tbl { border: 0; background: transparent; }
 table { width: 100%; border-collapse: collapse; font-size: 12px; }
-thead { border-bottom: 1px solid var(--border); }
-th { text-align: left; padding: 8px 12px; font-size: 11px; font-weight: 600; color: var(--mfg); white-space: nowrap; }
-td { padding: 6px 12px; border-top: 1px solid var(--border); vertical-align: middle; }
+thead { border-bottom: 0; }
+th { text-align: left; padding: 0 12px 3px 0; font-size: 10px; font-weight: 400; text-transform: uppercase; letter-spacing: .06em; color: var(--mfg); white-space: nowrap; border-bottom: 1px solid var(--fg); }
+td { padding: 7px 12px 7px 0; border-top: 1px solid var(--border); vertical-align: middle; }
 tbody tr:first-child td { border-top: 0; } tbody tr:hover { background: rgb(243 240 231 / .6); }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 td a.nm { color: var(--fg); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border); }
 td a.nm:hover { text-decoration-color: var(--fg); }
 td .act { display: flex; justify-content: flex-end; gap: 4px; }
 td .nopin { color: var(--mfg); }
-.grp td { background: var(--muted); font: 600 11px var(--sans); text-transform: uppercase; letter-spacing: .04em; color: var(--mfg); border-top: 1px solid var(--fg); }
-.search { height: 32px; border: 1px solid var(--border); background: var(--card); padding: 0 10px; font: 12px var(--sans); width: 260px; }
+.grp td { background: transparent; font: 600 10px var(--sans); text-transform: uppercase; letter-spacing: .06em; color: var(--mfg); border-top: 1px solid var(--fg); padding-top: 10px; }
+.search { height: 25px; border: 1px solid var(--fg); background: var(--card); padding: 0 8px; font: 12px var(--sans); width: 240px; }
 .tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin: 12px 0 8px; }
 
 /* Map placeholder (the real one is MapLibre over OpenStreetMap tiles) */
-.map { position: relative; border: 1px solid var(--border); background: #dfe6e4; overflow: hidden; }
+.map { position: relative; border: 1px solid var(--fg); background: #dfe6e4; overflow: hidden; }
 .map svg { display: block; width: 100%; height: 100%; }
 .map .attr { position: absolute; right: 4px; bottom: 2px; font-size: 10px; color: #55524a; background: rgb(255 255 255 / .7); padding: 0 4px; }
 .map .count { position: absolute; left: 8px; top: 8px; font-size: 11px; background: var(--card); border: 1px solid var(--border); padding: 3px 8px; }
@@ -86,24 +86,27 @@ td .nopin { color: var(--mfg); }
 /* Data-sheet popup (add-bottle spec section 16) */
 .stage { position: relative; min-height: 760px; border: 1px solid var(--border); background: var(--bg); overflow: hidden; }
 .scrim { position: absolute; inset: 0; background: rgb(23 23 23 / .45); z-index: 5; }
+.dlg.pop .row { grid-template-columns: 88px 1fr; }
 .dlg { position: absolute; left: 50%; top: 24px; transform: translateX(-50%); width: 660px; max-width: calc(100% - 24px); background: var(--card); border: 1px solid var(--fg); z-index: 6; max-height: calc(100% - 40px); overflow: auto; }
 .dh { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 20px 10px; border-bottom: 2px solid var(--fg); }
-.dh h3 { font-size: 22px; line-height: 1.1; } .dh .x { color: var(--mfg); font-size: 18px; }
+.dh h3 { font-size: 24px; line-height: 1.1; } .dh .x { color: var(--mfg); font-size: 18px; }
 .db { padding: 4px 20px 10px; }
 .df { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 20px; border-top: 1px solid var(--border); position: sticky; bottom: 0; background: var(--card); }
 .df .fw { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .df .btns { display: flex; gap: 8px; }
-.warn { font-size: 11.5px; line-height: 1.3; color: #7a4600; background: rgb(168 102 0 / .1); border: 1px solid var(--warning); padding: 3px 8px; }
+.warn { font-size: 12px; line-height: 1.3; color: var(--fg); background: rgb(168 102 0 / .15); border: 1px solid var(--warning); padding: 4px 8px; }
 .row { display: grid; grid-template-columns: 104px 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); align-items: start; }
 .row:last-child { border-bottom: 0; }
 .row > .k { font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--mfg); padding-top: 7px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; border: 1px solid var(--border); background: var(--card); padding: 0 8px; font-size: 12px; white-space: nowrap; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 25px; border: 1px solid var(--fg); background: var(--card); padding: 0 8px; font-size: 12px; white-space: nowrap; }
 .chip .k { color: var(--mfg); } .chip b { font-weight: 600; }
 .chip.add { border-style: dashed; color: var(--mfg); background: transparent; }
-.chip.filled { border-color: var(--fg); }
+.dlg .chip b, .row .chip b { border-bottom: 1px dotted var(--fg); }
+.chip.wide .from, .chip .from { border-bottom: 0; }
+
 .chip.wide { min-width: 280px; }
-.tog { display: inline-flex; align-items: center; gap: 5px; height: 26px; border: 1px solid var(--border); border-radius: 13px; padding: 0 10px; font-size: 12px; background: var(--card); }
+.tog { display: inline-flex; align-items: center; gap: 5px; height: 25px; border: 1px solid var(--fg); border-radius: 13px; padding: 0 10px; font-size: 12px; background: var(--card); }
 .tog.on { background: var(--fg); color: var(--card); border-color: var(--fg); } .tog.on:before { content: "\2713"; font-size: 11px; }
 .from { font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--success); border: 1px solid var(--success); padding: 0 4px; margin-left: 2px; }
 .link { background: rgb(0 95 204 / .05); }
@@ -114,3 +117,10 @@ td .nopin { color: var(--mfg); }
 .moreline { font-size: 12px; color: var(--mfg); padding-top: 8px; } .moreline u { color: var(--fg); margin-left: 8px; }
 
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Section heading as on the Add bottle page ("1 The label"): Georgia, a 2px ink rule beneath */
+.sh { font: 600 18px/1.2 var(--display); margin: 0; padding-bottom: 4px; border-bottom: 2px solid var(--fg); display: flex; align-items: baseline; gap: 8px; }
+.sh small { font: 400 12px var(--sans); color: var(--mfg); }
+.sheet .row { padding: 6px 0; } .sheet .row .v { font-size: 13px; padding-top: 5px; } .sheet .row .v b { font-weight: 600; }
+.slot { display: flex; flex-direction: column; gap: 4px; } .slot .cap { font-size: 11px; color: var(--mfg); text-align: center; }
+.pg-title { font: 600 26px/1.1 var(--display); margin: 0; }

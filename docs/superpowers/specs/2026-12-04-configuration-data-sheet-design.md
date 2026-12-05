@@ -42,6 +42,10 @@ The owner wants Configuration to be a launching space: open any listing, see wha
 - Today's tokens only (`src/app/globals.css`, `src/components/ui`); no new look.
 - Nothing is built until this design is approved.
 
+## The look: the shipped data sheet
+
+The list pages, entity pages and popups use the language the Add bottle page ships with (`src/components/sheet/chip-styles.ts`, `sheet-row.tsx`, `src/components/admin/popups/popup-shell.tsx`), not a new one: 25px chips with a 1px ink border and a dotted underline under a typed value; dashed ink "+" chips for what is unset; capsule toggles; small-caps 10px row labels with a hairline under each row; tables that are ruled, not boxed (small-caps headers over an ink line); section headings in Georgia with a 2px ink rule; popups with a Georgia title over a 2px rule, an 88px label column and footer warnings in the amber style. An entity page's details are sheet rows with the map in the slot where the Add bottle page has its photo. Tokens are today's (`src/app/globals.css`). The mockups in `2026-12-04-configuration-data-sheet/` follow this; they were restyled on 2026-12-05 after first being drawn with lighter borders and boxed tables.
+
 ## Decisions (owner, 2026-12-04)
 
 1. A list row's name goes to the entity page; the pencil stays as a quick edit.

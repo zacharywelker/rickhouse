@@ -5,8 +5,8 @@
 <style>
  .pin-ico { width: 11px; height: 11px; vertical-align: -1px; margin-right: 4px; }
  .kinds { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
- .kinds span { border: 1px solid var(--border); padding: 3px 10px; font-size: 12px; color: var(--mfg); }
- .kinds span.on { background: rgb(23 23 23 / .15); border-color: rgb(23 23 23 / .5); color: var(--fg); }
+ .kinds span { border: 1px solid var(--fg); border-radius: 13px; height: 25px; display: inline-flex; align-items: center; padding: 0 10px; font-size: 12px; color: var(--fg); background: var(--card); }
+ .kinds span.on { background: var(--fg); color: var(--card); }
  .lock { display: inline-flex; gap: 4px; align-items: center; font-size: 11px; color: var(--mfg); }
 </style></head><body>
 <div class="page">
@@ -44,7 +44,7 @@ function map(h,pins,tip,countText,regions){
  if(tip)s+='<div class="tip" style="left:'+tip[0]+'px;top:'+tip[1]+'px">'+tip[2]+'</div>';
  return s+'<div class="attr">&copy; OpenStreetMap contributors</div></div><div class="map-note">Drawn placeholder. The build uses MapLibre with OpenStreetMap tiles; the table below is the full interface.</div>';
 }
-function head(title,addLabel,sub){return '<div class="pg-head"><div><h1>'+title+'</h1>'+(sub?'<p class="muted small" style="margin:6px 0 0;max-width:560px">'+sub+'</p>':'')+'</div><button class="btn">'+addLabel+'</button></div>';}
+function head(title,addLabel,sub){return '<div class="pg-head"><div><h1 class="pg-title">'+title+'</h1>'+(sub?'<p class="muted small" style="margin:6px 0 0;max-width:560px">'+sub+'</p>':'')+'</div><button class="btn">'+addLabel+'</button></div>';}
 function th(l,num){return '<th class="'+(num?'num':'')+'">'+l+' <span class="muted xs">&#8693;</span></th>';}
 
 var VIEWS={
@@ -55,11 +55,11 @@ dist:function(){nav('Distilleries');
   ['MGP','MGP Ingredients','Lawrenceburg, Indiana',1,11],['Undisclosed (Indiana)','&mdash;','Indiana',0,6],['Whiskey Acres','&mdash;','DeKalb, Illinois',0,2]];
  var t=rows.map(function(r){
   var badge=r[0].indexOf('Undisclosed')===0?' <span class="badge rust">Undisclosed</span>':'';
-  var loc=r[3]?PIN+r[2]:r[2]+' <span class="nopin">&middot; no pin</span>';
+  var loc=r[3]?PIN+r[2]:(r[2].indexOf(',')<0?r[2]+' <span class="nopin">&middot; state only, shaded</span>':r[2]+' <span class="nopin">&middot; not pinned yet</span>');
   return '<tr><td><a class="nm" href="entity.html">'+r[0]+'</a>'+badge+'</td><td>'+r[1]+'</td><td>'+loc+'</td><td class="num">'+r[4]+'</td><td><div class="act">'+pen(r[0])+bin(r[0])+'</div></td></tr>';}).join('');
  return head('Distilleries','Add distillery','Where spirits are made, and the bottles that came from each. Names link to the page; the pencil is a quick edit.')
  +'<div>'+map(250,[[565,128,11],[548,150,4],[680,95],[440,75],[400,190],[90,108],[612,140]],[850,70,'<b>Kings County Distillery</b><br>Brooklyn, New York &middot; 3 bottles<br><a href="entity.html">Open page &rsaquo;</a>'],'41 of 44 have a location &middot; 1 outside this view',1)+'</div>'
- +'<div><div class="tools"><input class="search" placeholder="Search distilleries" aria-label="Search distilleries"><span class="chips-inline" style="margin-right:12px"><span class="kinds" style="display:inline-flex;margin:0"><span class="on">All</span><span>City 41</span><span>State only 2</span><span>Country only 1</span><span>No place 0</span></span></span><span class="small muted">44 distilleries &middot; 3 without a pin <button class="btn outline sm" style="margin-left:8px">Pin 3 places without one</button></span></div>'
+ +'<div><div class="tools"><input class="search" placeholder="Search distilleries" aria-label="Search distilleries"><span class="chips-inline" style="margin-right:12px"><span class="kinds" style="display:inline-flex;margin:0"><span class="on">All</span><span>City 41</span><span>State only 2</span><span>Country only 1</span><span>No place 0</span></span></span><span class="small muted">44 distilleries &middot; 3 without a pin <button class="btn outline sm" style="margin-left:8px;height:25px">Pin 3 places without one</button></span></div>'
  +'<div class="tbl"><table><thead><tr>'+th('Name')+th('Company')+th('Location')+th('Bottles',1)+'<th class="num"><span class="sr">Actions</span></th></tr></thead><tbody>'+t+'</tbody></table></div></div>';},
 stores:function(){nav('Stores');
  var rows=[['Astor Wines &amp; Spirits','New York, New York',1,12,''],['Frankfort Package','Frankfort, Kentucky',1,4,''],['K&amp;L Wine Merchants','Redwood City, California',1,5,''],['Seelbach\'s','Online',0,7,'seelbachs.com'],['Total Wine','Louisville, Kentucky',1,8,''],['Whiskey Exchange','Online',0,2,'thewhiskyexchange.com']];

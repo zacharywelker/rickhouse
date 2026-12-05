@@ -14,7 +14,7 @@
   <span id="linkbar" style="display:contents"><span class="muted">Pasted link (distillery):</span>
   <button data-l="none" class="on">none</button><button data-l="google">Google</button><button data-l="apple">Apple (address bar)</button><button data-l="share">Apple (share)</button><button data-l="fail">Apple (share, unreadable)</button><button data-l="bing">Bing</button><button data-l="lookup">Google, lookup down</button><button data-l="typed">Typed, no link</button></span></div>
  <div class="stage"><div class="behind"><h1 style="font-size:36px">Distilleries</h1><div class="ln"></div><div class="ln s"></div><div class="ln"></div><div class="ln s"></div></div>
-  <div class="scrim"></div><div class="dlg" id="dlg" role="dialog"></div></div>
+  <div class="scrim"></div><div class="dlg pop" id="dlg" role="dialog"></div></div>
  <div class="notes" id="notes"></div>
 </div>
 <script>
@@ -25,7 +25,7 @@ function tog(t,on){return '<span class="tog'+(on?' on':'')+'">'+t+'</span>';}
 function linkRow(url,hint){return row('Maps link','<span class="chip wide'+(url?' filled link':'')+'" style="width:100%;max-width:470px;overflow:hidden"><span class="k">Paste</span> '+(url?'<b style="font-weight:500;overflow:hidden;text-overflow:ellipsis">'+url+'</b>':'<span class="muted">a Google, Apple or Bing Maps link</span>')+'</span><div class="hint">'+hint+'</div>');}
 function mini(exact,label){return '<div class="map"><svg viewBox="0 0 230 110" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="230" height="110" fill="#ece8db"/><g stroke="#d3cdb9" fill="none"><path d="M0 75 L90 62 L160 70 L230 50"/><path d="M85 0 L95 62 L115 110"/><path d="M0 26 L230 38"/></g><path d="M0 98 C45 88 75 104 125 98 S190 92 230 98 L230 110 L0 110Z" fill="#dfe6e4"/>'+(exact===null?'':'<circle cx="115" cy="52" r="'+(exact?6:15)+'" fill="'+(exact?'#171717':'rgb(23 23 23 / .15)')+'" stroke="'+(exact?'#fffefa':'#171717')+'" stroke-width="'+(exact?2:1.5)+'" '+(exact?'':'stroke-dasharray="3 3"')+'/>')+'</svg><div class="attr">&copy; OpenStreetMap</div></div>';}
 function pinRow(kind,txt){var m=kind==='none'?mini(null):mini(kind==='exact');return row('Pin','<div class="pinrow">'+m+'<div class="why"><b>'+txt[0]+'</b>'+txt[1]+'</div></div>');}
-function foot(msgs,save,note){return '<div class="df"><div class="fw">'+msgs.map(function(m){return '<div class="warn">'+m+'</div>';}).join('')+'</div><div class="btns"><button class="btn outline sm">Cancel</button><button class="btn sm"'+(note?' disabled':'')+'>'+save+'</button></div></div>';}
+function foot(msgs,save,note){return '<div class="df"><div class="fw">'+msgs.map(function(m){return '<div class="warn">'+m+'</div>';}).join('')+'</div><div class="btns"><button class="btn outline">Cancel</button><button class="btn"'+(note?' disabled':'')+'>'+save+'</button></div></div>';}
 var more=function(l){return '<div class="moreline">More:'+l.map(function(x){return '<u>'+x+'</u>';}).join('')+'</div>';};
 var LINK={google:'https://maps.app.goo.gl/ojcmweJ6eQyNvCFr7',apple:'https://maps.apple.com/place?place-id=I76D0BF99A3A8AA3F&amp;address=299+Sands+St&hellip;',share:'https://maps.apple/p/e4dknLTCH8-4Ib',fail:'https://maps.apple/p/e4dknLTCH8-4Ib',bing:'https://www.bing.com/maps/search?q=kings+county+distillery&amp;cp=40.699600~-73.980232&hellip;',lookup:'https://maps.app.goo.gl/ojcmweJ6eQyNvCFr7'};
 var HINT={none:'Fills in the name, place and pin. Website and the rest you type yourself.',google:'Read from Google Maps: name and pin. City, state and country were looked up from the pin. Check the fields below.',apple:'Read from Apple Maps: name, address and pin.',share:'Read from Apple Maps (the page behind the share link): name, address and pin.',fail:'',bing:'Read from Bing Maps: a suggested name and a pin.',lookup:'Read from Google Maps: name and pin.',typed:'Or type the place and the pin is looked up when you save.'};
@@ -41,25 +41,25 @@ function distillery(l){
  if(l==='fail')msgs.push('Couldn&rsquo;t read this Apple link. Paste the one from your address bar instead.');
  if(l==='bing')msgs.push('The pin is from the map&rsquo;s centre. Check it before saving.');
  if(l==='lookup')msgs.push('Couldn&rsquo;t look up the place. The pin is saved; type the city and state yourself.');
- return '<div class="dh"><h3>Edit distillery</h3><span class="x">&times;</span></div><div class="db">'
+ return '<div class="dh"><h3>Edit distillery</h3><span class="x">&times;</span></div><div class="db"><p class="hint" style="margin:6px 0 2px">Saved to your collection.</p>'
  +linkRow(l==='none'||l==='typed'?'':LINK[l],HINT[l]||'')
  +row('Name',name)+row('Company',add('Company'))
  +row('Place','<div class="chips">'+places+'</div>')
  +pinRow(pin[0]==='none-ex'?'exact':pin[0],pin[1])
  +more(['Founded','Defunct','Other / old names','Notes','How known'])+'</div>'+foot(msgs,'Save distillery');}
-function store(){return '<div class="dh"><h3>Add store</h3><span class="x">&times;</span></div><div class="db">'
+function store(){return '<div class="dh"><h3>Add store</h3><span class="x">&times;</span></div><div class="db"><p class="hint" style="margin:6px 0 2px">Saved to your collection.</p>'
  +linkRow('','Fills in the name, place and pin. Website you type yourself.')
  +row('Name',chip('Name','Astor Wines &amp; Spirits',{w:1}))
  +row('Place','<div class="chips">'+chip('City','New York')+chip('State','New York')+chip('Country','USA')+tog('Online',false)+'</div>')
  +row('Website',add('Website'))
  +pinRow('approx',['Approximate, from the city','Looked up when you save.'])
  +more(['Notes'])+'</div>'+foot(['A store with this name and place already exists. <u>Use it</u>'],'Add store',1);}
-function brand(){return '<div class="dh"><h3>Add brand</h3><span class="x">&times;</span></div><div class="db">'
+function brand(){return '<div class="dh"><h3>Add brand</h3><span class="x">&times;</span></div><div class="db"><p class="hint" style="margin:6px 0 2px">Saved to your collection.</p>'
  +row('Name',chip('Name','Heaven Hill',{w:1}))
  +row('Company','<span class="chip wide filled"><span class="k">Company</span> <b>Heaven&nbsp;</b></span><div class="sug"><div class="on"><span>Heaven Hill Brands</span><span>Bardstown, Kentucky</span></div><div><span>Sazerac Company</span><span>Metairie, Louisiana</span></div><hr><div><span>Create &ldquo;Heaven&rdquo; (name only)</span><span></span></div><div><span>Add details&hellip; (opens the company popup)</span><span></span></div></div>')
  +'<div class="gap"></div>'+row('Producer',tog('Non-distiller producer',false)+' <span class="hint" style="display:inline">Buys and bottles; does not distil.</span>')
  +more(['Notes'])+'</div>'+foot([],'Add brand');}
-function company(){return '<div class="dh"><h3>Add company</h3><span class="x">&times;</span></div><div class="db">'
+function company(){return '<div class="dh"><h3>Add company</h3><span class="x">&times;</span></div><div class="db"><p class="hint" style="margin:6px 0 2px">Saved to your collection.</p>'
  +linkRow('','Fills in the name, place and pin. Website you type yourself.')
  +row('Name',chip('Name','Heaven Hill Brands',{w:1}))
  +row('Parent',add('Parent company'))
