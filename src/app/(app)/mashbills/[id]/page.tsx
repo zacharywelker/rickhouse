@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { EntityPage } from "@/components/entities/entity-page";
+import { EditEntityButton } from "@/components/entities/edit-entity-button";
 import { requireSession } from "@/lib/auth";
 import { getMashbill } from "@/lib/entities/queries";
 
@@ -28,6 +29,7 @@ export default async function MashbillPage({
 
   return (
     <EntityPage
+      actions={<EditEntityButton resource="mashbills" id={mashbillId} />}
       kind="Mashbill"
       name={row.title}
       meta={row.isGeneric ? [{ label: "Recipe", value: "Generic style" }] : [{ label: "Recipe", value: row.recipe }]}

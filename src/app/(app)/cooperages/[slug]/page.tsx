@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { EntityPage } from "@/components/entities/entity-page";
+import { EditEntityButton } from "@/components/entities/edit-entity-button";
 import { requireSession } from "@/lib/auth";
 import { getCooperage } from "@/lib/entities/queries";
 
@@ -25,6 +26,7 @@ export default async function CooperagePage({
 
   return (
     <EntityPage
+      actions={<EditEntityButton resource="cooperages" id={row.id} />}
       kind="Cooperage"
       name={row.name}
       notes={row.notes}

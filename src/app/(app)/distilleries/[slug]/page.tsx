@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { EntityPage } from "@/components/entities/entity-page";
+import { EditEntityButton } from "@/components/entities/edit-entity-button";
 import { requireSession } from "@/lib/auth";
 import { getDistillery } from "@/lib/entities/queries";
 import { nameWithYears } from "@/lib/other-names";
@@ -30,6 +31,7 @@ export default async function DistilleryPage({
 
   return (
     <EntityPage
+      actions={<EditEntityButton resource="distilleries" id={row.id} />}
       kind="Distillery"
       name={row.name}
       badges={

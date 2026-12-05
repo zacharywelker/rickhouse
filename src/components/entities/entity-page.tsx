@@ -27,6 +27,7 @@ export async function EntityPage({
   kind,
   name,
   badges,
+  actions,
   extra,
   meta,
   notes,
@@ -38,6 +39,7 @@ export async function EntityPage({
   kind: string;
   name: string;
   badges?: React.ReactNode;
+  actions?: React.ReactNode;
   /** Anything that belongs under the title and badges, such as links to related entities. */
   extra?: React.ReactNode;
   meta?: EntityMeta[];
@@ -62,13 +64,16 @@ export async function EntityPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <p className="text-sm text-muted-foreground">{kind}</p>
-        <h1 className="text-3xl">
-          <span className="text-accent">{name}</span>
-        </h1>
-        {badges ? <div className="mt-2 flex flex-wrap items-center gap-2">{badges}</div> : null}
-        {extra}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="text-sm text-muted-foreground">{kind}</p>
+          <h1 className="text-3xl">
+            <span className="text-accent">{name}</span>
+          </h1>
+          {badges ? <div className="mt-2 flex flex-wrap items-center gap-2">{badges}</div> : null}
+          {extra}
+        </div>
+        {actions}
       </div>
 
       {meta && meta.length > 0 ? (

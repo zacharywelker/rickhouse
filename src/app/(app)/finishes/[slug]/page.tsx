@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { EntityPage } from "@/components/entities/entity-page";
+import { EditEntityButton } from "@/components/entities/edit-entity-button";
 import { requireSession } from "@/lib/auth";
 import { getFinish } from "@/lib/entities/queries";
 import { humanise } from "@/lib/utils";
@@ -27,6 +28,7 @@ export default async function FinishPage({
 
   return (
     <EntityPage
+      actions={<EditEntityButton resource="finishes" id={row.id} />}
       kind="Finish"
       name={row.name}
       badges={<Badge>{humanise(row.finishType)}</Badge>}

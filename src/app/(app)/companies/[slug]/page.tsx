@@ -2,6 +2,7 @@ import type { Metadata, Route } from "next";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { EntityChip, EntityPage } from "@/components/entities/entity-page";
+import { EditEntityButton } from "@/components/entities/edit-entity-button";
 import { requireSession } from "@/lib/auth";
 import { getCompany } from "@/lib/entities/queries";
 import { formatPlace } from "@/lib/places";
@@ -27,6 +28,7 @@ export default async function CompanyPage({
 
   return (
     <EntityPage
+      actions={<EditEntityButton resource="companies" id={row.id} />}
       kind="Company"
       name={row.name}
       badges={

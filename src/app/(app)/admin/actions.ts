@@ -158,6 +158,19 @@ export async function referenceOptionsAction(resource: string): Promise<Option[]
   return REFERENCE_OPTION_LOADERS[resource](user.id);
 }
 
+/** The existing row and form data, scoped to the signed-in account. */
+export async function adminEditSpecAction(resource: string, id: number): Promise<ResourceFormSpec> {
+  const user = await requireSession();
+  if (!isResourceKey(resource)) return { ok: false, error: "That is not something this app manages." };
+  if (resource === "categories" && user.role !== "admin") return { ok: false, error: SHARED_ONLY_ADMIN_EDITS };
+
+  const config = RESOURCES[resource];
+  const [options, rows] = await Promise.all([config.optionsFor(user.id), config.list(user.id)]);
+  const row = rows.find((item) => item.id === id);
+  if (!row) return { ok: false, error: "That item could not be found." };
+  return { ok: true, singular: config.singular, fields: config.fields, options, row };
+}
+
 /** A row just made with its full form, as the option a picker chooses. */
 export async function createdOptionAction(resource: string, id: number): Promise<QuickCreateResult> {
   const user = await requireSession();

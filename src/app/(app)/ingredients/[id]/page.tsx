@@ -5,6 +5,7 @@ import { Fragment } from "react";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { EntityPage } from "@/components/entities/entity-page";
+import { EditEntityButton } from "@/components/entities/edit-entity-button";
 import { requireSession } from "@/lib/auth";
 import { getAlsoUsedAs, getIngredient } from "@/lib/entities/queries";
 import { INGREDIENT_KIND_LABELS } from "@/lib/expressions/ingredient-rules";
@@ -35,6 +36,7 @@ export default async function IngredientPage({
 
   return (
     <EntityPage
+      actions={<EditEntityButton resource="ingredients" id={ingredientId} />}
       kind="Ingredient"
       name={row.name}
       badges={

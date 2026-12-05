@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { EntityPage } from "@/components/entities/entity-page";
+import { EditEntityButton } from "@/components/entities/edit-entity-button";
 import { requireSession } from "@/lib/auth";
 import { getBrand } from "@/lib/entities/queries";
 import { formatPlace } from "@/lib/places";
@@ -27,6 +28,7 @@ export default async function BrandPage({
 
   return (
     <EntityPage
+      actions={<EditEntityButton resource="brands" id={row.id} />}
       kind="Brand"
       name={row.name}
       badges={
