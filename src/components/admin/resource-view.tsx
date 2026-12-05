@@ -23,6 +23,9 @@ import { adminSortQuery, sortAdminRows, type AdminSort } from "@/lib/admin/sort"
 import type { AdminRow, CellValue, ColumnSpec, FieldSpec, Option } from "@/lib/admin/types";
 import { ResourceForm } from "./resource-form";
 
+/** The data sheet's table head (as the Add bottle sheet's "Distilled by" table): small caps over an ink rule, no box. */
+const SHEET_HEAD = "h-auto border-b border-foreground px-0 pb-1 pr-3 text-[10px] font-normal tracking-[0.06em]";
+
 type Props = {
   resourceKey: string;
   label: string;
@@ -161,7 +164,7 @@ export function ResourceView({
               No {label.toLowerCase()} match &ldquo;{query.trim()}&rdquo;.
             </p>
           ) : null}
-        <div className="border border-border bg-card">
+        <div>
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
@@ -169,12 +172,12 @@ export function ResourceView({
                   <TableHead
                     key={column.key}
                     aria-sort={sort?.key === column.key ? (sort.desc ? "descending" : "ascending") : undefined}
-                    className={cn(column.numeric && "text-right", column.secondary && "hidden sm:table-cell")}
+                    className={cn(SHEET_HEAD, column.numeric && "text-right", column.secondary && "hidden sm:table-cell")}
                   >
                     <SortLink resourceKey={resourceKey} column={column} sort={sort} />
                   </TableHead>
                 ))}
-                <TableHead className="w-24 text-right">
+                <TableHead className={cn(SHEET_HEAD, "w-24 pr-0 text-right")}>
                   <span className="sr-only">Actions</span>
                 </TableHead>
               </TableRow>
@@ -186,6 +189,7 @@ export function ResourceView({
                     <TableCell
                       key={column.key}
                       className={cn(
+                        "px-0 py-2 pr-3",
                         column.numeric && "text-right tabular-nums",
                         column.secondary && "hidden sm:table-cell",
                         index === 0 && "font-medium",
@@ -200,7 +204,7 @@ export function ResourceView({
                       )}
                     </TableCell>
                   ))}
-                  <TableCell className="text-right">
+                  <TableCell className="px-0 py-2 pr-0 text-right">
                     <div className={cn("flex min-h-8 items-center justify-end gap-2", readOnly && "hidden")}>
                       {row.locked ? (
                         <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs text-muted-foreground" title={row.locked.reason}>
