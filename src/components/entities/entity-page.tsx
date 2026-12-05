@@ -4,13 +4,21 @@ import { BottleGallery } from "@/components/bottles/bottle-gallery";
 import { BottleTable } from "@/components/bottles/bottle-table";
 import { GridPagination } from "@/components/bottles/grid-pagination";
 import { Badge } from "@/components/ui/badge";
-import { Section, SectionContent } from "@/components/ui/section";
 import { StatStrip } from "@/components/ui/stat-strip";
 import { requireSession } from "@/lib/auth";
 import { getCurrency } from "@/lib/preferences";
 import { parseFilters, type BottleFilters } from "@/lib/bottles/filters";
 import { queryBottles, summariseBottles } from "@/lib/bottles/grid";
 import { formatMoney, formatNumeric } from "@/lib/utils";
+
+/** A section heading as on the Add bottle sheet: Georgia, with a 2px ink rule beneath. */
+function SheetHeading({ id, children }: { id?: string; children: React.ReactNode }) {
+  return (
+    <h2 id={id} className="-mb-3 border-b-2 border-foreground pb-1 font-display text-lg font-semibold">
+      {children}
+    </h2>
+  );
+}
 
 export type EntityMeta = { label: string; value: React.ReactNode };
 
@@ -77,16 +85,21 @@ export async function EntityPage({
       </div>
 
       {meta && meta.length > 0 ? (
-        <Section>
-          <SectionContent className="grid grid-cols-2 gap-4 py-4 sm:grid-cols-4">
+        <section aria-labelledby="entity-details">
+          <SheetHeading id="entity-details">Details</SheetHeading>
+          <dl className="m-0">
             {meta.map((item) => (
-              <div key={item.label}>
-                <dt className="text-xs uppercase tracking-wide text-muted-foreground">{item.label}</dt>
-                <dd className="text-sm">{item.value}</dd>
+              <div
+                key={item.label}
+                // The data sheet's row (src/components/sheet/sheet-row.tsx): a 10px small-caps label, the value beside it, a hairline under.
+                className="grid items-start gap-x-2.5 border-b border-border py-1.5 sm:grid-cols-[104px_minmax(0,1fr)]"
+              >
+                <dt className="pt-[7px] text-[10px] uppercase leading-[1.35] tracking-[0.06em] text-muted-foreground">{item.label}</dt>
+                <dd className="m-0 pt-[5px] text-[13px] font-semibold">{item.value}</dd>
               </div>
             ))}
-          </SectionContent>
-        </Section>
+          </dl>
+        </section>
       ) : null}
 
       {alsoKnownAs && alsoKnownAs.length > 0 ? (
@@ -108,6 +121,7 @@ export async function EntityPage({
         ]}
       />
 
+      <SheetHeading>Bottles</SheetHeading>
       {rows.length === 0 ? (
         <div className="border border-dashed border-border p-10 text-center">
           <p className="text-lg">Nothing here yet</p>
