@@ -109,6 +109,8 @@ The list pages, entity pages and popups use the language the Add bottle page shi
 
 **Duplicates and missing details (#343)** stay on `/housekeeping`; nothing moves.
 
+**The look** ("The look: the shipped data sheet", above) lands in this slice: entity-page details become sheet rows under a ruled Georgia heading, and the list table becomes ruled instead of boxed. The map slot waits for slice 4a. (Added 2026-12-05 when the plan was written; the design had not assigned it to a slice.)
+
 ### Slice 2: edit mode in the existing popups
 
 The distillery, mashbill and finish popups (`src/components/admin/popups/*-dialog.tsx`, section 16 of the add-bottle spec) are create-only today; editing still uses `ResourceForm`. Add an edit mode to each, opened from the list pencil and the page's Edit button. Every field `ResourceForm` edits must be reachable: headline fields where they are in the popup, the rest under More. Saves go through the same `saveResourceAction` and schema as the generic form, so rules and validation do not change. The mashbill popup's grain editor and the distillery's identifier-follows-country rule (`placeIdentifier`, `src/lib/admin/distillery-defaults.ts`) are reused as they are.
