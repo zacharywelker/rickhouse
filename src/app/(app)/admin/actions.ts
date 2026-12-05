@@ -1,5 +1,6 @@
 "use server";
 
+import type { Route } from "next";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth";
@@ -83,7 +84,7 @@ export async function saveEntityEditAction(
 
   const after = (await RESOURCES[resource].list(user.id)).find((row) => row.id === id);
   const target = after ? movedTo(resource, before, after) : null;
-  if (target) redirect(target);
+  if (target) redirect(target as Route);
   return result;
 }
 
