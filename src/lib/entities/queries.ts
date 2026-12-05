@@ -1,9 +1,11 @@
 import "server-only";
 import { and, asc, eq, ne, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
   brands,
   companies,
+  cooperages,
   distilleries,
   expressionMashbills,
   finishes,
@@ -59,6 +61,50 @@ export async function getBrand(slug: string, ownerId: number) {
     .from(brands)
     .leftJoin(companies, eq(brands.companyId, companies.id))
     .where(and(eq(brands.ownerId, ownerId), eq(brands.slug, slug)))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function getCompany(slug: string, ownerId: number) {
+  const parent = alias(companies, "parent");
+  const [row] = await db
+    .select({
+      id: companies.id,
+      name: companies.name,
+      slug: companies.slug,
+      parent: parent.name,
+      city: companies.city,
+      state: companies.state,
+      country: companies.country,
+      website: companies.website,
+      notes: companies.notes,
+    })
+    .from(companies)
+    .leftJoin(parent, and(eq(companies.parentId, parent.id), eq(parent.ownerId, ownerId)))
+    .where(and(eq(companies.ownerId, ownerId), eq(companies.slug, slug)))
+    .limit(1);
+  if (!row) return null;
+
+  const [companyBrands, companyDistilleries] = await Promise.all([
+    db
+      .select({ id: brands.id, name: brands.name, slug: brands.slug })
+      .from(brands)
+      .where(and(eq(brands.ownerId, ownerId), eq(brands.companyId, row.id)))
+      .orderBy(asc(brands.name)),
+    db
+      .select({ id: distilleries.id, name: distilleries.name, slug: distilleries.slug })
+      .from(distilleries)
+      .where(and(eq(distilleries.ownerId, ownerId), eq(distilleries.companyId, row.id)))
+      .orderBy(asc(distilleries.name)),
+  ]);
+  return { ...row, brands: companyBrands, distilleries: companyDistilleries };
+}
+
+export async function getCooperage(slug: string, ownerId: number) {
+  const [row] = await db
+    .select({ id: cooperages.id, name: cooperages.name, slug: cooperages.slug, notes: cooperages.notes })
+    .from(cooperages)
+    .where(and(eq(cooperages.ownerId, ownerId), eq(cooperages.slug, slug)))
     .limit(1);
   return row ?? null;
 }
