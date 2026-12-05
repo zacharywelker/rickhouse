@@ -1,11 +1,12 @@
 import { entityHref } from "./entity-href";
 import type { CellValue } from "./types";
 
-export function pathAfterEdit(
+export function movedTo(
   resource: string,
-  row: { id: number; values: Record<string, CellValue> },
-  currentPath: string,
+  before: { id: number; values: Record<string, CellValue> },
+  after: { id: number; values: Record<string, CellValue> },
 ): string | null {
-  const target = entityHref(resource, row);
-  return target !== null && target !== currentPath ? target : null;
+  const previous = entityHref(resource, before);
+  const target = entityHref(resource, after);
+  return previous !== null && target !== null && target !== previous ? target : null;
 }

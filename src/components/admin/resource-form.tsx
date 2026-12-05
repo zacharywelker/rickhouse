@@ -23,6 +23,7 @@ export function ResourceForm({
   row,
   onSaved,
   initialValues,
+  action,
 }: {
   resourceKey: string;
   singular: string;
@@ -32,6 +33,7 @@ export function ResourceForm({
   onSaved: (createdId?: number) => void;
   /** Filled in on a new row, such as the name typed into a picker. */
   initialValues?: FormValues;
+  action?: (prev: ActionResult, formData: FormData) => Promise<ActionResult>;
 }) {
   const [values, setValues] = React.useState<FormValues>(() => ({
     ...initialFieldValues(fields, row?.values ?? null),
@@ -39,8 +41,7 @@ export function ResourceForm({
   }));
   const [optionsByField, setOptionsByField] = React.useState(options);
 
-  const action = saveResourceAction.bind(null, resourceKey, row?.id ?? null);
-  const [state, formAction, pending] = useActionState<ActionResult, FormData>(action, IDLE_RESULT);
+  const [state, formAction, pending] = useActionState<ActionResult, FormData>(action ?? saveResourceAction.bind(null, resourceKey, row?.id ?? null), IDLE_RESULT);
 
   // IDLE_RESULT is `ok` with an empty message, so a real success is the one
   // that carries text. Without that distinction the dialog closes on mount.

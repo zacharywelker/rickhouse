@@ -1,24 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { pathAfterEdit } from "../edit-redirect";
+import { movedTo } from "../edit-redirect";
 
-describe("pathAfterEdit", () => {
+const row = (slug: string) => ({ id: 3, values: { slug } });
+
+describe("movedTo", () => {
   it("moves to an edited slug", () => {
-    expect(pathAfterEdit("stores", { id: 3, values: { slug: "new-slug" } }, "/stores/old-slug")).toBe("/stores/new-slug");
+    expect(movedTo("stores", row("old-slug"), row("new-slug"))).toBe("/stores/new-slug");
   });
 
   it("stays on an unchanged slug", () => {
-    expect(pathAfterEdit("stores", { id: 3, values: { slug: "same" } }, "/stores/same")).toBeNull();
+    expect(movedTo("stores", row("same"), row("same"))).toBeNull();
   });
 
-  it("stays when the slug is blank", () => {
-    expect(pathAfterEdit("stores", { id: 3, values: { slug: " " } }, "/stores/old-slug")).toBeNull();
+  it("stays when the previous slug is blank", () => {
+    expect(movedTo("stores", row(" "), row("new-slug"))).toBeNull();
   });
 
-  it("stays on an id route", () => {
-    expect(pathAfterEdit("mashbills", { id: 7, values: {} }, "/mashbills/7")).toBeNull();
+  it("stays when the saved slug is blank", () => {
+    expect(movedTo("stores", row("old-slug"), row(" "))).toBeNull();
   });
 
-  it("stays for resources without an entity page", () => {
-    expect(pathAfterEdit("categories", { id: 3, values: { slug: "category" } }, "/admin/categories")).toBeNull();
+  it.each(["mashbills", "ingredients"])("stays on the %s id route", (resource) => {
+    expect(movedTo(resource, row("old-slug"), row("new-slug"))).toBeNull();
+  });
+
+  it.each(["categories", "tags"])("stays for %s without an entity page", (resource) => {
+    expect(movedTo(resource, row("old-slug"), row("new-slug"))).toBeNull();
   });
 });

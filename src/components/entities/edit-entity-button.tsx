@@ -1,30 +1,17 @@
 "use client";
 
 import { useEffect, useState, type JSX } from "react";
-import type { Route } from "next";
-import { usePathname, useRouter } from "next/navigation";
-import { adminEditSpecAction } from "@/app/(app)/admin/actions";
+import { adminEditSpecAction, saveEntityEditAction } from "@/app/(app)/admin/actions";
 import { ResourceForm } from "@/components/admin/resource-form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { pathAfterEdit } from "@/lib/admin/edit-redirect";
 import type { ResourceFormSpec } from "@/lib/admin/types";
 
 export function EditEntityButton({ resource, id }: { resource: string; id: number }): JSX.Element {
   const [open, setOpen] = useState(false);
-  const router = useRouter();
-  const pathname = usePathname();
 
-  async function onSaved() {
+  function onSaved() {
     setOpen(false);
-    try {
-      const spec = await adminEditSpecAction(resource, id);
-      const target = spec.ok && spec.row ? pathAfterEdit(resource, spec.row, pathname) : null;
-      if (target) router.replace(target as Route);
-      else router.refresh();
-    } catch {
-      router.refresh();
-    }
   }
 
   return (
@@ -69,6 +56,7 @@ function EditDialog({ resource, id, onSaved }: { resource: string; id: number; o
           fields={spec.fields}
           options={spec.options}
           row={spec.row}
+          action={saveEntityEditAction.bind(null, resource, id)}
           onSaved={onSaved}
         />
       ) : null}
