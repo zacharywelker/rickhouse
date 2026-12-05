@@ -14,7 +14,7 @@ import { formatMoney, formatNumeric } from "@/lib/utils";
 /** A section heading as on the Add bottle sheet: Georgia, with a 2px ink rule beneath. */
 function SheetHeading({ id, children }: { id?: string; children: React.ReactNode }) {
   return (
-    <h2 id={id} className="-mb-3 border-b-2 border-foreground pb-1 font-display text-lg font-semibold">
+    <h2 id={id} className="-mb-2 border-b-2 border-foreground pb-1 font-display text-lg font-semibold">
       {children}
     </h2>
   );
