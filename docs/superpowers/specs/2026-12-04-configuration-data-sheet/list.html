@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>#393 mockup: a Configuration list</title>
+<link rel="stylesheet" href="mock.css">
+<style>
+ .pin-ico { width: 11px; height: 11px; vertical-align: -1px; margin-right: 4px; }
+ .kinds { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+ .kinds span { border: 1px solid var(--border); padding: 3px 10px; font-size: 12px; color: var(--mfg); }
+ .kinds span.on { background: rgb(23 23 23 / .15); border-color: rgb(23 23 23 / .5); color: var(--fg); }
+ .lock { display: inline-flex; gap: 4px; align-items: center; font-size: 11px; color: var(--mfg); }
+</style></head><body>
+<div class="page">
+ <div class="demo"><b>Mockup of the list page.</b> Show:
+  <button data-v="dist" class="on">Distilleries (map)</button>
+  <button data-v="stores">Stores (map)</button>
+  <button data-v="ing">Ingredients (grouped by Kind, no map)</button>
+  <span class="muted">The name is a link to the entity page; the pencil opens the data-sheet popup.</span></div>
+ <nav class="anav" id="nav" aria-label="Configuration sections"></nav>
+ <div id="view" class="stack"></div>
+ <div class="notes" id="notes"></div>
+</div>
+<script>
+var NAV=['Overview','Categories','Companies','Brands','Distilleries','Mashbills','Finishes','Ingredients','Cooperages','Stores','Tags'];
+var PIN='<svg class="pin-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1a5 5 0 0 0-5 5c0 3.6 5 9 5 9s5-5.4 5-9a5 5 0 0 0-5-5Zm0 7a2 2 0 1 1 0-4 2 2 0 0 1 0 4Z" fill="currentColor"/></svg>';
+var PEN='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+var BIN='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>';
+var LOCK='<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+function nav(active){document.getElementById('nav').innerHTML=NAV.map(function(n){return '<a href="#" class="'+(n===active?'on':'')+'">'+n+'</a>';}).join('');}
+function pen(n){return '<button class="btn ghost sm" aria-label="Edit '+n+'" title="Edit '+n+'">'+PEN+'</button>';}
+function bin(n){return '<button class="btn ghost sm" aria-label="Delete '+n+'" title="Delete '+n+'">'+BIN+'</button>';}
+/* A drawn stand-in for the map. Pins are [x,y,count,label]; count>1 is a cluster. */
+function map(h,pins,tip,countText){
+ var s='<div class="map" style="height:'+h+'px"><svg viewBox="0 0 800 260" preserveAspectRatio="xMidYMid slice" aria-hidden="true">'
+ +'<rect width="800" height="260" fill="#dfe6e4"/>'
+ +'<polygon fill="#ece8db" stroke="#cfc9b6" stroke-width="1.5" points="60,60 150,45 300,50 420,42 520,50 600,40 660,70 700,60 730,100 720,140 690,170 680,215 650,235 620,200 590,170 540,185 500,215 450,200 380,195 330,215 300,240 260,205 200,190 140,160 90,130 60,100"/>'
+ +'<g stroke="#d9d3c1" stroke-width="1" fill="none"><path d="M120 90 L280 120 L430 110 L560 130 L690 100"/><path d="M300 60 L330 150 L380 195"/><path d="M520 55 L540 120 L560 180"/><path d="M200 70 L210 170"/></g>';
+ pins.forEach(function(p){
+  if(p[2]>1){s+='<circle cx="'+p[0]+'" cy="'+p[1]+'" r="'+(12+Math.min(p[2],12)*.6)+'" fill="#171717" stroke="#fffefa" stroke-width="2"/><text x="'+p[0]+'" y="'+(p[1]+4)+'" text-anchor="middle" font-size="12" font-weight="700" fill="#fffefa" font-family="Helvetica,Arial">'+p[2]+'</text>';}
+  else{s+='<circle cx="'+p[0]+'" cy="'+p[1]+'" r="7" fill="#171717" stroke="#fffefa" stroke-width="2"/>';}
+ });
+ s+='</svg>';
+ if(countText)s+='<div class="count">'+countText+'</div>';
+ s+='<div class="zoom"><span>+</span><span>&minus;</span></div>';
+ if(tip)s+='<div class="tip" style="left:'+tip[0]+'px;top:'+tip[1]+'px">'+tip[2]+'</div>';
+ return s+'<div class="attr">&copy; OpenStreetMap contributors</div></div><div class="map-note">Drawn placeholder. The build uses MapLibre with OpenStreetMap tiles; the table below is the full interface.</div>';
+}
+function head(title,addLabel,sub){return '<div class="pg-head"><div><h1>'+title+'</h1>'+(sub?'<p class="muted small" style="margin:6px 0 0;max-width:560px">'+sub+'</p>':'')+'</div><button class="btn">'+addLabel+'</button></div>';}
+function th(l,num){return '<th class="'+(num?'num':'')+'">'+l+' <span class="muted xs">&#8693;</span></th>';}
+
+var VIEWS={
+dist:function(){nav('Distilleries');
+ var rows=[
+  ['Barton 1792','Sazerac Company','Bardstown, Kentucky',1,5],['Buffalo Trace','Sazerac Company','Frankfort, Kentucky',1,14],['Far North Spirits','Far North Distillers LLC','Hallock, Minnesota',1,2],
+  ['Glenfarclas','J&amp;G Grant','Ballindalloch, Scotland',1,1],['Heaven Hill','Heaven Hill Brands','Bardstown, Kentucky',1,9],['Kings County Distillery','&mdash;','Brooklyn, New York',1,3],
+  ['MGP','MGP Ingredients','Lawrenceburg, Indiana',1,11],['Undisclosed (Indiana)','&mdash;','Indiana',0,6],['Whiskey Acres','&mdash;','DeKalb, Illinois',0,2]];
+ var t=rows.map(function(r){
+  var badge=r[0].indexOf('Undisclosed')===0?' <span class="badge rust">Undisclosed</span>':'';
+  var loc=r[3]?PIN+r[2]:r[2]+' <span class="nopin">&middot; no pin</span>';
+  return '<tr><td><a class="nm" href="entity.html">'+r[0]+'</a>'+badge+'</td><td>'+r[1]+'</td><td>'+loc+'</td><td class="num">'+r[4]+'</td><td><div class="act">'+pen(r[0])+bin(r[0])+'</div></td></tr>';}).join('');
+ return head('Distilleries','Add distillery','Where spirits are made, and the bottles that came from each. Names link to the page; the pencil is a quick edit.')
+ +'<div>'+map(250,[[565,128,11],[548,150,4],[680,95],[440,75],[400,190],[90,108],[612,140]],[850,70,'<b>Kings County Distillery</b><br>Brooklyn, New York &middot; 3 bottles<br><a href="entity.html">Open page &rsaquo;</a>'],'41 of 44 have a location &middot; 1 outside this view')+'</div>'
+ +'<div><div class="tools"><input class="search" placeholder="Search distilleries" aria-label="Search distilleries"><span class="small muted">44 distilleries &middot; 3 without a pin <button class="btn outline sm" style="margin-left:8px">Pin 3 places without one</button></span></div>'
+ +'<div class="tbl"><table><thead><tr>'+th('Name')+th('Company')+th('Location')+th('Bottles',1)+'<th class="num"><span class="sr">Actions</span></th></tr></thead><tbody>'+t+'</tbody></table></div></div>';},
+stores:function(){nav('Stores');
+ var rows=[['Astor Wines &amp; Spirits','New York, New York',1,12,''],['Frankfort Package','Frankfort, Kentucky',1,4,''],['K&amp;L Wine Merchants','Redwood City, California',1,5,''],['Seelbach\'s','Online',0,7,'seelbachs.com'],['Total Wine','Louisville, Kentucky',1,8,''],['Whiskey Exchange','Online',0,2,'thewhiskyexchange.com']];
+ var t=rows.map(function(r){var on=r[1]==='Online';
+  return '<tr><td><a class="nm" href="entity.html">'+r[0]+'</a>'+(on?' <span class="badge">Online</span>':'')+'</td><td>'+(on?'<span class="nopin">no place &middot; online</span>':PIN+r[1])+'</td><td>'+(r[4]||'&mdash;')+'</td><td class="num">'+r[3]+'</td><td><div class="act">'+pen(r[0])+bin(r[0])+'</div></td></tr>';}).join('');
+ return head('Stores','Add store','Where bottles were bought.')
+ +'<div>'+map(220,[[565,128],[680,95],[90,108],[612,140]],null,'4 of 6 have a location')+'</div>'
+ +'<div><div class="tools"><input class="search" placeholder="Search stores" aria-label="Search stores"><span class="small muted">6 stores</span></div>'
+ +'<div class="tbl"><table><thead><tr>'+th('Name')+th('Location')+th('Website')+th('Bottles',1)+'<th></th></tr></thead><tbody>'+t+'</tbody></table></div></div>';},
+ing:function(){nav('Ingredients');
+ var G=[['Botanical',[['Angelica root','','Built-in',2,2],['Coriander','','Built-in',5,6],['Juniper','','Built-in',9,9],['Orris root','','Built-in',1,1]]],
+        ['Distillate',[['Apple','apple','Fixed',3,3],['Grape','grape','Fixed',8,8],['Pear','pear','Built-in',1,1]]],
+        ['Maguey',[['Espad&iacute;n','','Built-in',6,6],['Tobal&aacute;','','',1,1]]],
+        ['Rum base',[['Cane juice','','Built-in',2,2],['Molasses','','Built-in',11,11]]]];
+ var t=G.map(function(g){return '<tr class="grp"><td colspan="5">'+g[0]+' &middot; '+g[1].length+'</td></tr>'+g[1].map(function(r){
+  var lock=r[2]?'<span class="lock" title="This comes with the app, so it can\'t be renamed.">'+LOCK+r[2]+'</span>':'';
+  var acts=r[2]==='Fixed'?'':pen(r[0])+bin(r[0]);
+  return '<tr><td><a class="nm" href="entity.html">'+r[0]+'</a></td><td>'+(r[1]||'&mdash;')+'</td><td class="num">'+r[3]+'</td><td class="num">'+r[4]+'</td><td><div class="act">'+lock+acts+'</div></td></tr>';}).join('');}).join('');
+ return head('Ingredients','Add ingredient','What goes into a spirit. Grouped by Kind; grains are not ingredients yet (a separate issue).')
+ +'<div><div class="tools"><input class="search" placeholder="Search ingredients" aria-label="Search ingredients"><span class="small muted">17 ingredients</span></div>'
+ +'<div class="kinds" role="group" aria-label="Filter by kind"><span class="on">All</span><span>Botanical 4</span><span>Distillate 3</span><span>Maguey 2</span><span>Rum base 2</span><span>Gin base 2</span><span>Vodka base 1</span><span>Flavor 2</span><span>Liqueur base 1</span></div>'
+ +'<div class="tbl"><table><thead><tr>'+th('Name')+th('Family')+th('Labels',1)+th('Bottles',1)+'<th></th></tr></thead><tbody>'+t+'</tbody></table></div></div>';}
+};
+var NOTES={
+dist:'<b>What this shows</b><ul><li><span class="hot">Map above the list,</span> clustered; a pin opens a small card that links to the entity page. Rows without a city have no pin and say so. The line over the map counts them.</li><li>The Name cell is a link; <b>the pencil stays</b> as a quick edit; the trash stays. <b>Bottles</b> uses the same count as the page it links to.</li><li>&ldquo;Pin 3 places without one&rdquo; fills in existing records at one request a second (my call 14).</li><li><span class="hot">Question for you:</span> &ldquo;Undisclosed (Indiana)&rdquo; has only a state. I propose <b>no pin</b> for a state alone, since a state-centre pin would suggest a place that is not real.</li></ul>',
+stores:'<b>What this shows</b><ul><li>Same pattern. An <b>online</b> store has no place and no pin; its website is the useful column (typed by hand).</li></ul>',
+ing:'<b>What this shows</b><ul><li>Kind is shown as group headings and as a filter (the existing Kind; it is still fixed once an ingredient exists). &ldquo;Fixed&rdquo; and &ldquo;Built-in&rdquo; locks keep today&rsquo;s rules.</li><li>No map: ingredients have no place.</li></ul>'};
+function show(v){document.getElementById('view').innerHTML=VIEWS[v]();document.getElementById('notes').innerHTML=NOTES[v];
+ document.querySelectorAll('.demo button').forEach(function(b){b.className=b.dataset.v===v?'on':'';});}
+document.querySelectorAll('.demo button').forEach(function(b){b.onclick=function(){show(b.dataset.v);};});
+show('dist');
+</script></body></html>

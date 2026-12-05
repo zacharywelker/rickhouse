@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>#393 mockup: an entity page</title>
+<link rel="stylesheet" href="mock.css">
+<style>
+ .top { display: grid; grid-template-columns: 1fr 300px; gap: 24px; align-items: start; }
+ .meta { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px 24px; padding: 16px 0; }
+ .meta dt { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--mfg); } .meta dd { margin: 0; font-size: 14px; }
+ .chiplink { display: inline-block; margin: 0 6px 6px 0; } .chiplink .badge { color: var(--fg); } .chiplink:hover .badge { border-color: var(--fg); }
+ .chiplink { text-decoration: none; }
+ .nopinbox { border: 1px dashed var(--border); padding: 14px; font-size: 12px; color: var(--mfg); height: 100%; min-height: 150px; }
+ .nopinbox button { margin-top: 8px; }
+ .status { font-size: 12px; } .tag { font-size: 11px; color: var(--mfg); }
+</style></head><body>
+<div class="page">
+ <div class="demo"><b>Mockup of an entity page.</b> Show:
+  <button data-v="mgp" class="on">Distillery: MGP</button>
+  <button data-v="und">Distillery: Undisclosed (Indiana)</button>
+  <button data-v="co">Company (new page)</button>
+  <span class="muted">This page already exists for six of the eight resources. New: the Edit button, the map.</span></div>
+ <nav class="anav" id="nav" aria-label="Configuration sections"></nav>
+ <div id="view" class="stack"></div>
+ <div class="notes" id="notes"></div>
+</div>
+<script>
+var NAV=['Overview','Categories','Companies','Brands','Distilleries','Mashbills','Finishes','Ingredients','Cooperages','Stores','Tags'];
+var PEN='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+function nav(a){document.getElementById('nav').innerHTML=NAV.map(function(n){return '<a href="list.html" class="'+(n===a?'on':'')+'">'+n+'</a>';}).join('');}
+function mini(){return '<div class="map" style="height:170px"><svg viewBox="0 0 300 170" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="300" height="170" fill="#ece8db"/><g stroke="#d3cdb9" fill="none"><path d="M0 120 L120 100 L210 110 L300 80"/><path d="M110 0 L125 100 L150 170"/><path d="M0 40 L300 60"/><path d="M220 0 L205 170"/></g><path d="M0 150 C60 135 100 160 160 150 S260 140 300 150 L300 170 L0 170Z" fill="#dfe6e4"/><circle cx="150" cy="86" r="8" fill="#171717" stroke="#fffefa" stroke-width="2.5"/></svg><div class="zoom"><span>+</span><span>&minus;</span></div><div class="attr">&copy; OpenStreetMap contributors</div></div><div class="map-note">City-level pin. Drawn placeholder.</div>';}
+var BOT=[['Redemption','High Rye Bourbon','Bourbon','92','NAS','Owned'],['George Dickel','Rye','Rye','90','&mdash;','Open'],['Smooth Ambler','Old Scout Bourbon','Bourbon','99','7 yr','Owned'],['Bulleit','Rye','Rye','90','&mdash;','Empty'],['Angel&rsquo;s Envy','Rye','Rye','100','&mdash;','Owned']];
+function bottles(rows,n){return '<div class="tbl"><table><thead><tr><th>Brand</th><th>Label</th><th>Category</th><th class="num">Proof</th><th>Age</th><th>Status</th></tr></thead><tbody>'+rows.map(function(r){return '<tr><td>'+r[0]+'</td><td>'+r[1]+'</td><td>'+r[2]+'</td><td class="num">'+r[3]+'</td><td>'+r[4]+'</td><td class="status">'+r[5]+'</td></tr>';}).join('')+'</tbody></table></div><p class="small muted" style="margin:6px 0 0">Showing '+rows.length+' of '+n+' &middot; page 1 &middot; table or gallery, sort and paging as in the collection grid</p>';}
+function stats(a,b,c,d){return '<div class="stats"><div><p class="l">Bottles</p><p class="v">'+a+'</p></div><div><p class="l">Total spend</p><p class="v">'+b+'</p></div><div><p class="l">Average proof</p><p class="v">'+c+'</p></div><div><p class="l">Average rating</p><p class="v">'+d+'</p></div></div>';}
+function headr(kind,name,badges,extra){return '<div class="pg-head"><div><p class="muted small" style="margin:0">'+kind+'</p><h1>'+name+'</h1><div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">'+badges+'</div>'+(extra||'')+'</div><button class="btn outline">'+PEN+' Edit</button></div>';}
+var V={
+mgp:function(){nav('Distilleries');return headr('Distillery','MGP','<span class="badge">MGP Ingredients</span>')
+ +'<div class="sec top"><dl class="meta"><div><dt>Location</dt><dd>Lawrenceburg, Indiana, USA</dd></div><div><dt>DSP</dt><dd>DSP-IN-418</dd></div><div><dt>Founded</dt><dd>1847</dd></div><div><dt>Owner</dt><dd>MGP Ingredients</dd></div></dl><div style="padding-top:16px">'+mini()+'</div></div>'
+ +'<p class="small muted" style="max-width:720px;margin:0"><b style="color:var(--fg)">Also known as</b> Seagram&rsquo;s Lawrenceburg (to 2011) &middot; LDI (2007&ndash;2011)</p>'
+ +stats(11,'$412','101.6','8.1/10')+'<div>'+bottles(BOT,11)+'</div>';},
+und:function(){nav('Distilleries');return headr('Distillery','Undisclosed (Indiana)','<span class="badge rust">Undisclosed</span>')
+ +'<div class="sec top"><dl class="meta"><div><dt>Location</dt><dd>Indiana, USA</dd></div><div><dt>DSP</dt><dd>&mdash;</dd></div><div><dt>Founded</dt><dd>&mdash;</dd></div><div><dt>Owner</dt><dd>&mdash;</dd></div></dl><div style="padding-top:16px"><div class="nopinbox"><b style="color:var(--fg)">No pin</b><br>A state on its own is too wide to mark. This stands in for labels that name only a place.</div></div></div>'
+ +stats(6,'$188','96.5','7.4/10')+'<div>'+bottles(BOT.slice(0,3),6)+'</div>';},
+co:function(){nav('Companies');return headr('Company','Sazerac Company','<span class="badge">Metairie, Louisiana</span><span class="badge">sazerac.com</span>',
+ '<div style="margin-top:12px"><p class="xs muted" style="margin:0 0 4px;text-transform:uppercase;letter-spacing:.04em">Brands</p><a class="chiplink" href="#"><span class="badge">Buffalo Trace</span></a><a class="chiplink" href="#"><span class="badge">Eagle Rare</span></a><a class="chiplink" href="#"><span class="badge">Weller</span></a><a class="chiplink" href="#"><span class="badge">Pappy Van Winkle</span></a><p class="xs muted" style="margin:6px 0 4px;text-transform:uppercase;letter-spacing:.04em">Distilleries</p><a class="chiplink" href="#"><span class="badge">Buffalo Trace</span></a><a class="chiplink" href="#"><span class="badge">Barton 1792</span></a></div>')
+ +'<div class="sec top"><dl class="meta"><div><dt>Location</dt><dd>Metairie, Louisiana, USA</dd></div><div><dt>Website</dt><dd>sazerac.com</dd></div><div><dt>Parent</dt><dd>&mdash;</dd></div><div><dt>Brands / distilleries</dt><dd>4 / 2</dd></div></dl><div style="padding-top:16px">'+mini()+'</div></div>'
+ +stats(23,'$1,904','104.2','8.6/10')+'<div>'+bottles([['Buffalo Trace','Kentucky Straight Bourbon','Bourbon','90','NAS','Open'],['Eagle Rare','10 Year','Bourbon','90','10 yr','Owned'],['Weller','Special Reserve','Wheated Bourbon','90','NAS','Owned']],23)+'</div>';}
+};
+var N={
+mgp:'<b>What this shows</b><ul><li><span class="hot">New: the Edit button.</span> It opens the same data-sheet popup as the list pencil. <span class="hot">New: the map,</span> top right of the details. The rest is today&rsquo;s <code>EntityPage</code> (details, StatStrip, the collection grid&rsquo;s bottle table with the distillery as a preset filter, blends included).</li></ul>',
+und:'<b>What this shows</b><ul><li>A place-only distillery gets no pin (my proposal). The page still lists the bottles.</li></ul>',
+co:'<b>What this shows</b><ul><li><span class="hot">A new page.</span> Brands and distilleries are linked chips under the title (as a brand page does today for its company). The bottles are those whose brand belongs to the company, or whose label has one of its distilleries (my call 4). It gets a map because it already has city, state and country.</li></ul>'};
+function show(v){document.getElementById('view').innerHTML=V[v]();document.getElementById('notes').innerHTML=N[v];document.querySelectorAll('.demo button').forEach(function(b){b.className=b.dataset.v===v?'on':'';});}
+document.querySelectorAll('.demo button').forEach(function(b){b.onclick=function(){show(b.dataset.v);};});
+show('mgp');
+</script></body></html>

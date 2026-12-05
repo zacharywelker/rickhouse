@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>#393 mockup: the edit popups</title>
+<link rel="stylesheet" href="mock.css">
+<style>
+ .behind { padding: 24px; opacity: .9; } .behind .ln { height: 10px; background: var(--border); margin: 14px 0; width: 70%; } .behind .ln.s { width: 45%; }
+ .pinrow { display: flex; gap: 12px; align-items: flex-start; } .pinrow .map { width: 230px; height: 110px; flex: none; }
+ .pinrow .why { font-size: 12px; } .pinrow .why b { display: block; font-size: 12px; }
+ .gap { height: 8px; }
+</style></head><body>
+<div class="page">
+ <div class="demo"><b>Mockup of the edit popups.</b> Popup:
+  <button data-d="dist" class="on">Distillery</button><button data-d="store">Store</button><button data-d="brand">Brand</button><button data-d="co">Company</button>
+  <span id="linkbar" style="display:contents"><span class="muted">Pasted link (distillery):</span>
+  <button data-l="none" class="on">none</button><button data-l="google">Google</button><button data-l="apple">Apple (address bar)</button><button data-l="share">Apple (share)</button><button data-l="fail">Apple (share, unreadable)</button><button data-l="bing">Bing</button><button data-l="lookup">Google, lookup down</button><button data-l="typed">Typed, no link</button></span></div>
+ <div class="stage"><div class="behind"><h1 style="font-size:36px">Distilleries</h1><div class="ln"></div><div class="ln s"></div><div class="ln"></div><div class="ln s"></div></div>
+  <div class="scrim"></div><div class="dlg" id="dlg" role="dialog"></div></div>
+ <div class="notes" id="notes"></div>
+</div>
+<script>
+function row(k,c){return '<div class="row"><span class="k">'+k+'</span><div>'+c+'</div></div>';}
+function chip(k,v,o){o=o||{};return '<span class="chip'+(v?' filled':'')+(o.w?' wide':'')+'"><span class="k">'+k+'</span> '+(v?'<b>'+v+'</b>':'')+(o.from?' <span class="from">'+o.from+'</span>':'')+'</span>';}
+function add(t){return '<span class="chip add">+ '+t+'</span>';}
+function tog(t,on){return '<span class="tog'+(on?' on':'')+'">'+t+'</span>';}
+function linkRow(url,hint){return row('Maps link','<span class="chip wide'+(url?' filled link':'')+'" style="width:100%;max-width:470px;overflow:hidden"><span class="k">Paste</span> '+(url?'<b style="font-weight:500;overflow:hidden;text-overflow:ellipsis">'+url+'</b>':'<span class="muted">a Google, Apple or Bing Maps link</span>')+'</span><div class="hint">'+hint+'</div>');}
+function mini(exact,label){return '<div class="map"><svg viewBox="0 0 230 110" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="230" height="110" fill="#ece8db"/><g stroke="#d3cdb9" fill="none"><path d="M0 75 L90 62 L160 70 L230 50"/><path d="M85 0 L95 62 L115 110"/><path d="M0 26 L230 38"/></g><path d="M0 98 C45 88 75 104 125 98 S190 92 230 98 L230 110 L0 110Z" fill="#dfe6e4"/>'+(exact===null?'':'<circle cx="115" cy="52" r="'+(exact?6:15)+'" fill="'+(exact?'#171717':'rgb(23 23 23 / .15)')+'" stroke="'+(exact?'#fffefa':'#171717')+'" stroke-width="'+(exact?2:1.5)+'" '+(exact?'':'stroke-dasharray="3 3"')+'/>')+'</svg><div class="attr">&copy; OpenStreetMap</div></div>';}
+function pinRow(kind,txt){var m=kind==='none'?mini(null):mini(kind==='exact');return row('Pin','<div class="pinrow">'+m+'<div class="why"><b>'+txt[0]+'</b>'+txt[1]+'</div></div>');}
+function foot(msgs,save,note){return '<div class="df"><div class="fw">'+msgs.map(function(m){return '<div class="warn">'+m+'</div>';}).join('')+'</div><div class="btns"><button class="btn outline sm">Cancel</button><button class="btn sm"'+(note?' disabled':'')+'>'+save+'</button></div></div>';}
+var more=function(l){return '<div class="moreline">More:'+l.map(function(x){return '<u>'+x+'</u>';}).join('')+'</div>';};
+var LINK={google:'https://maps.app.goo.gl/ojcmweJ6eQyNvCFr7',apple:'https://maps.apple.com/place?place-id=I76D0BF99A3A8AA3F&amp;address=299+Sands+St&hellip;',share:'https://maps.apple/p/e4dknLTCH8-4Ib',fail:'https://maps.apple/p/e4dknLTCH8-4Ib',bing:'https://www.bing.com/maps/search?q=kings+county+distillery&amp;cp=40.699600~-73.980232&hellip;',lookup:'https://maps.app.goo.gl/ojcmweJ6eQyNvCFr7'};
+var HINT={none:'Fills in the name, place and pin. Website and the rest you type yourself.',google:'Read from Google Maps: name and pin. City, state and country were looked up from the pin. Check the fields below.',apple:'Read from Apple Maps: name, address and pin.',share:'Read from Apple Maps (the page behind the share link): name, address and pin.',fail:'',bing:'Read from Bing Maps: a suggested name and a pin.',lookup:'Read from Google Maps: name and pin.',typed:'Or type the place and the pin is looked up when you save.'};
+var state={d:'dist',l:'none'};
+function distillery(l){
+ var has=l!=='none'&&l!=='fail'&&l!=='typed', fromLink=(l==='google'||l==='apple'||l==='share'||l==='lookup'), lookedUp=(l==='google'||l==='share'||l==='bing'), place=l!=='lookup'&&has;
+ var name=has?(l==='bing'?chip('Name','Kings County Distillery',{w:1,from:'suggested'}):chip('Name','Kings County Distillery',{w:1,from:'from link'})):(l==='typed'?chip('Name','Kings County Distillery',{w:1}):chip('Name','',{w:1}));
+ var city=l==='typed'?['Brooklyn','New York','USA']:(place?['Brooklyn','New York','USA']:['','','USA']);
+ var tag=l==='apple'?'from link':(lookedUp?'from pin':'');
+ var places=chip('City',city[0],{from:place?tag:''})+chip('State',city[1],{from:place?tag:''})+chip('Country',city[2],{from:place?tag:''})+add('DSP number');
+ var pin=has?(l==='bing'?['none-ex',['Pin from the map&rsquo;s centre','Bing links carry the centre of the view, not a place. Check it, or paste another link.']]:['exact',['Exact, from your link','Stays until you change the city, state or country.']]):(l==='typed'?['approx',['Approximate, from the city','City-level. Looked up when you save; a pasted link gives an exact pin.']]:['none',['No pin yet','Paste a link, or fill in a city.']]);
+ var msgs=[],blocked=false;
+ if(l==='fail')msgs.push('Couldn&rsquo;t read this Apple link. Paste the one from your address bar instead.');
+ if(l==='bing')msgs.push('The pin is from the map&rsquo;s centre. Check it before saving.');
+ if(l==='lookup')msgs.push('Couldn&rsquo;t look up the place. The pin is saved; type the city and state yourself.');
+ return '<div class="dh"><h3>Edit distillery</h3><span class="x">&times;</span></div><div class="db">'
+ +linkRow(l==='none'||l==='typed'?'':LINK[l],HINT[l]||'')
+ +row('Name',name)+row('Company',add('Company'))
+ +row('Place','<div class="chips">'+places+'</div>')
+ +pinRow(pin[0]==='none-ex'?'exact':pin[0],pin[1])
+ +more(['Founded','Defunct','Other / old names','Notes','How known'])+'</div>'+foot(msgs,'Save distillery');}
+function store(){return '<div class="dh"><h3>Add store</h3><span class="x">&times;</span></div><div class="db">'
+ +linkRow('','Fills in the name, place and pin. Website you type yourself.')
+ +row('Name',chip('Name','Astor Wines &amp; Spirits',{w:1}))
+ +row('Place','<div class="chips">'+chip('City','New York')+chip('State','New York')+chip('Country','USA')+tog('Online',false)+'</div>')
+ +row('Website',add('Website'))
+ +pinRow('approx',['Approximate, from the city','Looked up when you save.'])
+ +more(['Notes'])+'</div>'+foot(['A store with this name and place already exists. <u>Use it</u>'],'Add store',1);}
+function brand(){return '<div class="dh"><h3>Add brand</h3><span class="x">&times;</span></div><div class="db">'
+ +row('Name',chip('Name','Heaven Hill',{w:1}))
+ +row('Company','<span class="chip wide filled"><span class="k">Company</span> <b>Heaven&nbsp;</b></span><div class="sug"><div class="on"><span>Heaven Hill Brands</span><span>Bardstown, Kentucky</span></div><div><span>Sazerac Company</span><span>Metairie, Louisiana</span></div><hr><div><span>Create &ldquo;Heaven&rdquo; (name only)</span><span></span></div><div><span>Add details&hellip; (opens the company popup)</span><span></span></div></div>')
+ +'<div class="gap"></div>'+row('Producer',tog('Non-distiller producer',false)+' <span class="hint" style="display:inline">Buys and bottles; does not distil.</span>')
+ +more(['Notes'])+'</div>'+foot([],'Add brand');}
+function company(){return '<div class="dh"><h3>Add company</h3><span class="x">&times;</span></div><div class="db">'
+ +linkRow('','Fills in the name, place and pin. Website you type yourself.')
+ +row('Name',chip('Name','Heaven Hill Brands',{w:1}))
+ +row('Parent',add('Parent company'))
+ +row('Place','<div class="chips">'+chip('City','Bardstown')+chip('State','Kentucky')+chip('Country','USA')+'</div>')
+ +row('Website',chip('Website','heavenhill.com'))
+ +pinRow('approx',['Approximate, from the city','Looked up when you save.'])
+ +more(['Notes'])+'</div>'+foot([],'Add company');}
+var NOTES={
+dist:'<b>What this shows</b><ul><li><span class="hot">The paste-a-link field is first,</span> above Name, so it fills a new record before anything is typed. It only fills fields that are empty. Small <b>from link</b> / <b>from pin</b> / <b>suggested</b> tags say where a value came from.</li><li><span class="hot">Edit mode:</span> the headline fields are the same as the add popup; everything else the generic form edits sits under <b>More</b>, including How Known. DSP/NOM/Region still follow the country.</li><li>Messages that are not data warnings (an unreadable Apple link, a failed lookup) go in the footer in the same amber style and do <b>not</b> block Save, like the existing &ldquo;Could not reach the server&rdquo; notice.</li><li>Pin row: an <b>exact</b> pin (solid dot) comes from a link; an <b>approximate</b> one (dashed ring) is the city-level lookup on save. Changing the place clears an old pin.</li></ul>',
+store:'<b>What this shows</b><ul><li>Store: place, an Online toggle, and Website. Ticking Online hides Place and the pin. A duplicate name and place blocks Save with &ldquo;Use it&rdquo;, as in the other popups.</li></ul>',
+brand:'<b>What this shows</b><ul><li>Brand: the Company picker, with the same &ldquo;Create name only&rdquo; and &ldquo;Add details&hellip;&rdquo; pair as the distillery picker. &ldquo;Add details&hellip;&rdquo; opens the company popup on top.</li></ul>',
+co:'<b>What this shows</b><ul><li>Company: parent company, place with a pin, and website; the link field fills the place and pin.</li></ul>'};
+function render(){
+ var h=state.d==='dist'?distillery(state.l):state.d==='store'?store():state.d==='brand'?brand():company();
+ document.getElementById('dlg').innerHTML=h;document.getElementById('notes').innerHTML=NOTES[state.d];
+ document.getElementById('linkbar').style.display=state.d==='dist'?'contents':'none';
+ document.querySelectorAll('[data-d]').forEach(function(b){b.className=b.dataset.d===state.d?'on':'';});
+ document.querySelectorAll('[data-l]').forEach(function(b){b.className=b.dataset.l===state.l?'on':'';});}
+document.querySelectorAll('[data-d]').forEach(function(b){b.onclick=function(){state.d=b.dataset.d;render();};});
+document.querySelectorAll('[data-l]').forEach(function(b){b.onclick=function(){state.l=b.dataset.l;render();};});
+render();
+</script></body></html>
