@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import { ArrowDown, ArrowUp, ChevronsUpDown, Loader2, Lock, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogClose,
@@ -17,6 +18,7 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { deleteResourceAction } from "@/app/(app)/admin/actions";
+import { filterAdminRows } from "@/lib/admin/search";
 import { adminSortQuery, sortAdminRows, type AdminSort } from "@/lib/admin/sort";
 import type { AdminRow, CellValue, ColumnSpec, FieldSpec, Option } from "@/lib/admin/types";
 import { ResourceForm } from "./resource-form";
@@ -87,7 +89,10 @@ export function ResourceView({
   options,
   readOnly = false,
 }: Props) {
+  const [query, setQuery] = React.useState("");
   const sorted = React.useMemo(() => sortAdminRows(rows, sort), [rows, sort]);
+  const shown = React.useMemo(() => filterAdminRows(sorted, columns, query), [sorted, columns, query]);
+  const filtering = query.trim() !== "";
   // `null` means the create form; a row means edit. `undefined` means closed.
   const [editing, setEditing] = React.useState<AdminRow | null | undefined>(undefined);
   const [deleting, setDeleting] = React.useState<AdminRow | null>(null);
@@ -137,6 +142,25 @@ export function ResourceView({
           )}
         </div>
       ) : (
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={`Search ${label.toLowerCase()}`}
+              aria-label={`Search ${label.toLowerCase()}`}
+              className="h-8 max-w-xs text-xs"
+            />
+            <p className="text-xs text-muted-foreground" aria-live="polite">
+              {filtering ? `${shown.length} of ${rows.length}` : `${rows.length} ${label.toLowerCase()}`}
+            </p>
+          </div>
+          {filtering && shown.length === 0 ? (
+            <p className="border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+              No {label.toLowerCase()} match &ldquo;{query.trim()}&rdquo;.
+            </p>
+          ) : null}
         <div className="border border-border bg-card">
           <Table>
             <TableHeader>
@@ -156,7 +180,7 @@ export function ResourceView({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {sorted.map((row) => (
+              {shown.map((row) => (
                 <TableRow key={row.id}>
                   {columns.map((column, index) => (
                     <TableCell
@@ -167,7 +191,13 @@ export function ResourceView({
                         index === 0 && "font-medium",
                       )}
                     >
-                      <Cell value={row.cells[column.key] ?? null} />
+                      {index === 0 && row.href ? (
+                        <Link href={row.href as Route} className="underline decoration-border underline-offset-4 hover:decoration-foreground">
+                          <Cell value={row.cells[column.key] ?? null} />
+                        </Link>
+                      ) : (
+                        <Cell value={row.cells[column.key] ?? null} />
+                      )}
                     </TableCell>
                   ))}
                   <TableCell className="text-right">
@@ -206,6 +236,7 @@ export function ResourceView({
               ))}
             </TableBody>
           </Table>
+        </div>
         </div>
       )}
 
