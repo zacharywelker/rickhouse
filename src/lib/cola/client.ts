@@ -211,7 +211,9 @@ export async function previewCola(ttbId: string): Promise<ColaRecord> {
 
 /** The registry's search is capped at a 15-year window of completion dates. */
 export const SEARCH_WINDOW_YEARS = 15;
-const MAX_SEARCH_PAGES = 3;
+// The registry lists oldest first, so a cap drops the NEWEST approvals (#400: Blanton's, 82 matches, 60 read).
+// ponytail: 10 pages (200 rows, ~10 s at one request a second); a brand with more still loses its newest, narrow the name or window.
+const MAX_SEARCH_PAGES = 10;
 
 export type ColaSearch = {
   rows: ColaSearchRow[];
@@ -230,7 +232,7 @@ function formDate(date: Date): string {
 /**
  * Searches the registry by brand or fanciful name, the way its Basic Search
  * page does (`%` is its wildcard), within one window of at most 15 years.
- * Reads up to three pages of 20 and keeps only distilled spirits: a brand
+ * Reads up to ten pages of 20 and keeps only distilled spirits: a brand
  * name search also finds the wine and beer that share it.
  */
 type SearchQuery = {

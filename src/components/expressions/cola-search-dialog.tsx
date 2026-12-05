@@ -259,7 +259,7 @@ export function ColaSearchDialog(
             <div className="flex flex-col gap-2">
               <p className="text-xs text-muted-foreground">
                 {result.rows.length} spirits approval{result.rows.length === 1 ? "" : "s"}, {result.window}
-                {result.truncated ? ` — the first ${result.rows.length} of ${result.total}; narrow the name to see the rest` : ""}.
+                {result.truncated ? ` — the oldest of ${result.total} TTB matches; the newest were not read, so narrow the name to see them` : ""}.
                 Closest to this label&rsquo;s name first.
               </p>
               <table className="w-full text-sm">
