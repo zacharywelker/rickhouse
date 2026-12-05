@@ -22,6 +22,7 @@ The owner wants Configuration to be a launching space: open any listing, see wha
 - Stores, cooperages and distilleries (and companies, my call 3) have a place, a map of it on their page, and a map of all of them at the top of their list.
 - Paste a Google, Apple or Bing Maps link and the app fills in name, place and pin.
 - Ingredients show, group and filter by their existing Kind.
+- Listings with only a state (or province) or only a country, with no city, are shown as shaded shapes on the map, worldwide: Scotland, Jalisco and Ontario must work, not only US states.
 
 **Non-goals** (separate issues)
 - "What is around me" (browser location, map that follows the viewport).
@@ -51,6 +52,7 @@ The owner wants Configuration to be a launching space: open any listing, see wha
 6. Map at the top of each list page (pins open the entity page, below it the list), and a map on each entity page. The map is supplementary.
 7. Paste a Google, Apple or Bing link to fill in the details. Website is typed by hand. Google Places is a back-pocket item for a hosted version.
 8. Apple share-button links are supported by reading Apple's page, with a clear message if that fails.
+9. State-only and country-only listings are shaded as regions on the map (not hidden, not given a made-up pin), with international coverage from the start. This replaces my earlier proposal of "no pin" for them.
 
 ## My calls (the owner has not decided these; change any of them)
 
@@ -70,6 +72,12 @@ The owner wants Configuration to be a launching space: open any listing, see wha
 13. **Cooperage place** is city, state and country like a store's, with no Online flag. On a store, ticking Online hides the place fields and the store gets no pin. **Public OpenStreetMap tiles and Nominatim are acceptable** for a single-user or small self-hosted install, with the tile address and a clearly identifying request header as settings, and the usage limits (no heavy use, caching, one request a second) honoured. A heavier or hosted install must change the tile setting. Ingredients and mashbills are addressed by id and the other six by slug, as they are today.
 
 14. **Automatic pin from the typed place (owner, 2026-12-04, with my guards).** When a store, cooperage, distillery or company is saved from its popup with a city (a country alone gives no pin), the server looks the place up with Nominatim and stores the point. The pin is recomputed whenever city, state or country changes, unless the same save carries a pasted link, whose pin wins. The lookup is best-effort: it never delays or fails the save, and a miss leaves the pin empty. It does not run from the bulk editor, CSV import or the API. A small "Pin N places without one" button on the list page fills in the existing records and anything those paths skipped, at one request a second. Both the automatic lookup and that button are my guards on the owner's choice and can be dropped.
+
+15. **Boundary source: Natural Earth.** Its detailed state and province file (1:10m, 40.7 MB raw) covers 253 countries and 4,596 regions and contains Jalisco, Ontario and Kentucky; its medium file (1:50m) covers only 9 countries and is unusable (both measured 2026-12-04). Natural Earth is public domain (my belief, not verified here). GADM is avoided: I believe its licence forbids commercial use, which would block a hosted paid version.
+16. **A one-time build script, not runtime work.** It simplifies the shapes, keeps only the name, country, ISO 3166-2 code and nation, merges the UK's 232 council areas into England, Scotland, Wales and Northern Ireland using the `geonunit` field (Natural Earth has no Scotland shape of its own, measured), and writes one static file that loads only on map pages. **Size is unmeasured:** the owner expects it to be small, but the simplification test was not run (blocked by permissions). The script prints its output size and the plan sets a budget (suggested: 2 MB gzipped). If it is exceeded, the fallback is the server sending only the regions the records actually use.
+17. **Matching.** Country first (through `normalizeCountry`, `src/lib/places.ts`, not re-read for this design), then the state by ISO 3166-2 code, name, then alternate and local names, always within that country (so Georgia the US state and Georgia the country are not confused). A state that does not match is not shaded and the table says "Couldn't match 'X'". Whisky regions such as Speyside and Islay are not boundaries and get no shape.
+18. **Pin or shape, never both.** A record with a city gets a pin; a shape is drawn only for a record with a state but no city, or a country but no state. A shaded region shows how many records it holds; clicking it opens a card listing them with links to their pages.
+19. **"State" is whatever Natural Earth uses for that country** (US states, Mexican states, Canadian provinces, French départements, the four UK nations). A finer place than that needs a city.
 
 ## Approaches considered
 
@@ -134,13 +142,15 @@ Ingredients keep their locks (`lockFor`, `src/lib/expressions/ingredient-rules.t
 
 Rules: only fetch hosts on an allowlist (the Google, Apple and Bing maps domains and their short-link hosts), follow at most a few redirects and check each hop against the allowlist; reuse or extend the guarded fetch in `src/lib/remote-image.ts` (not read: unverified). With no address in the link, reverse-geocode with Nominatim (OpenStreetMap) to fill city, state and country, using a generic client name in the request and at most one request a second; if it fails, leave the place fields empty and keep the pin. Fill only empty fields (my call 5).
 
+**Region shading (decision 9, calls 15 to 19).** A second map layer fills the shapes for state-only and country-only records, in the rust "inferred" token already used for "Undisclosed", with a count. The list gets a place-precision filter (All, City, State only, Country only, No place) so the same records can be reviewed in the table.
+
 **Pins without a link.** Call 14: the place typed in a popup is looked up on save, and the list page has a "Pin N places without one" button. Pins from this lookup are city-level, so they are approximate; a pin from a link is exact until the place text changes.
 
 **Privacy.** Only a coordinate or place name goes to Nominatim (on a link import, and on every popup save that changes a place). The browser loads tiles from the tile host, which therefore sees the area viewed and the visitor's IP.
 
 ## Testing
 
-- **Unit:** the link parsers against the five real Kings County Distillery links the owner supplied (fixtures); the shared bottle-count predicate; `companyIds` and `cooperageIds` filters; the field-parity check (every `ResourceForm` field of each resource is reachable in its popup, walked from `registry.ts`, in the style of the data-sheet spec's layout-parity test).
+- **Unit:** the link parsers against the five real Kings County Distillery links the owner supplied (fixtures); the shared bottle-count predicate; `companyIds` and `cooperageIds` filters; the region matching table ("KY", "USA", Scotland, Jalisco, Ontario, Indiana, a Georgia that is a state and one that is a country, an unmatched "Speyside"); the build script's size budget; the field-parity check (every `ResourceForm` field of each resource is reachable in its popup, walked from `registry.ts`, in the style of the data-sheet spec's layout-parity test).
 - **Playwright against a throwaway database** (CI does not run these): list name to page, pencil and Edit both open the same popup, a save round-trips, a list count equals its page, ingredients group by Kind; the map is checked through a test hook on the map object because canvas pins cannot be clicked by selector.
 - A test written to pin a guard is protection only after a mutation check: remove the guard and see it fail.
 
@@ -150,4 +160,4 @@ Exact column sets and widths per list; the search box's look; pin and cluster co
 
 ## Verification status of claims about existing code
 
-Read on 2026-12-04: `resource-view.tsx`, `resource-form.tsx`, `admin/page.tsx`, `admin/[resource]/page.tsx`, `admin-nav.tsx`, `nav.ts`, `entity-page.tsx`, `entities/queries.ts` (distillery, brand), `distilleries/[slug]/page.tsx`, `filters.ts` (keys only), `registry.ts` (columns, `uses`/`collection` for brands and distilleries, ingredient config), `ingredient-rules.ts`, `schema.ts` (stores, cooperages, ingredients, companies), the add-bottle spec section 16 and the data-sheet spec. **Not read, unverified:** `src/lib/remote-image.ts`, the pages for brands, mashbills, finishes, ingredients and stores (assumed to match the distillery page), `queryBottles` and `summariseBottles` internals, the cooperage and store registry configs beyond their columns, whether `companies` could be filtered through both brands and distilleries in one query.
+Read on 2026-12-04: `resource-view.tsx`, `resource-form.tsx`, `admin/page.tsx`, `admin/[resource]/page.tsx`, `admin-nav.tsx`, `nav.ts`, `entity-page.tsx`, `entities/queries.ts` (distillery, brand), `distilleries/[slug]/page.tsx`, `filters.ts` (keys only), `registry.ts` (columns, `uses`/`collection` for brands and distilleries, ingredient config), `ingredient-rules.ts`, `schema.ts` (stores, cooperages, ingredients, companies), the add-bottle spec section 16 and the data-sheet spec. **Not read, unverified:** `normalizeCountry` and the rest of `src/lib/places.ts`, `src/lib/remote-image.ts`, the pages for brands, mashbills, finishes, ingredients and stores (assumed to match the distillery page), `queryBottles` and `summariseBottles` internals, the cooperage and store registry configs beyond their columns, whether `companies` could be filtered through both brands and distilleries in one query.
