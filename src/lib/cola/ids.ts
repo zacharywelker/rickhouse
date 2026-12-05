@@ -45,6 +45,11 @@ export function colaSearchUrl(): string {
   return `${BASE}/publicSearchColasBasicProcess.do?action=search`;
 }
 
+/** Re-sorts the results of the search this session just ran, newest first. */
+export function colaSortNewestUrl(): string {
+  return `${BASE}/publicPageBasicCola.do?action=sort&sortcol=dateCompleted&order=desc`;
+}
+
 /**
  * Resolves a link scraped from a registry page, refusing anything that would
  * leave the registry. Returns null for a link that points elsewhere, so a
