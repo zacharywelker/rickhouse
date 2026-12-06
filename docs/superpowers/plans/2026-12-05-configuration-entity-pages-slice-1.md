@@ -189,6 +189,13 @@
 
 ---
 
+## Execution notes (added after the build)
+
+- **Task 7's redirect mechanism, as written above, does not work and was replaced (Task 7b).** A client-side re-read and `router.replace` after the save cannot run: a Server Action that calls `revalidatePath` makes Next re-render the *current* route in the same response, and the old slug is a 404 by then. The shipped design is `saveEntityEditAction` (server side): it compares the row's entity URL before and after the save and calls `redirect()` after the revalidation; `ResourceForm` takes an optional `action`; `pathAfterEdit` became `movedTo(resource, before, after)`. Found only in a real browser; the e2e spec's slug test now guards it.
+- **Task 5 also removed the brands and distilleries "Collection" columns** (the distilleries one never had values). **Task 3's `COUNT_FILTER_KEY` is also the source of every entity page's preset filter**, so a list and its page cannot be wired to different filters; the per-row counts run four at a time.
+- **Task 9's e2e covers brands and distilleries for the list-equals-page check** (two resources, not all eight: the seeded rows all have id 1, so an e2e cannot tell two filter keys apart, and the map is pinned by a unit test instead).
+- Not done in this slice, by design: the map slot on entity pages (slice 4a), the data-sheet popups for edit (slice 2).
+
 ## Self-review
 
 - **Spec coverage (slice 1):** pages for all eight (existing six plus Task 6), `companyIds`/`cooperageIds` (1, 2), name link and pencil kept (5), search (4, 5), shared Bottles count (3, 5), Cooperages in the nav (4), Edit button (7), #343 untouched (nothing to do), the look (8). The design doc did not assign the look to a slice; this plan carries it in slice 1 and the design doc is updated to say so.
