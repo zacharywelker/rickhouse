@@ -130,12 +130,16 @@ test.describe("Journal save, fill dial and opened tape", () => {
     await pick("Review Focus 1", "Standard");
     await tape().click();
     const calendar = page.getByRole("dialog", { name: /Calendar for Opened/ });
+    // The 2nd of last month, from the same clock the browser uses.
+    const now = new Date();
+    const target = new Date(now.getFullYear(), now.getMonth() - 1, 2);
+    const iso = `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, "0")}-02`;
     await calendar.getByRole("button", { name: "Previous month" }).click();
-    await calendar.getByRole("button", { name: "2026-11-02" }).click();
-    await expect(tape()).toHaveText("Opened Nov 2");
+    await calendar.getByRole("button", { name: iso }).click();
+    await expect(tape()).toHaveText(`Opened ${target.toLocaleString("en-US", { month: "short" })} 2`);
     await save().click();
-    await expect(status()).toContainText("Opened: 2026-11-02");
-    expect(await bottle("Review Focus 1", 0)).toMatchObject({ fill_pct: 60, is_open: true, date_opened: "2026-11-02" });
+    await expect(status()).toContainText(`Opened: ${iso}`);
+    expect(await bottle("Review Focus 1", 0)).toMatchObject({ fill_pct: 60, is_open: true, date_opened: iso });
   });
 
   test("a failed bottle step keeps the draft, says the pour was saved, and saving again edits it instead of adding another", async () => {
@@ -177,13 +181,50 @@ test.describe("Journal save, fill dial and opened tape", () => {
     expect(await tastingCount()).toBe(before);
   });
 
+  test("the composer is frozen while a save is in flight; a partial failure keeps the draft and savedId, even after choosing the same bottle again", async () => {
+    await pick("Review Focus 1");
+    await panel().getByRole("button", { name: "+ Overall" }).click();
+    await panel().getByRole("textbox", { name: "Overall" }).fill("Frozen draft");
+    await tape().click();
+    await page.getByRole("dialog", { name: /Calendar for Opened/ }).getByRole("button", { name: "Mark sealed" }).click();
+    const standard = await bottle("Review Focus 1", 0);
+    await journalSql((sql) => sql`UPDATE bottles SET status = 'sold' WHERE id = ${standard.id}`);
+    const before = await tastingCount();
+
+    // Hold every server action response for two seconds.
+    await page.route("**/journal**", async (route) => {
+      if (route.request().method() === "POST" && route.request().headers()["next-action"]) await new Promise((done) => setTimeout(done, 2000));
+      await route.continue();
+    });
+    await save().click();
+    await expect(save()).toHaveText("Saving…");
+    await expect(panel().getByRole("textbox", { name: "Overall" })).toBeDisabled();
+    await expect(panel().getByTestId("bottle-chip")).toBeDisabled();
+    await expect(alert()).toContainText("Your pour was saved, but the bottle could not be updated");
+    await expect(panel().getByRole("textbox", { name: "Overall" })).toHaveValue("Frozen draft");
+    expect(await tastingCount()).toBe(before + 1);
+
+    // Choosing the bottle that is already chosen changes nothing: Save again updates, never inserts.
+    await panel().getByTestId("bottle-chip").click();
+    await page.getByRole("listbox", { name: "Which bottle" }).getByRole("option", { name: /Standard/ }).click();
+    await expect(panel().getByRole("textbox", { name: "Overall" })).toHaveValue("Frozen draft");
+    await journalSql((sql) => sql`UPDATE bottles SET status = 'open' WHERE id = ${standard.id}`);
+    await save().click();
+    await expect(save()).toHaveText("Saving…");
+    await expect(status()).toContainText("Saved");
+    await expect(search()).toBeVisible();
+    expect(await tastingCount()).toBe(before + 1);
+    expect(await journalSql((sql) => sql<{ overall: string }[]>`SELECT overall FROM tasting_notes WHERE overall = 'Frozen draft'`)).toHaveLength(1);
+    await page.unroute("**/journal**");
+  });
+
   test("an empty bottle offers Mark it finished, and saving with it kills the bottle", async () => {
     // The other bottle was deleted by the previous check, so this one is chosen by itself.
     await pick("Review Focus 1");
     await expect(panel().getByRole("checkbox", { name: "Mark it finished" })).toHaveCount(0);
     await dial().focus();
     await page.keyboard.press("Home");
-    await expect(caption()).toContainText("½ full → Empty");
+    await expect(caption()).toContainText("Sealed → Empty");
     const finished = panel().getByRole("checkbox", { name: "Mark it finished" });
     await finished.check();
     await save().click();

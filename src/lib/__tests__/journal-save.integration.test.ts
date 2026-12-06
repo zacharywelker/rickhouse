@@ -171,6 +171,24 @@ describe.skipIf(!url)("savePourAction, against a real database", () => {
     expect(await bottleRow(foreign)).toMatchObject({ fill_pct: 100, is_open: false });
   });
 
+  it("an edit changes only the tasting's own bottle, whatever bottle id the client sends", async () => {
+    const own = await openBottle();
+    const other = await openBottle();
+    const first = await savePourAction(pour(own));
+    if (!first.ok) throw new Error(first.error);
+    expect(await savePourAction(pour(other, { editId: first.id, bottle: { fillPct: 20 } }))).toMatchObject({ ok: true });
+    expect(await bottleRow(own)).toMatchObject({ fill_pct: 20 });
+    expect(await bottleRow(other)).toMatchObject({ fill_pct: 60, is_open: true, date_opened: "2026-11-01" });
+  });
+
+  it("an edit of an elsewhere tasting never touches the bottle the client names", async () => {
+    const other = await openBottle();
+    const first = await savePourAction(pour(null, { source: "bar" }));
+    if (!first.ok) throw new Error(first.error);
+    expect(await savePourAction(pour(other, { editId: first.id, bottle: { fillPct: 20, markFinished: true } }))).toMatchObject({ ok: true, note: "Saved." });
+    expect(await bottleRow(other)).toMatchObject({ fill_pct: 60, is_open: true });
+  });
+
   it("edits the tasting in place and retains its original label and bottle", async () => {
     const bottle = await fx.mkBottle(owner, label);
     const result = await savePourAction(pour(bottle, { rating: 7, overall: "First pour" }));

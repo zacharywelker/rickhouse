@@ -52,6 +52,8 @@ export const bottleFields = (orig: BottleOrig): Partial<ComposerState> => ({
 /** The dial moved to `value`: a sealed bottle opens, and (as in the mock) one with no opened date gets today's. */
 export function moveDial(state: ComposerState, orig: BottleOrig, value: number, today: string): Partial<ComposerState> {
   const fillPct = clampPct(value);
+  // A bottle that came sealed stays sealed at Full: the shared bottle rules cannot open a bottle at 100 with an unknown date.
+  if (orig.sealed && fillPct >= 100) return bottleFields(orig);
   if (fillPct === state.fillPct && !state.sealed) return {};
   return {
     fillPct, sealed: false, fillTouched: true, sealedMark: false, finished: fillPct === 0 ? state.finished : false,

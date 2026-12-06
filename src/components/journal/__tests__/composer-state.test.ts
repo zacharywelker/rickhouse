@@ -48,4 +48,18 @@ describe("bottleChanges", () => {
     const state = { ...start(open), bottleId: null, source: "sample" as const, place: " Bar ", savedId: 44 };
     expect(toSave(state, null)).toMatchObject({ editId: 44, bottleId: null, source: "sample", tastedAt: "Bar", bottle: null });
   });
+
+  it("a sealed bottle stays sealed at Full: End changes nothing, and Date unknown sends nothing", () => {
+    const state = apply(start(sealed), moveDial(start(sealed), sealed, 100, "2026-12-06"));
+    expect(state).toMatchObject({ sealed: true, fillPct: 100, fillTouched: false });
+    expect(toSave(state, sealed).bottle).toBeNull();
+  });
+
+  it("a sealed bottle opens only below Full, and back at Full it is sealed again with nothing to write", () => {
+    const opened = apply(start(sealed), moveDial(start(sealed), sealed, 95, "2026-12-06"));
+    expect(opened).toMatchObject({ sealed: false, fillPct: 95, openedOn: "2026-12-06" });
+    const back = apply(opened, moveDial(opened, sealed, 100, "2026-12-06"));
+    expect(back).toMatchObject({ sealed: true, openedOn: "" });
+    expect(toSave(back, sealed).bottle).toBeNull();
+  });
 });

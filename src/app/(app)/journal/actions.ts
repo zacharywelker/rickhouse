@@ -40,11 +40,12 @@ export async function savePourAction(input: JournalSave): Promise<SaveResult> {
 
   let note = "Saved.";
   let bottleError: string | null = null;
-  if (input.bottle && input.bottleId !== null) {
+  const bottleId = result.bottleId; // the tasting's own bottle, never the client's claim
+  if (input.bottle && bottleId !== null) {
     try {
       const patch = bottlePatch(input.bottle);
       if (patch) {
-        const updated = await updateBottle(input.bottleId, user.id, patch);
+        const updated = await updateBottle(bottleId, user.id, patch);
         if (!updated || !updated.ok) {
           bottleError = updated?.message ?? "that bottle is gone.";
         } else if (patch.ifOpenedCleared === "seal") {
@@ -61,7 +62,7 @@ export async function savePourAction(input: JournalSave): Promise<SaveResult> {
     }
     if (bottleError === null && input.bottle.markFinished === true) {
       try {
-        const killed = await killBottleAction(input.bottleId);
+        const killed = await killBottleAction(bottleId);
         if (killed.ok) note += `${note.endsWith(".") ? " " : ". "}Marked finished.`;
         else bottleError = killed.error;
       } catch (error) {
@@ -75,7 +76,7 @@ export async function savePourAction(input: JournalSave): Promise<SaveResult> {
   revalidatePath("/journal");
   revalidatePath("/bottles");
   revalidatePath(`/expressions/${input.labelId}`);
-  if (input.bottleId !== null) revalidatePath(`/bottles/${input.bottleId}`);
+  if (bottleId !== null) revalidatePath(`/bottles/${bottleId}`);
   if (bottleError !== null) {
     return {
       ok: false, part: "bottle", tastingSaved: true, savedId: result.id,

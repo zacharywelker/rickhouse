@@ -205,7 +205,8 @@ export async function queryWeekSummary(
 }
 
 export type TastingResult =
-  | { ok: true; id: number }
+  /** `bottleId` is the tasting's own bottle (stored one on update), which callers must use for any bottle follow-up. */
+  | { ok: true; id: number; bottleId: number | null }
   | { ok: false; status: 404 | 422; message: string; fields?: Record<string, string> };
 
 const gone = (message: string): TastingResult => ({ ok: false, status: 404, message });
@@ -247,7 +248,7 @@ export async function createTasting(ownerId: number, input: z.infer<typeof tasti
     .insert(tastingNotes)
     .values({ ownerId, expressionId, bottleId, source: bottleId === null ? source : "owned", ...rest })
     .returning({ id: tastingNotes.id });
-  return { ok: true, id: row!.id };
+  return { ok: true, id: row!.id, bottleId };
 }
 
 /** Changes a tasting of the owner's. Its label and bottle stay; a note on a bottle stays "owned". */
@@ -268,7 +269,7 @@ export async function updateTasting(ownerId: number, id: number, input: z.infer<
     .update(tastingNotes)
     .set({ ...rest, source: note.bottleId === null ? source : "owned" })
     .where(and(eq(tastingNotes.id, id), eq(tastingNotes.ownerId, ownerId)));
-  return { ok: true, id };
+  return { ok: true, id, bottleId: note.bottleId };
 }
 
 /** False when the tasting is not the owner's. */

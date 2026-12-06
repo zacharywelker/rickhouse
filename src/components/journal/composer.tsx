@@ -55,6 +55,8 @@ export function Composer() {
   const [dateTouched, setDateTouched] = useState(false);
   const [returned, setReturned] = useState(false);
   const [saving, setSaving] = useState(false);
+  const request = useRef(0);
+  useEffect(() => () => { request.current += 1; }, []);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const set = (patch: Partial<ComposerState>) => setState((previous) => ({ ...previous, ...patch }));
@@ -64,10 +66,13 @@ export function Composer() {
   const today = useSyncExternalStore(noSubscription, () => isoOf(new Date()), () => "");
   const current: ComposerState = { ...state, date: dateTouched ? state.date : today };
 
-  const chooseBottle = (bottle: PickBottle) => set({ bottleId: bottle.id, chosen: true, source: "owned", place: "", savedId: null, ...bottleFields(origOf(bottle)) });
+  // Choosing what is already chosen changes nothing (so a half-saved pour keeps its savedId and the draft stays).
+  const chooseBottle = (bottle: PickBottle) => setState((previous) => previous.chosen && previous.bottleId === bottle.id ? previous
+    : { ...previous, bottleId: bottle.id, chosen: true, source: "owned", place: "", savedId: null, ...bottleFields(origOf(bottle)) });
   // Elsewhere keeps its source and place only when it was already the choice; from anywhere else it starts as a bar with no place.
   const chooseElsewhere = () => setState((previous) => {
     const already = previous.chosen && previous.bottleId === null;
+    if (already) return previous;
     return { ...previous, bottleId: null, chosen: true, source: already ? previous.source : "bar", place: already ? previous.place : "", savedId: null, ...bottleFields({ fillPct: 100, sealed: false, dateOpened: "" }) };
   });
   // What belongs to the bottle or the source; date, rating, notes and tags are what is being written and stay.
@@ -100,11 +105,13 @@ export function Composer() {
 
   async function onSave() {
     if (saving) return;
+    const mine = ++request.current;
     setSaving(true);
     setNote("");
     setError("");
     try {
       const result = await savePourAction(toSave(current, orig));
+      if (mine !== request.current) return; // the composer moved on (unmounted); the controls are frozen while saving
       if (result.ok) {
         setState(blankComposer());
         setLabel(null);
@@ -124,9 +131,9 @@ export function Composer() {
         }
       }
     } catch {
-      setError("Could not save. Check your connection and try again.");
+      if (mine === request.current) setError("Could not save. Check your connection and try again.");
     } finally {
-      setSaving(false);
+      if (mine === request.current) setSaving(false);
     }
   }
 
@@ -144,7 +151,8 @@ export function Composer() {
       <p role="status" aria-live="polite" className="empty:hidden pt-1.5 text-[13px] text-muted-foreground">{note}</p>
       <p role="alert" className="empty:hidden pt-1.5 text-[13px] text-destructive">{error}</p>
 
-      <div className={cn("relative", label && "sm:min-h-[146px] sm:pr-[118px]")}>
+      {/* Frozen while a save is in flight, so nothing can change between submit and response. */}
+      <fieldset disabled={saving} inert={saving} aria-busy={saving} className={cn("relative m-0 min-w-0 border-0 p-0", label && "sm:min-h-[146px] sm:pr-[118px]")}>
         {label ? <div className="absolute top-2 right-0 hidden w-[100px] sm:block"><BottleFrame group={label.categoryGroup} /></div> : null}
         <div className={ROW}>
           <span className={ROW_LABEL}>Bottle</span>
@@ -202,7 +210,7 @@ export function Composer() {
             />
           </>
         ) : null}
-      </div>
+      </fieldset>
     </section>
   );
 }
