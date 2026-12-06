@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { meterKey, meterPoint, ratingColor, snapRating } from "../rating";
+import { meterKey, meterPoint, parseRatingInput, ratingColor, snapRating } from "../rating";
 
 describe("ratingColor", () => {
   it.each([
@@ -85,5 +85,29 @@ describe("snapRating", () => {
 
   it("returns null for NaN", () => {
     expect(snapRating(Number.NaN)).toBeNull();
+  });
+});
+
+describe("parseRatingInput", () => {
+  it.each([
+    ["4.74", 4.5, "rounded"],
+    ["7", 7, null],
+    [" 7.5 ", 7.5, null],
+    [".5", 0.5, null],
+    ["7.", 7, null],
+    ["15", 10, "top"],
+    ["-2", 0, "bottom"],
+    ["+3", 3, null],
+  ])("reads %j as %s", (text, value, note) => {
+    expect(parseRatingInput(text)).toEqual({ kind: "value", value, note });
+  });
+
+  it("treats empty text as clearing", () => {
+    expect(parseRatingInput("")).toEqual({ kind: "clear" });
+    expect(parseRatingInput("   ")).toEqual({ kind: "clear" });
+  });
+
+  it.each(["abc", "5abc", "4,5", "1e1", "0x5", "Infinity", "NaN", "5 5", "--3", "."])("rejects %j", (text) => {
+    expect(parseRatingInput(text)).toEqual({ kind: "invalid" });
   });
 });

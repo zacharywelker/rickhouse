@@ -50,3 +50,22 @@ export function meterKey(value: number | null, key: string): number | null | und
 export function meterPoint(fraction: number): number {
   return snapRating(fraction * 10) ?? 0;
 }
+
+export type RatingInput =
+  | { kind: "clear" }
+  | { kind: "invalid" }
+  | { kind: "value"; value: number; note: "top" | "bottom" | "rounded" | null };
+
+// A plain decimal only: "5abc", "4,5", "1e1" and "0x5" are not ratings (parseFloat would read the first digits of each).
+const PLAIN_NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)$/;
+
+/** Read the number box strictly: empty clears, anything not a plain number is invalid, out-of-range values clamp with a note. */
+export function parseRatingInput(text: string): RatingInput {
+  const trimmed = text.trim();
+  if (trimmed === "") return { kind: "clear" };
+  if (!PLAIN_NUMBER.test(trimmed)) return { kind: "invalid" };
+  const raw = Number(trimmed);
+  const value = snapRating(raw) ?? 0;
+  const note = raw > 10 ? "top" : raw < 0 ? "bottom" : raw !== value ? "rounded" : null;
+  return { kind: "value", value, note };
+}

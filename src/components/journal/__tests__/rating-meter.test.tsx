@@ -43,7 +43,17 @@ describe("RatingMeter static markup", () => {
     expect(status.id).toBe("pour-msg");
     status.remove();
     expect(root.textContent.trim()).toBe("7.5");
-    expect(root.querySelector("button")!.getAttribute("aria-label")).toBe("Rating. Click to type a value");
+    expect(root.querySelector("button")!.getAttribute("aria-label")).toBe("Rating 7.5 out of 10. Click to type a value");
+  });
+
+  it("names the number button with its value, or says the rating is not set", () => {
+    expect(render(10).querySelector("button")!.getAttribute("aria-label")).toBe("Rating 10 out of 10. Click to type a value");
+    expect(render(null).querySelector("button")!.getAttribute("aria-label")).toBe("Rating not set. Click to type a value");
+  });
+
+  it("leaves the handle uncolored (ink from the stylesheet) while the segments carry the rating color", () => {
+    const style = render(7.5).querySelector("[data-rating-handle]")!.getAttribute("style")!;
+    expect(style).not.toMatch(/background|rgb\(/);
   });
 });
 

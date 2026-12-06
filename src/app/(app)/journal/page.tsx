@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Composer } from "@/components/journal/composer";
 import { History } from "@/components/journal/history";
 import { Pager } from "@/components/journal/pager";
 import { requireSession } from "@/lib/auth";
@@ -38,9 +39,7 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
       <h1 className="font-display text-[34px] leading-[1.1] font-semibold tracking-[-0.01em]">Journal</h1>
       <p data-testid="headline" className="mt-1 mb-4 min-h-[22px] font-display text-[17px] leading-[1.3] text-muted-foreground">{headline}</p>
 
-      <section aria-label="Tonight's pour" className={`${panel} px-[18px] pt-2.5 pb-3.5`}>
-        <div className={sectionHead}><h2 className="font-display text-xl font-semibold">Tonight&rsquo;s pour</h2></div>
-      </section>
+      <Composer />
 
       <div className={`${sectionHead} mt-10`}>
         <h2 className="font-display text-xl font-semibold">History</h2>

@@ -1,7 +1,10 @@
 "use client";
 
-import { useRef, useState, type CSSProperties, type PointerEvent } from "react";
-import { meterKey, meterPoint, ratingColor, snapRating } from "@/lib/journal/rating";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { meterKey, meterPoint, parseRatingInput, ratingColor, snapRating } from "@/lib/journal/rating";
+
+// The segment pop lasts .24s after at most 20 x 8ms of delay; after that the class goes, so nothing can replay it.
+const POP_MS = 500;
 
 function focusEditor(input: HTMLInputElement | null) {
   input?.focus();
@@ -21,14 +24,30 @@ export function RatingMeter({ value, onChange, idPrefix }: {
   const [draft, setDraft] = useState("");
   const [message, setMessage] = useState("");
   const [dragging, setDragging] = useState(false);
-  const [wave, setWave] = useState({ from: filled, revision: 0 });
+  const [wave, setWave] = useState({ from: filled, revision: 0, active: false });
+  const announcing = useRef<number | undefined>(undefined);
   const pointer = useRef<number | null>(null);
   const finished = useRef(false);
   const restoreFocus = useRef(false);
 
+  // The pop is for the render where a change landed only; it is cleared once it has played.
+  useEffect(() => {
+    if (!wave.active) return;
+    const timer = window.setTimeout(() => setWave((previous) => ({ ...previous, active: false })), POP_MS);
+    return () => window.clearTimeout(timer);
+  }, [wave.active, wave.revision]);
+  useEffect(() => () => window.clearTimeout(announcing.current), []);
+
+  /** Replace the live-region text: emptied first so the same message is announced again. */
+  function announce(text: string) {
+    window.clearTimeout(announcing.current);
+    setMessage("");
+    if (text) announcing.current = window.setTimeout(() => setMessage(text), 60);
+  }
+
   function change(next: number | null, animate: boolean) {
     if (animate && next !== rating) {
-      setWave((previous) => ({ from: filled, revision: previous.revision + 1 }));
+      setWave((previous) => ({ from: filled, revision: previous.revision + 1, active: true }));
     }
     onChange(next);
   }
@@ -42,16 +61,12 @@ export function RatingMeter({ value, onChange, idPrefix }: {
     if (finished.current) return;
     finished.current = true;
     if (keep) {
-      const text = draft.trim();
-      const raw = Number.parseFloat(text);
-      const next = snapRating(raw);
-      if (text === "") change(null, true);
-      else if (next === null) setMessage("Enter 0 to 10");
+      const input = parseRatingInput(draft);
+      if (input.kind === "clear") { change(null, true); announce(""); }
+      else if (input.kind === "invalid") announce("Enter 0 to 10");
       else {
-        change(next, true);
-        if (raw > 10) setMessage("10 is the top");
-        else if (raw < 0) setMessage("0 is the bottom");
-        else if (raw !== next) setMessage(`Rounded to ${next.toFixed(1)}`);
+        change(input.value, true);
+        announce(input.note === "top" ? "10 is the top" : input.note === "bottom" ? "0 is the bottom" : input.note === "rounded" ? `Rounded to ${input.value.toFixed(1)}` : "");
       }
     }
     restoreFocus.current = focusNumber;
@@ -74,17 +89,25 @@ export function RatingMeter({ value, onChange, idPrefix }: {
         aria-valuetext={rating === null ? "Not rated" : `${rating} out of 10`}
         data-dragging={dragging}
         onKeyDown={(event) => {
+          if (event.altKey || event.ctrlKey || event.metaKey) return; // the browser's and the system's, not ours
           const next = meterKey(rating, event.key);
           if (next === undefined) return;
           event.preventDefault();
+          announce("");
           change(next, true);
         }}
         onPointerDown={(event) => {
           if (event.button !== 0 || pointer.current !== null) return;
           event.preventDefault();
           event.currentTarget.focus();
-          event.currentTarget.setPointerCapture(event.pointerId);
+          try {
+            event.currentTarget.setPointerCapture(event.pointerId);
+          } catch {
+            return; // the pointer is already gone (a stale id), so there is no drag to follow
+          }
           pointer.current = event.pointerId;
+          announce("");
+          setWave((previous) => ({ ...previous, active: false }));
           setDragging(true);
           point(event);
         }}
@@ -96,14 +119,18 @@ export function RatingMeter({ value, onChange, idPrefix }: {
           point(event);
           pointer.current = null;
           setDragging(false);
-          event.currentTarget.releasePointerCapture(event.pointerId);
+          try {
+            event.currentTarget.releasePointerCapture(event.pointerId);
+          } catch {
+            // already released
+          }
         }}
         onPointerCancel={() => { pointer.current = null; setDragging(false); }}
         onLostPointerCapture={() => { pointer.current = null; setDragging(false); }}
       >
         {Array.from({ length: 20 }, (_, index) => {
           const on = index < filled;
-          const pop = wave.revision > 0 && on && index >= wave.from;
+          const pop = wave.active && on && index >= wave.from;
           return (
             <i
               key={`${index}-${wave.revision}`}
@@ -122,7 +149,7 @@ export function RatingMeter({ value, onChange, idPrefix }: {
           aria-hidden="true"
           data-rating-handle=""
           className="journal-rating-handle"
-          style={{ display: rating === null ? "none" : "block", left: `${(rating ?? 0) * 10}%`, backgroundColor: color }}
+          style={{ display: rating === null ? "none" : "block", left: `${(rating ?? 0) * 10}%` }}
         />
       </div>
       {editing ? (
@@ -154,10 +181,10 @@ export function RatingMeter({ value, onChange, idPrefix }: {
           }}
           className="journal-rating-number"
           type="button"
-          aria-label="Rating. Click to type a value"
+          aria-label={rating === null ? "Rating not set. Click to type a value" : `Rating ${rating} out of 10. Click to type a value`}
           onClick={() => {
             finished.current = false;
-            setMessage("");
+            announce("");
             setDraft(rating === null ? "" : rating.toFixed(1));
             setEditing(true);
           }}

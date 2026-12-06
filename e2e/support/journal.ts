@@ -19,7 +19,8 @@ export function assertDisposableDatabase(): void {
 }
 
 /**
- * Seeds the admin account with an American whiskey and a rum label, one open bottle of the first label and 35 tastings,
+ * Seeds the admin account with an American whiskey and a rum label (plus an unowned label), one open bottle of the first label (and a
+ * single-barrel Binny's pick of it, and one closed bottle of the second label) and 35 tastings,
  * one every five days back from today (so newest-first has several months and 2 pages at size 30). The oldest tasting
  * is of "Review Focus 2". Every seventh tasting has no rating; even-numbered Review Focus 1 pours name the bottle.
  */
@@ -54,7 +55,12 @@ export async function seedJournal(): Promise<void> {
       await label("Copper Lantern", "Review Focus 2", whiskey),
       await label("Island Glass", "Review Island", rum),
     ];
+    // An unowned label (no bottle) a search can find.
+    await label("Copper Lantern", "Review Unowned", whiskey);
     const [bottle] = await sql<{ id: number }[]>`INSERT INTO bottles (expression_id, owner_id, is_open, fill_pct) VALUES (${labels[0]!}, ${admin.id}, true, 60) RETURNING id`;
+    // A second bottle of the first label with provenance, so it has two bottles with different variants; one closed bottle of the second label.
+    await sql`INSERT INTO bottles (expression_id, owner_id, is_open, fill_pct, is_single_barrel, picked_by, barrel_number) VALUES (${labels[0]!}, ${admin.id}, false, 100, true, ${"Binny's"}, ${"12"})`;
+    await sql`INSERT INTO bottles (expression_id, owner_id, is_open, fill_pct) VALUES (${labels[1]!}, ${admin.id}, false, 100)`;
 
     for (let k = 0; k < 35; k++) {
       const expressionId = labels[k % 3]!;
