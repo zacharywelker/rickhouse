@@ -1,0 +1,30 @@
+// Palette D: Ember to leaf. Each stop is [rating, red, green, blue].
+const RATING_STOPS = [
+  [0, 110, 18, 24],
+  [2, 181, 48, 42],
+  [4, 224, 102, 42],
+  [6, 237, 178, 51],
+  [8, 180, 212, 74],
+  [10, 127, 227, 141],
+] as const;
+
+/** Interpolate the rating palette in RGB, clamping to the meter's range. */
+export function ratingColor(value: number): string {
+  const clamped = Math.max(0, Math.min(10, value));
+  for (let i = 1; i < RATING_STOPS.length; i++) {
+    const [end, ...to] = RATING_STOPS[i]!;
+    if (clamped <= end) {
+      const [start, ...from] = RATING_STOPS[i - 1]!;
+      const fraction = (clamped - start) / (end - start);
+      const channels = from.map((channel, index) => Math.round(channel + (to[index]! - channel) * fraction));
+      return `rgb(${channels.join(",")})`;
+    }
+  }
+  return "rgb(127,227,141)";
+}
+
+/** Round to the nearest half step; an invalid numeric input clears the rating. */
+export function snapRating(raw: number): number | null {
+  if (Number.isNaN(raw)) return null;
+  return Math.round(Math.max(0, Math.min(10, raw)) * 2) / 2;
+}
