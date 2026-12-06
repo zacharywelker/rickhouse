@@ -32,6 +32,7 @@ export function LabelSearch({ onPick, autoFocus = false }: { onPick: (label: Pic
   const [results, setResults] = useState<PickLabel[]>([]);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  const [answered, setAnswered] = useState("");
   const listId = useId();
   const latest = useRef(0);
   const box = useRef<HTMLDivElement>(null);
@@ -44,14 +45,17 @@ export function LabelSearch({ onPick, autoFocus = false }: { onPick: (label: Pic
       journalPickAction(text).then((labels) => {
         if (request !== latest.current) return; // an answer for an older query
         setResults(labels);
+        setAnswered(text);
         setActive(-1);
-      }, () => { if (request === latest.current) setResults([]); });
+      }, () => { if (request === latest.current) { setResults([]); setAnswered(text); } });
     }, DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
   }, [text]);
 
   const showing = open && text !== "";
-  const choose = (label: PickLabel) => { setOpen(false); onPick(label); };
+  // The list on screen answers an older query until the current one's answer arrives; it cannot be chosen from meanwhile.
+  const ready = answered === text;
+  const choose = (label: PickLabel) => { if (!ready) return; setOpen(false); onPick(label); };
 
   return (
     <div
@@ -77,7 +81,7 @@ export function LabelSearch({ onPick, autoFocus = false }: { onPick: (label: Pic
             event.preventDefault();
             setOpen(true);
             setActive((index) => (event.key === "ArrowDown" ? (index + 1) % results.length : (index <= 0 ? results.length : index) - 1));
-          } else if (event.key === "Enter" && showing && results[active]) {
+          } else if (event.key === "Enter" && showing && ready && results[active]) {
             event.preventDefault();
             choose(results[active]);
           }
@@ -86,7 +90,7 @@ export function LabelSearch({ onPick, autoFocus = false }: { onPick: (label: Pic
       />
       {showing ? (
         <div className="absolute inset-x-0 top-[38px] z-10 max-h-[380px] overflow-auto rounded-[8px] border border-foreground bg-background pt-1.5 pb-0.5 shadow-[2px_2px_0_color-mix(in_srgb,var(--foreground)_18%,transparent)]">
-          <div id={listId} role="listbox" aria-label="Labels">
+          <div id={listId} role="listbox" aria-label="Labels" aria-busy={!ready} className={ready ? undefined : "opacity-50"}>
             {results.map((label, index) => (
               <div
                 key={label.id} id={`${listId}-${index}`} role="option" aria-selected={index === active}

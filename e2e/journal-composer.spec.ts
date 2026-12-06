@@ -67,6 +67,8 @@ test.describe("Journal writing area", () => {
     await expect(panel().getByTestId("bottle-chip")).toContainText("Standard");
     await expect(panel().getByRole("listbox", { name: "Which bottle" })).toHaveCount(0);
     await expect(save()).toBeEnabled();
+    // Focus moved on to the bottle chip when the search box went away.
+    await expect(panel().getByTestId("bottle-chip")).toBeFocused();
   });
 
   test("a label with two bottles offers a bottle menu with both variants and Elsewhere", async () => {
@@ -106,6 +108,7 @@ test.describe("Journal writing area", () => {
     await expect(save()).toBeEnabled();
     const source = panel().getByTestId("source-chip");
     await expect(source).toContainText("Bar");
+    await expect(source).toBeFocused();
     await expect(panel().getByRole("textbox", { name: "Where was it" })).toBeVisible();
 
     await source.click();
@@ -119,8 +122,68 @@ test.describe("Journal writing area", () => {
     await expect(labelChip).toContainText("Review Unowned");
     await labelChip.click();
     await expect(search()).toBeVisible();
+    await expect(search()).toBeFocused();
     await expect(save()).toBeDisabled();
     await expect(panel().getByTestId("source-chip")).toHaveCount(0);
+  });
+
+  test("changing the label resets the bottle and source, and keeps what is being written", async () => {
+    await open();
+    await find("review", "Review Focus 2");
+    await panel().getByRole("textbox", { name: "Date" }).fill("12-03-2026");
+    await panel().getByRole("button", { name: "+ Nose" }).click();
+    await panel().getByRole("textbox", { name: "Nose" }).fill("Vanilla");
+    await panel().getByRole("slider", { name: "Rating" }).press("End");
+
+    // An owned bottle, then an unowned label: the source is the default and the place is empty.
+    await panel().getByRole("button", { name: /Change label/ }).click();
+    await find("review", "Review Unowned");
+    await expect(panel().getByTestId("source-chip")).toContainText("Bar");
+    await expect(panel().getByRole("textbox", { name: "Where was it" })).toHaveValue("");
+    await expect(panel().getByRole("textbox", { name: "Date" })).toHaveValue("12-03-2026");
+    await expect(panel().getByRole("textbox", { name: "Nose" })).toHaveValue("Vanilla");
+    await expect(meter()).toHaveAttribute("aria-valuenow", "10");
+
+    // Typed place and source do not follow a change of label.
+    await panel().getByRole("textbox", { name: "Where was it" }).fill("The Brass Rail");
+    await panel().getByTestId("source-chip").click();
+    await page.getByRole("listbox", { name: "Source" }).getByRole("option", { name: "Sample" }).click();
+    await panel().getByRole("button", { name: /Change label/ }).click();
+    await find("review", "Review Focus 1");
+    await page.getByRole("listbox", { name: "Which bottle" }).getByRole("option", { name: /Elsewhere/ }).click();
+    await expect(panel().getByTestId("source-chip")).toContainText("Bar");
+    await expect(panel().getByRole("textbox", { name: "Where was it" })).toHaveValue("");
+
+    // Elsewhere with a place, then an owned bottle, then Elsewhere again: the place is gone.
+    await panel().getByRole("textbox", { name: "Where was it" }).fill("Home bar");
+    await panel().getByTestId("bottle-chip").click();
+    await page.getByRole("listbox", { name: "Which bottle" }).getByRole("option", { name: /Standard/ }).click();
+    await expect(panel().getByRole("textbox", { name: "Where was it" })).toHaveCount(0);
+    await panel().getByTestId("bottle-chip").click();
+    await page.getByRole("listbox", { name: "Which bottle" }).getByRole("option", { name: /Elsewhere/ }).click();
+    await expect(panel().getByRole("textbox", { name: "Where was it" })).toHaveValue("");
+  });
+
+  test("Enter while a newer search is in flight does not choose from the older list", async () => {
+    await open();
+    await search().fill("review");
+    await expect(panel().getByRole("option")).toHaveCount(4);
+    await search().press("ArrowDown");
+    // Hold every server-action answer back for a moment.
+    await page.route("**/journal*", async (route) => {
+      if (route.request().method() === "POST" && route.request().headers()["next-action"]) await new Promise((resolve) => setTimeout(resolve, 2500));
+      await route.continue();
+    });
+    await search().fill("review focus");
+    await search().press("Enter");
+    await panel().getByRole("option").first().click({ force: true });
+    await expect(search()).toBeVisible();
+    await expect(panel().getByRole("button", { name: /Change label/ })).toHaveCount(0);
+    // The answer for the current query arrives and replaces the list; now it can be chosen from.
+    await expect(panel().getByRole("option")).toHaveCount(2);
+    await page.unroute("**/journal*");
+    await panel().getByRole("option", { name: /Review Focus 2/ }).click();
+    await expect(panel().getByRole("button", { name: /Review Focus 2.*Change label/ })).toBeVisible();
   });
 
   test("the rating meter: click, keys, and a number you can type", async () => {

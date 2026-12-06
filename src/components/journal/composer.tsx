@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { DateChip } from "@/components/sheet/date-chip";
 import { isoOf } from "@/components/sheet/calendar";
 import { CHIP, CHIP_LABEL } from "@/components/sheet/chip-styles";
@@ -54,21 +54,37 @@ export function Composer({ onSave }: { onSave?: (state: ComposerState) => void }
   const current: ComposerState = { ...state, date: dateTouched ? state.date : today };
 
   const chooseBottle = (bottle: PickBottle) => set({ bottleId: bottle.id, chosen: true, source: "owned", place: "", fillPct: bottle.fillPct, sealed: !bottle.isOpen, openedOn: bottle.dateOpened ?? "" });
-  const chooseElsewhere = () => set({ bottleId: null, chosen: true, place: state.source === "owned" ? "" : state.place, source: state.source === "owned" ? "bar" : state.source, fillPct: 100, sealed: false, openedOn: "" });
+  // Elsewhere keeps its source and place only when it was already the choice; from anywhere else it starts as a bar with no place.
+  const chooseElsewhere = () => setState((previous) => {
+    const already = previous.chosen && previous.bottleId === null;
+    return { ...previous, bottleId: null, chosen: true, source: already ? previous.source : "bar", place: already ? previous.place : "", fillPct: 100, sealed: false, openedOn: "" };
+  });
+  // What belongs to the bottle or the source; date, rating, notes and tags are what is being written and stay.
+  const BOTTLE_RESET = { bottleId: null, chosen: false, source: "bar", place: "", fillPct: 100, sealed: false, openedOn: "" } as const;
   function pick(next: PickLabel) {
     setLabel(next);
     setReturned(false);
-    set({ labelId: next.id, labelName: next.name, bottleId: null, chosen: false });
-    if (next.bottles.length === 0) set({ chosen: true, source: "bar", place: "" });
+    pendingFocus.current = next.bottles.length <= 1; // several bottles open their menu, which takes focus itself
+    set({ ...BOTTLE_RESET, labelId: next.id, labelName: next.name });
+    if (next.bottles.length === 0) chooseElsewhere();
     else if (next.bottles.length === 1) chooseBottle(next.bottles[0]!);
   }
-  const changeLabel = () => { setLabel(null); setReturned(true); set({ labelId: null, labelName: "", bottleId: null, chosen: false }); };
+  const changeLabel = () => { setLabel(null); setReturned(true); set({ ...BOTTLE_RESET, labelId: null, labelName: "" }); };
+
+  // The search box is gone once a label is chosen; hand focus to the next control: the bottle chip, else the source chip, else the date.
+  const root = useRef<HTMLElement>(null);
+  const pendingFocus = useRef(false);
+  useEffect(() => {
+    if (!label || !pendingFocus.current) return;
+    pendingFocus.current = false;
+    root.current?.querySelector<HTMLElement>('[data-testid="bottle-chip"], [data-testid="source-chip"], #pour-date')?.focus();
+  }, [label]);
 
   const elsewhere = state.chosen && state.bottleId === null;
   const owned = (label?.bottles.length ?? 0) > 0;
 
   return (
-    <section aria-label="Tonight's pour" className={PANEL}>
+    <section ref={root} aria-label="Tonight's pour" className={PANEL}>
       <div className="flex items-center justify-between border-b-2 border-foreground pb-1.5">
         <h2 className="font-display text-xl font-semibold">Tonight&rsquo;s pour</h2>
         <button
