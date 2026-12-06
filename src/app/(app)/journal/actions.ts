@@ -1,12 +1,73 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/auth";
+import { updateBottle } from "@/lib/bottles/state";
+import { tastingSchema, tastingEditSchema } from "@/lib/expressions/schema";
+import { fillWords } from "@/lib/journal/fill";
+import { bottlePatch, type JournalSave, type SaveResult } from "@/lib/journal/save";
 import { journalPick, type PickLabel } from "@/lib/nav-search/journal-pick";
 import { loadBottleVariants } from "@/lib/nav-search/journal-pick-load";
 import { loadNavSearchData } from "@/lib/nav-search/load";
+import { createTasting, updateTasting, type TastingResult } from "@/lib/tastings";
 
 /** Label and bottle choices for the signed-in account's journal. */
 export async function journalPickAction(query: string): Promise<PickLabel[]> {
   const user = await requireSession();
   return journalPick(await loadNavSearchData(user.id), query.trim().slice(0, 100), await loadBottleVariants(user.id));
+}
+
+/** Save the tasting first, then report any bottle failure without losing the pour. */
+export async function savePourAction(input: JournalSave): Promise<SaveResult> {
+  const user = await requireSession();
+  const tasting = { ...input, expressionId: input.labelId, rating: input.rating ?? "" };
+  let result: TastingResult;
+  if (input.editId === null) {
+    const parsed = tastingSchema.safeParse(tasting);
+    if (!parsed.success) {
+      return { ok: false, part: "tasting", tastingSaved: false, error: parsed.error.issues[0]!.message };
+    }
+    result = await createTasting(user.id, parsed.data);
+  } else {
+    const parsed = tastingEditSchema.safeParse(tasting);
+    if (!parsed.success) {
+      return { ok: false, part: "tasting", tastingSaved: false, error: parsed.error.issues[0]!.message };
+    }
+    result = await updateTasting(user.id, input.editId, parsed.data);
+  }
+  if (!result.ok) return { ok: false, part: "tasting", tastingSaved: false, error: result.message };
+
+  let note = "Saved.";
+  let bottleError: string | null = null;
+  if (input.bottle && input.bottleId !== null) {
+    try {
+      const patch = bottlePatch(input.bottle);
+      if (patch) {
+        const updated = await updateBottle(input.bottleId, user.id, patch);
+        if (!updated || !updated.ok) {
+          bottleError = updated?.message ?? "that bottle is gone.";
+        } else if (patch.ifOpenedCleared === "seal") {
+          note += " Marked sealed.";
+        } else {
+          if (patch.fillPct !== undefined) note += ` Fill level: ${fillWords(patch.fillPct, false)}`;
+          if (patch.dateOpened !== undefined) note += ` Opened: ${patch.dateOpened ?? "date unknown"}`;
+        }
+      }
+    } catch (error) {
+      bottleError = error instanceof Error && error.message ? error.message : "that bottle is gone.";
+    }
+  }
+
+  // The tasting is persisted even when the bottle step fails, so refresh its readers too.
+  revalidatePath("/journal");
+  revalidatePath("/bottles");
+  revalidatePath(`/expressions/${input.labelId}`);
+  if (input.bottleId !== null) revalidatePath(`/bottles/${input.bottleId}`);
+  if (bottleError !== null) {
+    return {
+      ok: false, part: "bottle", tastingSaved: true,
+      error: "Your pour was saved, but the bottle could not be updated: " + bottleError,
+    };
+  }
+  return { ok: true, id: result.id, note };
 }

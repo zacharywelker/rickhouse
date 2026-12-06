@@ -1,0 +1,177 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { connect, fixtures, url, type Db, type Fixtures } from "@/lib/tournaments/__tests__/fixtures";
+import type { JournalSave } from "@/lib/journal/save";
+
+const session = vi.hoisted(() => ({ id: 0 }));
+vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock("@/lib/auth", () => ({ requireSession: async () => ({ id: session.id }) }));
+
+/** Opt-in: TOURNAMENT_TEST_DATABASE_URL must name a throwaway migrated database. */
+describe.skipIf(!url)("savePourAction, against a real database", () => {
+  let m: Db;
+  let fx: Fixtures;
+  let owner: number;
+  let label: number;
+  let category: number;
+  let savePourAction: typeof import("@/app/(app)/journal/actions").savePourAction;
+  let bottleState: typeof import("@/lib/bottles/state");
+
+  beforeAll(async () => {
+    m = await connect();
+    fx = fixtures(m);
+    const cat = await fx.mkCategories();
+    category = cat.whiskey;
+    owner = await fx.mkUser();
+    session.id = owner;
+    label = await fx.mkLabel(owner, cat.whiskey, "Journal Save Reserve");
+    bottleState = await import("@/lib/bottles/state");
+    ({ savePourAction } = await import("@/app/(app)/journal/actions"));
+  });
+
+  afterAll(async () => {
+    if (m) {
+      await fx.cleanup();
+      await m.end();
+    }
+  });
+
+  function pour(bottleId: number | null, changes: Partial<JournalSave> = {}): JournalSave {
+    return {
+      editId: null, labelId: label, bottleId, source: "owned", tastedAt: "", tastedOn: "2026-12-01",
+      rating: null, tags: [], nose: "", palate: "", finish: "", overall: "", bottle: null,
+      ...changes,
+    };
+  }
+
+  async function bottleRow(id: number) {
+    return (await m.sql<{ fill_pct: number; is_open: boolean; date_opened: string | null }>(
+      `SELECT fill_pct, is_open, date_opened::text FROM bottles WHERE id = $1`, id,
+    ))[0]!;
+  }
+
+  async function tastingRows(bottleId: number) {
+    return m.sql<{ id: number; expression_id: number; bottle_id: number; rating: string | null; overall: string | null }>(
+      `SELECT id, expression_id, bottle_id, rating, overall FROM tasting_notes WHERE owner_id = $1 AND bottle_id = $2`,
+      owner, bottleId,
+    );
+  }
+
+  async function openBottle() {
+    const id = await fx.mkBottle(owner, label);
+    await m.sql(`UPDATE bottles SET is_open = true, status = 'open', fill_pct = 60, date_opened = '2026-11-01' WHERE id = $1`, id);
+    return id;
+  }
+
+  it("saves a tasting and opens a sealed bottle at half full", async () => {
+    const bottle = await fx.mkBottle(owner, label);
+    const result = await savePourAction(pour(bottle, { bottle: { fillPct: 50 } }));
+    expect(result).toMatchObject({ ok: true, note: "Saved. Fill level: ½ full" });
+    expect(await tastingRows(bottle)).toEqual([
+      expect.objectContaining({ id: result.ok ? result.id : -1, expression_id: label, bottle_id: bottle, rating: null, overall: null }),
+    ]);
+    expect(await bottleRow(bottle)).toMatchObject({ fill_pct: 50, is_open: true });
+  });
+
+  it("marks an open bottle sealed, clears its date and restores full fill", async () => {
+    const bottle = await openBottle();
+    expect(await savePourAction(pour(bottle, { bottle: { markSealed: true, fillPct: 50 } })))
+      .toMatchObject({ ok: true, note: "Saved. Marked sealed." });
+    expect(await bottleRow(bottle)).toEqual({ fill_pct: 100, is_open: false, date_opened: null });
+  });
+
+  it("clears the opened date while keeping the bottle open and its fill unchanged", async () => {
+    const bottle = await openBottle();
+    expect(await savePourAction(pour(bottle, { bottle: { dateOpened: null } })))
+      .toMatchObject({ ok: true, note: "Saved. Opened: date unknown" });
+    expect(await bottleRow(bottle)).toEqual({ fill_pct: 60, is_open: true, date_opened: null });
+  });
+
+  it("sets the opened date without changing the fill", async () => {
+    const bottle = await openBottle();
+    expect(await savePourAction(pour(bottle, { bottle: { dateOpened: "2026-11-02" } })))
+      .toMatchObject({ ok: true, note: "Saved. Opened: 2026-11-02" });
+    expect(await bottleRow(bottle)).toEqual({ fill_pct: 60, is_open: true, date_opened: "2026-11-02" });
+  });
+
+  it("saves an elsewhere tasting as bar and ignores bottle changes without a bottle id", async () => {
+    const result = await savePourAction(pour(null, { source: "bar", tastedAt: "Library bar", bottle: { fillPct: 50 } }));
+    expect(result).toMatchObject({ ok: true, note: "Saved." });
+    if (!result.ok) throw new Error(result.error);
+    expect(await m.sql(`SELECT source, bottle_id, tasted_at FROM tasting_notes WHERE id = $1 AND owner_id = $2`, result.id, owner))
+      .toEqual([{ source: "bar", bottle_id: null, tasted_at: "Library bar" }]);
+  });
+
+  it("reports a missing bottle after saving the tasting without losing the row", async () => {
+    const bottle = await fx.mkBottle(owner, label);
+    const spy = vi.spyOn(bottleState, "updateBottle").mockResolvedValueOnce(null);
+    try {
+      expect(await savePourAction(pour(bottle, { bottle: { fillPct: 50 } }))).toEqual({
+        ok: false, part: "bottle", tastingSaved: true,
+        error: "Your pour was saved, but the bottle could not be updated: that bottle is gone.",
+      });
+      expect(await tastingRows(bottle)).toHaveLength(1);
+      expect(await bottleRow(bottle)).toMatchObject({ fill_pct: 100, is_open: false });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("reports a rejected bottle patch after saving the tasting", async () => {
+    const bottle = await openBottle();
+    const result = await savePourAction(pour(bottle, { bottle: { dateOpened: "not a date" } }));
+    expect(result).toMatchObject({ ok: false, part: "bottle", tastingSaved: true });
+    expect(await tastingRows(bottle)).toHaveLength(1);
+    expect(await bottleRow(bottle)).toEqual({ fill_pct: 60, is_open: true, date_opened: "2026-11-01" });
+  });
+
+  it("reports a thrown bottle update error while retaining the tasting", async () => {
+    const bottle = await fx.mkBottle(owner, label);
+    const spy = vi.spyOn(bottleState, "updateBottle").mockRejectedValueOnce(new Error("Bottle write failed."));
+    try {
+      expect(await savePourAction(pour(bottle, { bottle: { fillPct: 50 } }))).toEqual({
+        ok: false, part: "bottle", tastingSaved: true,
+        error: "Your pour was saved, but the bottle could not be updated: Bottle write failed.",
+      });
+      expect(await tastingRows(bottle)).toHaveLength(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("rejects rating 11 before saving a tasting or changing the bottle", async () => {
+    const bottle = await fx.mkBottle(owner, label);
+    expect(await savePourAction(pour(bottle, { rating: 11, bottle: { fillPct: 50 } }))).toEqual({
+      ok: false, part: "tasting", tastingSaved: false, error: "10 at the highest.",
+    });
+    expect(await tastingRows(bottle)).toHaveLength(0);
+    expect(await bottleRow(bottle)).toMatchObject({ fill_pct: 100, is_open: false });
+  });
+
+  it("rejects another owner's bottle before saving the tasting", async () => {
+    const stranger = await fx.mkUser();
+    const foreignLabel = await fx.mkLabel(stranger, category, "Foreign Journal Reserve");
+    const foreign = await fx.mkBottle(stranger, foreignLabel);
+    expect(await savePourAction(pour(foreign, { bottle: { fillPct: 50 } })))
+      .toMatchObject({ ok: false, part: "tasting", tastingSaved: false });
+    expect(await tastingRows(foreign)).toHaveLength(0);
+    expect(await bottleRow(foreign)).toMatchObject({ fill_pct: 100, is_open: false });
+  });
+
+  it("edits the tasting in place and retains its original label and bottle", async () => {
+    const bottle = await fx.mkBottle(owner, label);
+    const result = await savePourAction(pour(bottle, { rating: 7, overall: "First pour" }));
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error(result.error);
+    // Edit validation accepts only tasting fields; client label/bottle changes cannot move the row.
+    expect(await savePourAction(pour(null, { editId: result.id, labelId: -1, source: "bar", rating: 8.5, overall: "Second impression" })))
+      .toEqual({ ok: true, id: result.id, note: "Saved." });
+    expect(await tastingRows(bottle)).toEqual([
+      { id: result.id, expression_id: label, bottle_id: bottle, rating: "8.5", overall: "Second impression" },
+    ]);
+    expect(await m.sql(`SELECT id, source FROM tasting_notes WHERE owner_id = $1 AND expression_id = $2`, owner, label))
+      .toContainEqual({ id: result.id, source: "owned" });
+    expect(await m.sql(`SELECT id FROM tasting_notes WHERE owner_id = $1 AND overall = $2`, owner, "Second impression"))
+      .toEqual([{ id: result.id }]);
+  });
+});
