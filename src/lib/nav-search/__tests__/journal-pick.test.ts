@@ -31,7 +31,7 @@ const variants = new Map([[11, "Batch A"], [12, "Binny's pick · Barrel 12"]]);
 describe("journalPick", () => {
   it("returns all owned bottles with variants, state and opened dates", () => {
     expect(journalPick(data, "barrel proof", variants)).toEqual([{
-      id: 1, brand: "Elijah Craig", name: "Barrel Proof", categoryName: "Bourbon", categoryGroup: "whiskey",
+      id: 1, brand: "Elijah Craig", name: "Barrel Proof", categoryId: 1, categoryName: "Bourbon", categoryGroup: "whiskey",
       bottles: [
         { id: 11, variant: "Batch A", isOpen: true, fillPct: 65, dateOpened: "2026-11-02" },
         { id: 12, variant: "Binny's pick · Barrel 12", isOpen: false, fillPct: 100, dateOpened: null },
@@ -41,7 +41,7 @@ describe("journalPick", () => {
 
   it("includes labels without owned bottles", () => {
     expect(journalPick(data, "small batch", variants)).toEqual([{
-      id: 2, brand: "Elijah Craig", name: "Small Batch", categoryName: "Bourbon", categoryGroup: "whiskey", bottles: [],
+      id: 2, brand: "Elijah Craig", name: "Small Batch", categoryId: 1, categoryName: "Bourbon", categoryGroup: "whiskey", bottles: [],
     }]);
   });
 
@@ -79,5 +79,10 @@ describe("journalPick", () => {
       category: "Aged Rum", fieldGroup: "rum", categoryPath: [{ id: 8, name: "Aged Rum" }, { id: 9, name: "Cane Spirits" }],
     })];
     expect(journalPick({ ...data, labels }, "island", variants)[0]?.categoryGroup).toBe("rum");
+  });
+
+  it("copies the label's category id for wheel lookup", () => {
+    const labels = [label(5, "Island", "Reserve", { categoryId: 8 })];
+    expect(journalPick({ ...data, labels }, "island", variants)[0]?.categoryId).toBe(8);
   });
 });

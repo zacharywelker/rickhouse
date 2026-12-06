@@ -7,15 +7,18 @@ import { updateBottle } from "@/lib/bottles/state";
 import { tastingSchema, tastingEditSchema } from "@/lib/expressions/schema";
 import { fillWords } from "@/lib/journal/fill";
 import { bottlePatch, type JournalSave, type SaveResult } from "@/lib/journal/save";
-import { journalPick, type PickLabel } from "@/lib/nav-search/journal-pick";
+import { journalPick, type PickLabelWithWheel } from "@/lib/nav-search/journal-pick";
 import { loadBottleVariants } from "@/lib/nav-search/journal-pick-load";
 import { loadNavSearchData } from "@/lib/nav-search/load";
 import { createTasting, updateTasting, type TastingResult } from "@/lib/tastings";
+import { categoryWheels } from "@/lib/tasting-wheel-for";
 
 /** Label and bottle choices for the signed-in account's journal. */
-export async function journalPickAction(query: string): Promise<PickLabel[]> {
+export async function journalPickAction(query: string): Promise<PickLabelWithWheel[]> {
   const user = await requireSession();
-  return journalPick(await loadNavSearchData(user.id), query.trim().slice(0, 100), await loadBottleVariants(user.id));
+  const wheels = await categoryWheels();
+  return journalPick(await loadNavSearchData(user.id), query.trim().slice(0, 100), await loadBottleVariants(user.id))
+    .map((label) => ({ ...label, wheel: wheels.get(label.categoryId) ?? null }));
 }
 
 /** Save the tasting first, then report any bottle failure without losing the pour. */

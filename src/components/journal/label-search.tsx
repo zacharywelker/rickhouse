@@ -7,7 +7,7 @@ import { Search } from "lucide-react";
 import { journalPickAction } from "@/app/(app)/journal/actions";
 import { categoryColorVar } from "@/lib/bottles/category-color";
 import { newLabelHref } from "@/lib/nav-search/search";
-import type { PickLabel } from "@/lib/nav-search/journal-pick";
+import type { PickLabelWithWheel as PickLabel } from "@/lib/nav-search/journal-pick";
 import type { FieldGroup } from "@/db/schema";
 
 const DEBOUNCE_MS = 150;
