@@ -4,6 +4,7 @@ import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ADD_CHIP, CHIP } from "@/components/sheet/chip-styles";
 import { cn } from "@/lib/utils";
+import { fillWords } from "@/lib/journal/fill";
 import type { PickBottle } from "@/lib/nav-search/journal-pick";
 
 export const CHIP_BUTTON = cn(CHIP, "cursor-pointer hover:bg-foreground/7");
@@ -49,7 +50,7 @@ export function MenuOption({ selected, onSelect, children }: { selected: boolean
   );
 }
 
-const opened = (bottle: PickBottle) => (bottle.isOpen ? `Open, ${bottle.fillPct}% left` : "Sealed");
+const opened = (bottle: PickBottle) => (bottle.isOpen ? `Open, ${fillWords(bottle.fillPct, false).toLowerCase()}` : "Sealed");
 
 /**
  * Which bottle of this label: a chip that lists each owned bottle by its variant, then Elsewhere. Opens by itself the first time,

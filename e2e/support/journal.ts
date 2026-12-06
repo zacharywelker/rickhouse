@@ -74,3 +74,14 @@ export async function seedJournal(): Promise<void> {
     await sql.end();
   }
 }
+
+/** Runs one query-callback against the disposable database (for assertions and for changing a row mid-test). */
+export async function journalSql<T>(run: (sql: postgres.Sql) => Promise<T>): Promise<T> {
+  const { url, name } = disposableUrl();
+  const sql = postgres(url, { max: 1, database: name, onnotice: () => {} });
+  try {
+    return await run(sql);
+  } finally {
+    await sql.end();
+  }
+}

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { killBottleAction } from "@/app/(app)/bottles/actions";
 import { requireSession } from "@/lib/auth";
 import { updateBottle } from "@/lib/bottles/state";
 import { tastingSchema, tastingEditSchema } from "@/lib/expressions/schema";
@@ -54,7 +55,19 @@ export async function savePourAction(input: JournalSave): Promise<SaveResult> {
         }
       }
     } catch (error) {
-      bottleError = error instanceof Error && error.message ? error.message : "that bottle is gone.";
+      // A thrown error may carry database internals, so it is never shown.
+      console.error("savePourAction: bottle step failed", error);
+      bottleError = "that bottle could not be updated.";
+    }
+    if (bottleError === null && input.bottle.markFinished === true) {
+      try {
+        const killed = await killBottleAction(input.bottleId);
+        if (killed.ok) note += `${note.endsWith(".") ? " " : ". "}Marked finished.`;
+        else bottleError = killed.error;
+      } catch (error) {
+        console.error("savePourAction: marking finished failed", error);
+        bottleError = "that bottle could not be updated.";
+      }
     }
   }
 
@@ -65,7 +78,7 @@ export async function savePourAction(input: JournalSave): Promise<SaveResult> {
   if (input.bottleId !== null) revalidatePath(`/bottles/${input.bottleId}`);
   if (bottleError !== null) {
     return {
-      ok: false, part: "bottle", tastingSaved: true,
+      ok: false, part: "bottle", tastingSaved: true, savedId: result.id,
       error: "Your pour was saved, but the bottle could not be updated: " + bottleError,
     };
   }

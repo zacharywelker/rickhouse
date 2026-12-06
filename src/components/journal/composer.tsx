@@ -1,18 +1,24 @@
 "use client";
 
+import type { Route } from "next";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { savePourAction } from "@/app/(app)/journal/actions";
 import { DateChip } from "@/components/sheet/date-chip";
 import { isoOf } from "@/components/sheet/calendar";
 import { CHIP, CHIP_LABEL } from "@/components/sheet/chip-styles";
 import { categoryColorVar } from "@/lib/bottles/category-color";
 import type { FieldGroup } from "@/db/schema";
 import type { PickBottle, PickLabel } from "@/lib/nav-search/journal-pick";
+import { journalHref } from "@/lib/journal/url";
 import { cn } from "@/lib/utils";
 import { BottleMenu, CHIP_BUTTON, Caret } from "./bottle-menu";
-import { blankComposer, type ComposerState, type NoteKey } from "./composer-state";
+import { blankComposer, bottleFields, markSealedFields, origOf, toSave, type ComposerState, type NoteKey } from "./composer-state";
 import { ElsewhereParts } from "./elsewhere";
+import { FillDial } from "./fill-dial";
 import { LabelSearch, Swatch } from "./label-search";
 import { NotesRow, ROW, ROW_LABEL } from "./notes-row";
+import { OpenedTape } from "./opened-tape";
 import { RatingMeter } from "./rating-meter";
 
 export type { ComposerState } from "./composer-state";
@@ -38,32 +44,39 @@ function BottleFrame({ group }: { group: string }) {
 }
 
 /**
- * Tonight's pour: the writing area. Saving is Task 7, so `onSave` is only called with the state when given; the flavors row, fill
- * dial and opened tape (Tasks 7 and 8) and edit mode (Task 12) are left to be added between the rows below.
+ * Tonight's pour: the writing area. Save writes the tasting and, when the dial or the tape was used, the bottle (`savePourAction`);
+ * the flavors row (Task 8) and edit mode (Task 12) are left to be added between the rows below.
  */
-export function Composer({ onSave }: { onSave?: (state: ComposerState) => void }) {
+export function Composer() {
+  const router = useRouter();
   const [state, setState] = useState<ComposerState>(() => blankComposer());
   const [label, setLabel] = useState<PickLabel | null>(null);
   const [opened, setOpened] = useState<ReadonlySet<NoteKey>>(new Set());
   const [dateTouched, setDateTouched] = useState(false);
   const [returned, setReturned] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
   const set = (patch: Partial<ComposerState>) => setState((previous) => ({ ...previous, ...patch }));
+  const change = (patch: (previous: ComposerState) => Partial<ComposerState>) => setState((previous) => ({ ...previous, ...patch(previous) }));
 
   // Today in the viewer's own calendar: empty while rendering on the server, so the server's clock never shows through.
   const today = useSyncExternalStore(noSubscription, () => isoOf(new Date()), () => "");
   const current: ComposerState = { ...state, date: dateTouched ? state.date : today };
 
-  const chooseBottle = (bottle: PickBottle) => set({ bottleId: bottle.id, chosen: true, source: "owned", place: "", fillPct: bottle.fillPct, sealed: !bottle.isOpen, openedOn: bottle.dateOpened ?? "" });
+  const chooseBottle = (bottle: PickBottle) => set({ bottleId: bottle.id, chosen: true, source: "owned", place: "", savedId: null, ...bottleFields(origOf(bottle)) });
   // Elsewhere keeps its source and place only when it was already the choice; from anywhere else it starts as a bar with no place.
   const chooseElsewhere = () => setState((previous) => {
     const already = previous.chosen && previous.bottleId === null;
-    return { ...previous, bottleId: null, chosen: true, source: already ? previous.source : "bar", place: already ? previous.place : "", fillPct: 100, sealed: false, openedOn: "" };
+    return { ...previous, bottleId: null, chosen: true, source: already ? previous.source : "bar", place: already ? previous.place : "", savedId: null, ...bottleFields({ fillPct: 100, sealed: false, dateOpened: "" }) };
   });
   // What belongs to the bottle or the source; date, rating, notes and tags are what is being written and stay.
-  const BOTTLE_RESET = { bottleId: null, chosen: false, source: "bar", place: "", fillPct: 100, sealed: false, openedOn: "" } as const;
+  const BOTTLE_RESET = { bottleId: null, chosen: false, source: "bar", place: "", savedId: null, ...bottleFields({ fillPct: 100, sealed: false, dateOpened: "" }) } as const;
   function pick(next: PickLabel) {
     setLabel(next);
     setReturned(false);
+    setNote("");
+    setError("");
     pendingFocus.current = next.bottles.length <= 1; // several bottles open their menu, which takes focus itself
     set({ ...BOTTLE_RESET, labelId: next.id, labelName: next.name });
     if (next.bottles.length === 0) chooseElsewhere();
@@ -82,18 +95,54 @@ export function Composer({ onSave }: { onSave?: (state: ComposerState) => void }
 
   const elsewhere = state.chosen && state.bottleId === null;
   const owned = (label?.bottles.length ?? 0) > 0;
+  const chosenBottle = label?.bottles.find((bottle) => bottle.id === state.bottleId);
+  const orig = chosenBottle ? origOf(chosenBottle) : null;
+
+  async function onSave() {
+    if (saving) return;
+    setSaving(true);
+    setNote("");
+    setError("");
+    try {
+      const result = await savePourAction(toSave(current, orig));
+      if (result.ok) {
+        setState(blankComposer());
+        setLabel(null);
+        setOpened(new Set());
+        setDateTouched(false);
+        setReturned(true);
+        setNote(result.note);
+        router.replace(journalHref({ sel: result.id }) as Route, { scroll: false });
+        router.refresh();
+      } else {
+        setError(result.error);
+        // The tasting is saved: remember it so that Save again updates it, and show it in the history.
+        if (result.part === "bottle") {
+          set({ savedId: result.savedId });
+          router.replace(journalHref({ sel: result.savedId }) as Route, { scroll: false });
+          router.refresh();
+        }
+      }
+    } catch {
+      setError("Could not save. Check your connection and try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <section ref={root} aria-label="Tonight's pour" className={PANEL}>
       <div className="flex items-center justify-between border-b-2 border-foreground pb-1.5">
         <h2 className="font-display text-xl font-semibold">Tonight&rsquo;s pour</h2>
         <button
-          type="button" disabled={!state.chosen} title={state.chosen ? undefined : "Choose which bottle first"} onClick={() => onSave?.(current)}
+          type="button" disabled={!state.chosen || saving} aria-busy={saving} title={state.chosen ? undefined : "Choose which bottle first"} onClick={() => void onSave()}
           className="inline-flex h-[34px] items-center justify-center rounded-[8px] border border-foreground bg-foreground px-4 text-[13px] font-semibold text-background disabled:cursor-not-allowed disabled:opacity-35"
         >
-          Save pour
+          {saving ? "Saving…" : "Save pour"}
         </button>
       </div>
+      <p role="status" aria-live="polite" className="empty:hidden pt-1.5 text-[13px] text-muted-foreground">{note}</p>
+      <p role="alert" className="empty:hidden pt-1.5 text-[13px] text-destructive">{error}</p>
 
       <div className={cn("relative", label && "sm:min-h-[146px] sm:pr-[118px]")}>
         {label ? <div className="absolute top-2 right-0 hidden w-[100px] sm:block"><BottleFrame group={label.categoryGroup} /></div> : null}
@@ -114,6 +163,19 @@ export function Composer({ onSave }: { onSave?: (state: ComposerState) => void }
                 )}
                 {elsewhere ? <ElsewhereParts source={state.source} place={state.place} onSource={(source) => set({ source })} onPlace={(place) => set({ place })} /> : null}
               </span>
+              {orig ? (
+                <>
+                  <FillDial state={state} orig={orig} group={label.categoryGroup} today={today} change={change} />
+                  {!state.sealed ? (
+                    <OpenedTape
+                      openedOn={state.openedOn} today={today}
+                      onDate={(openedOn) => set({ openedOn, openedTouched: true })}
+                      onUnknown={() => set({ openedOn: "", openedTouched: true })}
+                      onSeal={() => set(markSealedFields())}
+                    />
+                  ) : null}
+                </>
+              ) : null}
             </>
           ) : (
             <LabelSearch autoFocus={returned} onPick={pick} />
@@ -130,7 +192,7 @@ export function Composer({ onSave }: { onSave?: (state: ComposerState) => void }
                 <RatingMeter idPrefix="pour" value={state.rating} onChange={(rating) => set({ rating })} />
               </span>
             </div>
-            {/* Flavors row: Task 7. Fill dial and opened tape beside the bottle chip: Task 8. */}
+            {/* Flavors row: Task 8. */}
             <NotesRow
               notes={state}
               open={opened}

@@ -107,7 +107,7 @@ describe.skipIf(!url)("savePourAction, against a real database", () => {
     const spy = vi.spyOn(bottleState, "updateBottle").mockResolvedValueOnce(null);
     try {
       expect(await savePourAction(pour(bottle, { bottle: { fillPct: 50 } }))).toEqual({
-        ok: false, part: "bottle", tastingSaved: true,
+        ok: false, part: "bottle", tastingSaved: true, savedId: (await tastingRows(bottle))[0]!.id,
         error: "Your pour was saved, but the bottle could not be updated: that bottle is gone.",
       });
       expect(await tastingRows(bottle)).toHaveLength(1);
@@ -125,18 +125,31 @@ describe.skipIf(!url)("savePourAction, against a real database", () => {
     expect(await bottleRow(bottle)).toEqual({ fill_pct: 60, is_open: true, date_opened: "2026-11-01" });
   });
 
-  it("reports a thrown bottle update error while retaining the tasting", async () => {
+  it("reports a thrown bottle update error generically (no database text) while retaining the tasting", async () => {
     const bottle = await fx.mkBottle(owner, label);
-    const spy = vi.spyOn(bottleState, "updateBottle").mockRejectedValueOnce(new Error("Bottle write failed."));
+    const spy = vi.spyOn(bottleState, "updateBottle").mockRejectedValueOnce(new Error('relation "bottles" violates constraint secret_internal'));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      expect(await savePourAction(pour(bottle, { bottle: { fillPct: 50 } }))).toEqual({
-        ok: false, part: "bottle", tastingSaved: true,
-        error: "Your pour was saved, but the bottle could not be updated: Bottle write failed.",
+      const rows = () => tastingRows(bottle);
+      const result = await savePourAction(pour(bottle, { bottle: { fillPct: 50 } }));
+      expect(result).toEqual({
+        ok: false, part: "bottle", tastingSaved: true, savedId: (await rows())[0]!.id,
+        error: "Your pour was saved, but the bottle could not be updated: that bottle could not be updated.",
       });
-      expect(await tastingRows(bottle)).toHaveLength(1);
+      expect(JSON.stringify(result)).not.toContain("secret_internal");
+      expect(await rows()).toHaveLength(1);
     } finally {
       spy.mockRestore();
+      log.mockRestore();
     }
+  });
+
+  it("marks an emptied bottle finished with the same save", async () => {
+    const bottle = await openBottle();
+    expect(await savePourAction(pour(bottle, { bottle: { fillPct: 0, markFinished: true } })))
+      .toMatchObject({ ok: true, note: "Saved. Fill level: Empty. Marked finished." });
+    expect(await bottleRow(bottle)).toMatchObject({ fill_pct: 0, is_open: true });
+    expect((await m.sql<{ status: string }>(`SELECT status FROM bottles WHERE id = $1`, bottle))[0]!.status).toBe("killed");
   });
 
   it("rejects rating 11 before saving a tasting or changing the bottle", async () => {

@@ -11,12 +11,14 @@ export type JournalSave = {
   palate: string;
   finish: string;
   overall: string;
-  bottle: { fillPct?: number; dateOpened?: string | null; markSealed?: boolean } | null;
+  bottle: { fillPct?: number; dateOpened?: string | null; markSealed?: boolean; markFinished?: boolean } | null;
 };
 
 export type SaveResult =
   | { ok: true; id: number; note: string }
-  | { ok: false; error: string; part: "tasting" | "bottle"; tastingSaved: boolean };
+  | { ok: false; error: string; part: "tasting"; tastingSaved: false }
+  /** `savedId` is the tasting that was written, so a second Save can update it instead of adding another. */
+  | { ok: false; error: string; part: "bottle"; tastingSaved: true; savedId: number };
 
 /** Only changed fields are sent; sealing takes priority over fill and opened date. */
 export function bottlePatch(b: NonNullable<JournalSave["bottle"]>): {
