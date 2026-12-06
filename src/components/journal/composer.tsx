@@ -9,13 +9,14 @@ import { isoOf } from "@/components/sheet/calendar";
 import { CHIP, CHIP_LABEL } from "@/components/sheet/chip-styles";
 import { categoryColorVar } from "@/lib/bottles/category-color";
 import type { FieldGroup } from "@/db/schema";
-import type { PickBottle, PickLabel } from "@/lib/nav-search/journal-pick";
+import type { PickBottle, PickLabelWithWheel as PickLabel } from "@/lib/nav-search/journal-pick";
 import { journalHref } from "@/lib/journal/url";
 import { cn } from "@/lib/utils";
 import { BottleMenu, CHIP_BUTTON, Caret } from "./bottle-menu";
 import { blankComposer, bottleFields, markSealedFields, origOf, toSave, type ComposerState, type NoteKey } from "./composer-state";
 import { ElsewhereParts } from "./elsewhere";
 import { FillDial } from "./fill-dial";
+import { FlavorRow } from "./flavor-chip";
 import { LabelSearch, Swatch } from "./label-search";
 import { NotesRow, ROW, ROW_LABEL } from "./notes-row";
 import { OpenedTape } from "./opened-tape";
@@ -45,7 +46,7 @@ function BottleFrame({ group }: { group: string }) {
 
 /**
  * Tonight's pour: the writing area. Save writes the tasting and, when the dial or the tape was used, the bottle (`savePourAction`);
- * the flavors row (Task 8) and edit mode (Task 12) are left to be added between the rows below.
+ * edit mode (Task 12) is left to be added between the rows below.
  */
 export function Composer() {
   const router = useRouter();
@@ -83,11 +84,12 @@ export function Composer() {
     setNote("");
     setError("");
     pendingFocus.current = next.bottles.length <= 1; // several bottles open their menu, which takes focus itself
-    set({ ...BOTTLE_RESET, labelId: next.id, labelName: next.name });
+    // Flavors belong to the label's wheel: keep those that are still on it (changing label within a family), drop the rest.
+    change((previous) => ({ ...BOTTLE_RESET, labelId: next.id, labelName: next.name, wheel: next.wheel, tags: next.wheel ? previous.tags.filter((tag) => tag.startsWith(`${next.wheel}/`)) : [] }));
     if (next.bottles.length === 0) chooseElsewhere();
     else if (next.bottles.length === 1) chooseBottle(next.bottles[0]!);
   }
-  const changeLabel = () => { setLabel(null); setReturned(true); set({ ...BOTTLE_RESET, labelId: null, labelName: "" }); };
+  const changeLabel = () => { setLabel(null); setReturned(true); set({ ...BOTTLE_RESET, labelId: null, labelName: "", wheel: null }); };
 
   // The search box is gone once a label is chosen; hand focus to the next control: the bottle chip, else the source chip, else the date.
   const root = useRef<HTMLElement>(null);
@@ -200,7 +202,7 @@ export function Composer() {
                 <RatingMeter idPrefix="pour" value={state.rating} onChange={(rating) => set({ rating })} />
               </span>
             </div>
-            {/* Flavors row: Task 8. */}
+            {state.wheel ? <FlavorRow wheelId={state.wheel} subject={label.name} tags={state.tags} onChange={(tags) => set({ tags })} /> : null}
             <NotesRow
               notes={state}
               open={opened}

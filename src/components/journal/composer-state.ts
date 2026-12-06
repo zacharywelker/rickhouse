@@ -2,6 +2,7 @@ import type { TastingSource } from "@/db/schema";
 import type { JournalSave } from "@/lib/journal/save";
 import { clampPct } from "@/lib/bottles/geometry";
 import type { PickBottle } from "@/lib/nav-search/journal-pick";
+import type { WheelId } from "@/lib/tasting-wheels";
 
 export const NOTE_KEYS = ["nose", "palate", "finish", "overall"] as const;
 export type NoteKey = (typeof NOTE_KEYS)[number];
@@ -22,6 +23,8 @@ export type ComposerState = {
   date: string;
   rating: number | null;
   tags: string[];
+  /** The chosen label's flavor wheel (null: none, so no Flavors row); it belongs to the label. */
+  wheel: WheelId | null;
   nose: string;
   palate: string;
   finish: string;
@@ -93,7 +96,7 @@ export function toSave(state: ComposerState, orig: BottleOrig | null): JournalSa
 
 export function blankComposer(date = ""): ComposerState {
   return {
-    labelId: null, labelName: "", bottleId: null, chosen: false, source: "bar", place: "", date, rating: null, tags: [],
+    labelId: null, labelName: "", bottleId: null, chosen: false, source: "bar", place: "", date, rating: null, tags: [], wheel: null,
     nose: "", palate: "", finish: "", overall: "", fillPct: 100, sealed: false, openedOn: "",
     fillTouched: false, openedTouched: false, sealedMark: false, finished: false, savedId: null,
   };
