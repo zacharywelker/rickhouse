@@ -1,0 +1,62 @@
+import postgres from "postgres";
+
+/** Refuses anything but a throwaway database: the name must contain scratch, test, proto or tourney. */
+function guardedUrl(): string {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("seedJournal: DATABASE_URL is not set");
+  const name = new URL(url).pathname.slice(1);
+  if (!/(scratch|test|proto|tourney)/.test(name)) {
+    throw new Error(`seedJournal refuses to write to "${name}": the database name must contain scratch, test, proto or tourney.`);
+  }
+  return url;
+}
+
+/**
+ * Seeds the admin account with an American whiskey and a rum label, one open bottle of the first label and 35 tastings,
+ * one every five days back from today (so newest-first has several months and 2 pages at size 30). The oldest tasting
+ * is of "Review Focus 2". Every seventh tasting has no rating; even-numbered Review Focus 1 pours name the bottle.
+ */
+export async function seedJournal(): Promise<void> {
+  const sql = postgres(guardedUrl(), { max: 1, onnotice: () => {} });
+  try {
+    const [admin] = await sql<{ id: number }[]>`SELECT id FROM users WHERE username = 'admin'`;
+    if (!admin) throw new Error("seedJournal: no admin user (run the reset first)");
+    const category = async (group: string, slug: string) => {
+      const [row] = await sql<{ id: number }[]>`SELECT id FROM categories WHERE field_group = ${group} ORDER BY (slug = ${slug}) DESC, id LIMIT 1`;
+      if (!row) throw new Error(`seedJournal: no ${group} category`);
+      return row.id;
+    };
+    const whiskey = await category("whiskey", "bourbon");
+    const rum = await category("rum", "rum");
+
+    const brands = new Map<string, number>();
+    const label = async (brand: string, name: string, categoryId: number) => {
+      const slug = name.toLowerCase().replace(/\W+/g, "-");
+      let brandId = brands.get(brand);
+      if (brandId === undefined) {
+        const [b] = await sql<{ id: number }[]>`INSERT INTO brands (name, slug, owner_id) VALUES (${brand}, ${`b-${brands.size}-${slug}`}, ${admin.id}) RETURNING id`;
+        brandId = b!.id;
+        brands.set(brand, brandId);
+      }
+      const [e] = await sql<{ id: number }[]>`INSERT INTO expressions (brand_id, category_id, name, slug, owner_id) VALUES (${brandId}, ${categoryId}, ${name}, ${`e-${slug}`}, ${admin.id}) RETURNING id`;
+      return e!.id;
+    };
+    const labels = [
+      await label("Copper Lantern", "Review Focus 1", whiskey),
+      await label("Copper Lantern", "Review Focus 2", whiskey),
+      await label("Island Glass", "Review Island", rum),
+    ];
+    const [bottle] = await sql<{ id: number }[]>`INSERT INTO bottles (expression_id, owner_id, is_open, fill_pct) VALUES (${labels[0]!}, ${admin.id}, true, 60) RETURNING id`;
+
+    for (let k = 0; k < 35; k++) {
+      const expressionId = labels[k % 3]!;
+      const bottleId = expressionId === labels[0] && k % 2 === 0 ? bottle!.id : null;
+      const rating = k % 7 === 0 ? null : 5 + ((k * 3) % 10) / 2;
+      const tags = k % 5 === 0 ? ["bourbon/sweet/confectionary/caramel"] : [];
+      await sql`INSERT INTO tasting_notes (owner_id, expression_id, bottle_id, tasted_on, rating, nose, palate, finish, overall, tags)
+        VALUES (${admin.id}, ${expressionId}, ${bottleId}, CURRENT_DATE - ${k * 5}::int, ${rating}, ${`Nose ${k}`}, ${`Palate ${k}`}, ${`Finish ${k}`}, ${`Overall ${k}`}, ${tags})`;
+    }
+  } finally {
+    await sql.end();
+  }
+}
