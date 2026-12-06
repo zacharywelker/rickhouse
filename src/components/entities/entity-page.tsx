@@ -11,7 +11,7 @@ import { parseFilters, type BottleFilters } from "@/lib/bottles/filters";
 import { queryBottles, summariseBottles } from "@/lib/bottles/grid";
 import { formatMoney, formatNumeric } from "@/lib/utils";
 
-/** A section heading as on the Add bottle sheet: Georgia, with a 2px ink rule beneath. */
+/** A section heading as on the Add bottle sheet: the serif, with a 2px ink rule beneath. */
 function SheetHeading({ id, children }: { id?: string; children: React.ReactNode }) {
   return (
     <h2 id={id} className="-mb-2 border-b-2 border-foreground pb-1 font-display text-lg font-semibold">

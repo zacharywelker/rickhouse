@@ -18,8 +18,9 @@
  */
 @theme {
   /* Typography — DESIGN-TOKENS.md §9, §10, §13, §14 */
-  --font-sans: var(--font-aileron), "Helvetica Neue", Helvetica, Arial, sans-serif;
-  --font-display: Georgia, "Times New Roman", serif;
+  --font-sans: var(--font-inter-ext), var(--font-inter), "Helvetica Neue", Helvetica, Arial, sans-serif;
+  /* The one serif: Source Serif 4 SemiBold. Georgia only covers characters the subset lacks. */
+  --font-display: var(--font-serif-face), Georgia, "Times New Roman", serif;
 
   --text-xs: 0.6875rem;
   --text-sm: 0.75rem;
@@ -101,10 +102,10 @@
    * Base neutrals — DESIGN-TOKENS.md §3.2, §4, §5, §6. Warm paper family in
    * light; DESIGN-TOKENS.md §43's dark foundation in dark (not an inversion).
    */
-  --background: light-dark(#faf8f1, #181713);
-  --foreground: light-dark(#171717, #f4f1e8);
+  --background: light-dark(#FFF8E7, #181713);
+  --foreground: light-dark(#14213D, #f4f1e8);
   --card: light-dark(#fffefa, #211f1a);
-  --card-foreground: light-dark(#171717, #f4f1e8);
+  --card-foreground: light-dark(#14213D, #f4f1e8);
   --muted: light-dark(#f3f0e7, #292720);
   --muted-foreground: light-dark(#3a3a3a, #d1cdc2);
   --border: light-dark(#c9c5ba, #514d43);
@@ -117,8 +118,8 @@
    * primary button" is usually "black." Category color stays reserved for
    * category meaning.
    */
-  --primary: light-dark(#171717, #f4f1e8);
-  --primary-foreground: light-dark(#fffefa, #181713);
+  --primary: light-dark(#14213D, #f4f1e8);
+  --primary-foreground: light-dark(#FFF8E7, #181713);
   --destructive: light-dark(#b42318, #d9483a);
 
   /* Focus — DESIGN-TOKENS.md §8, §21. A dedicated system color, kept
@@ -131,7 +132,7 @@
    * reason --primary is ink — DESIGN.md 4.1's "avoid one color standing in
    * for the brand."
    */
-  --accent: light-dark(#171717, #f4f1e8);
+  --accent: light-dark(#14213D, #f4f1e8);
 
   /* System colors — DESIGN-TOKENS.md §8. Independent from category color
      (§45): orange whiskey is never "warning." */
@@ -196,7 +197,7 @@
   --viz-series-5: light-dark(#e87ba4, #d55181);
   --viz-other: light-dark(#8a8074, #6b6257);
   /* Single-hue measures (proof, counts, spend) use the app's own ink accent. */
-  --viz-accent: light-dark(#171717, #f4f1e8);
+  --viz-accent: light-dark(#14213D, #f4f1e8);
   --viz-accent-soft: light-dark(#969187, #514d43);
 }
 
@@ -401,7 +402,7 @@
   -webkit-appearance: none;
   cursor: pointer;
   padding-right: 14px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23171717' stroke-opacity='.6' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E") no-repeat right center / 10px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2314213D' stroke-opacity='.6' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E") no-repeat right center / 10px;
 }
 /* Sections inside a data-sheet form: the mockup's 16px headings and 12px notes, not the old 24px ones. */
 [data-look="new"] form [data-slot="section-header"] {
@@ -472,5 +473,5 @@
   appearance: none;
   -webkit-appearance: none;
   padding-right: 18px;
-  background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23171717' stroke-opacity='.6' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E") no-repeat right 5px center / 10px;
+  background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2314213D' stroke-opacity='.6' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E") no-repeat right 5px center / 10px;
 }
