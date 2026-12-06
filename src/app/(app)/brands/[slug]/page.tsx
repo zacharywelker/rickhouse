@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { EntityPage } from "@/components/entities/entity-page";
+import { EditEntityButton } from "@/components/entities/edit-entity-button";
 import { requireSession } from "@/lib/auth";
+import { COUNT_FILTER_KEY } from "@/lib/entities/counts";
 import { getBrand } from "@/lib/entities/queries";
 import { formatPlace } from "@/lib/places";
 
@@ -27,6 +29,7 @@ export default async function BrandPage({
 
   return (
     <EntityPage
+      actions={<EditEntityButton resource="brands" id={row.id} />}
       kind="Brand"
       name={row.name}
       badges={
@@ -46,7 +49,7 @@ export default async function BrandPage({
         { label: "Sources whiskey", value: row.isNdp ? "Yes" : "No" },
       ]}
       notes={row.notes}
-      preset={{ brandIds: [row.id] }}
+      preset={{ [COUNT_FILTER_KEY.brands]: [row.id] }}
       searchParams={query}
       emptyMessage="Nothing from this brand on the shelf yet."
     />

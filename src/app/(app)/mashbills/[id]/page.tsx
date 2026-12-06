@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { EntityPage } from "@/components/entities/entity-page";
+import { EditEntityButton } from "@/components/entities/edit-entity-button";
 import { requireSession } from "@/lib/auth";
+import { COUNT_FILTER_KEY } from "@/lib/entities/counts";
 import { getMashbill } from "@/lib/entities/queries";
 
 export const dynamic = "force-dynamic";
@@ -28,11 +30,12 @@ export default async function MashbillPage({
 
   return (
     <EntityPage
+      actions={<EditEntityButton resource="mashbills" id={mashbillId} />}
       kind="Mashbill"
       name={row.title}
       meta={row.isGeneric ? [{ label: "Recipe", value: "Generic style" }] : [{ label: "Recipe", value: row.recipe }]}
       notes={row.notes}
-      preset={{ mashbillIds: [mashbillId] }}
+      preset={{ [COUNT_FILTER_KEY.mashbills]: [mashbillId] }}
       searchParams={query}
       emptyMessage="Nothing on the shelf uses this recipe yet."
     />

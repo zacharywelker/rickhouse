@@ -141,6 +141,8 @@ export type ColumnSpec = {
 
 export type AdminRow = {
   id: number;
+  /** Where the list name links to. */
+  href?: string;
   /** What the table renders, keyed by `ColumnSpec.key`. */
   cells: Record<string, CellValue>;
   /** What the edit form loads, keyed by `FieldSpec.name`. */

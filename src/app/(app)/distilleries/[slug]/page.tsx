@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { EntityPage } from "@/components/entities/entity-page";
+import { EditEntityButton } from "@/components/entities/edit-entity-button";
 import { requireSession } from "@/lib/auth";
+import { COUNT_FILTER_KEY } from "@/lib/entities/counts";
 import { getDistillery } from "@/lib/entities/queries";
 import { nameWithYears } from "@/lib/other-names";
 import { distilleryOtherNames } from "@/lib/other-names-store";
@@ -30,6 +32,7 @@ export default async function DistilleryPage({
 
   return (
     <EntityPage
+      actions={<EditEntityButton resource="distilleries" id={row.id} />}
       kind="Distillery"
       name={row.name}
       badges={
@@ -46,7 +49,7 @@ export default async function DistilleryPage({
       ]}
       alsoKnownAs={otherNames.map(nameWithYears)}
       notes={row.notes}
-      preset={{ distilleryIds: [row.id] }}
+      preset={{ [COUNT_FILTER_KEY.distilleries]: [row.id] }}
       searchParams={query}
       emptyMessage={
         row.disclosure === "undisclosed"

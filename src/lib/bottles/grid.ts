@@ -150,6 +150,20 @@ function buildWhere(filters: BottleFilters, ownerId: number): SQL | undefined {
          AND ef.finish_id IN (${sql.join(filters.finishIds.map((id) => sql`${id}`), sql`, `)})
     )`);
   }
+  if (filters.companyIds.length > 0) {
+    clauses.push(sql`(${bottleList.brandId} IN (
+      SELECT id FROM brands WHERE company_id IN (${sql.join(filters.companyIds.map((id) => sql`${id}`), sql`, `)})
+    ) OR EXISTS (
+      SELECT 1 FROM expression_distilleries ed JOIN distilleries d ON d.id = ed.distillery_id
+       WHERE ed.expression_id = ${bottleList.expressionId}
+         AND d.company_id IN (${sql.join(filters.companyIds.map((id) => sql`${id}`), sql`, `)})
+    ))`);
+  }
+  if (filters.cooperageIds.length > 0) {
+    clauses.push(sql`${bottleList.expressionId} IN (
+      SELECT id FROM expressions WHERE cooperage_id IN (${sql.join(filters.cooperageIds.map((id) => sql`${id}`), sql`, `)})
+    )`);
+  }
   if (filters.ingredientIds.length > 0) {
     clauses.push(sql`EXISTS (
       SELECT 1 FROM expression_ingredients ei

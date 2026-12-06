@@ -1,9 +1,15 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ResourceView } from "@/components/admin/resource-view";
+import { entityHref } from "@/lib/admin/entity-href";
 import { RESOURCES, isResourceKey } from "@/lib/admin/registry";
 import { parseAdminSort } from "@/lib/admin/sort";
 import { requireSession } from "@/lib/auth";
+import type { ColumnSpec } from "@/lib/admin/types";
+import { entityBottleCounts, isCountedResource } from "@/lib/entities/counts";
+
+/** Appended to every list that has entity pages: the same figure the page shows (see `entityBottleCounts`). */
+const BOTTLES_COLUMN: ColumnSpec = { key: "bottles", label: "Bottles", numeric: true };
 
 /**
  * One route for every lookup entity; the registry supplies the rest.
@@ -34,7 +40,13 @@ export default async function ResourcePage({
 
   const user = await requireSession();
   const config = RESOURCES[resource];
-  const [rows, options] = await Promise.all([config.list(user.id), config.optionsFor(user.id)]);
+  const [listed, options] = await Promise.all([config.list(user.id), config.optionsFor(user.id)]);
+  const counts = isCountedResource(config.key) ? await entityBottleCounts(config.key, listed.map((row) => row.id), user.id) : null;
+  const columns = counts ? [...config.columns, BOTTLES_COLUMN] : config.columns;
+  const rows = listed.map((row) => {
+    const href = entityHref(config.key, row);
+    return { ...row, ...(href ? { href } : {}), cells: counts ? { ...row.cells, bottles: counts.get(row.id) ?? 0 } : row.cells };
+  });
 
   return (
     <ResourceView
@@ -42,9 +54,9 @@ export default async function ResourcePage({
       label={config.label}
       singular={config.singular}
       fields={config.fields}
-      columns={config.columns}
+      columns={columns}
       rows={rows}
-      sort={parseAdminSort(query, config.columns)}
+      sort={parseAdminSort(query, columns)}
       options={options}
       readOnly={resource === "categories" && user.role !== "admin"}
     />

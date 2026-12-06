@@ -1,9 +1,12 @@
 "use server";
 
+import type { Route } from "next";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth";
 import { mapDbError } from "@/lib/db-errors";
 import { AdminRuleError } from "@/lib/admin/errors";
+import { movedTo } from "@/lib/admin/edit-redirect";
 import { inferFinishType } from "@/lib/admin/finish-type";
 import { normalizeCountry } from "@/lib/places";
 import { REFERENCE_OPTION_LOADERS, RESOURCES, isResourceKey } from "@/lib/admin/registry";
@@ -61,6 +64,28 @@ export async function saveResourceAction(
     if (error instanceof AdminRuleError) return { ok: false, error: error.message };
     return mapDbError(error, { singular: config.singular });
   }
+}
+
+export async function saveEntityEditAction(
+  resource: string,
+  id: number,
+  prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const user = await requireSession();
+  if (!isResourceKey(resource)) return unknownResource(resource);
+  if (resource === "categories" && user.role !== "admin") return { ok: false, error: SHARED_ONLY_ADMIN_EDITS };
+
+  const before = (await RESOURCES[resource].list(user.id)).find((row) => row.id === id);
+  if (!before) return { ok: false, error: "That item could not be found." };
+
+  const result = await saveResourceAction(resource, id, prev, formData);
+  if (!result.ok) return result;
+
+  const after = (await RESOURCES[resource].list(user.id)).find((row) => row.id === id);
+  const target = after ? movedTo(resource, before, after) : null;
+  if (target) redirect(target as Route);
+  return result;
 }
 
 export async function deleteResourceAction(key: string, id: number): Promise<ActionResult> {
@@ -156,6 +181,19 @@ export async function referenceOptionsAction(resource: string): Promise<Option[]
   const user = await requireSession();
   if (!isDetailedResource(resource)) return [];
   return REFERENCE_OPTION_LOADERS[resource](user.id);
+}
+
+/** The existing row and form data, scoped to the signed-in account. */
+export async function adminEditSpecAction(resource: string, id: number): Promise<ResourceFormSpec> {
+  const user = await requireSession();
+  if (!isResourceKey(resource)) return { ok: false, error: "That is not something this app manages." };
+  if (resource === "categories" && user.role !== "admin") return { ok: false, error: SHARED_ONLY_ADMIN_EDITS };
+
+  const config = RESOURCES[resource];
+  const [options, rows] = await Promise.all([config.optionsFor(user.id), config.list(user.id)]);
+  const row = rows.find((item) => item.id === id);
+  if (!row) return { ok: false, error: "That item could not be found." };
+  return { ok: true, singular: config.singular, fields: config.fields, options, row };
 }
 
 /** A row just made with its full form, as the option a picker chooses. */

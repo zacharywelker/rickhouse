@@ -440,7 +440,6 @@ const brandsConfig: ResourceConfig = {
     { key: "company", label: "Company" },
     { key: "isNdp", label: "NDP" },
     { key: "uses", label: "Labels", numeric: true, secondary: true },
-    { key: "collection", label: "Collection", numeric: true },
   ],
   fields: [
     { kind: "text", name: "name", label: "Name", required: true, span: "half" },
@@ -466,12 +465,6 @@ const brandsConfig: ResourceConfig = {
         isNdp: brands.isNdp,
         notes: brands.notes,
         uses: sql<number>`(select count(*)::int from ${expressions} where ${expressions.brandId} = ${brands.id})`,
-        // Bottles of this brand still on the shelf, opened or not.
-        collection: sql<number>`(
-          select count(*)::int from ${bottles}
-          join ${expressions} e on e.id = ${bottles.expressionId}
-          where e.brand_id = ${brands.id} and ${bottles.status} in ('owned', 'open')
-        )`,
       })
       .from(brands)
       .leftJoin(companies, eq(brands.companyId, companies.id))
@@ -480,7 +473,7 @@ const brandsConfig: ResourceConfig = {
 
     return rows.map((r) => ({
       id: r.id,
-      cells: { name: r.name, company: r.company, isNdp: r.isNdp, uses: r.uses, collection: r.collection },
+      cells: { name: r.name, company: r.company, isNdp: r.isNdp, uses: r.uses },
       values: { name: r.name, slug: r.slug, companyId: r.companyId, isNdp: r.isNdp, notes: r.notes },
       ...(r.uses > 0 ? { deleteBlockedBy: `${r.uses} label${r.uses === 1 ? " uses" : "s use"} this brand` } : {}),
     }));
@@ -537,7 +530,6 @@ const distilleriesConfig: ResourceConfig = {
     { key: "nomNumber", label: "NOM", secondary: true },
     { key: "isDefunct", label: "Defunct" },
     { key: "uses", label: "Labels", numeric: true, secondary: true },
-    { key: "collection", label: "Collection", numeric: true },
   ],
   fields: [
     { kind: "text", name: "name", label: "Name", required: true, span: "half" },

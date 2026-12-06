@@ -19,6 +19,12 @@ describe("parseFilters", () => {
     expect(parse("distillery=3,7,11").distilleryIds).toEqual([3, 7, 11]);
   });
 
+  it("reads company and cooperage id lists", () => {
+    const filters = parse("company=3,3,x&cooperage=9");
+    expect(filters.companyIds).toEqual([3]);
+    expect(filters.cooperageIds).toEqual([9]);
+  });
+
   it("drops junk and duplicates from id lists", () => {
     expect(parse("brand=2,abc,2,-4,0,5").brandIds).toEqual([2, 5]);
   });
@@ -83,6 +89,8 @@ describe("serialiseFilters", () => {
       categoryIds: [1, 4],
       brandIds: [2],
       distilleryIds: [3, 9],
+      companyIds: [3],
+      cooperageIds: [9],
       finishIds: [5],
       storeIds: [6],
       tagIds: [7],
@@ -112,6 +120,10 @@ describe("serialiseFilters", () => {
   it("keeps a bookmarked URL free of defaults", () => {
     const query = serialiseFilters({ ...DEFAULT_FILTERS, distilleryIds: [3] });
     expect(query).toBe("distillery=3");
+  });
+
+  it("round-trips company and cooperage", () => {
+    expect(serialiseFilters(parse("company=3&cooperage=9"))).toBe("company=3&cooperage=9");
   });
 });
 
@@ -149,6 +161,10 @@ describe("activeFilterCount", () => {
 
   it("counts a group of ids once, not per id", () => {
     expect(activeFilterCount({ ...DEFAULT_FILTERS, distilleryIds: [1, 2, 3] })).toBe(1);
+  });
+
+  it("counts each once", () => {
+    expect(activeFilterCount(parse("company=1,2&cooperage=4"))).toBe(2);
   });
 
   it("counts a range once whether one end or both are set", () => {

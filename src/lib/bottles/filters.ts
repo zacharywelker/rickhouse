@@ -65,6 +65,8 @@ export type BottleFilters = {
   categoryIds: number[];
   brandIds: number[];
   distilleryIds: number[];
+  companyIds: number[];
+  cooperageIds: number[];
   mashbillIds: number[];
   finishIds: number[];
   ingredientIds: number[];
@@ -100,6 +102,8 @@ export const DEFAULT_FILTERS: BottleFilters = {
   categoryIds: [],
   brandIds: [],
   distilleryIds: [],
+  companyIds: [],
+  cooperageIds: [],
   mashbillIds: [],
   finishIds: [],
   ingredientIds: [],
@@ -200,6 +204,8 @@ export function parseFilters(params: Params): BottleFilters {
     categoryIds: idList(params, "category"),
     brandIds: idList(params, "brand"),
     distilleryIds: idList(params, "distillery"),
+    companyIds: idList(params, "company"),
+    cooperageIds: idList(params, "cooperage"),
     mashbillIds: idList(params, "mashbill"),
     finishIds: idList(params, "finish"),
     ingredientIds: idList(params, "ingredient"),
@@ -243,6 +249,8 @@ export function serialiseFilters(filters: BottleFilters): string {
   ids("category", filters.categoryIds);
   ids("brand", filters.brandIds);
   ids("distillery", filters.distilleryIds);
+  ids("company", filters.companyIds);
+  ids("cooperage", filters.cooperageIds);
   ids("mashbill", filters.mashbillIds);
   ids("finish", filters.finishIds);
   ids("ingredient", filters.ingredientIds);
@@ -287,6 +295,8 @@ export function activeFilterCount(filters: BottleFilters): number {
   count += filters.categoryIds.length > 0 ? 1 : 0;
   count += filters.brandIds.length > 0 ? 1 : 0;
   count += filters.distilleryIds.length > 0 ? 1 : 0;
+  count += filters.companyIds.length > 0 ? 1 : 0;
+  count += filters.cooperageIds.length > 0 ? 1 : 0;
   count += filters.mashbillIds.length > 0 ? 1 : 0;
   count += filters.finishIds.length > 0 ? 1 : 0;
   count += filters.ingredientIds.length > 0 ? 1 : 0;
