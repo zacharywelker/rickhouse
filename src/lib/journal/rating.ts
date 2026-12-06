@@ -28,3 +28,25 @@ export function snapRating(raw: number): number | null {
   if (Number.isNaN(raw)) return null;
   return Math.round(Math.max(0, Math.min(10, raw)) * 2) / 2;
 }
+
+/** Keyboard changes for the meter; undefined leaves the key to its caller. */
+export function meterKey(value: number | null, key: string): number | null | undefined {
+  switch (key) {
+    case "ArrowRight":
+    case "ArrowUp":
+      return snapRating((value ?? 0) + 0.5);
+    case "ArrowLeft":
+    case "ArrowDown":
+      return snapRating((value ?? 0) - 0.5);
+    case "Home": return 0;
+    case "End": return 10;
+    case "Delete":
+    case "Backspace": return null;
+    default: return undefined;
+  }
+}
+
+/** Convert a track-relative pointer fraction to a bounded half-step rating. */
+export function meterPoint(fraction: number): number {
+  return snapRating(fraction * 10) ?? 0;
+}

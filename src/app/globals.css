@@ -1,5 +1,81 @@
 @import "tailwindcss";
 
+/* Journal meter: mock lines 117–120, 218–221, 314 and 331. Gapless segments
+   form one solid flat fill; color never touches the number or other text. */
+.journal-rating-meter {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+  width: 100px;
+  height: 12px;
+  margin: 0 2px;
+  padding: 0;
+  gap: 0;
+  border: 1px solid var(--foreground);
+  background: var(--panel-raised);
+  overflow: visible;
+  touch-action: none;
+  cursor: ew-resize;
+}
+.journal-rating-segment {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  transition: background-color .16s ease var(--rating-delay, 0ms);
+}
+.journal-rating-segment.pop {
+  animation: journal-rating-pop .24s ease-out var(--rating-delay, 0ms);
+}
+@keyframes journal-rating-pop {
+  0%, 100% { transform: scaleY(1); }
+  40% { transform: scaleY(1.4); }
+}
+.journal-rating-handle {
+  position: absolute;
+  top: -7px;
+  width: 6px;
+  height: 24px;
+  margin-left: -3px;
+  border: 1px solid var(--foreground);
+  pointer-events: none;
+  transition: left .22s cubic-bezier(.2, .9, .3, 1.1);
+}
+.journal-rating-meter[data-dragging="true"] .journal-rating-segment,
+.journal-rating-meter[data-dragging="true"] .journal-rating-handle {
+  transition: none;
+  animation: none;
+}
+.journal-rating-number,
+.journal-rating-input {
+  display: inline-block;
+  vertical-align: middle;
+  width: 38px;
+  margin-left: 7px;
+  padding: 0 2px;
+  color: var(--foreground);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.journal-rating-number { border: 0; cursor: text; }
+.journal-rating-input { border: 1px solid var(--foreground); background: var(--panel-raised); }
+.journal-rating-meter:focus-visible,
+.journal-rating-number:focus-visible,
+.journal-rating-input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .journal-rating-meter .journal-rating-segment,
+  .journal-rating-meter .journal-rating-handle {
+    transition: none;
+    animation: none;
+  }
+}
+
 /*
  * Rickhouse design tokens — Phase 0 of the redesign in docs/DESIGN.md and
  * docs/DESIGN-BRIEF.MD, implementing docs/DESIGN-TOKENS.md.
@@ -109,6 +185,20 @@
   --muted-foreground: light-dark(#3a3a3a, #d1cdc2);
   --border: light-dark(#c9c5ba, #514d43);
   --input: light-dark(#c9c5ba, #514d43);
+
+  /* Journal: the raised panel uses the mock's paper; Palette D uses RGB interpolation. */
+  --panel-raised: light-dark(#fff8e7, #211f1a);
+  --rating-0: rgb(110, 18, 24);
+  --rating-1: rgb(146, 33, 33);
+  --rating-2: rgb(181, 48, 42);
+  --rating-3: rgb(203, 75, 42);
+  --rating-4: rgb(224, 102, 42);
+  --rating-5: rgb(231, 140, 47);
+  --rating-6: rgb(237, 178, 51);
+  --rating-7: rgb(209, 195, 63);
+  --rating-8: rgb(180, 212, 74);
+  --rating-9: rgb(154, 220, 108);
+  --rating-10: rgb(127, 227, 141);
 
   /*
    * Primary action color. Deliberately ink, not a spirit-category hue —

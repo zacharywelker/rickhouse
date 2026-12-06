@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ratingColor, snapRating } from "../rating";
+import { meterKey, meterPoint, ratingColor, snapRating } from "../rating";
 
 describe("ratingColor", () => {
   it.each([
@@ -27,6 +27,46 @@ describe("ratingColor", () => {
 
   it("clamps values above ten", () => {
     expect(ratingColor(13)).toBe("rgb(127,227,141)");
+  });
+});
+
+describe("meterKey", () => {
+  it.each<[number | null, string, number | null | undefined]>([
+    [null, "ArrowRight", 0.5],
+    [null, "ArrowUp", 0.5],
+    [null, "ArrowLeft", 0],
+    [null, "ArrowDown", 0],
+    [7.5, "ArrowRight", 8],
+    [7.5, "ArrowUp", 8],
+    [7.5, "ArrowLeft", 7],
+    [7.5, "ArrowDown", 7],
+    [10, "ArrowRight", 10],
+    [10, "ArrowUp", 10],
+    [0, "ArrowLeft", 0],
+    [0, "ArrowDown", 0],
+    [4.2, "ArrowRight", 4.5],
+    [4.2, "ArrowLeft", 3.5],
+    [7.5, "Home", 0],
+    [null, "Home", 0],
+    [7.5, "End", 10],
+    [null, "End", 10],
+    [7.5, "Delete", null],
+    [7.5, "Backspace", null],
+    [null, "Delete", null],
+    [7.5, "Enter", undefined],
+    [null, "Tab", undefined],
+    [7.5, "a", undefined],
+  ])("maps %s and %s to %s", (value, key, expected) => {
+    expect(meterKey(value, key)).toBe(expected);
+  });
+});
+
+describe("meterPoint", () => {
+  it.each([
+    [0, 0], [1, 10], [0.75, 7.5], [0.724, 7], [0.725, 7.5],
+    [-0.2, 0], [1.2, 10],
+  ])("maps pointer fraction %s to %s", (fraction, expected) => {
+    expect(meterPoint(fraction)).toBe(expected);
   });
 });
 
