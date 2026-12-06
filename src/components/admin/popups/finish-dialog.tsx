@@ -1,15 +1,16 @@
 "use client";
 
 import * as React from "react";
-import { createdOptionAction, referenceOptionsAction, saveResourceAction } from "@/app/(app)/admin/actions";
+import { createdOptionAction, referenceOptionsAction, saveEntityEditAction, saveResourceAction } from "@/app/(app)/admin/actions";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { inferFinishType } from "@/lib/admin/finish-type";
+import { editFormData } from "@/lib/admin/popup-edit";
 import { titleCase, type Problem } from "@/lib/admin/popup-problems";
 import { IDLE_RESULT, type Option } from "@/lib/admin/types";
 import { FINISH_TYPES, type FinishType } from "@/db/schema";
 import { cn } from "@/lib/utils";
-import { PopupRow as Row, PopupShell } from "./popup-shell";
+import { PopupRow as Row, PopupShell, type PopupEdit } from "./popup-shell";
 
 const TYPE_LABEL: Record<FinishType, string> = { wood: "Wood", wine: "Wine", fortified: "Fortified", beer: "Beer", spirit: "Spirit", other: "Other" };
 const TYPE_MEANS: Record<FinishType, string> = {
@@ -32,7 +33,10 @@ type Props = {
   initialName: string;
   /** "finish" or "cask type". */
   noun?: string;
-  onCreated: (option: Option) => void;
+  /** Creating: what to do with the new row. Absent when editing. */
+  onCreated?: (option: Option) => void;
+  /** Editing an existing finish instead of adding one. */
+  edit?: PopupEdit;
 };
 
 /**
@@ -43,11 +47,14 @@ export function FinishDialog(props: Props) {
   return props.open ? <FinishDialogBody {...props} /> : null;
 }
 
-function FinishDialogBody({ open, onOpenChange, initialName, noun = "finish", onCreated }: Props) {
-  const [name, setName] = React.useState(initialName);
-  const [picked, setPicked] = React.useState<FinishType | null>(null);
-  const [notes, setNotes] = React.useState("");
-  const [showNotes, setShowNotes] = React.useState(false);
+function FinishDialogBody({ open, onOpenChange, initialName, noun = "finish", onCreated, edit }: Props) {
+  const loaded = edit?.initial.values;
+  const [name, setName] = React.useState(typeof loaded?.name === "string" ? loaded.name : initialName);
+  const [picked, setPicked] = React.useState<FinishType | null>(
+    (FINISH_TYPES as readonly unknown[]).includes(loaded?.finishType) ? (loaded!.finishType as FinishType) : null,
+  );
+  const [notes, setNotes] = React.useState(typeof loaded?.notes === "string" ? loaded.notes : "");
+  const [showNotes, setShowNotes] = React.useState(notes !== "");
   const [existing, setExisting] = React.useState<Option[]>([]);
   const [saving, setSaving] = React.useState(false);
   const [serverError, setServerError] = React.useState<string | null>(null);
@@ -66,7 +73,7 @@ function FinishDialogBody({ open, onOpenChange, initialName, noun = "finish", on
   const tidy = titleCase(name);
   const suggested = inferFinishType(tidy);
   const type = picked ?? suggested;
-  const duplicate = tidy === "" ? undefined : existing.find((option) => option.label.toLowerCase() === tidy.toLowerCase());
+  const duplicate = tidy === "" ? undefined : existing.find((option) => option.value !== edit?.id && option.label.toLowerCase() === tidy.toLowerCase());
 
   const problems: Problem[] = [];
   if (tidy === "") problems.push({ text: "Give it a name.", blocking: true });
@@ -75,7 +82,7 @@ function FinishDialogBody({ open, onOpenChange, initialName, noun = "finish", on
     problems.push({
       text: `A ${noun} named “${duplicate.label}” is already in your collection.`,
       blocking: true,
-      action: { label: "Use it", onClick: () => { onCreated(duplicate); onOpenChange(false); } },
+      ...(onCreated && !edit ? { action: { label: "Use it", onClick: () => { onCreated(duplicate); onOpenChange(false); } } } : {}),
     });
   }
   // A failed save does not block trying again: the cause may have been a dropped connection.
@@ -87,6 +94,17 @@ function FinishDialogBody({ open, onOpenChange, initialName, noun = "finish", on
     setSaving(true);
     setServerError(null);
     try {
+      if (edit) {
+        const form = editFormData(edit.initial.values, { name: tidy, finishType: type, notes: notes.trim() });
+        const result = await saveEntityEditAction("finishes", edit.id, IDLE_RESULT, form);
+        if (stale()) return;
+        if (!result.ok) setServerError(result.error);
+        else {
+          edit.onSaved();
+          onOpenChange(false);
+        }
+        return;
+      }
       const form = new FormData();
       form.set("name", tidy);
       form.set("finishType", type);
@@ -100,7 +118,7 @@ function FinishDialogBody({ open, onOpenChange, initialName, noun = "finish", on
       const created = result.createdId === undefined ? null : await createdOptionAction("finishes", result.createdId);
       if (stale()) return;
       if (created?.ok) {
-        onCreated(created.option);
+        onCreated?.(created.option);
         onOpenChange(false);
       } else {
         setServerError("It was saved, but could not be chosen here. Close this and pick it from the list.");
@@ -114,14 +132,21 @@ function FinishDialogBody({ open, onOpenChange, initialName, noun = "finish", on
 
   return (
     <PopupShell
-      title={`Add ${noun}`}
-      description="Saved to your collection, and chosen here when you are done."
+      title={`${edit ? "Edit" : "Add"} ${noun}`}
+      description={edit ? "Changes apply everywhere this is linked." : "Saved to your collection, and chosen here when you are done."}
       open={open}
       onOpenChange={onOpenChange}
       problems={problems}
-      saveLabel={`Save ${noun}`}
+      saveLabel={edit ? "Save changes" : `Save ${noun}`}
       saving={saving}
       onSave={() => void save()}
+      footerLeft={
+        edit ? (
+          <button type="button" onClick={edit.onAllFields} className="shrink-0 text-sm underline underline-offset-2">
+            All fields
+          </button>
+        ) : null
+      }
     >
       <Row label="Name" htmlFor="finish-name">
         <Input

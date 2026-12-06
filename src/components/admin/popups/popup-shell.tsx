@@ -5,6 +5,18 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { hasBlocking, type Problem } from "@/lib/admin/popup-problems";
+import type { AdminRow } from "@/lib/admin/types";
+
+/** What a popup needs to edit an existing row instead of making a new one. */
+export type PopupEdit = {
+  id: number;
+  /** The row as the admin list loads it: its form values and its cells. */
+  initial: AdminRow;
+  /** Called after a save that did not move the page. */
+  onSaved: () => void;
+  /** Swaps this popup for the generic form with every field. */
+  onAllFields: () => void;
+};
 
 /**
  * The frame every add-details popup shares (add-bottle redesign, section 16): a dialog about 640px wide, a
@@ -20,6 +32,7 @@ export function PopupShell({
   saveLabel,
   saving = false,
   onSave,
+  footerLeft,
   children,
 }: {
   title: string;
@@ -30,6 +43,8 @@ export function PopupShell({
   saveLabel: string;
   saving?: boolean;
   onSave: () => void;
+  /** Sits at the start of the footer, before the warnings. */
+  footerLeft?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const blocked = hasBlocking(problems);
@@ -59,6 +74,7 @@ export function PopupShell({
         </div>
         <div className="flex-1 overflow-y-auto px-5 py-2">{children}</div>
         <div className="flex items-center justify-between gap-3 border-t border-border bg-card px-5 py-3">
+          {footerLeft}
           <div className="flex min-w-0 flex-1 flex-col gap-1" role="status" aria-live="polite">
             {problems.map((problem) => (
               <p
