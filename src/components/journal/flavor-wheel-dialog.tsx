@@ -45,7 +45,7 @@ export function FlavorWheelDialog({ wheelId, subject, tags, onChange, open, onOp
         <DialogPrimitive.Content
           onCloseAutoFocus={(event) => { event.preventDefault(); returnFocus(); }}
           // The mock's `.dlg` (line 96): one size, 980 wide and 520 tall.
-          className="fixed top-1/2 left-1/2 z-50 box-border flex h-[520px] w-[980px] max-w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-[8px] border border-foreground bg-background px-[22px] pt-4 pb-3.5"
+          className="fixed top-1/2 left-1/2 z-50 box-border flex h-[520px] w-[980px] max-w-[calc(100vw-1rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-[8px] border border-foreground bg-background px-[22px] pt-4 pb-3.5"
         >
           <div className="mb-2.5 flex flex-none items-center justify-between border-b-2 border-foreground pb-2">
             <div>
@@ -79,7 +79,8 @@ export function FlavorWheelDialog({ wheelId, subject, tags, onChange, open, onOp
                 </span>
               </div>
             </div>
-            <div data-testid="wheel-chips" className="min-h-0 min-w-0 flex-1 overflow-hidden">
+            {/* From 1000px wide the column never scrolls (the dialog is sized for the biggest category); narrower, it scrolls instead of clipping. */}
+            <div data-testid="wheel-chips" role="region" aria-label={`${category.name} flavors`} tabIndex={0} className="min-h-0 min-w-0 flex-1 overflow-y-auto min-[1000px]:overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               {category.groups.map((group) => (
                 <div key={group.name ?? category.name} className="flex items-start gap-3 border-t border-foreground/18 py-1.5 first:border-t-0 first:pt-0">
                   <span className="w-[92px] flex-none pt-[5px] text-[11px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">{group.name ?? category.name}</span>

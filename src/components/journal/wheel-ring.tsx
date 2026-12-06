@@ -2,6 +2,8 @@ import type { Wheel } from "@/lib/tasting-wheels";
 
 /** The eight hues slices cycle through (the iOS app's `FlavorWheelScreen.hues`); the colour only tells neighbours apart. */
 export const HUES = ["#F7EA48", "#FC9350", "#F4633A", "#9678D3", "#48D597", "#56B7E6", "#EF426F", "#A6DD45"] as const;
+/** Slice text and outlines are ink on the fixed hues in both themes (iOS prints Theme.ink there; #14213D itself is 4.32:1 on #EF426F, so this is the nearest darker ink that reaches 4.5:1 on all eight); a theme token would turn pale in dark mode. */
+export const INK = "#121D36";
 const INNER_RATIO = 0.42;
 const GAP_DEG = 0.6;
 const rad = (degrees: number) => (degrees * Math.PI) / 180;
@@ -21,7 +23,7 @@ export function RingIcon({ size, count = 16 }: { size: number; count?: number })
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true" className="flex-none">
       {Array.from({ length: count }, (_, i) => (
-        <path key={i} d={slicePath(i, count, half - 0.5, half * INNER_RATIO)} fill={HUES[i % 8]} strokeWidth={size > 20 ? 0.7 : 0.5} className="stroke-foreground" transform={`translate(0.5 0.5)`} />
+        <path key={i} d={slicePath(i, count, half - 0.5, half * INNER_RATIO)} fill={HUES[i % 8]} strokeWidth={size > 20 ? 0.7 : 0.5} stroke={INK} transform={`translate(0.5 0.5)`} />
       ))}
     </svg>
   );
@@ -39,7 +41,7 @@ export function WheelRing({ wheel, selected, onSelect }: { wheel: Wheel; selecte
   const slice = (index: number, scaled: boolean) => (
     <path
       key={index} data-testid="wheel-slice" data-i={index} d={slicePath(index, count, half, inner)} fill={HUES[index % 8]}
-      strokeWidth={scaled ? 1 : 3} className="cursor-pointer stroke-foreground" onClick={() => onSelect(index)}
+      strokeWidth={scaled ? 1 : 3} stroke={INK} className="cursor-pointer" onClick={() => onSelect(index)}
       transform={scaled ? `translate(${half} ${half}) scale(.97) translate(${-half} ${-half})` : undefined}
     />
   );
@@ -56,7 +58,7 @@ export function WheelRing({ wheel, selected, onSelect }: { wheel: Wheel; selecte
         return (
           <g
             key={category.name} transform={`translate(${half + mid * Math.cos(rad(degrees))} ${half + mid * Math.sin(rad(degrees))}) rotate(${flip ? degrees + 180 : degrees})`}
-            fontSize={10} fontWeight={600} textAnchor="middle" pointerEvents="none" className="fill-foreground font-sans"
+            fontSize={10} fontWeight={600} textAnchor="middle" pointerEvents="none" fill={INK} className="font-sans"
           >
             {lines.map((line, k) => <text key={k} y={(k - (lines.length - 1) / 2) * 12} dominantBaseline="central">{line}</text>)}
           </g>

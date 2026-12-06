@@ -178,4 +178,35 @@ test.describe("Journal flavors row and wheel dialog", () => {
       await expect(dialog()).toHaveCount(0);
     }
   });
+
+  test("at 864px wide nothing is clipped: the chip column scrolls, its last chip is reachable, the ring and Picked stay visible", async () => {
+    await page.setViewportSize({ width: 864, height: 760 });
+    try {
+      await pick("Review Unowned");
+      await wheelButton().click();
+      await expect(dialog()).toBeVisible();
+      await slice(11).click(); // Sweet, a small category: the reference size
+      const small = (await dialog().boundingBox())!;
+      await slice(3).click(); // Fruity, the densest
+      const big = (await dialog().boundingBox())!;
+      expect({ width: big.width, height: big.height }).toEqual({ width: small.width, height: small.height });
+      await expect(dialog().getByTestId("wheel-picked")).toBeVisible();
+      await expect(slices().first()).toBeVisible();
+      // The slice names keep the fixed ink, not a theme color.
+      expect(await dialog().locator("svg g[fill]").first().evaluate((node) => getComputedStyle(node).fill)).toBe("rgb(18, 29, 54)");
+      const column = dialog().getByTestId("wheel-chips");
+      await expect(column).toHaveAccessibleName("Fruity flavors");
+      const fit = await column.evaluate((node) => ({ scroll: node.scrollHeight, client: node.clientHeight, overflow: getComputedStyle(node).overflowY }));
+      expect(fit.scroll <= fit.client || fit.overflow === "auto" || fit.overflow === "scroll", `Fruity at 864px is clipped: ${JSON.stringify(fit)}`).toBe(true);
+      const last = dialog().getByRole("button", { name: "stewed fruit" });
+      await last.scrollIntoViewIfNeeded();
+      await last.click();
+      await expect(last).toHaveAttribute("aria-pressed", "true");
+      await last.click();
+      await page.keyboard.press("Escape");
+      await expect(dialog()).toHaveCount(0);
+    } finally {
+      await page.setViewportSize({ width: 1280, height: 720 });
+    }
+  });
 });
