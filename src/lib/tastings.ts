@@ -1,29 +1,110 @@
 import "server-only";
-import { and, count, desc, eq, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, ilike, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "@/db";
 import { bottleImages, bottles, brands, categories, expressionReleases, expressions, tastingNotes } from "@/db/schema";
 import type { tastingEditSchema, tastingSchema } from "@/lib/expressions/schema";
 import { unknownTags, WHEELS, type WheelId } from "@/lib/tasting-wheels";
 import { wheelOfLabel } from "@/lib/tasting-wheel-for";
+import { likePattern } from "@/lib/journal/like";
+import { provenanceOf, type Provenance } from "@/lib/provenance";
+
+export type TastingSort = "new" | "high" | "low";
+
+export type TastingQuery = {
+  page: number;
+  size: number;
+  q?: string;
+  sort?: TastingSort;
+  category?: string;
+  minRating?: number;
+  flavor?: string;
+};
+
+export type TastingRow = Pick<
+  typeof tastingNotes.$inferSelect,
+  "id" | "bottleId" | "source" | "tastedAt" | "tastedOn" | "rating" | "tags" | "nose" | "palate" | "finish" | "overall"
+> & {
+  expressionId: number;
+  labelId: number;
+  brand: string;
+  name: string;
+  category: string;
+  categoryName: string;
+  thumbPath: string | null;
+  provenance: Provenance | null;
+  bottleIsOpen: boolean | null;
+  fillPct: number | null;
+  dateOpened: string | null;
+};
 
 /**
- * Every tasting the owner has logged, newest first, each with its label and (when it has one) its bottle. A
+ * The owner's filtered, sorted tasting history, with each label and (when it has one) its bottle. A
  * tasting belongs to a label, so a pour of a bottle the owner does not have is here too (SPEC M9).
  */
-export async function queryTastings(ownerId: number, page: number, size: number) {
+export async function queryTastings(
+  ownerId: number,
+  query: TastingQuery,
+): Promise<{ total: number; pageCount: number; page: number; rows: TastingRow[] }> {
   const mine = eq(tastingNotes.ownerId, ownerId);
-  const [counted] = await db.select({ total: count() }).from(tastingNotes).where(mine);
+  // Every word must match somewhere (brand, label, a text, the place or a flavor word), so "weller 12" finds Weller 12 Year.
+  const words = (query.q ?? "").split(/\s+/).filter(Boolean).slice(0, 8);
+  const where = and(
+    mine,
+    ...words.map((word) => {
+      const pattern = likePattern(word);
+      return or(
+        ilike(brands.name, pattern),
+        ilike(expressions.name, pattern),
+        ilike(tastingNotes.nose, pattern),
+        ilike(tastingNotes.palate, pattern),
+        ilike(tastingNotes.finish, pattern),
+        ilike(tastingNotes.overall, pattern),
+        ilike(tastingNotes.tastedAt, pattern),
+        sql`exists (select 1 from unnest(${tastingNotes.tags}) t where regexp_replace(t, '^.*/', '') ilike ${pattern})`,
+      );
+    }),
+    query.category ? eq(categories.name, query.category) : undefined,
+    query.minRating !== undefined ? gte(tastingNotes.rating, String(query.minRating)) : undefined,
+    query.flavor ? sql`exists (select 1 from unnest(${tastingNotes.tags}) t where regexp_replace(t, '^.*/', '') = ${query.flavor})` : undefined,
+  );
+  const [counted] = await db.select({ total: count() })
+    .from(tastingNotes)
+    .innerJoin(expressions, eq(expressions.id, tastingNotes.expressionId))
+    .innerJoin(brands, eq(brands.id, expressions.brandId))
+    .innerJoin(categories, eq(categories.id, expressions.categoryId))
+    .where(where);
   const total = counted?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / query.size));
+  const page = Math.max(1, Math.min(query.page, pageCount));
+  const newest = [desc(tastingNotes.tastedOn), desc(tastingNotes.id)];
+  const order = query.sort === "high"
+    ? [sql`${tastingNotes.rating} desc nulls last`, ...newest]
+    : query.sort === "low"
+      ? [sql`${tastingNotes.rating} asc nulls last`, ...newest]
+      : newest;
 
   const rows = await db
     .select({
       id: tastingNotes.id,
       bottleId: tastingNotes.bottleId,
       expressionId: expressions.id,
+      labelId: expressions.id,
       brand: brands.name,
       name: expressions.name,
       category: categories.name,
+      categoryName: categories.name,
+      bottleIsOpen: bottles.isOpen,
+      fillPct: bottles.fillPct,
+      dateOpened: bottles.dateOpened,
+      isSingleBarrel: bottles.isSingleBarrel,
+      isSingleBarrelPick: bottles.isSingleBarrelPick,
+      pickName: bottles.pickName,
+      pickedBy: bottles.pickedBy,
+      barrelNumber: bottles.barrelNumber,
+      releaseName: expressionReleases.name,
+      bottleBatch: bottles.batch,
+      releaseYear: bottles.releaseYear,
       source: tastingNotes.source,
       tastedAt: tastingNotes.tastedAt,
       tastedOn: tastingNotes.tastedOn,
@@ -47,12 +128,18 @@ export async function queryTastings(ownerId: number, page: number, size: number)
     .innerJoin(categories, eq(categories.id, expressions.categoryId))
     .leftJoin(bottles, eq(bottles.id, tastingNotes.bottleId))
     .leftJoin(expressionReleases, eq(expressionReleases.id, bottles.releaseId))
-    .where(mine)
-    .orderBy(desc(tastingNotes.tastedOn), desc(tastingNotes.id))
-    .limit(size)
-    .offset((page - 1) * size);
+    .where(where)
+    .orderBy(...order)
+    .limit(query.size)
+    .offset((page - 1) * query.size);
 
-  return { total, pageCount: Math.max(1, Math.ceil(total / size)), rows };
+  return {
+    total, pageCount, page,
+    rows: rows.map(({ isSingleBarrel, isSingleBarrelPick, pickName, pickedBy, barrelNumber, releaseName, bottleBatch, releaseYear, ...row }) => ({
+      ...row,
+      provenance: row.bottleId === null ? null : provenanceOf({ isSingleBarrel, isSingleBarrelPick, pickName, pickedBy, barrelNumber, releaseName, bottleBatch, releaseYear }),
+    })),
+  };
 }
 
 export type TastingResult =
