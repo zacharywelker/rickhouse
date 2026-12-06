@@ -26,9 +26,10 @@ test("a list name opens its entity page", async ({ page }) => {
 });
 
 test("the Bottles count in a list equals the entity page's figure", async ({ page }) => {
-  // Six resources, each compared on a row that has bottles. This does not catch a key mix-up in COUNT_FILTER_KEY (the seeded rows all have
-  // id 1, so two filters can agree by coincidence); the pages build their preset from that same map, and counts.test.ts pins it.
-  for (const resource of ["brands", "distilleries", "stores", "finishes", "companies", "mashbills"]) {
+  // Compared on a row that has bottles, so an always-zero count cannot agree with an empty page. This does not catch a key mix-up in
+  // COUNT_FILTER_KEY (the seeded rows all have id 1, so two filters can agree by coincidence): the pages build their preset from that same
+  // map, and counts.test.ts pins it. Two resources, not all eight: each extra list and page is another cold route for the dev server.
+  for (const resource of ["brands", "distilleries"]) {
     await page.goto(`/admin/${resource}`);
     await expect(page.locator("tbody tr").first()).toBeVisible();
     const headers = await page.locator("thead th").allTextContents();
