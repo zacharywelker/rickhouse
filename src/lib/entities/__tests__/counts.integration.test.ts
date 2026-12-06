@@ -80,6 +80,16 @@ describe.skipIf(!url)("entity bottle counts against a real database", () => {
     expect(await entityBottleCounts("brands", [-1], owner)).toEqual(new Map([[-1, 0]]));
   });
 
+  it("counts every id when there are more than one batch of them", async () => {
+    // Nine ids, with the real brands in the second and third batches: none may be dropped or misplaced by the batching.
+    const ids = [-1, -2, -3, -4, -5, brandX, -6, -7, brandY];
+    const counts = await entityBottleCounts("brands", ids, owner);
+    expect(counts.size).toBe(ids.length);
+    expect(counts.get(brandX)).toBe(2);
+    expect(counts.get(brandY)).toBe(0);
+    expect([...counts.keys()]).toEqual(ids);
+  });
+
   it("returns an empty map for no ids", async () => {
     expect(await entityBottleCounts("brands", [], owner)).toEqual(new Map());
   });

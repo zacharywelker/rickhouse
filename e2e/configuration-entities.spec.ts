@@ -26,16 +26,25 @@ test("a list name opens its entity page", async ({ page }) => {
 });
 
 test("the Bottles count in a list equals the entity page's figure", async ({ page }) => {
-  for (const resource of ["brands", "distilleries"]) {
+  // Six resources, each compared on a row that has bottles. This does not catch a key mix-up in COUNT_FILTER_KEY (the seeded rows all have
+  // id 1, so two filters can agree by coincidence); the pages build their preset from that same map, and counts.test.ts pins it.
+  for (const resource of ["brands", "distilleries", "stores", "finishes", "companies", "mashbills"]) {
     await page.goto(`/admin/${resource}`);
     await expect(page.locator("tbody tr").first()).toBeVisible();
     const headers = await page.locator("thead th").allTextContents();
     const bottlesIndex = headers.findIndex((text) => /Bottles/.test(text));
-    expect(bottlesIndex).toBeGreaterThanOrEqual(0);
+    expect(bottlesIndex, `${resource} has a Bottles column`).toBeGreaterThanOrEqual(0);
 
-    const row = page.locator("tbody tr").first();
-    const listCount = (await row.locator("td").nth(bottlesIndex).innerText()).trim();
-    expect(listCount).toMatch(/^\d+$/);
+    // Prefer a row that has bottles: a count wired to the wrong filter is always 0, and would agree with an empty page.
+    const counts = await page.locator("tbody tr").evaluateAll(
+      (rows, index) => rows.map((tr) => (tr.querySelectorAll("td")[index]?.textContent ?? "").trim()),
+      bottlesIndex,
+    );
+    const rowIndex = Math.max(0, counts.findIndex((count) => count !== "0"));
+    const row = page.locator("tbody tr").nth(rowIndex);
+    const listCount = counts[rowIndex]!;
+    expect(listCount, `${resource} list count`).toMatch(/^\d+$/);
+    expect(listCount, `${resource} has a row with bottles to compare`).not.toBe("0");
     await row.locator("td:first-child a").click();
     await expect(page).toHaveURL(new RegExp(`/${resource}/[^/?]+$`));
     // The first stat contains its label and then its numeric figure.

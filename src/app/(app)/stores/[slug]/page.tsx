@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { EntityPage } from "@/components/entities/entity-page";
 import { EditEntityButton } from "@/components/entities/edit-entity-button";
 import { requireSession } from "@/lib/auth";
+import { COUNT_FILTER_KEY } from "@/lib/entities/counts";
 import { getStore } from "@/lib/entities/queries";
 import { formatPlace } from "@/lib/places";
 
@@ -46,7 +47,7 @@ export default async function StorePage({
         },
       ]}
       notes={row.notes}
-      preset={{ storeIds: [row.id] }}
+      preset={{ [COUNT_FILTER_KEY.stores]: [row.id] }}
       searchParams={query}
       emptyMessage="Nothing bought here yet."
     />
