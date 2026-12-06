@@ -126,6 +126,8 @@ describe.skipIf(!url)("queryTastings, against a real database", () => {
       bottleIsOpen: true, fillPct: 60, dateOpened: "2026-11-02",
       provenance: { singleBarrel: true, privateSelection: true, pickName: "Journal Pick", pickedBy: "Journal Club", barrelNumber: "42", vintage: "Winter Batch", batch: "J1", releaseYear: 2025 },
     });
+    expect(rows.find((row) => row.id === high)?.fieldGroup).toBe("whiskey");
+    expect(rows.find((row) => row.id === low)?.fieldGroup).toBe("rum");
     expect(rows.find((row) => row.id === unrated)).toMatchObject({ bottleId: null, provenance: null, fillPct: null, bottleIsOpen: null, dateOpened: null });
   });
 
@@ -191,6 +193,18 @@ describe.skipIf(!url)("journal tasting queries, against a real database", () => 
     expect(rows).toEqual(history.rows.filter((row) => row.labelId === label));
     expect(await queries.queryLabelTastings(stranger, label)).toEqual([]);
     expect(await queries.queryLabelTastings(owner, foreign)).toEqual([]);
+  });
+
+  it("counts only the owner's tastings", async () => {
+    const owner = await fx.mkUser();
+    const stranger = await fx.mkUser();
+    const label = await fx.mkLabel(owner, cats.whiskey, "Count");
+    const foreign = await fx.mkLabel(stranger, cats.whiskey, "Count foreign");
+    await pour(owner, label);
+    await pour(owner, label, "2026-12-02");
+    await pour(stranger, foreign);
+    expect(await queries.countTastings(owner)).toBe(2);
+    expect(await queries.countTastings(stranger)).toBe(1);
   });
 
   it("caps label history at the newest 500 pours", async () => {

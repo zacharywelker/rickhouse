@@ -1,14 +1,21 @@
 import postgres from "postgres";
 
-/** Refuses anything but a throwaway database: the name must contain scratch, test, proto or tourney. */
-function guardedUrl(): string {
+/** Refuses anything but a throwaway database: no query string (the driver would let `?database=` override the name), and a name containing scratch, test, proto or tourney. */
+function disposableUrl(): { url: string; name: string } {
   const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("seedJournal: DATABASE_URL is not set");
-  const name = new URL(url).pathname.slice(1);
+  if (!url) throw new Error("DATABASE_URL is not set");
+  const parsed = new URL(url);
+  const name = parsed.pathname.slice(1);
+  if (parsed.search !== "") throw new Error("Refusing a DATABASE_URL with a query string");
   if (!/(scratch|test|proto|tourney)/.test(name)) {
-    throw new Error(`seedJournal refuses to write to "${name}": the database name must contain scratch, test, proto or tourney.`);
+    throw new Error(`Refusing to touch "${name}": the database name must contain scratch, test, proto or tourney.`);
   }
-  return url;
+  return { url, name };
+}
+
+/** Call before anything that writes (including resetDatabase, whose fallback URL is the real database). */
+export function assertDisposableDatabase(): void {
+  disposableUrl();
 }
 
 /**
@@ -17,7 +24,8 @@ function guardedUrl(): string {
  * is of "Review Focus 2". Every seventh tasting has no rating; even-numbered Review Focus 1 pours name the bottle.
  */
 export async function seedJournal(): Promise<void> {
-  const sql = postgres(guardedUrl(), { max: 1, onnotice: () => {} });
+  const { url, name } = disposableUrl();
+  const sql = postgres(url, { max: 1, database: name, onnotice: () => {} });
   try {
     const [admin] = await sql<{ id: number }[]>`SELECT id FROM users WHERE username = 'admin'`;
     if (!admin) throw new Error("seedJournal: no admin user (run the reset first)");

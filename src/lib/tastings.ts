@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, avg, count, desc, eq, gte, ilike, inArray, isNotNull, or, sql } from "drizzle-orm";
 import type { z } from "zod";
+import type { FieldGroup } from "@/db/schema";
 import { db } from "@/db";
 import { bottleImages, bottles, brands, categories, expressionReleases, expressions, tastingNotes } from "@/db/schema";
 import type { tastingEditSchema, tastingSchema } from "@/lib/expressions/schema";
@@ -31,6 +32,7 @@ export type TastingRow = Pick<
   name: string;
   category: string;
   categoryName: string;
+  fieldGroup: FieldGroup;
   thumbPath: string | null;
   provenance: Provenance | null;
   bottleIsOpen: boolean | null;
@@ -50,6 +52,7 @@ function tastingSelect() {
       name: expressions.name,
       category: categories.name,
       categoryName: categories.name,
+      fieldGroup: categories.fieldGroup,
       bottleIsOpen: bottles.isOpen,
       fillPct: bottles.fillPct,
       dateOpened: bottles.dateOpened,
@@ -171,6 +174,12 @@ export async function queryTastingsByIds(ownerId: number, ids: number[]): Promis
     const row = byId.get(id);
     return row ? [row] : [];
   });
+}
+
+/** How many tastings the owner has, with no filters. */
+export async function countTastings(ownerId: number): Promise<number> {
+  const [row] = await db.select({ total: count() }).from(tastingNotes).where(eq(tastingNotes.ownerId, ownerId));
+  return row?.total ?? 0;
 }
 
 /** All pours since the inclusive date, with the category leading by rated average. */

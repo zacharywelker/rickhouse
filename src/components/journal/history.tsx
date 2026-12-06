@@ -3,7 +3,6 @@ import Link from "next/link";
 import type { Route } from "next";
 import { RatingBar } from "@/components/journal/rating-bar";
 import { categoryColorVar } from "@/lib/bottles/category-color";
-import type { FieldGroup } from "@/db/schema";
 import { variantLabel } from "@/lib/journal/variant";
 import { journalHref, type JournalUrl } from "@/lib/journal/url";
 import type { TastingRow } from "@/lib/tastings";
@@ -19,12 +18,12 @@ const shortDate = (iso: string) => `${MONTHS[Number(iso.slice(5, 7)) - 1]!.slice
  * The framed bottle thumbnail: the photo when there is one, else the category-colored frame with a bottle shape.
  * CSS from the mock's `.frame` rules (journal-interactive-final.html lines ~127-130).
  */
-function Thumb({ row, group }: { row: TastingRow; group: FieldGroup }) {
+function Thumb({ row }: { row: TastingRow }) {
   return (
     <div
       data-testid="row-thumb"
       aria-hidden="true"
-      style={{ "--c": categoryColorVar(group) } as React.CSSProperties}
+      style={{ "--c": categoryColorVar(row.fieldGroup) } as React.CSSProperties}
       className="relative aspect-[3/4] w-9 overflow-hidden rounded-[4px] border border-foreground bg-[var(--c)] shadow-[2px_2px_0_color-mix(in_srgb,var(--foreground)_18%,transparent)]"
     >
       {row.thumbPath ? (
@@ -42,7 +41,7 @@ function Thumb({ row, group }: { row: TastingRow; group: FieldGroup }) {
   );
 }
 
-function Row({ row, group, url, selected }: { row: TastingRow; group: FieldGroup; url: JournalUrl; selected: boolean }) {
+function Row({ row, url, selected }: { row: TastingRow; url: JournalUrl; selected: boolean }) {
   return (
     <li>
       <Link
@@ -54,7 +53,7 @@ function Row({ row, group, url, selected }: { row: TastingRow; group: FieldGroup
           selected && "bg-foreground/10 before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-foreground",
         )}
       >
-        <Thumb row={row} group={group} />
+        <Thumb row={row} />
         <div className="min-w-0">
           <div data-testid="row-label" className="truncate text-[13px] font-semibold">{row.name}</div>
           <div className="mt-px truncate text-xs text-muted-foreground">
@@ -70,7 +69,7 @@ function Row({ row, group, url, selected }: { row: TastingRow; group: FieldGroup
 }
 
 /** The list half of the List + detail layout; month headings only appear while sorted newest first. */
-export function History({ rows, groups, url, selectedId }: { rows: TastingRow[]; groups: Map<string, FieldGroup>; url: JournalUrl; selectedId: number | null }) {
+export function History({ rows, url, selectedId }: { rows: TastingRow[]; url: JournalUrl; selectedId: number | null }) {
   const items: React.ReactNode[] = [];
   let month = "";
   for (const row of rows) {
@@ -83,7 +82,7 @@ export function History({ rows, groups, url, selectedId }: { rows: TastingRow[];
         </li>,
       );
     }
-    items.push(<Row key={row.id} row={row} group={groups.get(row.category) ?? "other"} url={url} selected={row.id === selectedId} />);
+    items.push(<Row key={row.id} row={row} url={url} selected={row.id === selectedId} />);
   }
   return <ul aria-label="Tastings" className="min-w-0">{items}</ul>;
 }

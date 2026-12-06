@@ -1,13 +1,10 @@
 import type { Metadata } from "next";
-import { db } from "@/db";
-import { categories } from "@/db/schema";
-import type { FieldGroup } from "@/db/schema";
 import { History } from "@/components/journal/history";
 import { Pager } from "@/components/journal/pager";
 import { requireSession } from "@/lib/auth";
 import { headlineText } from "@/lib/journal/headline";
 import { parseJournalUrl } from "@/lib/journal/url";
-import { queryTastings, queryWeekSummary } from "@/lib/tastings";
+import { countTastings, queryTastings, queryWeekSummary } from "@/lib/tastings";
 
 export const metadata: Metadata = { title: "Journal" };
 
@@ -27,15 +24,13 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
   since.setDate(since.getDate() - 6);
   const sinceIso = `${since.getFullYear()}-${String(since.getMonth() + 1).padStart(2, "0")}-${String(since.getDate()).padStart(2, "0")}`;
 
-  const [history, week, categoryRows] = await Promise.all([
+  const [history, week, accountTotal] = await Promise.all([
     queryTastings(user.id, { page: url.page, size: url.size, q: url.q, sort: url.sort, category: url.category || undefined, minRating: url.minRating || undefined, flavor: url.flavor || undefined }),
     queryWeekSummary(user.id, sinceIso),
-    db.select({ name: categories.name, fieldGroup: categories.fieldGroup }).from(categories),
+    countTastings(user.id),
   ]);
-  const groups = new Map<string, FieldGroup>();
-  for (const c of categoryRows) if (!groups.has(c.name)) groups.set(c.name, c.fieldGroup);
 
-  const headline = headlineText(history.total, week);
+  const headline = headlineText(accountTotal, week);
   const selected = history.rows.find((r) => r.id === url.sel) ?? history.rows[0] ?? null;
 
   return (
@@ -53,12 +48,14 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
       </div>
 
       {history.total === 0 ? (
-        <p data-testid="history-empty" className="px-2 py-[26px] text-center text-muted-foreground">No tastings yet. Write your first one in Tonight&rsquo;s pour above.</p>
+        <p data-testid="history-empty" className="px-2 py-[26px] text-center text-muted-foreground">
+          {accountTotal === 0 ? <>No tastings yet. Write your first one in Tonight&rsquo;s pour above.</> : "No tastings match."}
+        </p>
       ) : (
         <>
-          <div className="mt-1 grid grid-cols-[360px_minmax(0,1fr)] items-start gap-[22px]">
-            <History rows={history.rows} groups={groups} url={url} selectedId={selected?.id ?? null} />
-            <aside data-testid="pane" aria-label="Selected tasting" className={`${panel} sticky top-2.5 self-start px-[18px] pt-2.5 pb-3.5`}>
+          <div className="mt-1 grid grid-cols-1 items-start lg:grid-cols-[360px_minmax(0,1fr)] gap-[22px]">
+            <History rows={history.rows} url={url} selectedId={selected?.id ?? null} />
+            <aside data-testid="pane" aria-label="Selected tasting" className={`${panel} lg:sticky lg:top-2.5 self-start px-[18px] pt-2.5 pb-3.5`}>
               <h3 className="font-display text-[22px] leading-tight font-semibold">{selected?.name}</h3>
             </aside>
           </div>

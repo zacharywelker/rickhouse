@@ -1,10 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { MEMBER, PASSWORD, signIn } from "./support/auth";
 import { resetDatabase } from "./support/db";
-import { seedJournal } from "./support/journal";
+import { assertDisposableDatabase, seedJournal } from "./support/journal";
 
 test.describe("Journal history", () => {
   test.beforeAll(async ({ playwright, baseURL }) => {
+    assertDisposableDatabase();
     await resetDatabase();
     await seedJournal();
     // `next dev` compiles a route on first use and reloads open pages while it does, which aborts navigations on a tight host.
@@ -60,7 +61,16 @@ test.describe("Journal history", () => {
     await expect(page).toHaveURL(/sel=\d+/);
     await expect(page.getByTestId("tasting-row").nth(2)).toHaveAttribute("aria-current", "true");
 
-    // No horizontal scroll at 864px.
+    // A filter with no matches says so, and the headline still describes the whole journal.
+    await page.goto("/journal?q=zzzzzz");
+    await expect(page.getByTestId("history-empty")).toHaveText("No tastings match.");
+    await expect(page.getByTestId("headline")).toContainText(/this week|so far/);
+
+    // No horizontal scroll at 375px (stacked) or 864px.
+    await page.setViewportSize({ width: 375, height: 800 });
+    await page.goto("/journal");
+    await expect(page.getByTestId("tasting-row").first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.setViewportSize({ width: 864, height: 900 });
     await page.goto("/journal");
     await expect(page.getByTestId("tasting-row").first()).toBeVisible();
