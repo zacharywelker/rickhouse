@@ -1,5 +1,5 @@
 import "server-only";
-import { and, count, desc, eq, gte, ilike, or, sql } from "drizzle-orm";
+import { and, asc, avg, count, desc, eq, gte, ilike, inArray, isNotNull, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "@/db";
 import { bottleImages, bottles, brands, categories, expressionReleases, expressions, tastingNotes } from "@/db/schema";
@@ -37,6 +37,61 @@ export type TastingRow = Pick<
   fillPct: number | null;
   dateOpened: string | null;
 };
+
+/** The shared tasting row projection and joins; callers must scope it to the owner. */
+function tastingSelect() {
+  return db
+    .select({
+      id: tastingNotes.id,
+      bottleId: tastingNotes.bottleId,
+      expressionId: expressions.id,
+      labelId: expressions.id,
+      brand: brands.name,
+      name: expressions.name,
+      category: categories.name,
+      categoryName: categories.name,
+      bottleIsOpen: bottles.isOpen,
+      fillPct: bottles.fillPct,
+      dateOpened: bottles.dateOpened,
+      isSingleBarrel: bottles.isSingleBarrel,
+      isSingleBarrelPick: bottles.isSingleBarrelPick,
+      pickName: bottles.pickName,
+      pickedBy: bottles.pickedBy,
+      barrelNumber: bottles.barrelNumber,
+      releaseName: expressionReleases.name,
+      bottleBatch: bottles.batch,
+      releaseYear: bottles.releaseYear,
+      source: tastingNotes.source,
+      tastedAt: tastingNotes.tastedAt,
+      tastedOn: tastingNotes.tastedOn,
+      rating: tastingNotes.rating,
+      tags: tastingNotes.tags,
+      nose: tastingNotes.nose,
+      palate: tastingNotes.palate,
+      finish: tastingNotes.finish,
+      overall: tastingNotes.overall,
+      // The bottle's own photo, then its release's, then its label's. A pour with no bottle uses the label's.
+      thumbPath: sql<string | null>`coalesce((
+        select coalesce(${bottleImages.thumbPath}, ${bottleImages.filePath}) from ${bottleImages}
+        where ${bottleImages.bottleId} = ${bottles.id}
+        order by ${bottleImages.isPrimary} desc, ${bottleImages.sortOrder}, ${bottleImages.id}
+        limit 1
+      ), ${expressionReleases.photoThumbPath}, ${expressionReleases.photoPath}, ${expressions.photoThumbPath}, ${expressions.photoPath})`,
+    })
+    .from(tastingNotes)
+    .innerJoin(expressions, eq(expressions.id, tastingNotes.expressionId))
+    .innerJoin(brands, eq(brands.id, expressions.brandId))
+    .innerJoin(categories, eq(categories.id, expressions.categoryId))
+    .leftJoin(bottles, eq(bottles.id, tastingNotes.bottleId))
+    .leftJoin(expressionReleases, eq(expressionReleases.id, bottles.releaseId));
+}
+
+function tastingRows(rows: Awaited<ReturnType<typeof tastingSelect>>): TastingRow[] {
+  return rows.map(({ isSingleBarrel, isSingleBarrelPick, pickName, pickedBy, barrelNumber, releaseName, bottleBatch, releaseYear, ...row }) => ({
+    ...row,
+    provenance: row.bottleId === null ? null : provenanceOf({ isSingleBarrel, isSingleBarrelPick, pickName, pickedBy, barrelNumber, releaseName, bottleBatch, releaseYear }),
+  }));
+}
 
 /**
  * The owner's filtered, sorted tasting history, with each label and (when it has one) its bottle. A
@@ -84,50 +139,7 @@ export async function queryTastings(
       ? [sql`${tastingNotes.rating} asc nulls last`, ...newest]
       : newest;
 
-  const rows = await db
-    .select({
-      id: tastingNotes.id,
-      bottleId: tastingNotes.bottleId,
-      expressionId: expressions.id,
-      labelId: expressions.id,
-      brand: brands.name,
-      name: expressions.name,
-      category: categories.name,
-      categoryName: categories.name,
-      bottleIsOpen: bottles.isOpen,
-      fillPct: bottles.fillPct,
-      dateOpened: bottles.dateOpened,
-      isSingleBarrel: bottles.isSingleBarrel,
-      isSingleBarrelPick: bottles.isSingleBarrelPick,
-      pickName: bottles.pickName,
-      pickedBy: bottles.pickedBy,
-      barrelNumber: bottles.barrelNumber,
-      releaseName: expressionReleases.name,
-      bottleBatch: bottles.batch,
-      releaseYear: bottles.releaseYear,
-      source: tastingNotes.source,
-      tastedAt: tastingNotes.tastedAt,
-      tastedOn: tastingNotes.tastedOn,
-      rating: tastingNotes.rating,
-      tags: tastingNotes.tags,
-      nose: tastingNotes.nose,
-      palate: tastingNotes.palate,
-      finish: tastingNotes.finish,
-      overall: tastingNotes.overall,
-      // The bottle's own photo, then its release's, then its label's. A pour with no bottle uses the label's.
-      thumbPath: sql<string | null>`coalesce((
-        select coalesce(${bottleImages.thumbPath}, ${bottleImages.filePath}) from ${bottleImages}
-        where ${bottleImages.bottleId} = ${bottles.id}
-        order by ${bottleImages.isPrimary} desc, ${bottleImages.sortOrder}, ${bottleImages.id}
-        limit 1
-      ), ${expressionReleases.photoThumbPath}, ${expressionReleases.photoPath}, ${expressions.photoThumbPath}, ${expressions.photoPath})`,
-    })
-    .from(tastingNotes)
-    .innerJoin(expressions, eq(expressions.id, tastingNotes.expressionId))
-    .innerJoin(brands, eq(brands.id, expressions.brandId))
-    .innerJoin(categories, eq(categories.id, expressions.categoryId))
-    .leftJoin(bottles, eq(bottles.id, tastingNotes.bottleId))
-    .leftJoin(expressionReleases, eq(expressionReleases.id, bottles.releaseId))
+  const rows = await tastingSelect()
     .where(where)
     .orderBy(...order)
     .limit(query.size)
@@ -135,10 +147,51 @@ export async function queryTastings(
 
   return {
     total, pageCount, page,
-    rows: rows.map(({ isSingleBarrel, isSingleBarrelPick, pickName, pickedBy, barrelNumber, releaseName, bottleBatch, releaseYear, ...row }) => ({
-      ...row,
-      provenance: row.bottleId === null ? null : provenanceOf({ isSingleBarrel, isSingleBarrelPick, pickName, pickedBy, barrelNumber, releaseName, bottleBatch, releaseYear }),
-    })),
+    rows: tastingRows(rows),
+  };
+}
+
+/** The owner's pours of a label, newest first, capped at 500. */
+export async function queryLabelTastings(ownerId: number, labelId: number): Promise<TastingRow[]> {
+  const rows = await tastingSelect()
+    .where(and(eq(tastingNotes.ownerId, ownerId), eq(tastingNotes.expressionId, labelId)))
+    .orderBy(desc(tastingNotes.tastedOn), desc(tastingNotes.id))
+    .limit(500);
+  return tastingRows(rows);
+}
+
+/** Up to four distinct requested pours, in request order, omitting other owners' pours. */
+export async function queryTastingsByIds(ownerId: number, ids: number[]): Promise<TastingRow[]> {
+  const selected = [...new Set(ids)].slice(0, 4);
+  if (selected.length === 0) return [];
+  const rows = await tastingSelect()
+    .where(and(eq(tastingNotes.ownerId, ownerId), inArray(tastingNotes.id, selected)));
+  const byId = new Map(tastingRows(rows).map((row) => [row.id, row]));
+  return selected.flatMap((id) => {
+    const row = byId.get(id);
+    return row ? [row] : [];
+  });
+}
+
+/** All pours since the inclusive date, with the category leading by rated average. */
+export async function queryWeekSummary(
+  ownerId: number,
+  sinceIso: string,
+): Promise<{ count: number; leader: { category: string; average: number } | null }> {
+  const where = and(eq(tastingNotes.ownerId, ownerId), gte(tastingNotes.tastedOn, sinceIso));
+  const [counted] = await db.select({ count: count() }).from(tastingNotes).where(where);
+  const average = avg(tastingNotes.rating);
+  const [leader] = await db.select({ category: categories.name, average })
+    .from(tastingNotes)
+    .innerJoin(expressions, eq(expressions.id, tastingNotes.expressionId))
+    .innerJoin(categories, eq(categories.id, expressions.categoryId))
+    .where(and(where, isNotNull(tastingNotes.rating)))
+    .groupBy(categories.name)
+    .orderBy(desc(average), desc(count()), asc(categories.name))
+    .limit(1);
+  return {
+    count: counted?.count ?? 0,
+    leader: leader ? { category: leader.category, average: Number(leader.average) } : null,
   };
 }
 

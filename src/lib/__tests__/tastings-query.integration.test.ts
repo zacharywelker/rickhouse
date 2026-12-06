@@ -144,3 +144,145 @@ describe.skipIf(!url)("queryTastings, against a real database", () => {
     expect(fallback.tastings.map((row: { id: number }) => row.id)).toEqual([unrated, low, high]);
   });
 });
+
+describe.skipIf(!url)("journal tasting queries, against a real database", () => {
+  let m: Db;
+  let fx: Fixtures;
+  let cats: Awaited<ReturnType<Fixtures["mkCategories"]>>;
+  let queries: typeof import("@/lib/tastings");
+
+  beforeAll(async () => {
+    m = await connect();
+    fx = fixtures(m);
+    cats = await fx.mkCategories();
+    queries = await import("@/lib/tastings");
+  });
+
+  afterAll(async () => {
+    if (m) {
+      await fx.cleanup();
+      await m.end();
+    }
+  });
+
+  async function pour(owner: number, label: number, date = "2026-12-01", rating: number | null = null) {
+    const [row] = await m.sql<{ id: number }>(
+      `INSERT INTO tasting_notes (owner_id, expression_id, tasted_on, rating) VALUES ($1, $2, $3, $4) RETURNING id`,
+      owner, label, date, rating,
+    );
+    return row!.id;
+  }
+
+  it("returns only the owner's label history, newest date then id, with the shared row shape", async () => {
+    const owner = await fx.mkUser();
+    const stranger = await fx.mkUser();
+    const label = await fx.mkLabel(owner, cats.whiskey, "History");
+    const other = await fx.mkLabel(owner, cats.rum, "Other label");
+    const foreign = await fx.mkLabel(stranger, cats.whiskey, "Foreign label");
+    const first = await pour(owner, label);
+    const second = await pour(owner, label, "2026-12-02");
+    const third = await pour(owner, label, "2026-12-02");
+    await pour(owner, other);
+    await pour(stranger, foreign);
+
+    const rows = await queries.queryLabelTastings(owner, label);
+    expect(rows.map((row) => row.id)).toEqual([third, second, first]);
+    const history = await queries.queryTastings(owner, { page: 1, size: 30 });
+    expect(rows).toEqual(history.rows.filter((row) => row.labelId === label));
+    expect(await queries.queryLabelTastings(stranger, label)).toEqual([]);
+    expect(await queries.queryLabelTastings(owner, foreign)).toEqual([]);
+  });
+
+  it("caps label history at the newest 500 pours", async () => {
+    const owner = await fx.mkUser();
+    const label = await fx.mkLabel(owner, cats.whiskey, "Long history");
+    const inserted = await m.sql<{ id: number }>(
+      `INSERT INTO tasting_notes (owner_id, expression_id, tasted_on) SELECT $1, $2, $3::date FROM generate_series(1, 501) RETURNING id`,
+      owner, label, "2026-12-01",
+    );
+    const rows = await queries.queryLabelTastings(owner, label);
+    expect(rows).toHaveLength(500);
+    expect(rows.map((row) => row.id)).toEqual(inserted.map((row) => row.id).sort((a, b) => b - a).slice(0, 500));
+  });
+
+  it("deduplicates compare ids before keeping four, preserving request order and row shape", async () => {
+    const owner = await fx.mkUser();
+    const label = await fx.mkLabel(owner, cats.whiskey, "Compare");
+    const ids = [];
+    for (let i = 0; i < 5; i++) ids.push(await pour(owner, label));
+    const requested = [ids[2]!, ids[0]!, ids[4]!, ids[1]!];
+    const rows = await queries.queryTastingsByIds(owner, [ids[2]!, ids[2]!, ids[0]!, ids[4]!, ids[1]!, ids[3]!]);
+    expect(rows.map((row) => row.id)).toEqual(requested);
+    const history = await queries.queryTastings(owner, { page: 1, size: 30 });
+    expect(rows).toEqual(requested.map((id) => history.rows.find((row) => row.id === id)));
+    expect(await queries.queryTastingsByIds(owner, [])).toEqual([]);
+  });
+
+  it("silently drops foreign and missing compare ids after taking the first four", async () => {
+    const owner = await fx.mkUser();
+    const stranger = await fx.mkUser();
+    const label = await fx.mkLabel(owner, cats.whiskey, "Own compare");
+    const foreignLabel = await fx.mkLabel(stranger, cats.whiskey, "Foreign compare");
+    const first = await pour(owner, label);
+    const second = await pour(owner, label);
+    const fifth = await pour(owner, label);
+    const foreign = await pour(stranger, foreignLabel);
+    expect((await queries.queryTastingsByIds(owner, [second, foreign, -1, first, fifth])).map((row) => row.id)).toEqual([second, first]);
+  });
+
+  it("counts all pours since the inclusive tasted_on date and leads by raw rated average", async () => {
+    const owner = await fx.mkUser();
+    const stranger = await fx.mkUser();
+    const bourbon = await fx.mkLabel(owner, cats.whiskey, "Weekly bourbon");
+    const rum = await fx.mkLabel(owner, cats.rum, "Weekly rum");
+    const foreign = await fx.mkLabel(stranger, cats.whiskey, "Foreign week");
+    await pour(owner, bourbon, "2026-12-01", 8);
+    await pour(owner, bourbon, "2026-12-02", 9);
+    await pour(owner, bourbon, "2026-12-03", 9);
+    await pour(owner, rum, "2026-12-02", 8.6);
+    await pour(owner, bourbon, "2026-12-02");
+    await pour(owner, rum, "2026-11-30", 10);
+    await pour(stranger, foreign, "2026-12-02", 10);
+    const name = (await m.sql<{ name: string }>(`SELECT name FROM categories WHERE id = $1`, cats.whiskey))[0]!.name;
+    const summary = await queries.queryWeekSummary(owner, "2026-12-01");
+    expect(summary.count).toBe(5);
+    expect(summary.leader?.category).toBe(name);
+    expect(summary.leader?.average).toBeCloseTo(26 / 3, 10);
+    expect(typeof summary.leader?.average).toBe("number");
+  });
+
+  it("breaks equal averages by rated pour count, excluding unrated pours", async () => {
+    const owner = await fx.mkUser();
+    const bourbon = await fx.mkLabel(owner, cats.whiskey, "Tie bourbon");
+    const rum = await fx.mkLabel(owner, cats.rum, "Tie rum");
+    await pour(owner, bourbon, "2026-12-01", 8.5);
+    await pour(owner, bourbon);
+    await pour(owner, bourbon);
+    await pour(owner, rum, "2026-12-01", 8);
+    await pour(owner, rum, "2026-12-02", 9);
+    const name = (await m.sql<{ name: string }>(`SELECT name FROM categories WHERE id = $1`, cats.rum))[0]!.name;
+    expect(await queries.queryWeekSummary(owner, "2026-12-01")).toEqual({ count: 5, leader: { category: name, average: 8.5 } });
+  });
+
+  it("breaks equal averages and rated counts alphabetically", async () => {
+    const owner = await fx.mkUser();
+    const rum = await fx.mkLabel(owner, cats.rum, "Alphabetical rum");
+    const bourbon = await fx.mkLabel(owner, cats.whiskey, "Alphabetical bourbon");
+    await pour(owner, rum, "2026-12-01", 8.5);
+    await pour(owner, bourbon, "2026-12-01", 8.5);
+    const name = (await m.sql<{ name: string }>(`SELECT name FROM categories WHERE id = $1`, cats.whiskey))[0]!.name;
+    expect(await queries.queryWeekSummary(owner, "2026-12-01")).toEqual({ count: 2, leader: { category: name, average: 8.5 } });
+  });
+
+  it("returns no leader for an unrated or empty week, including a rating of zero when present", async () => {
+    const owner = await fx.mkUser();
+    const label = await fx.mkLabel(owner, cats.whiskey, "Unrated week");
+    await pour(owner, label);
+    await pour(owner, label, "2026-11-30", 10);
+    expect(await queries.queryWeekSummary(owner, "2026-12-01")).toEqual({ count: 1, leader: null });
+    expect(await queries.queryWeekSummary(owner, "2026-12-02")).toEqual({ count: 0, leader: null });
+    await pour(owner, label, "2026-12-02", 0);
+    const name = (await m.sql<{ name: string }>(`SELECT name FROM categories WHERE id = $1`, cats.whiskey))[0]!.name;
+    expect(await queries.queryWeekSummary(owner, "2026-12-02")).toEqual({ count: 1, leader: { category: name, average: 0 } });
+  });
+});
