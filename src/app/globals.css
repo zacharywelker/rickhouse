@@ -18,7 +18,7 @@
  */
 @theme {
   /* Typography — DESIGN-TOKENS.md §9, §10, §13, §14 */
-  --font-sans: var(--font-inter), var(--font-inter-ext), "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-sans: var(--font-inter-ext), var(--font-inter), "Helvetica Neue", Helvetica, Arial, sans-serif;
   /* The one serif: Source Serif 4 SemiBold. Georgia only covers characters the subset lacks. */
   --font-display: var(--font-serif-face), Georgia, "Times New Roman", serif;
 

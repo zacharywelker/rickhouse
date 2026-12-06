@@ -24,6 +24,9 @@ const interExt = localFont({
   variable: "--font-inter-ext",
   display: "swap",
   preload: false,
+  // No generated fallback: it has no unicode-range, so it would catch every character
+  // and starve the main Inter face. The stack is ext first, then Inter and its fallback.
+  adjustFontFallback: false,
   declarations: [
     {
       prop: "unicode-range",
@@ -39,6 +42,7 @@ const interExt = localFont({
 const serif = localFont({
   src: [{ path: "../fonts/inter/SourceSerif4-SemiBold.woff2", weight: "600", style: "normal" }],
   variable: "--font-serif-face",
+  adjustFontFallback: "Times New Roman",
   display: "swap",
 });
 
