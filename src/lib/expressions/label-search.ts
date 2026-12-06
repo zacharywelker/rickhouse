@@ -21,6 +21,8 @@ export type LabelDoc = {
   name: string;
   categoryId: number;
   category: string;
+  /** Stored category bucket; root display names do not reliably identify it. */
+  fieldGroup: string;
   /** The category and its ancestors, nearest first: Bourbon, American Whiskey, Whiskey. */
   categoryPath: Array<{ id: number; name: string }>;
   /** Older names the label has gone by, so it is found under any of them. */
