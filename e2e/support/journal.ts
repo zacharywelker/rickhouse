@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import type { Page } from "@playwright/test";
 import postgres from "postgres";
 import sharp from "sharp";
 import { buildTile } from "../../src/lib/cutout-tile";
@@ -300,3 +301,9 @@ export async function seedJournalPolish(): Promise<PolishSeed> {
     return { highWest: { label: campfire, bottle: campfireBottle, pour: campfirePour, flavors: tags.length }, willett: { label: willett, bottle: willettBottle, pour: willettPour }, weller: { label: weller, pour: wellerPour } };
   });
 }
+
+/** The writing area's heading in new-pour mode changes with the viewer's time of day; either apostrophe. */
+export const POUR_TITLE = /^(This morning|Today|This evening|Tonight)['’]s pour$/;
+
+/** The writing area's panel, whichever mode it is in: a pour by the time of day, or "Editing {name}". The one place the specs name it. */
+export const composerPanel = (page: Page) => page.getByRole("region", { name: /^((This morning|Today|This evening|Tonight)['’]s pour|Editing .*)$/ });

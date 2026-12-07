@@ -73,7 +73,7 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
         <CompareView rows={compared} url={url} />
       ) : history.total === 0 ? (
         <p data-testid="history-empty" className="px-2 py-[26px] text-center text-muted-foreground">
-          {accountTotal === 0 ? <>No tastings yet. Write your first one in Tonight&rsquo;s pour above.</> : <>No tastings match. <Link href={journalHref({ size: url.size, sort: url.sort }) as Route} className="underline">Clear filters</Link></>}
+          {accountTotal === 0 ? <>No tastings yet. Write your first one above.</> : <>No tastings match. <Link href={journalHref({ size: url.size, sort: url.sort }) as Route} className="underline">Clear filters</Link></>}
         </p>
       ) : (
         <>

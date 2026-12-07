@@ -72,6 +72,7 @@ the writing area is its own **panel** (see §3.1), not a bare top part of the pa
 which the add-bottle forms use). Design width about 900px. Mockup: `assets/journal-interactive-final.html`.
 
 ### 3.1 Writing area ("Tonight's pour")
+- **Time-of-day title** (owner, 2026-12-07): the heading is by the viewer's local time: 05:00-10:59 "This morning's pour", 11:00-16:59 "Today's pour", 17:00-20:59 "This evening's pour", 21:00-04:59 "Tonight's pour" (`pourTitle`, `src/lib/journal/pour-title.ts`). The server and first render show "Today's pour"; the real title follows after mount. The region's name is the heading.
 - **A panel of its own** (owner, 2026-12-04: it must not read as just the top of the page, and the history's search box must not seem to belong to it): a darker paper tint (`rgba(14,33,61,.055)` over the page, not white: the owner disliked a white card), a hairline edge and an 8px radius, with its heading and pinned Save inside. Below it the history has **its own section heading, "History"** (serif, 2px rule, with the tasting count), and the search and page-size controls sit under that heading. Roughly 40px between the two. Alternative shown and not chosen yet: a 2px ink frame with no tint. The inline edit keeps its own 2px frame, so only one thing looks "being edited" at a time.
 - Always open. Leads with **one search field** for the bottle or label (a combobox, `src/components/ui/command.tsx`,
   per `DESIGN.md` §12.3 web). There is **no list of suggested or open bottles**: the owner rejected it (2026-12-04)

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { PASSWORD, signIn } from "./support/auth";
 import { resetDatabase } from "./support/db";
-import { assertDisposableDatabase, journalSql, seedJournal } from "./support/journal";
+import { POUR_TITLE, composerPanel, assertDisposableDatabase, journalSql, seedJournal } from "./support/journal";
 
 // One browser page signed in once for every check: each sign-in and page load is costly on the shared host.
 // The checks build on each other's database changes, so the order matters: the open Standard bottle of "Review Focus 1" is left
@@ -27,7 +27,7 @@ test.describe("Journal save, fill dial and opened tape", () => {
 
   test.afterAll(async () => { await page.context().close(); });
 
-  const panel = () => page.getByRole("region", { name: "Tonight's pour" });
+  const panel = () => composerPanel(page);
   const search = () => panel().getByRole("combobox", { name: "Search labels" });
   const save = () => panel().getByRole("button", { name: /Save pour|Saving/ });
   const dial = () => panel().getByRole("slider", { name: /Fill level/ });
@@ -68,7 +68,7 @@ test.describe("Journal save, fill dial and opened tape", () => {
     await expect(first.getByTestId("row-label")).toHaveText("Copper Lantern Review Focus 1");
     // The composer is blank again, and a dial nobody touched wrote nothing to the bottle.
     await expect(search()).toBeVisible();
-    await expect(panel().getByRole("heading", { name: "Tonight’s pour" })).toBeVisible();
+    await expect(panel().getByRole("heading", { name: POUR_TITLE })).toBeVisible();
     await expect(save()).toBeDisabled();
     expect(await bottle("Review Focus 1", 0)).toEqual(standard);
   });

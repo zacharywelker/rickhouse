@@ -23,6 +23,7 @@ import { useRegisterComposer, type EditTarget, type PourTarget } from "./journal
 import { LabelSearch, Swatch } from "./label-search";
 import { NotesRow, ROW, ROW_LABEL } from "./notes-row";
 import { OpenedTape } from "./opened-tape";
+import { PourTitle } from "./pour-title";
 import { RatingMeter } from "./rating-meter";
 
 export type { ComposerState } from "./composer-state";
@@ -43,7 +44,7 @@ type Pending = { kind: "edit"; target: EditTarget } | { kind: "pour"; target: Po
 const smooth = (): ScrollBehavior => (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
 
 /**
- * Tonight's pour: the writing area. Save writes the tasting and, when the dial or the tape was used, the bottle (`savePourAction`).
+ * The writing area ("This morning’s pour" and so on, by the time of day). Save writes the tasting and, when the dial or the tape was used, the bottle (`savePourAction`).
  * The same panel edits a tasting (`state.editId` set, "Editing {label}"): the label is locked, the bottle can change, and Delete asks first.
  * "Pour another" and "Edit tasting" from the pane ask before replacing a draft or an edit with changes.
  */
@@ -104,7 +105,7 @@ export function Composer() {
     else if (next.bottles.length === 1) chooseBottle(next.bottles[0]!);
   }
   const changeLabel = () => { setLabel(null); setReturned(true); set({ ...BOTTLE_RESET, labelId: null, labelName: "", wheel: null }); };
-  /** Back to an empty "Tonight's pour": no label, no edit, no prompt. */
+  /** Back to an empty writing area: no label, no edit, no prompt. */
   const clear = () => {
     setState(blankComposer());
     setLabel(null);
@@ -272,7 +273,7 @@ export function Composer() {
   const asking = pending
     ? editing
       ? { text: "You have unsaved changes to the tasting you are editing.", keep: "Keep editing", go: pending.kind === "edit" ? "Discard and edit this one" : "Discard and pour another" }
-      : { text: "Tonight's pour has an unsaved draft.", keep: "Keep my draft", go: pending.kind === "edit" ? "Discard it and edit" : "Discard it and pour another" }
+      : { text: "Your pour has an unsaved draft.", keep: "Keep my draft", go: pending.kind === "edit" ? "Discard it and edit" : "Discard it and pour another" }
     : null;
   /** Escape on one of the bars means its safe choice (the mock's alertdialogs have none; this is the owner's rule). */
   const escapeTo = (done: () => void) => (event: KeyboardEvent<HTMLDivElement>) => {
@@ -280,9 +281,9 @@ export function Composer() {
   };
 
   return (
-    <section ref={root} aria-label={editing ? `Editing ${state.labelName}` : "Tonight's pour"} className={cn(PANEL, "scroll-mt-4")}>
+    <section ref={root} aria-labelledby="composer-heading" className={cn(PANEL, "scroll-mt-4")}>
       <div className="flex flex-wrap items-center gap-y-1 border-b-2 border-foreground pb-1.5">
-        <h2 className="font-display text-xl font-semibold">{editing ? `Editing ${state.labelName}` : "Tonight’s pour"}</h2>
+        <h2 id="composer-heading" className="font-display text-xl font-semibold">{editing ? `Editing ${state.labelName}` : <PourTitle />}</h2>
         {editing ? (
           <>
             <span data-testid="edit-date" className="mr-auto ml-3 text-xs text-muted-foreground">{current.date ? shortDate(current.date) : ""}</span>

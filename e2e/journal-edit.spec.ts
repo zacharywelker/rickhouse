@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { PASSWORD, signIn } from "./support/auth";
 import { resetDatabase } from "./support/db";
-import { assertDisposableDatabase, journalSql, seedJournal } from "./support/journal";
+import { POUR_TITLE, composerPanel, assertDisposableDatabase, journalSql, seedJournal } from "./support/journal";
 
 // One browser page signed in once for every check. The checks build on each other's database changes, so the order matters:
 // the open Standard bottle of "Review Focus 1" is sold in the second to last test, which then looks at a tasting of a bottle that is no longer owned.
@@ -34,7 +34,7 @@ test.describe("Journal edit, delete and the unsaved-draft prompt", () => {
 
   test.afterAll(async () => { await page.context().close(); });
 
-  const panel = () => page.getByRole("region", { name: /Tonight.s pour|Editing / });
+  const panel = () => composerPanel(page);
   const pane = () => page.getByTestId("pane");
   const heading = () => panel().getByRole("heading", { level: 2 });
   const note = (name: string) => panel().getByRole("textbox", { name });
@@ -54,7 +54,7 @@ test.describe("Journal edit, delete and the unsaved-draft prompt", () => {
     await editButton().click();
     await expect(heading()).toHaveText(/^Editing /);
   }
-  /** A draft in Tonight's pour: Review Focus 2 (one bottle, chosen for you) with a nose. */
+  /** A draft in the writing area: Review Focus 2 (one bottle, chosen for you) with a nose. */
   async function draft(text = "Draft nose") {
     await panel().getByRole("combobox", { name: "Search labels" }).fill("review");
     await panel().getByRole("option", { name: /Review Focus 2/ }).click();
@@ -108,7 +108,7 @@ test.describe("Journal edit, delete and the unsaved-draft prompt", () => {
     await expect(panel().getByRole("combobox", { name: "Search labels" })).toHaveCount(0);
   });
 
-  test("Save changes updates the row in place, writes the note, and resets to Tonight's pour with the tasting still selected", async () => {
+  test("Save changes updates the row in place, writes the note, and resets to a new pour with the tasting still selected", async () => {
     const before = await count();
     await edit(ids[0]!);
     await note("Overall").fill("Edited overall");
@@ -116,7 +116,7 @@ test.describe("Journal edit, delete and the unsaved-draft prompt", () => {
     await save().click();
 
     await expect(status()).toContainText("Saved");
-    await expect(heading()).toHaveText("Tonight’s pour");
+    await expect(heading()).toHaveText(POUR_TITLE);
     await expect(panel().getByRole("combobox", { name: "Search labels" })).toBeVisible();
     await expect(pane().getByTestId("pane-selected")).toContainText("Edited overall");
     await expect(pane().getByTestId("pane-selected")).toContainText("Edited nose");
@@ -165,7 +165,7 @@ test.describe("Journal edit, delete and the unsaved-draft prompt", () => {
     await edit(ids[12]!);
     await note("Overall").fill("Should not be saved");
     await panel().getByRole("button", { name: "Cancel" }).click();
-    await expect(heading()).toHaveText("Tonight’s pour");
+    await expect(heading()).toHaveText(POUR_TITLE);
     await expect(panel().getByRole("combobox", { name: "Search labels" })).toBeVisible();
     await expect(save()).toBeDisabled();
     await expect(pane().getByTestId("pane-selected")).not.toContainText("Should not be saved");
@@ -191,7 +191,7 @@ test.describe("Journal edit, delete and the unsaved-draft prompt", () => {
 
     await panel().getByRole("button", { name: "Delete tasting" }).click();
     await prompt().getByRole("button", { name: "Delete", exact: true }).click();
-    await expect(heading()).toHaveText("Tonight’s pour");
+    await expect(heading()).toHaveText(POUR_TITLE);
     await expect(page.getByText(`${before - 1} tastings`)).toBeVisible();
     expect(await count()).toBe(before - 1);
     expect(await tasting(ids[12]!)).toBeUndefined();
@@ -212,7 +212,7 @@ test.describe("Journal edit, delete and the unsaved-draft prompt", () => {
     await panel().getByRole("button", { name: "Delete tasting" }).click();
     await prompt().getByRole("button", { name: "Delete", exact: true }).click();
 
-    await expect(heading()).toHaveText("Tonight’s pour");
+    await expect(heading()).toHaveText(POUR_TITLE);
     await expect(page.getByText("10 tastings", { exact: true })).toBeVisible();
     await expect(page.getByTestId("history-empty")).toHaveCount(0);
     await expect(page.getByTestId("tasting-row")).toHaveCount(10);
@@ -221,15 +221,15 @@ test.describe("Journal edit, delete and the unsaved-draft prompt", () => {
     await expect(page.getByTestId("tasting-row").first()).toHaveAttribute("aria-current", "true");
   });
 
-  test("a draft in Tonight's pour is not overwritten by Edit tasting: Keep my draft drops the edit, Discard it and edit starts it", async () => {
+  test("a draft in the writing area is not overwritten by Edit tasting: Keep my draft drops the edit, Discard it and edit starts it", async () => {
     await open(ids[15]!);
     await draft();
     await editButton().click();
-    await expect(prompt()).toContainText("Tonight's pour has an unsaved draft.");
+    await expect(prompt()).toContainText("Your pour has an unsaved draft.");
     await expect(prompt().getByRole("button", { name: "Keep my draft" })).toBeFocused();
     await prompt().getByRole("button", { name: "Keep my draft" }).click();
     await expect(prompt()).toHaveCount(0);
-    await expect(heading()).toHaveText("Tonight’s pour");
+    await expect(heading()).toHaveText(POUR_TITLE);
     await expect(note("Nose")).toHaveValue("Draft nose");
 
     // Escape means Keep my draft too.
@@ -251,7 +251,7 @@ test.describe("Journal edit, delete and the unsaved-draft prompt", () => {
     await open(ids[15]!);
     await draft();
     await pane().getByRole("button", { name: "Pour another" }).click();
-    await expect(prompt()).toContainText("Tonight's pour has an unsaved draft.");
+    await expect(prompt()).toContainText("Your pour has an unsaved draft.");
     await prompt().getByRole("button", { name: "Keep my draft" }).click();
     await expect(note("Nose")).toHaveValue("Draft nose");
     await expect(panel().getByRole("button", { name: /Review Focus 2/ })).toBeVisible();
@@ -259,7 +259,7 @@ test.describe("Journal edit, delete and the unsaved-draft prompt", () => {
     await pane().getByRole("button", { name: "Pour another" }).click();
     await prompt().getByRole("button", { name: "Discard it and pour another" }).click();
     await expect(panel().getByRole("button", { name: /Review Focus 1/ })).toBeVisible();
-    await expect(heading()).toHaveText("Tonight’s pour");
+    await expect(heading()).toHaveText(POUR_TITLE);
     await expect(panel().getByRole("textbox", { name: "Nose" })).toHaveCount(0);
     await expect(prompt()).toHaveCount(0);
   });
@@ -317,7 +317,7 @@ test.describe("Journal edit, delete and the unsaved-draft prompt", () => {
     await expect(panel().getByRole("alert")).toContainText("Your pour was saved, but the bottle could not be updated");
 
     await editButton().click();
-    await expect(prompt()).toContainText("Tonight's pour has an unsaved draft.");
+    await expect(prompt()).toContainText("Your pour has an unsaved draft.");
     await prompt().getByRole("button", { name: "Keep my draft" }).click();
     await expect(note("Overall")).toHaveValue("Half saved");
   });
@@ -344,7 +344,7 @@ test.describe("Journal edit, delete and the unsaved-draft prompt", () => {
     await expect(status()).toContainText("Some flavors from this tasting are not on this label's flavor list and were left out.");
     await expect(panel().getByRole("button", { name: /Remove/ })).toHaveCount(0);
     await save().click();
-    await expect(heading()).toHaveText("Tonight’s pour");
+    await expect(heading()).toHaveText(POUR_TITLE);
     await expect(page.getByTestId("pane-selected")).toBeVisible();
     expect((await journalSql((sql) => sql<{ tags: string[] }[]>`SELECT tags FROM tasting_notes WHERE id = ${id}`))[0]!.tags).toEqual([]);
   });
@@ -367,7 +367,7 @@ test.describe("Journal edit, delete and the unsaved-draft prompt", () => {
     await expect(status()).toContainText("Finishing the save…");
     await expect(status()).toContainText("Saved");
     await page.unroute("**/journal**");
-    await expect(heading()).toHaveText("Tonight’s pour");
+    await expect(heading()).toHaveText(POUR_TITLE);
     await expect(prompt()).toHaveCount(0);
     await expect(panel().getByRole("combobox", { name: "Search labels" })).toBeVisible();
   });
@@ -409,7 +409,7 @@ test.describe("Journal edit, delete and the unsaved-draft prompt", () => {
     await pane().getByRole("button", { name: "Pour another" }).click();
     await expect(note("Overall")).toBeDisabled();
     await expect(heading()).toHaveText("Editing Copper Lantern Review Focus 1");
-    await expect(heading()).toHaveText("Tonight’s pour");
+    await expect(heading()).toHaveText(POUR_TITLE);
     await expect(panel().getByRole("button", { name: /Review Focus 1/ })).toBeVisible();
     await page.unroute("**/journal**");
   });

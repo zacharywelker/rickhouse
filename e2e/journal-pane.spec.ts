@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { PASSWORD } from "./support/auth";
 import { resetDatabase } from "./support/db";
-import { assertDisposableDatabase, seedJournal, seedJournalPane, type PaneSeed } from "./support/journal";
+import { composerPanel, assertDisposableDatabase, seedJournal, seedJournalPane, type PaneSeed } from "./support/journal";
 
 // One browser page signed in once for every check: each sign-in and page load is costly on the shared host.
 test.describe.configure({ mode: "serial" });
@@ -190,7 +190,7 @@ test.describe("Journal detail pane", () => {
     await open(seed.weller.ids[3]!); // a Binny's pick pour
     await pane().scrollIntoViewIfNeeded();
     await pane().getByRole("button", { name: "Pour another" }).click();
-    const panel = page.getByRole("region", { name: "Tonight's pour" });
+    const panel = composerPanel(page);
     await expect(panel.getByRole("button", { name: /Pane Weller/ })).toBeVisible();
     await expect(panel.getByTestId("bottle-chip")).toContainText("Binny's pick");
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(5);
@@ -203,7 +203,7 @@ test.describe("Journal detail pane", () => {
     await expect(panel.getByTestId("bottle-chip")).toContainText("Elsewhere");
     // Editing starts in the writing area (journal-edit.spec.ts covers it); the pour just loaded is a draft, so it asks first.
     await pane().getByRole("button", { name: "Edit tasting" }).click();
-    await expect(panel.getByRole("alertdialog")).toContainText("Tonight's pour has an unsaved draft.");
+    await expect(panel.getByRole("alertdialog")).toContainText("Your pour has an unsaved draft.");
     await panel.getByRole("button", { name: "Discard it and edit" }).click();
     await expect(page.getByRole("heading", { level: 2, name: "Editing Pane Works Pane Weller" })).toBeVisible();
     await expect(pane().getByTestId("pane-selected")).toBeVisible();

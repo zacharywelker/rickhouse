@@ -100,6 +100,6 @@ test.describe("Journal history", () => {
     await page.goto("/journal");
     await expect(page.getByRole("heading", { level: 1, name: "Journal" })).toBeVisible();
     await expect(page.getByTestId("tasting-row")).toHaveCount(0);
-    await expect(page.getByTestId("history-empty")).toContainText(/Tonight.s pour/);
+    await expect(page.getByTestId("history-empty")).toContainText("Write your first one above.");
   });
 });

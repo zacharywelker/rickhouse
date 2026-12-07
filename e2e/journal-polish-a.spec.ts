@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { PASSWORD } from "./support/auth";
 import { resetDatabase } from "./support/db";
-import { assertDisposableDatabase, seedJournal, seedJournalPolish, type PolishSeed } from "./support/journal";
+import { composerPanel, assertDisposableDatabase, seedJournal, seedJournalPolish, type PolishSeed } from "./support/journal";
 
 // Journal polish, group A: bottle photos, "Brand Label name" names, flavor chips on two lines at most, and the page width.
 test.describe.configure({ mode: "serial" });
@@ -147,7 +147,7 @@ test.describe("Journal polish A", () => {
     await expect(img).toBeVisible();
     await expect.poll(() => imageLoaded(img)).toBe(true);
     expect(await img.getAttribute("src")).toContain("/tiles/");
-    await shot("composer-photo", page.locator("section[aria-label=\"Tonight's pour\"]"));
+    await shot("composer-photo", composerPanel(page));
   });
 
   test("a label with a plain (non-cutout) photo shows it whole, contained, never cropped", async () => {
