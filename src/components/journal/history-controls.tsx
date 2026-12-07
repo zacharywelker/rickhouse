@@ -13,30 +13,50 @@ const filterSelect = `${selectBox} ml-1 rounded-md px-1.5 py-0.5`;
 export function HistoryControls({ url, categories }: { url: JournalUrl; categories: string[] }) {
   const router = useRouter();
   const [text, setText] = useState(url.q);
+  const textRef = useRef(url.q);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const sent = useRef(url.q);
+  const latest = useRef(url);
+  // q values this component navigated to that the URL has not echoed back yet, oldest first.
+  const sent = useRef<string[]>([]);
+  const shownQ = useRef(url.q);
 
-  // Back, forward and Clear filters change the URL's q: show it, unless it is the echo of what typing just sent.
   useEffect(() => {
-    if (url.q === sent.current) return;
-    sent.current = url.q;
+    latest.current = url;
+    if (url.q === shownQ.current) return;
+    shownQ.current = url.q;
+    const at = sent.current.indexOf(url.q);
+    if (at >= 0) {
+      // Our own navigation (or an older one) arriving: never let it overwrite newer typing.
+      sent.current = sent.current.slice(at + 1);
+      return;
+    }
+    // Back, forward or an outside link changed q: show it.
+    sent.current = [];
     if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    textRef.current = url.q;
     setText(url.q);
-  }, [url.q]);
+  }, [url]);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
-  const hrefWith = (change: Partial<JournalUrl>) => journalHref({ ...url, sel: null, page: 1, ...change }) as Route;
-  const push = (change: Partial<JournalUrl>) => router.push(hrefWith(change));
+  /** One navigation built from the latest URL and the pending text, so a typed value and a select change never undo each other. */
+  function go(mode: "push" | "replace", change: Partial<JournalUrl> = {}) {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    const q = change.q ?? textRef.current.trim().slice(0, 100);
+    const next = { ...latest.current, sel: null, page: 1, ...change, q };
+    if (sent.current.length > 0 || q !== latest.current.q) sent.current.push(q);
+    latest.current = next;
+    router[mode](journalHref(next) as Route);
+  }
+  const push = (change: Partial<JournalUrl>) => go("push", change);
 
   function type(value: string) {
     const q = value.slice(0, 100);
     setText(q);
+    textRef.current = q;
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      const next = q.trim();
-      sent.current = next;
-      router.replace(hrefWith({ q: next }));
-    }, 250);
+    timer.current = setTimeout(() => go("replace"), 250);
   }
 
   const flavorLabel = url.flavor.replace(/-/g, " ");
@@ -93,7 +113,7 @@ export function HistoryControls({ url, categories }: { url: JournalUrl; categori
           </button>
         ) : null}
         {filtered ? (
-          <button type="button" onClick={() => { if (timer.current) clearTimeout(timer.current); push({ q: "", category: "", minRating: 0, flavor: "" }); }} className="text-[13px] text-muted-foreground underline">Clear filters</button>
+          <button type="button" onClick={() => { setText(""); textRef.current = ""; push({ q: "", category: "", minRating: 0, flavor: "" }); }} className="text-[13px] text-muted-foreground underline">Clear filters</button>
         ) : null}
       </div>
     </div>

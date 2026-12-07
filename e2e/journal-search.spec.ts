@@ -52,14 +52,20 @@ test.describe("Journal search, sort and filters", () => {
     await search(page).fill("quince");
     await expect(rows(page)).toHaveCount(1);
 
-    // %, _ and a quote are literal text, not wildcards; a 150-character string does not error.
+    // %, _ and a quote are literal text, not wildcards. Each one first meets a query that must match nothing, so a stale list cannot pass,
+    // then must land on the one tasting whose overall note is "100% pure_proof it's".
     for (const q of ["%", "_", "'"]) {
+      await search(page).fill(`${q}z`);
+      await expect(page.getByTestId("history-empty")).toContainText("No tastings match.");
       await search(page).fill(q);
       await expect(page).toHaveURL(new RegExp(`[?&]${new URLSearchParams({ q }).toString()}(&|$)`));
       await expect(rows(page)).toHaveCount(1);
-      await expect(page.getByTestId("pane")).toContainText("Review Island");
+      await expect(page.getByTestId("pane")).toContainText("pure_proof");
     }
-    await search(page).fill("z".repeat(150));
+
+    // A 150-character query in the URL reaches the server: no error, no match, and the box shows the 100 characters the page keeps.
+    const long = await page.goto("/journal?q=" + "z".repeat(150));
+    expect(long?.status()).toBe(200);
     await expect(page.getByTestId("history-empty")).toContainText("No tastings match.");
     await expect(search(page)).toHaveValue("z".repeat(100));
 
@@ -165,6 +171,46 @@ test.describe("Journal search, sort and filters", () => {
     await expect(page).not.toHaveURL(/flavor=|q=/);
     await expect(count(page, 35)).toBeVisible();
     await expect(controls(page).getByRole("button", { name: /Remove filter/ })).toHaveCount(0);
+  });
+
+  test("an older navigation arriving late does not revert newer typing", async ({ page }) => {
+    await signIn(page);
+    await page.goto("/journal");
+    // The navigation for q=a is slow and q=ab slower: q=a commits after "ab" was typed and sent, and must not put "a" back in the box.
+    await page.route(/[?&]q=a(&|$)/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await route.continue();
+    });
+    await page.route(/[?&]q=ab(&|$)/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1800));
+      await route.continue();
+    });
+    await search(page).pressSequentially("a");
+    await page.waitForTimeout(400);
+    await search(page).pressSequentially("b");
+    await expect(search(page)).toHaveValue("ab");
+    await page.waitForTimeout(400);
+    await expect(search(page)).toHaveValue("ab");
+    await expect(page).toHaveURL(/[?&]q=ab(&|$)/);
+    await page.waitForTimeout(500);
+    await expect(search(page)).toHaveValue("ab");
+  });
+
+  test("a select changed right after typing keeps the typed text, and typing keeps the select", async ({ page }) => {
+    await signIn(page);
+    await page.goto("/journal");
+    await search(page).fill("zebra");
+    await controls(page).getByLabel("Sort").selectOption("high");
+    await expect(page).toHaveURL(/sort=high/);
+    await expect(page).toHaveURL(/[?&]q=zebra(&|$)/);
+    await expect(search(page)).toHaveValue("zebra");
+    await expect(rows(page)).toHaveCount(1);
+    // The other way round: a select, then typing, then both survive.
+    await controls(page).getByLabel("Rating").selectOption("7");
+    await search(page).fill("quince");
+    await expect(page).toHaveURL(/[?&]q=quince(&|$)/);
+    await expect(page).toHaveURL(/sort=high/);
+    await expect(page).toHaveURL(/minRating=7/);
   });
 
   test("repeated parameters use the first value and do not crash", async ({ page }) => {
