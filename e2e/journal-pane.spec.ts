@@ -186,14 +186,15 @@ test.describe("Journal detail pane", () => {
     await expect(pane().getByTestId("pane-provenance")).toContainText("Bar · Corner bar");
   });
 
-  test("Pour another loads the label and bottle into an empty writing area and scrolls to the top", async () => {
+  test("Pour another loads the label and bottle into an empty writing area and brings it into view", async () => {
     await open(seed.weller.ids[3]!); // a Binny's pick pour
     await pane().scrollIntoViewIfNeeded();
     await pane().getByRole("button", { name: "Pour another" }).click();
     const panel = composerPanel(page);
     await expect(panel.getByRole("button", { name: /Pane Weller/ })).toBeVisible();
     await expect(panel.getByTestId("bottle-chip")).toContainText("Binny's pick");
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(5);
+    // Group B item 5: the page goes only as far as showing the whole writing area, not to the very top.
+    await expect.poll(() => panel.evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= -1 && r.bottom <= window.innerHeight + 1; })).toBe(true);
 
     // A pour with no bottle loads Elsewhere.
     await pane().getByRole("button", { name: "Pour another" }).waitFor();
