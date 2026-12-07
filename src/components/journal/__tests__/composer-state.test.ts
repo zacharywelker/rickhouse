@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blankComposer, bottleChanges, bottleFields, editKey, hasDraft, markSealedFields, moveDial, origOf, toSave, type ComposerState } from "../composer-state";
+import { blankComposer, bottleChanges, bottleFields, editKey, hasDraft, hasEntered, markSealedFields, moveDial, origOf, toSave, type ComposerState } from "../composer-state";
 
 const sealed = origOf({ id: 1, variant: "Standard", fillPct: 100, isOpen: false, dateOpened: null });
 const open = origOf({ id: 2, variant: "Standard", fillPct: 60, isOpen: true, dateOpened: "2026-11-01" });
@@ -79,6 +79,18 @@ describe("hasDraft", () => {
       expect(hasDraft({ ...blank, ...patch }), JSON.stringify(patch)).toBe(true);
     }
     expect(hasDraft({ ...blank, place: "  " })).toBe(false);
+  });
+});
+
+describe("hasEntered", () => {
+  it("ignores choosing the label and bottle, and counts anything written, rated or touched", () => {
+    const blank = blankComposer("2026-12-06");
+    expect(hasEntered(blank)).toBe(false);
+    expect(hasEntered({ ...blank, labelId: 3, chosen: true, bottleId: 2, labelName: "X" })).toBe(false);
+    expect(hasEntered({ ...blank, place: "  ", nose: " \n", overall: "  " })).toBe(false);
+    for (const patch of [{ rating: 0 }, { tags: ["a/b"] }, { nose: "x" }, { place: "Dave's" }, { fillTouched: true }, { openedTouched: true }, { savedId: 5 }] satisfies Partial<ComposerState>[]) {
+      expect(hasEntered({ ...blank, labelId: 3, ...patch }), JSON.stringify(patch)).toBe(true);
+    }
   });
 });
 

@@ -169,6 +169,121 @@ test.describe("Journal polish B", () => {
     }
   });
 
+  // ---- item 7: the wheel is one disc cut into slices that touch ---------------------------------------------------------------------
+
+  async function openWheel(where: Page = page) {
+    const area = composerPanel(where);
+    await area.getByRole("combobox", { name: "Search labels" }).fill("review");
+    await area.getByRole("option", { name: /Review Focus 2/ }).click();
+    await area.getByRole("button", { name: "Open the flavor wheel" }).first().click();
+    const dialog = where.getByRole("dialog");
+    await expect(dialog.getByTestId("wheel-slice")).toHaveCount(16);
+    await dialog.locator('[data-testid="wheel-slice"][data-i="11"]').click(); // Sweet
+    return dialog;
+  }
+
+  test("the wheel's slices touch: no angular gap, none shrunk, the chosen one drawn last at full size with the heavy outline", async () => {
+    await open();
+    const dialog = await openWheel();
+    const slices = dialog.getByTestId("wheel-slice");
+    const info = await slices.evaluateAll((nodes) => nodes.map((node) => ({
+      i: Number(node.getAttribute("data-i")), d: node.getAttribute("d") ?? "", transform: node.getAttribute("transform"), stroke: node.getAttribute("stroke-width"),
+    })));
+    expect(info).toHaveLength(16);
+    expect(info.filter((slice) => slice.transform !== null), "no slice is scaled down").toHaveLength(0);
+    // The chosen slice is the last one in paint order and the only heavy outline.
+    expect(info.at(-1)!.i).toBe(11);
+    expect(info.filter((slice) => slice.stroke === "3").map((slice) => slice.i)).toEqual([11]);
+    // Neighbours share their edge: slice i ends where slice i+1 starts, on both the outer and the inner radius.
+    const byIndex = new Map(info.map((slice) => [slice.i, slice.d]));
+    const numbers = (d: string) => (d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
+    for (let i = 0; i < 16; i++) {
+      const [mx, my, , , , , , ox, oy, ix, iy] = numbers(byIndex.get(i)!); // M start, outer arc to (ox, oy), line to (ix, iy), arc back, Z
+      const next = numbers(byIndex.get((i + 1) % 16)!);
+      expect(next[0]).toBeCloseTo(ox!, 6);
+      expect(next[1]).toBeCloseTo(oy!, 6);
+      expect(mx).toBeDefined();
+      expect(my).toBeDefined();
+      expect(ix).toBeDefined();
+      expect(iy).toBeDefined();
+    }
+    await dialog.getByTestId("wheel-slice").first().scrollIntoViewIfNeeded();
+    await shot(`wheel-${process.env.WHEEL_TAG ?? "after"}`, dialog);
+  });
+
+  // ---- item 8: Cancel pour ----------------------------------------------------------------------------------------------------------
+
+  const cancelPour = () => panel().getByRole("button", { name: "Cancel pour" });
+  const discardBar = () => panel().getByRole("alertdialog", { name: "Discard this pour" });
+  async function chooseBottle() {
+    await search().fill("review");
+    await panel().getByRole("option", { name: /Review Focus 2/ }).click();
+    await expect(panel().getByTestId("bottle-chip").or(panel().getByTestId("source-chip")).first()).toBeVisible();
+  }
+
+  test("Cancel pour is absent on the empty panel, appears with a chosen bottle and sits left of Save pour", async () => {
+    await open();
+    await expect(cancelPour()).toHaveCount(0);
+    await chooseBottle();
+    await expect(cancelPour()).toBeVisible();
+    const [cancel, save] = await Promise.all([cancelPour().boundingBox(), panel().getByRole("button", { name: "Save pour" }).boundingBox()]);
+    expect(cancel!.x + cancel!.width).toBeLessThanOrEqual(save!.x);
+    await shot("cancel-pour-button", panel());
+  });
+
+  test("with nothing entered Cancel pour resets at once, focuses the search box and says so", async () => {
+    await open();
+    await chooseBottle();
+    await cancelPour().click();
+    await expect(discardBar()).toHaveCount(0);
+    await expect(search()).toBeFocused();
+    await expect(panel().getByRole("status")).toHaveText("Pour cancelled.");
+    await expect(cancelPour()).toHaveCount(0);
+  });
+
+  test("after typing a note it asks: Keep writing keeps everything, Escape does too, Discard pour clears", async () => {
+    await open();
+    await chooseBottle();
+    await panel().getByRole("button", { name: "+ Nose" }).click();
+    await panel().getByRole("textbox", { name: "Nose" }).fill("a note");
+    await cancelPour().click();
+    await expect(discardBar()).toContainText("Discard this pour? What you have entered will be lost.");
+    await expect(discardBar().getByRole("button", { name: "Keep writing" })).toBeFocused();
+    await shot("cancel-pour-prompt", panel());
+    await discardBar().getByRole("button", { name: "Keep writing" }).click();
+    await expect(discardBar()).toHaveCount(0);
+    await expect(panel().getByRole("textbox", { name: "Nose" })).toHaveValue("a note");
+    await expect(cancelPour()).toBeFocused();
+
+    await cancelPour().click();
+    await expect(discardBar()).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(discardBar()).toHaveCount(0);
+    await expect(panel().getByRole("textbox", { name: "Nose" })).toHaveValue("a note");
+
+    await cancelPour().click();
+    await discardBar().getByRole("button", { name: "Discard pour" }).click();
+    await expect(search()).toBeFocused();
+    await expect(search()).toHaveValue("");
+    await expect(panel().getByRole("status")).toHaveText("Pour cancelled.");
+    await expect(cancelPour()).toHaveCount(0);
+  });
+
+  test("a whitespace-only note does not count as entered, and edit mode keeps its own Cancel", async () => {
+    await open();
+    await chooseBottle();
+    await panel().getByRole("button", { name: "+ Nose" }).click();
+    await panel().getByRole("textbox", { name: "Nose" }).fill("   ");
+    await cancelPour().click();
+    await expect(discardBar()).toHaveCount(0);
+    await expect(search()).toBeFocused();
+    await page.getByTestId("tasting-row").first().click();
+    await page.getByTestId("pane").getByRole("button", { name: "Edit tasting" }).click();
+    await expect(panel().getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
+    await expect(cancelPour()).toHaveCount(0);
+    await panel().getByRole("button", { name: "Cancel", exact: true }).click();
+  });
+
   // ---- item 9: time-of-day heading ---------------------------------------------------------------------------------------------------
 
   test("the heading follows the local time of day", async () => {

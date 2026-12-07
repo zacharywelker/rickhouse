@@ -16,7 +16,7 @@ import { unknownTags } from "@/lib/tasting-wheels";
 import { cn } from "@/lib/utils";
 import { BottleFrame } from "./bottle-frame";
 import { BottleMenu, CHIP_BUTTON, Caret } from "./bottle-menu";
-import { blankComposer, bottleFields, editKey, hasDraft, markSealedFields, origOf, toSave, type ComposerState, type NoteKey } from "./composer-state";
+import { blankComposer, bottleFields, editKey, hasDraft, hasEntered, markSealedFields, origOf, toSave, type ComposerState, type NoteKey } from "./composer-state";
 import { ElsewhereParts } from "./elsewhere";
 import { FillDial } from "./fill-dial";
 import { FlavorRow } from "./flavor-chip";
@@ -64,6 +64,7 @@ export function Composer() {
   const [loading, setLoading] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [confirmDel, setConfirmDel] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const [focusNonce, setFocusNonce] = useState(0);
   const request = useRef(0);
   const loadToken = useRef(0);
@@ -114,6 +115,7 @@ export function Composer() {
     setRetired(null);
     setPending(null);
     setConfirmDel(false);
+    setConfirmCancel(false);
   };
   const reveal = () => revealPanel(root.current);
 
@@ -182,6 +184,7 @@ export function Composer() {
     const dirty = editing ? editKey(state) !== editBase : hasDraft(state);
     if (!dirty) { void (next.kind === "edit" ? startEdit(next.target) : pourAnother(next.target)); return; }
     setConfirmDel(false);
+    setConfirmCancel(false);
     setPending(next);
     reveal();
   }
@@ -269,6 +272,15 @@ export function Composer() {
   }
 
   const cancelEdit = () => { request.current += 1; loadToken.current += 1; setLoading(false); clear(); setReturned(true); setNote("Edit cancelled."); setError(""); };
+  /** Cancel pour on a new pour: nothing entered beyond the choice resets at once; otherwise it asks first. */
+  const cancelPour = (confirmed: boolean) => {
+    if (saving || loading) return;
+    if (!confirmed && hasEntered(state)) { setPending(null); setConfirmCancel(true); return; }
+    request.current += 1; loadToken.current += 1;
+    clear(); setReturned(true); setNote("Pour cancelled."); setError("");
+  };
+  /** Keep writing: the bar goes, and focus returns to the button that opened it. */
+  const keepWriting = () => { setConfirmCancel(false); requestAnimationFrame(() => document.getElementById("cancel-pour")?.focus({ preventScroll: true })); };
   const asking = pending
     ? editing
       ? { text: "You have unsaved changes to the tasting you are editing.", keep: "Keep editing", go: pending.kind === "edit" ? "Discard and edit this one" : "Discard and pour another" }
@@ -293,12 +305,15 @@ export function Composer() {
             </button>
           </>
         ) : (
+          <>
+            {state.labelId !== null ? <button type="button" id="cancel-pour" disabled={saving || loading} onClick={() => cancelPour(false)} className={cn(BTN_PLAIN, "ml-auto mr-2")}>Cancel pour</button> : null}
           <button
             type="button" disabled={!state.chosen || saving || loading} aria-busy={saving} title={state.chosen ? undefined : "Choose which bottle first"} onClick={() => void onSave()}
-            className={cn(BTN_PRIMARY, "ml-auto")}
+            className={cn(BTN_PRIMARY, state.labelId === null && "ml-auto")}
           >
             {saving ? "Saving…" : "Save pour"}
           </button>
+          </>
         )}
       </div>
       {asking ? (
@@ -306,6 +321,13 @@ export function Composer() {
           {asking.text}
           <button type="button" autoFocus disabled={saving} onClick={() => setPending(null)} className={BTN_PLAIN}>{asking.keep}</button>
           <button type="button" disabled={saving} onClick={proceed} className={BTN_PRIMARY}>{asking.go}</button>
+        </div>
+      ) : null}
+      {!editing && confirmCancel ? (
+        <div role="alertdialog" aria-label="Discard this pour" onKeyDown={escapeTo(() => keepWriting())} className={CONFIRM}>
+          {state.savedId !== null ? "Discard what is still on screen? Your pour was already saved." : "Discard this pour? What you have entered will be lost."}
+          <button type="button" disabled={saving} onClick={() => cancelPour(true)} className={BTN_DANGER}>{state.savedId !== null ? "Discard" : "Discard pour"}</button>
+          <button type="button" autoFocus onClick={() => keepWriting()} className={BTN_PLAIN}>Keep writing</button>
         </div>
       ) : null}
       {editing && confirmDel ? (
