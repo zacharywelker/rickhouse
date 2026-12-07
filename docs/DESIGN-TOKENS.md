@@ -2,11 +2,11 @@
 
 [Design brief](DESIGN-BRIEF.MD) · [Design system](../DESIGN.md)
 
-The shipped web values come from [globals.css](../src/app/globals.css). The shipped iOS values come from [Theme.swift](../ios/Rickhouse/Theme.swift). The approved changes below come from the [2026-12-07 dark-mode spec](superpowers/specs/2026-12-07-dark-mode-design.md). The app still uses the shipped values until those changes land.
+Use the shipped columns to check what appears in the app today. The approved column records the next palette. [Web CSS](../src/app/globals.css) · [iOS theme](../ios/Rickhouse/Theme.swift) · [Dark-mode decision](superpowers/specs/2026-12-07-dark-mode-design.md)
 
 ## 1. Core philosophy
 
-Use ivory and ink for the interface, color for spirit identity and semantic feedback, and real photographs for the bottles. Use existing semantic tokens first. Keep the name, value or icon visible wherever color carries information.
+Start with ivory, ink and a real bottle photo. Reach for an existing token before adding a color. When color tells you something, put a name, value, or icon beside it.
 
 ## 2. CSS architecture
 
@@ -34,7 +34,7 @@ The web light ground, card, muted colors, structural rules and sheet header ship
 
 ### 4. Semantic surfaces
 
-Use the background for the page and the card color for a raised layer. Use the muted color for hover and locked cells, and the header color for the Bulk editor's column headings. Journal panels use the page color. Its raised token serves the rating track and numeric input.
+Use the page color for the page, including Journal panels. A card marks a raised layer. The Bulk editor uses the muted color for hover and locked cells, and the header color for column headings. In Journal, the raised token is for the rating track and numeric input.
 
 ### 5. Text colors
 
@@ -124,7 +124,7 @@ Use the semantic ring for keyboard focus. Keep focus visible on inputs, chips, m
 
 ## 26. Cards and data sheets
 
-Use plain ruled sections and stat strips to group content. Reserve cards for a distinct item or elevated surface. In the [shipped data-sheet components](../src/components/sheet), rows have a 104 px label column at 640 px and above, 10 px uppercase muted labels, and 25 px chips with 12 px text. Use inline values, a dashed add chip for optional fields, and a small table for repeating values. Bulk editor headers use `--header`.
+Group content with a rule or a stat strip. Use a card when the content needs its own surface. In the [shipped data-sheet components](../src/components/sheet), rows have a 104 px label column at 640 px and above, 10 px uppercase muted labels, and 25 px chips with 12 px text. Use inline values, a dashed add chip for optional fields, and a small table for repeating values. Bulk editor headers use `--header`.
 
 ## 27. Marks
 
@@ -164,4 +164,4 @@ Use at least 4.5:1 for normal text and 3:1 for large text and necessary UI bound
 
 ## 54. Component guardrails
 
-Reuse the shared UI and token roles. Make the keyboard path and accessible name work before adding visual treatments. Check compact and wide layouts with long names, missing values, focus, validation errors and destructive actions.
+Start with the shared component and give it a name and a clear keyboard path. Try it at narrow and wide widths with a long name, a missing value, a bad value, and a destructive action.
