@@ -88,7 +88,7 @@ describe("hasEntered", () => {
     expect(hasEntered(blank)).toBe(false);
     expect(hasEntered({ ...blank, labelId: 3, chosen: true, bottleId: 2, labelName: "X" })).toBe(false);
     expect(hasEntered({ ...blank, place: "  ", nose: " \n", overall: "  " })).toBe(false);
-    for (const patch of [{ rating: 0 }, { tags: ["a/b"] }, { nose: "x" }, { place: "Dave's" }, { fillTouched: true }, { openedTouched: true }, { savedId: 5 }] satisfies Partial<ComposerState>[]) {
+    for (const patch of [{ rating: 0 }, { tags: ["a/b"] }, { nose: "x" }, { place: "Dave's" }, { fillTouched: true }, { openedTouched: true }, { sealedMark: true }, { finished: true }, { savedId: 5 }] satisfies Partial<ComposerState>[]) {
       expect(hasEntered({ ...blank, labelId: 3, ...patch }), JSON.stringify(patch)).toBe(true);
     }
   });

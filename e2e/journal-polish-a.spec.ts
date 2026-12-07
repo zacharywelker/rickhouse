@@ -164,6 +164,27 @@ test.describe("Journal polish A", () => {
     expect(natural.h).toBeGreaterThan(natural.w);
   });
 
+  test("only a cutout photo asks for a baked tile: the plain photo issues no /tiles/ request, the cutout does", async () => {
+    const tiles: string[] = [];
+    const onRequest = (request: { url(): string }) => { if (request.url().includes("/tiles/")) tiles.push(request.url()); };
+    page.on("request", onRequest);
+    try {
+      await open(seed.willett.pour);
+      await expect.poll(() => imageLoaded(pane().getByTestId("pane-photo-img"))).toBe(true);
+      await expect(row(seed.willett.pour).getByTestId("row-thumb")).toHaveAttribute("data-photo", "contain");
+      const fileOf = async (img: Locator) => ((await img.getAttribute("src")) ?? "").match(/(?:thumbs|tiles)\/([^/?]+)/)?.[1] ?? "";
+      const plain = await fileOf(pane().getByTestId("pane-photo-img"));
+      expect(plain).not.toBe("");
+      expect(tiles.filter((url) => url.includes(plain)), "no tile is requested for a non-cutout photo").toEqual([]);
+      await open(seed.highWest.pour);
+      await expect.poll(() => imageLoaded(pane().getByTestId("pane-photo-img"))).toBe(true);
+      const cutout = await fileOf(pane().getByTestId("pane-photo-img"));
+      expect(tiles.some((url) => url.includes(cutout)), "a cutout asks for its tile").toBe(true);
+    } finally {
+      page.off("request", onRequest);
+    }
+  });
+
   test("the history row, the pane photo and the compare column show the whole bottle", async () => {
     await open(seed.highWest.pour);
     const thumb = row(seed.highWest.pour).getByTestId("row-thumb");

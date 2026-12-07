@@ -165,6 +165,16 @@ test.describe("Journal save, fill dial and opened tape", () => {
     expect(await tastingCount()).toBe(before + 1);
     expect(await journalSql((sql) => sql<{ overall: string }[]>`SELECT overall FROM tasting_notes WHERE overall LIKE 'Half saved%'`))
       .toEqual([{ overall: "Half saved, edited" }]);
+    // A half-saved pour can still be cancelled, with its own wording: only what is on screen is lost.
+    await panel().getByRole("button", { name: "Cancel pour" }).click();
+    const bar = panel().getByRole("alertdialog", { name: "Discard this pour" });
+    await expect(bar).toContainText("Discard what is still on screen? Your pour was already saved.");
+    await bar.getByRole("button", { name: "Keep writing" }).click();
+    await expect(panel().getByRole("textbox", { name: "Overall" })).toHaveValue("Half saved, edited");
+    await panel().getByRole("button", { name: "Cancel pour" }).click();
+    await bar.getByRole("button", { name: "Discard", exact: true }).click();
+    await expect(search()).toBeVisible();
+    expect(await tastingCount()).toBe(before + 1);
     await journalSql((sql) => sql`UPDATE bottles SET status = 'open' WHERE id = ${standard.id}`);
   });
 

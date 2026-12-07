@@ -55,15 +55,24 @@ describe.skipIf(!url)("loadBottleVariants, against a real database", () => {
     expect([...variants.keys()].sort((a, b) => a - b)).toEqual([pick, plain].sort((a, b) => a - b));
   });
 
-  it("gives a bottle its own photo, else its label's, and never another owner's", async () => {
-    await m.sql(`UPDATE expressions SET photo_thumb_path = $1 WHERE id = $2`, "labels/thumbs/mine.webp", label);
+  it("gives a bottle its own photo, else its label's, with that photo's cutout flag, and never another owner's", async () => {
+    await m.sql(`UPDATE expressions SET photo_thumb_path = $1, photo_is_cutout = false WHERE id = $2`, "labels/thumbs/mine.webp", label);
     await m.sql(`UPDATE expressions SET photo_thumb_path = $1 WHERE id = $2`, "labels/thumbs/theirs.webp", foreignLabel);
-    await m.sql(`INSERT INTO bottle_images (bottle_id, file_path, thumb_path, is_primary) VALUES ($1, $2, $3, true)`, pick, "bottles/own.png", "bottles/thumbs/own.webp");
-    const photos = await loadPickPhotos(owner);
-    expect(photos.bottles.get(pick)).toBe("bottles/thumbs/own.webp");
-    expect(photos.bottles.get(plain)).toBe("labels/thumbs/mine.webp");
-    expect(photos.labels.get(label)).toBe("labels/thumbs/mine.webp");
+    await m.sql(`INSERT INTO bottle_images (bottle_id, file_path, thumb_path, is_primary, is_cutout) VALUES ($1, $2, $3, true, true)`, pick, "bottles/own.png", "bottles/thumbs/own.webp");
+    const photos = await loadPickPhotos(owner, [label, foreignLabel]);
+    expect(photos.bottles.get(pick)).toEqual({ path: "bottles/thumbs/own.webp", isCutout: true });
+    expect(photos.bottles.get(plain)).toEqual({ path: "labels/thumbs/mine.webp", isCutout: false });
+    expect(photos.labels.get(label)).toEqual({ path: "labels/thumbs/mine.webp", isCutout: false });
     expect(photos.labels.has(foreignLabel)).toBe(false);
     expect(photos.bottles.has(foreign)).toBe(false);
+  });
+
+  it("loads photos only for the labels asked for", async () => {
+    expect((await loadPickPhotos(owner, [])).labels.size).toBe(0);
+    const other = await fx.mkLabel(owner, (await fx.mkCategories()).whiskey, "Other Reserve");
+    await m.sql(`UPDATE expressions SET photo_thumb_path = $1 WHERE id = $2`, "labels/thumbs/other.webp", other);
+    const photos = await loadPickPhotos(owner, [other]);
+    expect([...photos.labels.keys()]).toEqual([other]);
+    expect(photos.bottles.size).toBe(0);
   });
 });

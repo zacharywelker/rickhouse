@@ -26,7 +26,7 @@ function Row({ row, url, selected }: { row: TastingRow; url: JournalUrl; selecte
         )}
       >
         <span className="relative block">
-          <BottleFrame testId="row-thumb" group={row.fieldGroup} thumbPath={row.thumbPath} className={cn("w-9", chosen && "outline-2 outline-offset-2 outline-foreground")} />
+          <BottleFrame testId="row-thumb" group={row.fieldGroup} thumbPath={row.thumbPath} isCutout={row.thumbIsCutout} className={cn("w-9", chosen && "outline-2 outline-offset-2 outline-foreground")} />
           <TickBadge id={row.id} date={shortDate(row.tastedOn)} url={url} className="absolute -top-[7px] -left-[7px] z-[3]" />
         </span>
         <div className="min-w-0">

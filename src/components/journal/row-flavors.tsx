@@ -32,8 +32,9 @@ export function RowFlavors({ tags, url, rowId }: { tags: string[]; url: JournalU
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
-    void document.fonts?.ready.then(measure);
-    return () => observer.disconnect();
+    let live = true;
+    void document.fonts?.ready.then(() => { if (live) measure(); });
+    return () => { live = false; observer.disconnect(); };
   }, [tags]);
 
   if (tags.length === 0) return null;
@@ -43,7 +44,7 @@ export function RowFlavors({ tags, url, rowId }: { tags: string[]; url: JournalU
       {tags.map((key, index) => (
         <span key={key} className="contents">
           {index === shown && hidden.length > 0 ? (
-            <span data-testid="row-flavors-more" title={hidden.join(", ")} aria-label={`${hidden.length} more: ${hidden.join(", ")}`} className={capsule}>+{hidden.length}</span>
+            <span role="img" data-testid="row-flavors-more" title={hidden.join(", ")} aria-label={`${hidden.length} more: ${hidden.join(", ")}`} className={capsule}>+{hidden.length}</span>
           ) : null}
           <button
             type="button"

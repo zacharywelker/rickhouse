@@ -32,17 +32,17 @@ const variants = new Map([[11, "Batch A"], [12, "Binny's pick · Barrel 12"]]);
 describe("journalPick", () => {
   it("returns all owned bottles with variants, state and opened dates", () => {
     expect(journalPick(data, "barrel proof", variants, noPhotos)).toEqual([{
-      id: 1, brand: "Elijah Craig", name: "Barrel Proof", categoryId: 1, categoryName: "Bourbon", categoryGroup: "whiskey", thumbPath: null,
+      id: 1, brand: "Elijah Craig", name: "Barrel Proof", categoryId: 1, categoryName: "Bourbon", categoryGroup: "whiskey", thumbPath: null, thumbIsCutout: null,
       bottles: [
-        { id: 11, variant: "Batch A", isOpen: true, fillPct: 65, dateOpened: "2026-11-02", thumbPath: null },
-        { id: 12, variant: "Binny's pick · Barrel 12", isOpen: false, fillPct: 100, dateOpened: null, thumbPath: null },
+        { id: 11, variant: "Batch A", isOpen: true, fillPct: 65, dateOpened: "2026-11-02", thumbPath: null, thumbIsCutout: null },
+        { id: 12, variant: "Binny's pick · Barrel 12", isOpen: false, fillPct: 100, dateOpened: null, thumbPath: null, thumbIsCutout: null },
       ],
     }]);
   });
 
   it("includes labels without owned bottles", () => {
     expect(journalPick(data, "small batch", variants, noPhotos)).toEqual([{
-      id: 2, brand: "Elijah Craig", name: "Small Batch", categoryId: 1, categoryName: "Bourbon", categoryGroup: "whiskey", thumbPath: null, bottles: [],
+      id: 2, brand: "Elijah Craig", name: "Small Batch", categoryId: 1, categoryName: "Bourbon", categoryGroup: "whiskey", thumbPath: null, thumbIsCutout: null, bottles: [],
     }]);
   });
 
@@ -88,9 +88,10 @@ describe("journalPick", () => {
   });
 
   it("carries each label's and bottle's photo path, null when it has none", () => {
-    const photos: PickPhotos = { labels: new Map([[1, "labels/thumbs/a.webp"]]), bottles: new Map([[11, "bottles/thumbs/b.webp"]]) };
+    const photos: PickPhotos = { labels: new Map([[1, { path: "labels/thumbs/a.webp", isCutout: false }]]), bottles: new Map([[11, { path: "bottles/thumbs/b.webp", isCutout: true }]]) };
     const [row] = journalPick(data, "barrel proof", variants, photos);
     expect(row?.thumbPath).toBe("labels/thumbs/a.webp");
     expect(row?.bottles.map((b) => b.thumbPath)).toEqual(["bottles/thumbs/b.webp", null]);
+    expect([row?.thumbIsCutout, ...(row?.bottles.map((b) => b.thumbIsCutout) ?? [])]).toEqual([false, true, null]);
   });
 });

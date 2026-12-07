@@ -69,7 +69,7 @@ Save button pinned at its right; one row per concern with a small-caps label on 
 rows; short facts as chips with the input inline ("Date 12/04/2026", "Rating − 7.5 +"); optional things as dashed "+"
 chips ("+ Flavors", "+ Tasted at"); one framed bottle photo at the right of the rows (shown only once a bottle is chosen);
 the writing area is its own **panel** (see §3.1), not a bare top part of the page. Built from the new look's tokens (the owner chose that look over today's tokens,
-which the add-bottle forms use). Design width about 900px. Mockup: `assets/journal-interactive-final.html`.
+which the add-bottle forms use). The page uses the app's shared content width (owner, 2026-12-07); about 900px was the half-screen design target. Mockup: `assets/journal-interactive-final.html`.
 
 ### 3.1 Writing area ("Tonight's pour")
 - **Time-of-day title** (owner, 2026-12-07): the heading is by the viewer's local time: 05:00-10:59 "This morning's pour", 11:00-16:59 "Today's pour", 17:00-20:59 "This evening's pour", 21:00-04:59 "Tonight's pour" (`pourTitle`, `src/lib/journal/pour-title.ts`). The server and first render show "Today's pour"; the real title follows after mount. The region's name is the heading.

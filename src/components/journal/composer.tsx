@@ -94,6 +94,7 @@ export function Composer() {
   // What belongs to the bottle or the source; date, rating, notes and tags are what is being written and stay.
   const BOTTLE_RESET = { bottleId: null, chosen: false, source: "bar", place: "", savedId: null, ...bottleFields({ fillPct: 100, sealed: false, dateOpened: "" }) } as const;
   function pick(next: PickLabel) {
+    setConfirmCancel(false);
     setLabel(next);
     setReturned(false);
     setNote("");
@@ -104,7 +105,7 @@ export function Composer() {
     if (next.bottles.length === 0) chooseElsewhere();
     else if (next.bottles.length === 1) chooseBottle(next.bottles[0]!);
   }
-  const changeLabel = () => { setLabel(null); setReturned(true); set({ ...BOTTLE_RESET, labelId: null, labelName: "", wheel: null }); };
+  const changeLabel = () => { setConfirmCancel(false); setLabel(null); setReturned(true); set({ ...BOTTLE_RESET, labelId: null, labelName: "", wheel: null }); };
   /** Back to an empty writing area: no label, no edit, no prompt. */
   const clear = () => {
     setState(blankComposer());
@@ -162,7 +163,7 @@ export function Composer() {
       nose: row.nose ?? "", palate: row.palate ?? "", finish: row.finish ?? "", overall: row.overall ?? "",
       ...bottleFields(own ? origOf(own) : { fillPct: 100, sealed: false, dateOpened: "" }),
     };
-    setLabel(gone ? { ...next, bottles: [...next.bottles, { id: row.bottleId!, variant, fillPct: row.fillPct ?? 100, isOpen: row.bottleIsOpen ?? false, dateOpened: row.dateOpened, thumbPath: null }] } : next);
+    setLabel(gone ? { ...next, bottles: [...next.bottles, { id: row.bottleId!, variant, fillPct: row.fillPct ?? 100, isOpen: row.bottleIsOpen ?? false, dateOpened: row.dateOpened, thumbPath: null, thumbIsCutout: null }] } : next);
     setState(loaded);
     setEditBase(editKey(loaded));
     setRetired(gone ? row.bottleId : null);
@@ -207,6 +208,8 @@ export function Composer() {
   const elsewhere = state.chosen && state.bottleId === null;
   const owned = (label?.bottles.length ?? 0) > 0;
   const chosenBottle = label?.bottles.find((bottle) => bottle.id === state.bottleId);
+  // The chosen bottle's photo, else the label's; the cutout flag goes with the photo.
+  const slotPhoto = state.chosen && chosenBottle?.thumbPath ? chosenBottle : label;
   const orig = chosenBottle && chosenBottle.id !== retired ? origOf(chosenBottle) : null;
 
   async function onSave() {
@@ -342,7 +345,7 @@ export function Composer() {
 
       {/* Frozen while a save is in flight, so nothing can change between submit and response. */}
       <fieldset disabled={saving || loading} inert={saving || loading} aria-busy={saving || loading} className={cn("relative m-0 min-w-0 border-0 p-0", label && "sm:min-h-[146px] sm:pr-[118px]")}>
-        {label ? <div className="absolute top-2 right-0 hidden w-[100px] sm:block"><BottleFrame testId="bottle-slot" group={label.categoryGroup} thumbPath={(state.chosen ? chosenBottle?.thumbPath : null) ?? label.thumbPath} className="w-full" /></div> : null}
+        {label ? <div className="absolute top-2 right-0 hidden w-[100px] sm:block"><BottleFrame testId="bottle-slot" group={label.categoryGroup} thumbPath={slotPhoto?.thumbPath ?? null} isCutout={slotPhoto?.thumbIsCutout ?? null} className="w-full" /></div> : null}
         <div className={ROW}>
           <span className={ROW_LABEL}>Bottle</span>
           {label ? (

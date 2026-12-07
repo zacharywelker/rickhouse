@@ -5,27 +5,28 @@ import { useState } from "react";
 import type { FieldGroup } from "@/db/schema";
 import { categoryColorVar } from "@/lib/bottles/category-color";
 import { cn } from "@/lib/utils";
+import { frameMode } from "./frame-mode";
 
 /** The darker floor a standing bottle's tile sits on (the Collection gallery's plate, bottle-gallery.tsx). */
 const FLOOR = "absolute inset-x-0 bottom-0 h-[24%] border-t border-foreground bg-[color-mix(in_srgb,var(--c)_78%,var(--foreground))]";
 
 /**
  * The framed bottle every part of the Journal draws: category-colored frame, ink hairline, 3:4. With a photo it shows the WHOLE bottle the way
- * the Collection does: a cutout's baked tile (bottle and floor shadow, `bottles/tiles/` beside the thumbnail) over the floor strip; a photo
- * with no tile is contained (never cropped) on the colored mat. With no photo, a bottle shape. The width comes from `className`.
+ * the Collection does: a cutout's baked tile (bottle and floor shadow, `bottles/tiles/` beside the thumbnail) over the floor strip; any other photo
+ * is contained (never cropped) on the colored mat. With no photo, a bottle shape. The width comes from `className`.
  * CSS from the mock's `.frame` rules (journal-interactive-final.html lines ~23-30).
  */
-export function BottleFrame({ group, thumbPath, className, testId }: {
+export function BottleFrame({ group, thumbPath, isCutout, className, testId }: {
   group: FieldGroup | string;
   thumbPath: string | null;
+  /** Whether the photo is a cutout (null: not yet known, drawn as one); only a cutout gets a tile. */
+  isCutout: boolean | null;
   className: string;
   testId: string;
 }) {
-  const tile = thumbPath?.includes("/thumbs/") ? thumbPath.replace("/thumbs/", "/tiles/") : null;
-  // The path of a tile that did not load (a photo that is not a cutout has none); keyed by path so a new photo gets its own try.
+  // The path of an image that did not load; keyed by path so a new photo gets its own try.
   const [failed, setFailed] = useState<string | null>(null);
-  const useTile = tile !== null && failed !== tile;
-  const mode = thumbPath === null ? "none" : useTile ? "tile" : "contain";
+  const { mode, tile } = frameMode(thumbPath, isCutout, failed);
   return (
     <div
       data-testid={testId}
@@ -46,7 +47,11 @@ export function BottleFrame({ group, thumbPath, className, testId }: {
         </>
       ) : mode === "contain" ? (
         <div className="absolute inset-[5%]">
-          <Image src={`/api/images/${thumbPath}`} alt="" fill unoptimized data-testid={`${testId}-img`} className="object-contain" />
+          <Image
+            src={`/api/images/${thumbPath}`} alt="" fill unoptimized data-testid={`${testId}-img`} className="object-contain"
+            ref={(img) => { if (img?.complete && img.naturalWidth === 0) setFailed(thumbPath); }}
+            onError={() => setFailed(thumbPath)}
+          />
         </div>
       ) : (
         <>

@@ -111,7 +111,7 @@ export function DetailPane({ selected, labelRows, url, compareSameCategory }: {
 
       <div className="mt-3 grid grid-cols-[150px_minmax(0,1fr)] items-start gap-4" data-testid="pane-card">
         <div>
-          <div ref={photo} className="w-[140px]"><BottleFrame testId="pane-photo" group={selected.fieldGroup} thumbPath={selected.thumbPath} className="w-full" /></div>
+          <div ref={photo} className="w-[140px]"><BottleFrame testId="pane-photo" group={selected.fieldGroup} thumbPath={selected.thumbPath} isCutout={selected.thumbIsCutout} className="w-full" /></div>
           {stacked ? actions("stack") : null}
         </div>
         <div ref={detail} data-testid="pane-selected" className="min-w-0">

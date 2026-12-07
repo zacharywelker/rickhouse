@@ -69,7 +69,7 @@ export function CompareView({ rows, url }: { rows: TastingRow[]; url: JournalUrl
               {"✕"}
             </button>
             <div className="flex gap-2.5">
-              <BottleFrame testId="compare-photo" group={row.fieldGroup} thumbPath={row.thumbPath} className="w-[60px] flex-none self-start" />
+              <BottleFrame testId="compare-photo" group={row.fieldGroup} thumbPath={row.thumbPath} isCutout={row.thumbIsCutout} className="w-[60px] flex-none self-start" />
               <div className="min-w-0">
                 <Link data-testid="compare-label" href={`/expressions/${row.labelId}` as Route} className="block text-base font-semibold break-words underline-offset-2 hover:underline">{labelFullName(row.brand, row.name)}</Link>
                 <div className="text-xs text-muted-foreground">{row.categoryName}</div>
