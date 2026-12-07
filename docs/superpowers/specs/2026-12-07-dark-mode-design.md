@@ -1,0 +1,120 @@
+# Dark mode: design
+
+Status: palette and rules decided with the owner on 2026-12-07. Nothing is built. Contrast figures are calculated from the hex values (WCAG relative luminance), not measured on a screen.
+Fills in `DESIGN.md` section 3.1 (where dark was "undecided") and the "Dark mode is out of scope" line of `2026-10-08-web-redesign-design.md`. Interactive comparison the owner used: the "Dark Palettes" mockup (private artifact, 2026-12-07).
+
+## 1. The palette ("B", a deeper navy)
+
+The dark ground is a deeper navy than the logo's `#14213D`. Surfaces step up from it with the same recipe as light mode: ivory mixed into the ground at a fixed percentage.
+
+| Role | Light (shipped) | Dark | How the dark value is made |
+|---|---|---|---|
+| Ground (`--background`) | `#FFF8E7` | `#0E1629` | chosen |
+| Card (`--card`) | `#FFFCF2` | `#1C2434` | ivory 6% over ground |
+| Muted (`--muted`, hover, locked) | `#F3EDDE` | `#242A3A` | ivory 9% |
+| Header row (`--header`) | `#E8E3D6` | `#2B3140` | ivory 12% |
+| Border (`--border`, `--input`) | `#CBC9C2` | `#434853` | ivory 22% |
+| Text (`--foreground`) | `#14213D` | `#E2DDD0` | ivory 88% (default), full ivory `#FFF8E7` in Increase Contrast |
+| Muted text (`--muted-foreground`) | `#4C5566` | `#C5C2B9` | ivory 76% |
+| Primary fill | ink | full ivory `#FFF8E7` | text on it is the ground |
+| Focus ring | `#005fcc` | `#4d9fff` (kept) | 6.6, 5.7, 4.8 on ground, card, header |
+| Danger / info / success / warning | see globals | `#F77064` / `#47A1E1` / `#2FB15D` / `#DC8809` | saturation kept, lightness raised only as far as 4.5:1 needs |
+
+Contrast of the dark values:
+
+| Pair | Ground | Card | Header row |
+|---|---|---|---|
+| Text, dimmed (`#E2DDD0`) | 13.3 | 11.5 | 9.6 |
+| Text, full ivory | 17.0 | 14.7 | 12.3 |
+| Muted text | 10.1 | 8.7 | 7.3 |
+| Status colors (lowest of the four) | 6.4 | 5.5 | 4.6 |
+
+Light mode text is 15.1:1 on the page for comparison, so dimmed dark text is the closer match in contrast level.
+
+## 2. Why this one
+
+- **A (logo navy `#14213D` as the ground):** about three times the luminance of a typical dark UI ground (0.016 against 0.0055 for GitHub's, from memory), so it reads as "navy themed" more than dark. Status text on its header row is 4.0:1, under Apple's 4.5:1 floor.
+- **C (warm charcoal `#181713`, what the code has today):** sits oddly beside a navy-ink light mode.
+- **D (deep ground with logo-navy cards) and E (darkest navy, `#070B14`):** shown to the owner and not chosen. E's navy tint risks reading as plain black at low screen brightness.
+- **B:** genuinely dark (luminance 0.008), still visibly navy, text and status colors clear 4.5:1 on every surface, and `DESIGN.md` already says the logo's navy ground is not the dark palette, so no rule is overridden.
+
+## 3. Increase Contrast
+
+Apple tells apps to test dark mode with Increase Contrast, and warns that it can reduce text contrast. The system setting maps to `prefers-contrast: more` on the web and to a High Contrast variant of a Color Set on iOS. Both modes get it.
+
+| | Dark default | Dark, Increase Contrast | Light default | Light, Increase Contrast |
+|---|---|---|---|---|
+| Text | `#E2DDD0` | `#FFF8E7` | `#14213D` | `#14213D` |
+| Muted text | `#C5C2B9` | `#ECE6D8` (12.5 on card) | `#4C5566` | `#222E47` (13.2 on card) |
+| Border and field edges | `#434853` (1.7 on card) | `#7A7C7E` (3.7 on card) | `#CBC9C2` (1.6 on card) | `#7E848E` (3.7 on card) |
+
+The border row is the useful part: with Increase Contrast on, field edges reach 3:1, which they do not in the default themes (section 7).
+
+Always full ivory, in both text modes: the logo, the wordmark and the filled primary button, because the logo treats ivory as the app's white.
+
+## 4. Photos on a white mat
+
+A bottle photo shown on a white or paper mat glows against a dark ground (white against `#0E1629` is 18.0:1). Apple's guidance is to darken such images slightly. Owner's numbers:
+
+- **8%** darker (`brightness(0.92)`) with the default text.
+- **4%** darker (`brightness(0.96)`) with Increase Contrast, where the text is full ivory.
+
+Only photos on a white or paper mat. Cutouts and photos in a category-colored frame are left alone. Applies in dark mode only. These are the owner's judgment from a mockup with stand-in photos; check them on real photos on a real display.
+
+Web places to check (found by search, not audited): `src/components/photos/photo-slot.tsx`, `src/components/bottles/bottle-gallery.tsx`, `src/components/expressions/expression-form.tsx`, `src/components/bulk-editor/rail-panel.tsx`.
+
+## 5. Apple's guidelines (`developer.apple.com/design/human-interface-guidelines/dark-mode`, read 2026-12-07)
+
+| Guideline | What it means here |
+|---|---|
+| Avoid an app-specific appearance setting | iOS follows the system. `DESIGN.md` line 209 lists "Appearance: System / Light / Dark" under Account; drop it for iOS. The web has no system settings page, so its existing toggle (`src/components/theme-toggle.tsx`, defaulting to System) is a separate case and stays. |
+| Look good in both modes, and when Auto switches while running | Real dynamic colors, not a one-time read of the setting. `RickhouseApp.swift` currently forces `.preferredColorScheme(.light)`. |
+| Test with Increase Contrast and Reduce Transparency | Section 3. |
+| Use adaptive colors and Color Sets, not hard-coded values | `Theme.swift` colors move to asset-catalog Color Sets with light, dark and high-contrast variants. |
+| Contrast no lower than 4.5:1, strive for 7:1 for small text | Section 1. Muted text is 7.3:1 or better on every surface at the 76% mix. |
+| Soften white backgrounds in images | Section 4. |
+| iOS and iPadOS use base and elevated backgrounds | Page and card map to base and elevated. Sheets and popovers (the + sheet, the data-sheet popups) use the card color. |
+
+## 6. Plan
+
+**Phase 1, web** (one PR):
+1. `globals.css`: replace the dark half of each `light-dark()` pair with the values above, add `--header` dark, and add a `@media (prefers-contrast: more)` block for section 3.
+2. Replace the old dark status colors (`--destructive`, `--success`, `--warning`, `--info`) with the vivid set, and re-derive the dark chart tokens (`--viz-grid`, `--viz-accent`, `--viz-accent-soft`) from the new ground. `--viz-series-*` and the category colors are not changed, but need a contrast check on the new ground (the category swatches already clear 3:1 against it).
+3. Field and control edges (section 7): the stronger `--input`, and point the outline button and the chips and toggles at it.
+4. Photo softening (section 4) as one class applied to photos on a mat.
+5. The theme script and toggle stay as they are. `color-scheme` and the `data-theme` stamp already drive the pairs.
+6. `DESIGN.md` section 3.1: write the dark palette, the Increase Contrast table and the iOS note. Fix the line about the Appearance setting.
+7. Verify in a browser, both themes, desktop and phone, with and without Increase Contrast. Pages: Collection, Bulk editor (header row, locked cells, an editable cell), Numbers (charts), a bottle page with a white-mat photo, a popup, and a form with a focused and an invalid field.
+
+**Phase 2, iOS** (separate PR, needs the Mac build host):
+1. Remove `.preferredColorScheme(.light)`. Move `Theme.swift` colors to Color Sets with light, dark and High Contrast variants.
+2. Base and elevated backgrounds for sheets and popovers.
+3. A shared fixture of hex values per role, checked by a test on each platform, so the two apps cannot drift.
+4. Check in the Simulator: light, dark, Increase Contrast, Reduce Transparency, and Auto switching while the app runs.
+5. Optional: a dark app icon variant (not from the Apple page; from general knowledge of iOS icons).
+
+## 7. Field and control edges
+
+Decided with the owner on 2026-12-07, from the "Field Borders" mockup. The edge of every bordered control is raised to 3:1 against the card, which is what WCAG 1.4.11 (non-text contrast, AA) asks for a control's boundary. Row lines and hairlines stay as they are.
+
+| | Light | Dark B |
+|---|---|---|
+| `--input` today | `#CBC9C2` (1.6:1 on card) | `#434853` (1.7:1) |
+| `--input` new | `#8A8E98` (3.19:1 on card, 3.10 on page) | `#6E7075` (3.14:1 on card, 3.64 on page) |
+| Increase Contrast | `#7E848E` (3.7:1) | `#7A7C7E` (3.7:1) |
+
+Which controls, from a search of `src` on 2026-12-07 (to verify in the build):
+- Inputs and textareas already use `border-input`. Selects and the Bulk editor cells use it too, as far as the search showed.
+- The outline `Button` variant uses `border-border` today. Change it to `border-input`. This was the owner's call, for consistency: a button beside a field gets the same edge.
+- Chips and toggles (`src/components/sheet/chip-styles`): check which border they use and move them to `--input`.
+- The checkbox edge already uses the muted text color and needs no change.
+- Row lines, dividers, table and card hairlines stay on `--border`. `border-input` has 22 uses in `src` and `border-border` 235, so the change is the token plus the button and chip classes, not a global border change.
+- The focus ring and the red error border are unchanged.
+
+## 8. Open items
+
+- **Hairlines** (row lines, dividers, card edges) stay at about 1.6:1 (light) and 1.7:1 (dark) by design, since they identify no control. Bordered controls are covered in section 7.
+- **Muted text on the header row** is 7.3:1 at the 76% mix, so it clears 7:1; no action, noted so it is not lowered later.
+- **Status colors in light mode** were not revisited here.
+- **Real photos:** the 4% and 8% values need a check on real photos.
+- **iOS dark app icon** is undecided.
