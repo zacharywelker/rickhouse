@@ -121,7 +121,7 @@ export function ResourceView({
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-2xl">
-          <h1 className="text-3xl text-accent">{label}</h1>
+          <h1 className="page-title">{label}</h1>
         </div>
         {readOnly ? (
           <p className="max-w-xs text-sm text-muted-foreground">Shared by everyone here; an admin looks after these.</p>

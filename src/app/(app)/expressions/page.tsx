@@ -30,7 +30,7 @@ export default async function ExpressionsPage({
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-2xl">
-          <h1 className="text-3xl text-accent">Labels</h1>
+          <h1 className="page-title">Labels</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" asChild>

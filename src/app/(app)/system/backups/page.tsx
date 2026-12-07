@@ -29,7 +29,7 @@ export default async function BackupsPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="max-w-2xl">
-        <h1 className="text-3xl text-accent">Backups</h1>
+        <h1 className="page-title">Backups</h1>
       </div>
 
       <Section className="max-w-2xl">

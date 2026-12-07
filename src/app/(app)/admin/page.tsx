@@ -26,7 +26,7 @@ export default async function AdminIndexPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="max-w-2xl">
-        <h1 className="text-3xl text-accent">Configuration</h1>
+        <h1 className="page-title">Configuration</h1>
       </div>
 
       <div className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">

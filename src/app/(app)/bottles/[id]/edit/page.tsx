@@ -32,7 +32,7 @@ export default async function EditBottlePage({ params }: { params: Promise<{ id:
   return (
     <div className="flex flex-col gap-6">
       <div className="max-w-2xl">
-        <h1 className="text-3xl text-accent">Edit bottle</h1>
+        <h1 className="page-title">Edit bottle</h1>
         <p className="mt-1 text-sm text-muted-foreground">{row.brand.name} · {row.expression.name}</p>
       </div>
       <details className="max-w-2xl border border-border px-4 py-3">

@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Journal" };
 export default function JournalPage() {
   return (
     <div className="max-w-2xl">
-      <h1 className="text-3xl text-accent">Journal</h1>
+      <h1 className="page-title">Journal</h1>
       <p className="mt-1 text-sm text-muted-foreground">Coming soon.</p>
     </div>
   );
