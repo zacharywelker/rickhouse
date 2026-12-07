@@ -11,6 +11,7 @@ a row says otherwise, none has been asked for.
 The tasting log's tags are the descriptors of one published flavor wheel per spirit family (see
 `docs/superpowers/specs/2026-10-06-tasting-log-design.md`). Plan: use only category names and descriptor words,
 credit the source visibly in the app, and never copy a source's explanatory text or artwork.
+Permission status (2026-12-04): cleared, per the project owner (see the checklist at the end of this file).
 
 | Used for | Source | Owner | How we have it | Permission | Needed before v1 |
 | --- | --- | --- | --- | --- | --- |
@@ -33,7 +34,7 @@ credit the source visibly in the app, and never copy a source's explanatory text
 
 ## Before v1: checklist
 
-- [ ] Ask each wheel owner above for permission, and record the answer in the table.
+- [x] Ask each wheel owner above for permission, and record the answer in the table. The project owner confirmed on 2026-12-04 that permission to use the wheels is cleared. The table above does not yet record who granted it for each wheel; add each owner's confirmation (name, date, how) when it is to hand.
 - [ ] Decide the credit line for each wheel and where it shows in the app (a screen in Account is the likely place).
 - [ ] Replace any source that says no.
 - [ ] Re-read every row's "Needed before v1" and clear it.

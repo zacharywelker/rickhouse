@@ -29,6 +29,7 @@ export async function loadNavSearchData(ownerId: number): Promise<NavSearchData>
         proof: bottleList.proof,
         isOpen: sql<boolean>`${isOpenNow}`,
         fillPct: bottleList.fillPct,
+        dateOpened: bottleList.dateOpened,
       })
       .from(bottleList)
       .where(sql`${bottleList.ownerId} = ${ownerId} AND ${isOwnedNow}`)
