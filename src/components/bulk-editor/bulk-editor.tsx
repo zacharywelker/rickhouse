@@ -310,7 +310,7 @@ function frozenProps(column: SheetColumn, header: boolean, pins: Pins) {
 }
 
 /** Header cells stay at the top of the sheet while its rows scroll (the sheet scrolls inside its own box from `md` up). */
-const HEAD_CELL = "sticky z-20 bg-card shadow-[0_1px_0_var(--border)]";
+const HEAD_CELL = "sticky z-20 bg-header shadow-[0_1px_0_var(--border)]";
 
 type RowStatus = "draft" | "saving" | "saved" | "blocked";
 const STATUS_WORDS: Record<RowStatus, string> = { draft: "Not saved yet", saving: "Saving", saved: "Saved", blocked: "Cannot save" };
@@ -2292,7 +2292,7 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
       className={cn("flex min-w-0 flex-col gap-3 md:min-h-0 md:flex-1", FROZEN_DEFAULTS)}
     >
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="w-full text-3xl text-accent md:mr-3 md:w-auto">Bulk editor</h1>
+        <h1 className="page-title w-full md:mr-3 md:w-auto">Bulk editor</h1>
         <div role="group" aria-label="What the sheet shows" className="inline-flex divide-x divide-border border border-border">
           <ViewToggle label="Labels" on={view.labels} onlyOne={!view.bottles} onClick={() => changeView({ ...view, labels: !view.labels })} />
           <ViewToggle label="Bottles" on={view.bottles} onlyOne={!view.labels} onClick={() => changeView({ ...view, bottles: !view.bottles })} />
@@ -2366,13 +2366,13 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
         <ContextMenuTrigger asChild>
         <TableHeader onContextMenu={onHeaderContextMenu}>
           <TableRow className="border-b-0 hover:bg-transparent">
-            <TableHead colSpan={frozenCount} className="sticky top-0 z-30 h-7 bg-card text-[11px] tracking-wider md:left-0" style={{ minWidth: `calc(${IDENTITY_WIDTH})` }}>
+            <TableHead colSpan={frozenCount} className="sticky top-0 z-30 h-7 bg-header text-[11px] tracking-wider md:left-0" style={{ minWidth: `calc(${IDENTITY_WIDTH})` }}>
               Label
             </TableHead>
             {heldIds.length > 0 ? (
               <TableHead
                 colSpan={heldIds.length}
-                className="sticky top-0 z-30 h-7 border-l border-l-border/40 bg-card text-[11px] tracking-wider md:shadow-[1px_0_0_var(--border)]"
+                className="sticky top-0 z-30 h-7 border-l border-l-border/40 bg-header text-[11px] tracking-wider md:shadow-[1px_0_0_var(--border)]"
                 style={{ left: `calc(${IDENTITY_WIDTH})`, minWidth: heldIds.map((id) => pinWidthCss(columns.find((c) => c.id === id)!)).join(" + ").replace(/^/, "calc(").concat(")") }}
               >
                 Pinned
@@ -2382,7 +2382,7 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
               <TableHead
                 key={i}
                 colSpan={run.span}
-                className={cn("sticky top-0 z-20 h-7 bg-card text-[11px] tracking-wider", i === 0 && run.group === "label" ? "border-l border-l-border/40" : "border-l border-l-foreground")}
+                className={cn("sticky top-0 z-20 h-7 bg-header text-[11px] tracking-wider", i === 0 && run.group === "label" ? "border-l border-l-border/40" : "border-l border-l-foreground")}
               >
                 {/* The first label run continues the frozen Label caption, so it is not named again. */}
                 {run.group === "label" ? (i === 0 ? <span className="sr-only">Label, continued</span> : "Label") : run.group === "bottle" ? "Bottle" : <span className="sr-only">Values</span>}

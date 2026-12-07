@@ -36,3 +36,8 @@ function titleWord(word: string): string {
 export function titleCase(name: string): string {
   return name.trim().split(/\s+/).filter(Boolean).map(titleWord).join(" ");
 }
+
+/** What an edit saves as the name: the stored name untouched while the user has not changed it, so an edit never re-cases it. */
+export function tidyName(name: string, stored: string | null): string {
+  return stored !== null && name === stored ? stored : titleCase(name);
+}

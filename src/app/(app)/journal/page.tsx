@@ -57,7 +57,7 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
   return (
     <JournalBridge>
     <div className="mx-auto w-full max-w-[900px]">
-      <h1 className="font-display text-[34px] leading-[1.1] font-semibold tracking-[-0.01em]">Journal</h1>
+      <h1 className="page-title">Journal</h1>
       <p data-testid="headline" className="mt-1 mb-4 min-h-[22px] font-display text-[17px] leading-[1.3] text-muted-foreground">{headline}</p>
 
       <Composer />

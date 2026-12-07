@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasBlocking, titleCase, type Problem } from "../popup-problems";
+import { hasBlocking, tidyName, titleCase, type Problem } from "../popup-problems";
 
 describe("titleCase", () => {
   it("collapses spaces and capitalises each word", () => {
@@ -47,5 +47,19 @@ describe("hasBlocking", () => {
     expect(hasBlocking([])).toBe(false);
     expect(hasBlocking([warn])).toBe(false);
     expect(hasBlocking([warn, block])).toBe(true);
+  });
+});
+
+describe("tidyName", () => {
+  it("leaves a stored name alone while it is unchanged", () => {
+    expect(tidyName("French oak", "French oak")).toBe("French oak");
+  });
+
+  it("tidies a name the user changed", () => {
+    expect(tidyName("french oak finish", "French oak")).toBe("French Oak Finish");
+  });
+
+  it("tidies a new name when there is no stored one", () => {
+    expect(tidyName("px sherry", null)).toBe("PX Sherry");
   });
 });

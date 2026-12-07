@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import { ArrowDown, ArrowUp, ChevronsUpDown, Loader2, Lock, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogClose,
@@ -17,9 +18,13 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { deleteResourceAction } from "@/app/(app)/admin/actions";
+import { filterAdminRows } from "@/lib/admin/search";
 import { adminSortQuery, sortAdminRows, type AdminSort } from "@/lib/admin/sort";
 import type { AdminRow, CellValue, ColumnSpec, FieldSpec, Option } from "@/lib/admin/types";
 import { ResourceForm } from "./resource-form";
+
+/** The data sheet's table head (as the Add bottle sheet's "Distilled by" table): small caps over an ink rule, no box. */
+const SHEET_HEAD = "h-auto border-b border-foreground px-0 pb-1 pr-3 text-[10px] font-normal tracking-[0.06em]";
 
 type Props = {
   resourceKey: string;
@@ -87,7 +92,10 @@ export function ResourceView({
   options,
   readOnly = false,
 }: Props) {
+  const [query, setQuery] = React.useState("");
   const sorted = React.useMemo(() => sortAdminRows(rows, sort), [rows, sort]);
+  const shown = React.useMemo(() => filterAdminRows(sorted, columns, query), [sorted, columns, query]);
+  const filtering = query.trim() !== "";
   // `null` means the create form; a row means edit. `undefined` means closed.
   const [editing, setEditing] = React.useState<AdminRow | null | undefined>(undefined);
   const [deleting, setDeleting] = React.useState<AdminRow | null>(null);
@@ -113,7 +121,7 @@ export function ResourceView({
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-2xl">
-          <h1 className="text-3xl text-accent">{label}</h1>
+          <h1 className="page-title">{label}</h1>
         </div>
         {readOnly ? (
           <p className="max-w-xs text-sm text-muted-foreground">Shared by everyone here; an admin looks after these.</p>
@@ -137,7 +145,26 @@ export function ResourceView({
           )}
         </div>
       ) : (
-        <div className="border border-border bg-card">
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={`Search ${label.toLowerCase()}`}
+              aria-label={`Search ${label.toLowerCase()}`}
+              className="h-8 max-w-xs text-xs"
+            />
+            <p className="text-xs text-muted-foreground" aria-live="polite">
+              {filtering ? `${shown.length} of ${rows.length}` : `${rows.length} ${label.toLowerCase()}`}
+            </p>
+          </div>
+          {filtering && shown.length === 0 ? (
+            <p className="border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+              No {label.toLowerCase()} match &ldquo;{query.trim()}&rdquo;.
+            </p>
+          ) : null}
+        <div>
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
@@ -145,32 +172,39 @@ export function ResourceView({
                   <TableHead
                     key={column.key}
                     aria-sort={sort?.key === column.key ? (sort.desc ? "descending" : "ascending") : undefined}
-                    className={cn(column.numeric && "text-right", column.secondary && "hidden sm:table-cell")}
+                    className={cn(SHEET_HEAD, column.numeric && "text-right", column.secondary && "hidden sm:table-cell")}
                   >
                     <SortLink resourceKey={resourceKey} column={column} sort={sort} />
                   </TableHead>
                 ))}
-                <TableHead className="w-24 text-right">
+                <TableHead className={cn(SHEET_HEAD, "w-24 pr-0 text-right")}>
                   <span className="sr-only">Actions</span>
                 </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {sorted.map((row) => (
+              {shown.map((row) => (
                 <TableRow key={row.id}>
                   {columns.map((column, index) => (
                     <TableCell
                       key={column.key}
                       className={cn(
+                        "px-0 py-2 pr-3",
                         column.numeric && "text-right tabular-nums",
                         column.secondary && "hidden sm:table-cell",
                         index === 0 && "font-medium",
                       )}
                     >
-                      <Cell value={row.cells[column.key] ?? null} />
+                      {index === 0 && row.href ? (
+                        <Link href={row.href as Route} className="underline decoration-border underline-offset-4 hover:decoration-foreground">
+                          <Cell value={row.cells[column.key] ?? null} />
+                        </Link>
+                      ) : (
+                        <Cell value={row.cells[column.key] ?? null} />
+                      )}
                     </TableCell>
                   ))}
-                  <TableCell className="text-right">
+                  <TableCell className="px-0 py-2 pr-0 text-right">
                     <div className={cn("flex min-h-8 items-center justify-end gap-2", readOnly && "hidden")}>
                       {row.locked ? (
                         <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs text-muted-foreground" title={row.locked.reason}>
@@ -206,6 +240,7 @@ export function ResourceView({
               ))}
             </TableBody>
           </Table>
+        </div>
         </div>
       )}
 

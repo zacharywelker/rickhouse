@@ -25,7 +25,7 @@ export default async function NewExpressionPage({ searchParams }: { searchParams
     return (
       <div className="flex flex-col gap-6">
         <div className="max-w-2xl">
-          <h1 className="text-3xl text-accent">Duplicate label</h1>
+          <h1 className="page-title">Duplicate label</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Review this copy before saving, and give it a name. Its bottles, photos and approvals are not copied.
           </p>
@@ -46,7 +46,7 @@ export default async function NewExpressionPage({ searchParams }: { searchParams
   return (
     <div className="flex flex-col gap-6">
       <div className="max-w-2xl">
-        <h1 className="text-3xl text-accent">New Label</h1>
+        <h1 className="page-title">New Label</h1>
       </div>
       <NewLabelStart
         initialLinks={links}

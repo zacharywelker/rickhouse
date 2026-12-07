@@ -33,7 +33,7 @@ export default async function UsersPage() {
   return (
     <div className="flex flex-col gap-8">
       <div className="max-w-2xl">
-        <h1 className="text-3xl text-accent">Users & sign-in</h1>
+        <h1 className="page-title">Users & sign-in</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Everyone who can sign in. Admins manage accounts and settings; they can&rsquo;t see into anyone else&rsquo;s
           collection.

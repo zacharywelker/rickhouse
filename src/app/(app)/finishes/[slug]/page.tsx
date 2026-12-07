@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { EntityPage } from "@/components/entities/entity-page";
+import { EditEntityButton } from "@/components/entities/edit-entity-button";
 import { requireSession } from "@/lib/auth";
+import { COUNT_FILTER_KEY } from "@/lib/entities/counts";
 import { getFinish } from "@/lib/entities/queries";
 import { humanise } from "@/lib/utils";
 
@@ -27,12 +29,13 @@ export default async function FinishPage({
 
   return (
     <EntityPage
+      actions={<EditEntityButton resource="finishes" id={row.id} />}
       kind="Finish"
       name={row.name}
       badges={<Badge>{humanise(row.finishType)}</Badge>}
       meta={[{ label: "Type", value: humanise(row.finishType) }]}
       notes={row.notes}
-      preset={{ finishIds: [row.id] }}
+      preset={{ [COUNT_FILTER_KEY.finishes]: [row.id] }}
       searchParams={query}
       emptyMessage="Nothing finished this way on the shelf yet."
     />

@@ -72,7 +72,7 @@ export default async function HousekeepingPage({
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
-        <h1 className="text-3xl text-accent">Housekeeping</h1>
+        <h1 className="page-title">Housekeeping</h1>
         <p className="text-muted-foreground">
           {photosText}, {pairsText}, {ttbText}, and {missingText}.
         </p>

@@ -49,7 +49,7 @@ export default async function NewBottlePage({
   return (
     <div className="flex flex-col gap-6">
       <div className="max-w-2xl">
-        <h1 className="text-3xl text-accent">{source ? "Duplicate bottle" : "Add a bottle"}</h1>
+        <h1 className="page-title">{source ? "Duplicate bottle" : "Add a bottle"}</h1>
         {source ? <p className="mt-1 text-sm text-muted-foreground">Review this copy before saving. The original bottle and its tasting notes stay as they are.</p> : null}
       </div>
 
