@@ -18,7 +18,7 @@ function pageItems(page: number, pageCount: number): (number | null)[] {
 const box = "inline-flex h-8 min-w-8 items-center justify-center border border-foreground/35 px-2 text-sm";
 
 export function Pager({ url, page, pageCount, total }: { url: JournalUrl; page: number; pageCount: number; total: number }) {
-  const href = (p: number) => journalHref({ ...url, page: p }) as Route;
+  const href = (p: number) => journalHref({ ...url, page: p, sel: null }) as Route; // a selection on another page would send the page straight back to it
   const first = (page - 1) * url.size + 1;
   const last = Math.min(page * url.size, total);
 

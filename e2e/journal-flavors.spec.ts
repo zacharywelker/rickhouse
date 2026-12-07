@@ -209,4 +209,41 @@ test.describe("Journal flavors row and wheel dialog", () => {
       await page.setViewportSize({ width: 1280, height: 720 });
     }
   });
+
+  for (const width of [375, 864]) {
+    test(`at ${width}px the wheel dialog keeps its flavor chips usable and nothing overflows sideways`, async () => {
+      await page.setViewportSize({ width, height: 800 });
+      try {
+        await pick("Review Unowned");
+        await wheelButton().click();
+        await expect(dialog()).toBeVisible();
+        const chips = dialog().getByTestId("wheel-chips");
+        // The category with the most flavors.
+        let densest = 0, most = 0;
+        for (let index = 0; index < (await slices().count()); index++) {
+          await slice(index).click();
+          const n = await chips.getByRole("button").count();
+          if (n > most) { most = n; densest = index; }
+        }
+        await slice(densest).click();
+        expect((await chips.boundingBox())!.width).toBeGreaterThan(150);
+        const last = chips.getByRole("button").last();
+        await last.scrollIntoViewIfNeeded();
+        await expect(last).toBeVisible();
+        await last.click();
+        await expect(last).toHaveAttribute("aria-pressed", "true");
+        await last.click();
+        await expect(last).toHaveAttribute("aria-pressed", "false");
+        const fit = await page.evaluate(() => {
+          const d = document.querySelector('[role="dialog"]')!;
+          return { page: document.documentElement.scrollWidth - window.innerWidth, dialog: d.scrollWidth - d.clientWidth };
+        });
+        expect(fit.page).toBeLessThanOrEqual(0);
+        expect(fit.dialog).toBeLessThanOrEqual(0);
+        await page.keyboard.press("Escape");
+      } finally {
+        await page.setViewportSize({ width: 1280, height: 720 });
+      }
+    });
+  }
 });

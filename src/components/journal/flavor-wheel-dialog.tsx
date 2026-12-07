@@ -45,7 +45,7 @@ export function FlavorWheelDialog({ wheelId, subject, tags, onChange, open, onOp
         <DialogPrimitive.Content
           onCloseAutoFocus={(event) => { event.preventDefault(); returnFocus(); }}
           // The mock's `.dlg` (line 96): one size, 980 wide and 520 tall.
-          className="fixed top-1/2 left-1/2 z-50 box-border flex h-[520px] w-[980px] max-w-[calc(100vw-1rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-[8px] border border-foreground bg-background px-[22px] pt-4 pb-3.5"
+          className="fixed top-1/2 left-1/2 z-50 box-border flex h-[520px] max-h-[calc(100dvh-1rem)] w-[980px] max-w-[calc(100vw-1rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-[8px] border border-foreground bg-background px-[22px] pt-4 pb-3.5"
         >
           <div className="mb-2.5 flex flex-none items-center justify-between border-b-2 border-foreground pb-2">
             <div>
@@ -55,8 +55,9 @@ export function FlavorWheelDialog({ wheelId, subject, tags, onChange, open, onOp
             <DialogPrimitive.Close className="inline-flex h-[34px] items-center justify-center rounded-[8px] border border-foreground bg-foreground px-4 text-[13px] font-semibold text-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Done</DialogPrimitive.Close>
           </div>
           <DialogPrimitive.Description className="sr-only">Choose a category on the wheel, then pick its flavors.</DialogPrimitive.Description>
-          <div className="flex min-h-0 flex-1 gap-[26px]">
-            <div className="w-[300px] flex-none">
+          {/* Phones: the ring on top and the flavors below, the whole body scrolling; from 720px the ring and the flavors sit side by side as in the mock. */}
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto min-[720px]:flex-row min-[720px]:gap-[26px] min-[720px]:overflow-visible">
+            <div className="mx-auto w-full max-w-[300px] flex-none min-[720px]:mx-0 min-[720px]:w-[300px]">
               <div className="relative h-[300px] w-[300px]">
                 <WheelRing wheel={wheel} selected={selected} onSelect={setChosen} />
                 <div data-testid="wheel-hole" className="pointer-events-none absolute top-1/2 left-1/2 w-[107px] -translate-x-1/2 -translate-y-1/2 text-center">
@@ -80,7 +81,7 @@ export function FlavorWheelDialog({ wheelId, subject, tags, onChange, open, onOp
               </div>
             </div>
             {/* From 1000px wide the column never scrolls (the dialog is sized for the biggest category); narrower, it scrolls instead of clipping. */}
-            <div data-testid="wheel-chips" role="region" aria-label={`${category.name} flavors`} tabIndex={0} className="min-h-0 min-w-0 flex-1 overflow-y-auto min-[1000px]:overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <div data-testid="wheel-chips" role="region" aria-label={`${category.name} flavors`} tabIndex={0} className="w-full min-w-0 flex-none min-[720px]:min-h-0 min-[720px]:flex-1 min-[720px]:overflow-y-auto min-[1000px]:overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               {category.groups.map((group) => (
                 <div key={group.name ?? category.name} className="flex items-start gap-3 border-t border-foreground/18 py-1.5 first:border-t-0 first:pt-0">
                   <span className="w-[92px] flex-none pt-[5px] text-[11px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">{group.name ?? category.name}</span>

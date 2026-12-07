@@ -389,4 +389,28 @@ test.describe("Journal edit, delete and the unsaved-draft prompt", () => {
     await expect(note("Overall")).toHaveValue("Overall 27");
     await page.unroute("**/journal**");
   });
+
+  test("the writing area is frozen while Edit tasting or Pour another loads, so nothing typed can be replaced", async () => {
+    await edit(ids[21]!);
+    await page.locator(`[data-testid="tasting-row"][href*="sel=${ids[27]}"]`).click();
+    await expect(pane().getByTestId("pane-selected")).toContainText("Overall 27");
+    let held = 0;
+    await page.route("**/journal**", async (route) => {
+      if (held < 2 && route.request().method() === "POST" && route.request().headers()["next-action"]) { held += 1; await new Promise((done) => setTimeout(done, 2500)); }
+      await route.continue();
+    });
+    await editButton().click();
+    await expect(note("Overall")).toBeDisabled();
+    await expect(save()).toBeDisabled();
+    await expect(note("Overall")).toHaveValue("Overall 21");
+    await expect(note("Overall")).toHaveValue("Overall 27");
+    await expect(note("Overall")).toBeEnabled();
+
+    await pane().getByRole("button", { name: "Pour another" }).click();
+    await expect(note("Overall")).toBeDisabled();
+    await expect(heading()).toHaveText("Editing Review Focus 1");
+    await expect(heading()).toHaveText("Tonight’s pour");
+    await expect(panel().getByRole("button", { name: /Review Focus 1/ })).toBeVisible();
+    await page.unroute("**/journal**");
+  });
 });

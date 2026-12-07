@@ -77,6 +77,8 @@ export function Composer() {
   const [editBase, setEditBase] = useState<string | null>(null);
   /** The tasting's bottle when it is no longer one of the owner's (finished or sold): shown by name, with no dial or tape. */
   const [retired, setRetired] = useState<number | null>(null);
+  /** An Edit / Pour another load is out: the writing area is frozen so nothing typed meanwhile can be replaced by the answer. */
+  const [loading, setLoading] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [confirmDel, setConfirmDel] = useState(false);
   const [focusNonce, setFocusNonce] = useState(0);
@@ -95,14 +97,15 @@ export function Composer() {
   const today = useSyncExternalStore(noSubscription, () => isoOf(new Date()), () => "");
   const current: ComposerState = { ...state, date: dateTouched ? state.date : today };
 
-  // Choosing what is already chosen changes nothing (so a half-saved pour keeps its savedId and the draft stays).
+  // Choosing what is already chosen changes nothing. A half-saved pour keeps its savedId across a bottle change (the next Save moves that tasting
+  // to the new bottle instead of adding another); only choosing another label (BOTTLE_RESET) forgets it.
   const chooseBottle = (bottle: PickBottle) => setState((previous) => previous.chosen && previous.bottleId === bottle.id ? previous
-    : { ...previous, bottleId: bottle.id, chosen: true, source: "owned", place: "", savedId: null, ...bottleFields(origOf(bottle)) });
+    : { ...previous, bottleId: bottle.id, chosen: true, source: "owned", place: "", ...bottleFields(origOf(bottle)) });
   // Elsewhere keeps its source and place only when it was already the choice; from anywhere else it starts as a bar with no place.
   const chooseElsewhere = () => setState((previous) => {
     const already = previous.chosen && previous.bottleId === null;
     if (already) return previous;
-    return { ...previous, bottleId: null, chosen: true, source: already ? previous.source : "bar", place: already ? previous.place : "", savedId: null, ...bottleFields({ fillPct: 100, sealed: false, dateOpened: "" }) };
+    return { ...previous, bottleId: null, chosen: true, source: already ? previous.source : "bar", place: already ? previous.place : "", ...bottleFields({ fillPct: 100, sealed: false, dateOpened: "" }) };
   });
   // What belongs to the bottle or the source; date, rating, notes and tags are what is being written and stay.
   const BOTTLE_RESET = { bottleId: null, chosen: false, source: "bar", place: "", savedId: null, ...bottleFields({ fillPct: 100, sealed: false, dateOpened: "" }) } as const;
@@ -134,9 +137,11 @@ export function Composer() {
   // "Pour another" from the detail pane: an empty writing area with that label and bottle (Elsewhere when it had none), scrolled into view.
   async function pourAnother(target: PourTarget) {
     const mine = ++loadToken.current; // only the last requested load applies
+    setLoading(true);
     let next: Awaited<ReturnType<typeof journalLabelAction>>;
-    try { next = await journalLabelAction(target.labelId); } catch { if (mine === loadToken.current) setError("Could not load that pour. Try again."); return; }
+    try { next = await journalLabelAction(target.labelId); } catch { if (mine === loadToken.current) { setLoading(false); setError("Could not load that pour. Try again."); } return; }
     if (mine !== loadToken.current) return;
+    setLoading(false);
     if (!next) { setError("That label is gone."); return; }
     request.current += 1; // a save that is still out belongs to what was here before
     clear();
@@ -150,9 +155,11 @@ export function Composer() {
   // "Edit tasting" from the detail pane: the tasting's own row fills the writing area, its bottle is the chosen one, and the dial and tape start from that bottle.
   async function startEdit({ row, variant }: EditTarget) {
     const mine = ++loadToken.current;
+    setLoading(true);
     let next: Awaited<ReturnType<typeof journalLabelAction>>;
-    try { next = await journalLabelAction(row.labelId); } catch { if (mine === loadToken.current) setError("Could not load that tasting. Try again."); return; }
+    try { next = await journalLabelAction(row.labelId); } catch { if (mine === loadToken.current) { setLoading(false); setError("Could not load that tasting. Try again."); } return; }
     if (mine !== loadToken.current) return;
+    setLoading(false);
     if (!next) { setError("That label is gone."); return; }
     request.current += 1;
     // Flavors belong to the label's wheel (as in pick()): the others could not be saved, so they are left out, and the person is told.
@@ -278,7 +285,7 @@ export function Composer() {
     }
   }
 
-  const cancelEdit = () => { request.current += 1; loadToken.current += 1; clear(); setReturned(true); setNote("Edit cancelled."); setError(""); };
+  const cancelEdit = () => { request.current += 1; loadToken.current += 1; setLoading(false); clear(); setReturned(true); setNote("Edit cancelled."); setError(""); };
   const asking = pending
     ? editing
       ? { text: "You have unsaved changes to the tasting you are editing.", keep: "Keep editing", go: pending.kind === "edit" ? "Discard and edit this one" : "Discard and pour another" }
@@ -296,15 +303,15 @@ export function Composer() {
         {editing ? (
           <>
             <span data-testid="edit-date" className="mr-auto ml-3 text-xs text-muted-foreground">{current.date ? shortDate(current.date) : ""}</span>
-            <button type="button" disabled={saving} onClick={() => { setPending(null); setConfirmDel(true); }} className={cn(BTN_DANGER, "mr-2")}>Delete tasting</button>
+            <button type="button" disabled={saving || loading} onClick={() => { setPending(null); setConfirmDel(true); }} className={cn(BTN_DANGER, "mr-2")}>Delete tasting</button>
             <button type="button" disabled={saving} onClick={cancelEdit} className={BTN_PLAIN}>Cancel</button>
-            <button type="button" disabled={!state.chosen || saving} aria-busy={saving} onClick={() => void onSave()} className={cn(BTN_PRIMARY, "ml-2")}>
+            <button type="button" disabled={!state.chosen || saving || loading} aria-busy={saving} onClick={() => void onSave()} className={cn(BTN_PRIMARY, "ml-2")}>
               {saving ? "Saving…" : "Save changes"}
             </button>
           </>
         ) : (
           <button
-            type="button" disabled={!state.chosen || saving} aria-busy={saving} title={state.chosen ? undefined : "Choose which bottle first"} onClick={() => void onSave()}
+            type="button" disabled={!state.chosen || saving || loading} aria-busy={saving} title={state.chosen ? undefined : "Choose which bottle first"} onClick={() => void onSave()}
             className={cn(BTN_PRIMARY, "ml-auto")}
           >
             {saving ? "Saving…" : "Save pour"}
@@ -329,7 +336,7 @@ export function Composer() {
       <p role="alert" className="empty:hidden pt-1.5 text-[13px] text-destructive">{error}</p>
 
       {/* Frozen while a save is in flight, so nothing can change between submit and response. */}
-      <fieldset disabled={saving} inert={saving} aria-busy={saving} className={cn("relative m-0 min-w-0 border-0 p-0", label && "sm:min-h-[146px] sm:pr-[118px]")}>
+      <fieldset disabled={saving || loading} inert={saving || loading} aria-busy={saving || loading} className={cn("relative m-0 min-w-0 border-0 p-0", label && "sm:min-h-[146px] sm:pr-[118px]")}>
         {label ? <div className="absolute top-2 right-0 hidden w-[100px] sm:block"><BottleFrame group={label.categoryGroup} /></div> : null}
         <div className={ROW}>
           <span className={ROW_LABEL}>Bottle</span>

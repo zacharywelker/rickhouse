@@ -78,6 +78,23 @@ test.describe("Journal history", () => {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 
+  test("next and previous page links leave a selected tasting behind and stay on the page they name", async ({ page }) => {
+    await signIn(page);
+    await page.goto("/journal");
+    await page.getByTestId("tasting-row").nth(2).click();
+    await expect(page).toHaveURL(/sel=\d+/);
+    await page.getByRole("link", { name: "Next page" }).click();
+    await expect(page).toHaveURL(/page=2/);
+    await expect(page).not.toHaveURL(/sel=/);
+    await page.waitForTimeout(2000); // it must not bounce back to the page of the old selection
+    await expect(page).toHaveURL(/page=2/);
+    await expect(page.getByRole("link", { name: "Page 2" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByTestId("tasting-row").first()).toHaveAttribute("aria-current", "true");
+    await page.getByRole("link", { name: "Previous page" }).click();
+    await expect(page).not.toHaveURL(/page=2/);
+    await expect(page.getByRole("link", { name: "Page 1" })).toHaveAttribute("aria-current", "page");
+  });
+
   test("an account with no tastings gets one line pointing at the writing area", async ({ page }) => {
     await signIn(page, MEMBER.username);
     await page.goto("/journal");

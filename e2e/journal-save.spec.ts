@@ -168,6 +168,29 @@ test.describe("Journal save, fill dial and opened tape", () => {
     await journalSql((sql) => sql`UPDATE bottles SET status = 'open' WHERE id = ${standard.id}`);
   });
 
+  test("after a partial failure, choosing another bottle of the label and saving again moves that tasting instead of adding another", async () => {
+    await pick("Review Focus 1", "Standard");
+    await panel().getByRole("button", { name: "+ Overall" }).click();
+    await panel().getByRole("textbox", { name: "Overall" }).fill("Moved on");
+    await tape().click();
+    await page.getByRole("dialog", { name: /Calendar for Opened/ }).getByRole("button", { name: "Mark sealed" }).click();
+    const standard = await bottle("Review Focus 1", 0);
+    const binny = await bottle("Review Focus 1", 1);
+    await journalSql((sql) => sql`UPDATE bottles SET status = 'sold' WHERE id = ${standard.id}`);
+    const before = await tastingCount();
+    await save().click();
+    await expect(alert()).toContainText("Your pour was saved, but the bottle could not be updated");
+    expect(await tastingCount()).toBe(before + 1);
+
+    await panel().getByTestId("bottle-chip").click();
+    await page.getByRole("listbox", { name: "Which bottle" }).getByRole("option", { name: /Binny/ }).click();
+    await save().click();
+    await expect(status()).toContainText("Saved");
+    expect(await tastingCount()).toBe(before + 1);
+    expect(await journalSql((sql) => sql<{ bottle_id: number }[]>`SELECT bottle_id FROM tasting_notes WHERE overall = 'Moved on'`)).toEqual([{ bottle_id: binny.id }]);
+    await journalSql((sql) => sql`UPDATE bottles SET status = 'open' WHERE id = ${standard.id}`);
+  });
+
   test("a bottle deleted before Save is a tasting failure: the draft stays and nothing is added", async () => {
     await pick("Review Focus 1", "Binny");
     await panel().getByRole("button", { name: "+ Overall" }).click();
