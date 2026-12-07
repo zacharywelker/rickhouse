@@ -65,7 +65,7 @@ test.describe("Journal save, fill dial and opened tape", () => {
     await expect(page).toHaveURL(new RegExp(`sel=${newest[0]!.id}`));
     const first = page.getByTestId("tasting-row").first();
     await expect(first).toHaveAttribute("aria-current", "true");
-    await expect(first.getByTestId("row-label")).toHaveText("Review Focus 1");
+    await expect(first.getByTestId("row-label")).toHaveText("Copper Lantern Review Focus 1");
     // The composer is blank again, and a dial nobody touched wrote nothing to the bottle.
     await expect(search()).toBeVisible();
     await expect(panel().getByRole("heading", { name: "Tonight’s pour" })).toBeVisible();

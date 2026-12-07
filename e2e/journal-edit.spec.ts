@@ -68,7 +68,7 @@ test.describe("Journal edit, delete and the unsaved-draft prompt", () => {
     await pane().scrollIntoViewIfNeeded();
     await editButton().click();
 
-    await expect(heading()).toHaveText("Editing Review Focus 1");
+    await expect(heading()).toHaveText("Editing Copper Lantern Review Focus 1");
     await expect(panel()).toBeInViewport();
     await expect(panel().getByTestId("bottle-chip")).toBeFocused();
     const day = new Date(`${row.tasted_on}T12:00:00`);
@@ -96,7 +96,7 @@ test.describe("Journal edit, delete and the unsaved-draft prompt", () => {
     await expect(panel().getByTestId("label-chip")).toContainText("Review Focus 1");
     await panel().getByTestId("label-chip").click();
     await expect(panel().getByRole("combobox", { name: "Search labels" })).toHaveCount(0);
-    await expect(heading()).toHaveText("Editing Review Focus 1");
+    await expect(heading()).toHaveText("Editing Copper Lantern Review Focus 1");
 
     // The bottle, the dial and the tape stay; notes and flavors are loaded.
     await expect(panel().getByTestId("bottle-chip")).toContainText("Standard");
@@ -208,7 +208,7 @@ test.describe("Journal edit, delete and the unsaved-draft prompt", () => {
     await expect(page.getByTestId("tasting-row")).toHaveCount(1);
     await expect(page.getByText("11 tastings")).toBeVisible();
     await editButton().click();
-    await expect(heading()).toHaveText("Editing Review Island");
+    await expect(heading()).toHaveText("Editing Island Glass Review Island");
     await panel().getByRole("button", { name: "Delete tasting" }).click();
     await prompt().getByRole("button", { name: "Delete", exact: true }).click();
 
@@ -241,7 +241,7 @@ test.describe("Journal edit, delete and the unsaved-draft prompt", () => {
 
     await editButton().click();
     await prompt().getByRole("button", { name: "Discard it and edit" }).click();
-    await expect(heading()).toHaveText("Editing Review Focus 1");
+    await expect(heading()).toHaveText("Editing Copper Lantern Review Focus 1");
     await expect(note("Nose")).toHaveValue("Nose 15");
     await expect(prompt()).toHaveCount(0);
     await panel().getByRole("button", { name: "Cancel" }).click();
@@ -270,7 +270,7 @@ test.describe("Journal edit, delete and the unsaved-draft prompt", () => {
     await page.getByTestId("tasting-row").filter({ hasText: "Review Focus 1" }).nth(1).click();
     await editButton().click();
     await expect(prompt()).toHaveCount(0);
-    await expect(heading()).toHaveText("Editing Review Focus 1");
+    await expect(heading()).toHaveText("Editing Copper Lantern Review Focus 1");
 
     await note("Overall").fill("Half edited");
     await page.getByTestId("tasting-row").filter({ hasText: "Review Focus 1" }).nth(2).click();
@@ -292,13 +292,13 @@ test.describe("Journal edit, delete and the unsaved-draft prompt", () => {
     await expect(find).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(find).toHaveCount(0);
-    await expect(heading()).toHaveText("Editing Review Focus 1");
+    await expect(heading()).toHaveText("Editing Copper Lantern Review Focus 1");
 
     await panel().getByRole("button", { name: "Open the flavor wheel" }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(heading()).toHaveText("Editing Review Focus 1");
+    await expect(heading()).toHaveText("Editing Copper Lantern Review Focus 1");
     await expect(panel().getByRole("button", { name: "Save changes" })).toBeVisible();
     await panel().getByRole("button", { name: "Cancel" }).click();
   });
@@ -326,7 +326,7 @@ test.describe("Journal edit, delete and the unsaved-draft prompt", () => {
     await open(ids[18]!);
     await expect(pane().getByTestId("pane-variant")).toHaveText("Standard");
     await editButton().click();
-    await expect(heading()).toHaveText("Editing Review Focus 1");
+    await expect(heading()).toHaveText("Editing Copper Lantern Review Focus 1");
     await expect(panel().getByTestId("bottle-chip")).toContainText("Standard");
     await expect(panel().getByRole("slider", { name: /Fill level/ })).toHaveCount(0);
     await note("Overall").fill("Edited after the bottle left");
@@ -385,7 +385,7 @@ test.describe("Journal edit, delete and the unsaved-draft prompt", () => {
     await editButton().click(); // tasting B answers first
     await expect(note("Overall")).toHaveValue("Overall 27");
     await page.waitForTimeout(3600); // A's answer lands late and must be ignored
-    await expect(heading()).toHaveText("Editing Review Focus 1");
+    await expect(heading()).toHaveText("Editing Copper Lantern Review Focus 1");
     await expect(note("Overall")).toHaveValue("Overall 27");
     await page.unroute("**/journal**");
   });
@@ -408,7 +408,7 @@ test.describe("Journal edit, delete and the unsaved-draft prompt", () => {
 
     await pane().getByRole("button", { name: "Pour another" }).click();
     await expect(note("Overall")).toBeDisabled();
-    await expect(heading()).toHaveText("Editing Review Focus 1");
+    await expect(heading()).toHaveText("Editing Copper Lantern Review Focus 1");
     await expect(heading()).toHaveText("Tonight’s pour");
     await expect(panel().getByRole("button", { name: /Review Focus 1/ })).toBeVisible();
     await page.unroute("**/journal**");

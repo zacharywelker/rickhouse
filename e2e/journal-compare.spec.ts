@@ -183,7 +183,7 @@ test.describe("Journal compare", () => {
     await expect(page.getByRole("link", { name: /Back to history/ })).toBeVisible();
 
     const names = await columns().getByTestId("compare-label").allInnerTexts();
-    expect(names).toEqual(["Cmp Alpha", "Cmp Beta", "Cmp Alpha"]);
+    expect(names).toEqual(["Cmp Works Cmp Alpha", "Cmp Works Cmp Beta", "Cmp Works Cmp Alpha"]);
     await expect(columns().first().getByTestId("compare-label")).toHaveAttribute("href", /\/expressions\/\d+$/);
     for (const column of await columns().all()) {
       await expect(column.getByTestId("compare-photo")).toBeVisible();
