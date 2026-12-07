@@ -95,3 +95,71 @@ export async function journalSql<T>(run: (sql: postgres.Sql) => Promise<T>): Pro
     await sql.end();
   }
 }
+
+export type PaneSeed = {
+  /** "Pane Weller": 12 pours, two bottles (standard, Binny's pick) plus elsewhere; the newest is a long-notes pour of the pick; the 6th newest is unrated. */
+  weller: { label: number; longNotes: number; unrated: number; standardBottle: number; pickBottle: number; oldest: number; ids: number[] };
+  /** "Pane Short": a one-line elsewhere pour (the newest) and an older standard-bottle pour of a bottle. */
+  short: { oneLine: number };
+  /** "Pane Solo": exactly one tasting. */
+  solo: { id: number; bottle: number };
+  /** "Pane Gone": a pour whose bottle was deleted (source still owned), and one older elsewhere pour. */
+  gone: { id: number; label: number };
+};
+
+/**
+ * Adds the detail pane's cases to what `seedJournal` made (call it after, so the other specs' counts stay as they are): four labels of the
+ * admin. Dates fall between the seeded tastings (two days older than a seeded one), so the Weller label spans pages at size 10.
+ */
+export async function seedJournalPane(): Promise<PaneSeed> {
+  return journalSql(async (sql) => {
+    const [admin] = await sql<{ id: number }[]>`SELECT id FROM users WHERE username = 'admin'`;
+    const [cat] = await sql<{ id: number }[]>`SELECT id FROM categories WHERE field_group = 'whiskey' ORDER BY (slug = 'bourbon') DESC, id LIMIT 1`;
+    const [brand] = await sql<{ id: number }[]>`INSERT INTO brands (name, slug, owner_id) VALUES ('Pane Works', 'b-pane-works', ${admin!.id}) RETURNING id`;
+    const label = async (name: string) => {
+      const [e] = await sql<{ id: number }[]>`INSERT INTO expressions (brand_id, category_id, name, slug, owner_id) VALUES (${brand!.id}, ${cat!.id}, ${name}, ${`e-${name.toLowerCase().replace(/\W+/g, "-")}`}, ${admin!.id}) RETURNING id`;
+      return e!.id;
+    };
+    const standard = async (labelId: number) => (await sql<{ id: number }[]>`INSERT INTO bottles (expression_id, owner_id, is_open, fill_pct) VALUES (${labelId}, ${admin!.id}, true, 50) RETURNING id`)[0]!.id;
+    const pick = async (labelId: number) => (await sql<{ id: number }[]>`INSERT INTO bottles (expression_id, owner_id, is_open, fill_pct, is_single_barrel, picked_by, barrel_number) VALUES (${labelId}, ${admin!.id}, true, 80, true, ${"Binny's"}, ${"12"}) RETURNING id`)[0]!.id;
+    const pour = async (labelId: number, daysAgo: number, bottleId: number | null, rating: number | null, f: { nose?: string; palate?: string; finish?: string; overall?: string; tags?: string[]; source?: string; place?: string } = {}) =>
+      (await sql<{ id: number }[]>`INSERT INTO tasting_notes (owner_id, expression_id, bottle_id, source, tasted_at, tasted_on, rating, nose, palate, finish, overall, tags)
+        VALUES (${admin!.id}, ${labelId}, ${bottleId}, ${bottleId === null ? (f.source ?? "bar") : "owned"}, ${f.place ?? ""}, CURRENT_DATE - ${daysAgo}::int, ${rating}, ${f.nose ?? ""}, ${f.palate ?? ""}, ${f.finish ?? ""}, ${f.overall ?? ""}, ${f.tags ?? []}) RETURNING id`)[0]!.id;
+
+    const weller = await label("Pane Weller");
+    const std = await standard(weller);
+    const pk = await pick(weller);
+    const ids: number[] = [];
+    const ratings = [7.5, 8.5, 6, 7, 6.5, null, 5.5, 8.5, 7.5, 7, 6, 7];
+    for (let i = 0; i < 12; i++) {
+      const bottle = i === 0 ? pk : i % 3 === 0 ? pk : i % 3 === 1 ? std : null;
+      const long = i === 0;
+      ids.push(await pour(weller, i * 5 + 2, bottle, ratings[i]!, long
+        ? {
+            nose: "Caramel up front, then vanilla bean and a long thread of orange peel that keeps opening as the glass sits for a few minutes.",
+            palate: "Cinnamon heat, a thin mid-palate and a little oak that grows louder with every sip, never quite settling into one note.",
+            finish: "Short, oaky and a little drying, with a faint sweetness that comes back late and then disappears completely.",
+            overall: `A pour I would happily repeat. Better with a drop of water. The second glass opened with orange peel and a little oak. Long pane note ${i}.`,
+            tags: ["bourbon/sweet/confectionary/caramel", "bourbon/spice/baking-spice/cinnamon"],
+          }
+        : { overall: `Pane pour ${i}`, source: "bar", place: "Corner bar" }));
+    }
+
+    const short = await label("Pane Short");
+    const shortStd = await standard(short);
+    await pour(short, 6, shortStd, 7, { overall: "Sweet and easy." });
+    const oneLine = await pour(short, 4, null, 6.5, { overall: "A bar pour, watered down.", place: "Corner bar" });
+
+    const solo = await label("Pane Solo");
+    const soloBottle = await standard(solo);
+    const soloId = await pour(solo, 3, soloBottle, 8, { overall: "Bright and clean." });
+
+    const gone = await label("Pane Gone");
+    const goneBottle = await standard(gone);
+    const goneId = await pour(gone, 5, goneBottle, 6, { overall: "From a bottle since removed." });
+    await pour(gone, 9, null, 5, { overall: "A bar pour.", place: "Corner bar" });
+    await sql`DELETE FROM bottles WHERE id = ${goneBottle}`;
+
+    return { weller: { label: weller, longNotes: ids[0]!, unrated: ids[5]!, standardBottle: std, pickBottle: pk, oldest: ids[11]!, ids }, short: { oneLine }, solo: { id: soloId, bottle: soloBottle }, gone: { id: goneId, label: gone } };
+  });
+}

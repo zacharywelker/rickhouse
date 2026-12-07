@@ -3,7 +3,7 @@
 import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { savePourAction } from "@/app/(app)/journal/actions";
+import { journalLabelAction, savePourAction } from "@/app/(app)/journal/actions";
 import { DateChip } from "@/components/sheet/date-chip";
 import { isoOf } from "@/components/sheet/calendar";
 import { CHIP, CHIP_LABEL } from "@/components/sheet/chip-styles";
@@ -17,6 +17,7 @@ import { blankComposer, bottleFields, markSealedFields, origOf, toSave, type Com
 import { ElsewhereParts } from "./elsewhere";
 import { FillDial } from "./fill-dial";
 import { FlavorRow } from "./flavor-chip";
+import { useRegisterComposer, type PourTarget } from "./journal-bridge";
 import { LabelSearch, Swatch } from "./label-search";
 import { NotesRow, ROW, ROW_LABEL } from "./notes-row";
 import { OpenedTape } from "./opened-tape";
@@ -90,6 +91,23 @@ export function Composer() {
     else if (next.bottles.length === 1) chooseBottle(next.bottles[0]!);
   }
   const changeLabel = () => { setLabel(null); setReturned(true); set({ ...BOTTLE_RESET, labelId: null, labelName: "", wheel: null }); };
+
+  // "Pour another" from the detail pane: an empty writing area with that label and bottle (Elsewhere when it had none), scrolled into view.
+  async function pourAnother(target: PourTarget) {
+    if (saving) return;
+    const next = await journalLabelAction(target.labelId);
+    if (!next) { setError("That label is gone."); return; }
+    setState(blankComposer());
+    setOpened(new Set());
+    setDateTouched(false);
+    pick(next);
+    const bottle = next.bottles.find((candidate) => candidate.id === target.bottleId);
+    if (target.bottleId === null) chooseElsewhere();
+    else if (bottle) chooseBottle(bottle);
+    window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }
+  // startEdit is Task 12's: the pane's "Edit tasting" reaches the bridge, and the composer does nothing with it yet.
+  useRegisterComposer({ pourAnother: (target) => void pourAnother(target), startEdit: () => {} });
 
   // The search box is gone once a label is chosen; hand focus to the next control: the bottle chip, else the source chip, else the date.
   const root = useRef<HTMLElement>(null);

@@ -1,15 +1,17 @@
-import type { Metadata } from "next";
+import type { Metadata, Route } from "next";
+import { redirect } from "next/navigation";
 import { Composer } from "@/components/journal/composer";
+import { DetailPane } from "@/components/journal/detail-pane";
 import { History } from "@/components/journal/history";
+import { JournalBridge } from "@/components/journal/journal-bridge";
 import { Pager } from "@/components/journal/pager";
 import { requireSession } from "@/lib/auth";
 import { headlineText } from "@/lib/journal/headline";
-import { parseJournalUrl } from "@/lib/journal/url";
-import { countTastings, queryTastings, queryWeekSummary } from "@/lib/tastings";
+import { journalHref, parseJournalUrl } from "@/lib/journal/url";
+import { countTastings, queryLabelTastings, queryTastings, queryWeekSummary, tastingPage, type TastingQuery } from "@/lib/tastings";
 
 export const metadata: Metadata = { title: "Journal" };
 
-const panel = "rounded-[8px] border border-foreground bg-background shadow-[3px_3px_0_color-mix(in_srgb,var(--foreground)_18%,transparent)]";
 const sectionHead = "flex items-center border-b-2 border-foreground pb-1.5";
 
 /** Journal: headline, the writing area (Task 6), and the history list with its detail pane (Task 9). */
@@ -25,16 +27,25 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
   since.setDate(since.getDate() - 6);
   const sinceIso = `${since.getFullYear()}-${String(since.getMonth() + 1).padStart(2, "0")}-${String(since.getDate()).padStart(2, "0")}`;
 
+  const query: TastingQuery = { page: url.page, size: url.size, q: url.q, sort: url.sort, category: url.category || undefined, minRating: url.minRating || undefined, flavor: url.flavor || undefined };
   const [history, week, accountTotal] = await Promise.all([
-    queryTastings(user.id, { page: url.page, size: url.size, q: url.q, sort: url.sort, category: url.category || undefined, minRating: url.minRating || undefined, flavor: url.flavor || undefined }),
+    queryTastings(user.id, query),
     queryWeekSummary(user.id, sinceIso),
     countTastings(user.id),
   ]);
 
   const headline = headlineText(accountTotal, week);
-  const selected = history.rows.find((r) => r.id === url.sel) ?? history.rows[0] ?? null;
+  let selected = history.rows.find((r) => r.id === url.sel) ?? null;
+  if (!selected && url.sel !== null) {
+    // A pour picked from the pane can be on another page of this list: go to that page (the same filters and sort) with it highlighted.
+    const page = await tastingPage(user.id, url.sel, query);
+    if (page !== null && page !== history.page) redirect(journalHref({ ...url, page }) as Route);
+  }
+  selected ??= history.rows[0] ?? null;
+  const labelRows = selected ? await queryLabelTastings(user.id, selected.labelId) : [];
 
   return (
+    <JournalBridge>
     <div className="mx-auto w-full max-w-[900px]">
       <h1 className="font-display text-[34px] leading-[1.1] font-semibold tracking-[-0.01em]">Journal</h1>
       <p data-testid="headline" className="mt-1 mb-4 min-h-[22px] font-display text-[17px] leading-[1.3] text-muted-foreground">{headline}</p>
@@ -54,13 +65,12 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
         <>
           <div className="mt-1 grid grid-cols-1 items-start lg:grid-cols-[360px_minmax(0,1fr)] gap-[22px]">
             <History rows={history.rows} url={url} selectedId={selected?.id ?? null} />
-            <aside data-testid="pane" aria-label="Selected tasting" className={`${panel} lg:sticky lg:top-2.5 self-start px-[18px] pt-2.5 pb-3.5`}>
-              <h3 className="font-display text-[22px] leading-tight font-semibold">{selected?.name}</h3>
-            </aside>
+            {selected ? <DetailPane key={selected.labelId} selected={selected} labelRows={labelRows} url={url} /> : null}
           </div>
           <Pager url={url} page={history.page} pageCount={history.pageCount} total={history.total} />
         </>
       )}
     </div>
+    </JournalBridge>
   );
 }
