@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { blankComposer, bottleChanges, bottleFields, editKey, hasDraft, hasEntered, markSealedFields, moveDial, origOf, toSave, type ComposerState } from "../composer-state";
 
-const sealed = origOf({ id: 1, variant: "Standard", fillPct: 100, isOpen: false, dateOpened: null });
-const open = origOf({ id: 2, variant: "Standard", fillPct: 60, isOpen: true, dateOpened: "2026-11-01" });
+const sealed = origOf({ id: 1, variant: "Standard", fillPct: 100, isOpen: false, dateOpened: null, thumbPath: null, thumbIsCutout: null });
+const open = origOf({ id: 2, variant: "Standard", fillPct: 60, isOpen: true, dateOpened: "2026-11-01", thumbPath: null, thumbIsCutout: null });
 const start = (orig: typeof open): ComposerState => ({ ...blankComposer("2026-12-06"), labelId: 9, bottleId: 1, chosen: true, source: "owned", ...bottleFields(orig) });
 const apply = (state: ComposerState, patch: Partial<ComposerState>): ComposerState => ({ ...state, ...patch });
 
@@ -20,14 +20,14 @@ describe("bottleChanges", () => {
   });
 
   it("moving the dial on an open bottle changes only the level, even with no opened date", () => {
-    const unknown = origOf({ id: 2, variant: "Standard", fillPct: 60, isOpen: true, dateOpened: null });
+    const unknown = origOf({ id: 2, variant: "Standard", fillPct: 60, isOpen: true, dateOpened: null, thumbPath: null, thumbIsCutout: null });
     const state = apply(start(unknown), moveDial(start(unknown), unknown, 25, "2026-12-06"));
     expect(bottleChanges(state, unknown)).toEqual({ fillPct: 25 });
   });
 
   it("Date unknown clears the date only when there was one", () => {
     expect(bottleChanges(apply(start(open), { openedOn: "", openedTouched: true }), open)).toEqual({ dateOpened: null });
-    const unknown = origOf({ id: 2, variant: "Standard", fillPct: 60, isOpen: true, dateOpened: null });
+    const unknown = origOf({ id: 2, variant: "Standard", fillPct: 60, isOpen: true, dateOpened: null, thumbPath: null, thumbIsCutout: null });
     expect(bottleChanges(apply(start(unknown), { openedTouched: true }), unknown)).toBeNull();
   });
 
