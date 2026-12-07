@@ -299,4 +299,43 @@ describe.skipIf(!url)("journal tasting queries, against a real database", () => 
     const name = (await m.sql<{ name: string }>(`SELECT name FROM categories WHERE id = $1`, cats.whiskey))[0]!.name;
     expect(await queries.queryWeekSummary(owner, "2026-12-02")).toEqual({ count: 1, leader: { category: name, average: 0 } });
   });
+
+  it("finds the page that holds a tasting under the same sort and size, across page boundaries, ties and unrated pours", async () => {
+    const owner = await fx.mkUser();
+    const label = await fx.mkLabel(owner, cats.whiskey, "Paging");
+    const ids: number[] = [];
+    // Same days and same ratings on purpose (ties fall to date, then id), and unrated pours among them.
+    for (const [date, rating] of [["2026-12-01", 7], ["2026-12-01", 7], ["2026-12-02", null], ["2026-12-03", 9], ["2026-12-03", null], ["2026-12-04", 7.5], ["2026-12-05", 7], ["2026-12-06", 2], ["2026-12-06", null], ["2026-12-07", 9]] as const) {
+      ids.push(await pour(owner, label, date, rating));
+    }
+    for (const sort of ["new", "high", "low"] as const) {
+      for (const size of [3, 4, 10]) {
+        for (let page = 1; page <= Math.ceil(ids.length / size); page++) {
+          const { rows } = await queries.queryTastings(owner, { page, size, sort });
+          for (const row of rows) expect(await queries.tastingPage(owner, row.id, { page: 1, size, sort }), `${sort} size ${size} id ${row.id}`).toBe(page);
+        }
+      }
+    }
+    // Newest first with 3 a page: the 4th newest is the first row of page 2.
+    const newest = (await queries.queryTastings(owner, { page: 1, size: 10 })).rows.map((row) => row.id);
+    expect(await queries.tastingPage(owner, newest[2]!, { page: 1, size: 3 })).toBe(1);
+    expect(await queries.tastingPage(owner, newest[3]!, { page: 1, size: 3 })).toBe(2);
+    // High first puts unrated last: the oldest-listed unrated pour is on the last page.
+    expect(await queries.tastingPage(owner, ids[2]!, { page: 1, size: 3, sort: "high" })).toBe(4);
+  });
+
+  it("gives null for a tasting a filter leaves out, a missing one, and another owner's", async () => {
+    const owner = await fx.mkUser();
+    const stranger = await fx.mkUser();
+    const label = await fx.mkLabel(owner, cats.whiskey, "Filtered");
+    const foreignLabel = await fx.mkLabel(stranger, cats.whiskey, "Filtered");
+    const low = await pour(owner, label, "2026-12-01", 5);
+    const high = await pour(owner, label, "2026-12-02", 9);
+    const foreign = await pour(stranger, foreignLabel, "2026-12-01", 9);
+    expect(await queries.tastingPage(owner, low, { page: 1, size: 10, minRating: 8 })).toBeNull();
+    expect(await queries.tastingPage(owner, high, { page: 1, size: 10, minRating: 8 })).toBe(1);
+    expect(await queries.tastingPage(owner, 2_000_000_000, { page: 1, size: 10 })).toBeNull();
+    expect(await queries.tastingPage(owner, foreign, { page: 1, size: 10 })).toBeNull();
+    expect(await queries.tastingPage(owner, low, { page: 1, size: 10, q: "no such words" })).toBeNull();
+  });
 });

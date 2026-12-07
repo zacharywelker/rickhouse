@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, avg, count, desc, eq, gte, ilike, inArray, isNotNull, or, sql } from "drizzle-orm";
+import { and, asc, avg, count, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { FieldGroup } from "@/db/schema";
 import { db } from "@/db";
@@ -96,18 +96,12 @@ function tastingRows(rows: Awaited<ReturnType<typeof tastingSelect>>): TastingRo
   }));
 }
 
-/**
- * The owner's filtered, sorted tasting history, with each label and (when it has one) its bottle. A
- * tasting belongs to a label, so a pour of a bottle the owner does not have is here too (SPEC M9).
- */
-export async function queryTastings(
-  ownerId: number,
-  query: TastingQuery,
-): Promise<{ total: number; pageCount: number; page: number; rows: TastingRow[] }> {
+/** The filters of the history list, scoped to the owner; `queryTastings` and `tastingPage` must agree on them. */
+function historyWhere(ownerId: number, query: TastingQuery) {
   const mine = eq(tastingNotes.ownerId, ownerId);
   // Every word must match somewhere (brand, label, a text, the place or a flavor word), so "weller 12" finds Weller 12 Year.
   const words = (query.q ?? "").split(/\s+/).filter(Boolean).slice(0, 8);
-  const where = and(
+  return and(
     mine,
     ...words.map((word) => {
       const pattern = likePattern(word);
@@ -126,6 +120,28 @@ export async function queryTastings(
     query.minRating !== undefined ? gte(tastingNotes.rating, String(query.minRating)) : undefined,
     query.flavor ? sql`exists (select 1 from unnest(${tastingNotes.tags}) t where regexp_replace(t, '^.*/', '') = ${query.flavor})` : undefined,
   );
+}
+
+const NEWEST = [desc(tastingNotes.tastedOn), desc(tastingNotes.id)];
+
+/** The history list's order: rating sorts put unrated pours last, and every sort ends newest first. */
+function historyOrder(sort: TastingSort | undefined) {
+  return sort === "high"
+    ? [sql`${tastingNotes.rating} desc nulls last`, ...NEWEST]
+    : sort === "low"
+      ? [sql`${tastingNotes.rating} asc nulls last`, ...NEWEST]
+      : NEWEST;
+}
+
+/**
+ * The owner's filtered, sorted tasting history, with each label and (when it has one) its bottle. A
+ * tasting belongs to a label, so a pour of a bottle the owner does not have is here too (SPEC M9).
+ */
+export async function queryTastings(
+  ownerId: number,
+  query: TastingQuery,
+): Promise<{ total: number; pageCount: number; page: number; rows: TastingRow[] }> {
+  const where = historyWhere(ownerId, query);
   const [counted] = await db.select({ total: count() })
     .from(tastingNotes)
     .innerJoin(expressions, eq(expressions.id, tastingNotes.expressionId))
@@ -135,12 +151,7 @@ export async function queryTastings(
   const total = counted?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / query.size));
   const page = Math.max(1, Math.min(query.page, pageCount));
-  const newest = [desc(tastingNotes.tastedOn), desc(tastingNotes.id)];
-  const order = query.sort === "high"
-    ? [sql`${tastingNotes.rating} desc nulls last`, ...newest]
-    : query.sort === "low"
-      ? [sql`${tastingNotes.rating} asc nulls last`, ...newest]
-      : newest;
+  const order = historyOrder(query.sort);
 
   const rows = await tastingSelect()
     .where(where)
@@ -152,6 +163,38 @@ export async function queryTastings(
     total, pageCount, page,
     rows: tastingRows(rows),
   };
+}
+
+/**
+ * The 1-based page of the history list that holds a tasting, under the same filters, sort and page size as `queryTastings`: how many
+ * rows sort before it, divided by the page size. Null when it is not in the filtered set (or is not the owner's).
+ */
+export async function tastingPage(ownerId: number, id: number, query: TastingQuery): Promise<number | null> {
+  const where = historyWhere(ownerId, query);
+  const from = () => db.select({ n: count() }).from(tastingNotes)
+    .innerJoin(expressions, eq(expressions.id, tastingNotes.expressionId))
+    .innerJoin(brands, eq(brands.id, expressions.brandId))
+    .innerJoin(categories, eq(categories.id, expressions.categoryId));
+  const [target] = await db.select({ tastedOn: tastingNotes.tastedOn, rating: tastingNotes.rating }).from(tastingNotes)
+    .innerJoin(expressions, eq(expressions.id, tastingNotes.expressionId))
+    .innerJoin(brands, eq(brands.id, expressions.brandId))
+    .innerJoin(categories, eq(categories.id, expressions.categoryId))
+    .where(and(where, eq(tastingNotes.id, id)));
+  if (!target) return null;
+
+  // Rows that sort before it: first by rating (when the sort has one), then newest first with the id as the last word.
+  const newerThanIt = or(
+    gt(tastingNotes.tastedOn, target.tastedOn),
+    and(eq(tastingNotes.tastedOn, target.tastedOn), gt(tastingNotes.id, id)),
+  );
+  const rated = target.rating !== null;
+  const ahead = query.sort === "high"
+    ? (rated ? or(gt(tastingNotes.rating, target.rating!), and(eq(tastingNotes.rating, target.rating!), newerThanIt)) : or(isNotNull(tastingNotes.rating), and(isNull(tastingNotes.rating), newerThanIt)))
+    : query.sort === "low"
+      ? (rated ? or(lt(tastingNotes.rating, target.rating!), and(eq(tastingNotes.rating, target.rating!), newerThanIt)) : or(isNotNull(tastingNotes.rating), and(isNull(tastingNotes.rating), newerThanIt)))
+      : newerThanIt;
+  const [before] = await from().where(and(where, ahead));
+  return Math.floor((before?.n ?? 0) / query.size) + 1;
 }
 
 /** The owner's pours of a label, newest first, capped at 500. */
