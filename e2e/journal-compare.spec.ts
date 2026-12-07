@@ -133,6 +133,22 @@ test.describe("Journal compare", () => {
     await expect(badge(rows().nth(0))).toHaveAttribute("aria-checked", "false");
   });
 
+  test("rapid ticks without waiting all register, in click order, and the count is announced", async () => {
+    await open("/journal");
+    await expect(tray()).toHaveCount(0);
+    for (const index of [0, 1, 2]) await badge(rows().nth(index)).click();
+    await expect(tray()).toContainText("3 selected");
+    await expect(tray().getByRole("status")).toHaveText("3 selected");
+    await expect.poll(() => cmpParam()).toBe(seed.ids.slice(0, 3).join(","));
+    await tray().getByRole("button", { name: "Clear" }).click();
+    await expect(tray()).toHaveCount(0);
+    await tick(0);
+    await expect(tray().getByRole("status")).toHaveText("1 selected");
+    await tick(1);
+    await expect(tray().getByRole("status")).toHaveText("2 selected");
+    await tray().getByRole("button", { name: "Clear" }).click();
+  });
+
   test("Other pours rows carry the same badge and choosing from there leaves the selection alone", async () => {
     await open(`/journal?sel=${seed.ids[0]}`);
     const others = page.getByTestId("other-pour");
@@ -256,6 +272,27 @@ test.describe("Journal compare", () => {
     expect(inside).toBeLessThanOrEqual(0);
     const edges = await columns().evaluateAll((els) => els.map((el) => el.getBoundingClientRect().right));
     expect(Math.max(...edges)).toBeLessThanOrEqual(864);
+    await page.setViewportSize({ width: 1280, height: 1000 });
+  });
+
+  test("four columns fit at 375px: no sideways scroll and every Remove button is on screen", async () => {
+    await page.setViewportSize({ width: 375, height: 900 });
+    await open("/journal");
+    await tick(0, 1, 2, 3);
+    await tray().getByRole("button", { name: "Compare" }).click();
+    await expect(columns()).toHaveCount(4);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    for (const button of await view().getByRole("button", { name: /Remove/ }).all()) {
+      await expect(button).toBeVisible();
+      const box = (await button.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(375);
+    }
+    for (const photo of await view().getByTestId("compare-photo").all()) {
+      const box = (await photo.boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(375);
+    }
     await page.setViewportSize({ width: 1280, height: 1000 });
   });
 

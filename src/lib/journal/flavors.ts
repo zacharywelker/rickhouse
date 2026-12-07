@@ -36,3 +36,16 @@ export function flavorWord(key: string): string {
   }
   return wordsByKey.get(key) ?? key.split("/").pop()!.replace(/-/g, " ");
 }
+
+/**
+ * Which flavors the compared pours share. A flavor's identity is its word, not its stored key (the key carries the wheel, so "caramel" on
+ * the bourbon wheel and on another wheel are the same flavor). `shared` holds the words present in every pour; a pour with no flavors
+ * means nothing is shared. `countOf` is how many pours have a word.
+ */
+export function sharedFlavorWords(columns: string[][]): { shared: Set<string>; wordOf: (key: string) => string; countOf: (word: string) => number } {
+  const wordOf = (key: string) => flavorWord(key).trim().toLowerCase();
+  const sets = columns.map((keys) => new Set(keys.map(wordOf)));
+  const countOf = (word: string) => sets.filter((set) => set.has(word)).length;
+  const shared = new Set(sets.flatMap((set) => [...set]).filter((word) => sets.length > 0 && countOf(word) === sets.length));
+  return { shared, wordOf, countOf };
+}

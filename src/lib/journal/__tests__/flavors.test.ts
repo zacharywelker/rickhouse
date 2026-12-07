@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { WHEELS, type Wheel } from "@/lib/tasting-wheels";
-import { findFlavors, flattenWheel, flavorWord } from "../flavors";
+import { findFlavors, flattenWheel, flavorWord, sharedFlavorWords } from "../flavors";
 
 describe("flattenWheel", () => {
   it("includes the original word, category and stored descriptor key", () => {
@@ -97,5 +97,39 @@ describe("flavorWord", () => {
   it("falls back to the last segment with hyphens replaced by spaces", () => {
     expect(flavorWord("unknown/category/group/new-flavor-word")).toBe("new flavor word");
     expect(flavorWord("standalone-word")).toBe("standalone word");
+  });
+});
+
+describe("sharedFlavorWords", () => {
+  const bourbonCaramel = "bourbon/sweet/confectionary/caramel";
+  const otherCaramel = Object.values(WHEELS).flatMap((wheel) => flattenWheel(wheel)).find((d) => d.word.toLowerCase() === "caramel" && d.key !== bourbonCaramel)?.key;
+
+  it("finds a second wheel that has caramel", () => {
+    expect(otherCaramel).toBeDefined();
+  });
+
+  it("shares a word across wheels", () => {
+    const { shared } = sharedFlavorWords([[bourbonCaramel, "bourbon/woody/oak/oak"], [otherCaramel!]]);
+    expect([...shared]).toEqual(["caramel"]);
+  });
+
+  it("does not share a word that is in one pour only", () => {
+    const { shared, countOf } = sharedFlavorWords([[bourbonCaramel], [otherCaramel!, "bourbon/woody/oak/oak"]]);
+    expect(shared.has("oak")).toBe(false);
+    expect(countOf("oak")).toBe(1);
+  });
+
+  it("does not share a word that one of three pours lacks", () => {
+    expect(sharedFlavorWords([[bourbonCaramel], [otherCaramel!], ["bourbon/woody/oak/oak"]]).shared.size).toBe(0);
+  });
+
+  it("shares nothing when a pour has no flavors", () => {
+    expect(sharedFlavorWords([[bourbonCaramel], []]).shared.size).toBe(0);
+  });
+
+  it("falls back to the last segment of an unknown key", () => {
+    const { wordOf, shared } = sharedFlavorWords([["x/y/Brown-Sugar"], ["z/brown-sugar"]]);
+    expect(wordOf("x/y/Brown-Sugar")).toBe("brown sugar");
+    expect(shared.has("brown sugar")).toBe(true);
   });
 });

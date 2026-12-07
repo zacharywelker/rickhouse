@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import type { Route } from "next";
+import { latestSelection, recordSelection, useSettleSelection } from "@/components/journal/compare-selection";
 import { journalHref, type JournalUrl } from "@/lib/journal/url";
 import { cn } from "@/lib/utils";
 
@@ -14,6 +15,7 @@ export const MAX_COMPARE = 4;
  */
 export function TickBadge({ id, date, url, className }: { id: number; date: string; url: JournalUrl; className?: string }) {
   const router = useRouter();
+  useSettleSelection(url);
   const checked = url.cmp.includes(id);
   const full = !checked && url.cmp.length >= MAX_COMPARE;
   return (
@@ -26,9 +28,12 @@ export function TickBadge({ id, date, url, className }: { id: number; date: stri
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (full) return;
-        const cmp = checked ? url.cmp.filter((other) => other !== id) : [...url.cmp, id];
-        router.replace(journalHref({ ...url, cmp, cv: false }) as Route, { scroll: false });
+        const now = latestSelection(url).cmp;
+        const on = now.includes(id);
+        if (!on && now.length >= MAX_COMPARE) return;
+        const next = { cmp: on ? now.filter((other) => other !== id) : [...now, id], cv: false };
+        recordSelection(next);
+        router.replace(journalHref({ ...url, ...next }) as Route, { scroll: false });
       }}
       className={cn(
         "inline-flex size-[19px] flex-none cursor-pointer items-center justify-center rounded-full border-[1.5px] border-foreground bg-background p-0 text-[11px] leading-none text-transparent opacity-0",
