@@ -66,7 +66,7 @@ Web places to check (found by search, not audited): `src/components/photos/photo
 
 | Guideline | What it means here |
 |---|---|
-| Avoid an app-specific appearance setting | iOS follows the system. `DESIGN.md` line 209 lists "Appearance: System / Light / Dark" under Account; drop it for iOS. The web has no system settings page, so its existing toggle (`src/components/theme-toggle.tsx`, defaulting to System) is a separate case and stays. |
+| Avoid an app-specific appearance setting | iOS follows the system, and has no in-app Appearance setting today (none found in `ios/`); do not add one. (`DESIGN.md` lists "Appearance: System / Light / Dark" in the *web* account menu, not iOS; that stays.) The web has no system settings page, so its existing toggle (`src/components/theme-toggle.tsx`, defaulting to System) is a separate case and stays. |
 | Look good in both modes, and when Auto switches while running | Real dynamic colors, not a one-time read of the setting. `RickhouseApp.swift` currently forces `.preferredColorScheme(.light)`. |
 | Test with Increase Contrast and Reduce Transparency | Section 3. |
 | Use adaptive colors and Color Sets, not hard-coded values | `Theme.swift` colors move to asset-catalog Color Sets with light, dark and high-contrast variants. |
@@ -82,7 +82,7 @@ Web places to check (found by search, not audited): `src/components/photos/photo
 3. Field and control edges (section 7): the stronger `--input`, and point the outline button and the chips and toggles at it.
 4. Photo softening (section 4) as one class applied to photos on a mat.
 5. The theme script and toggle stay as they are. `color-scheme` and the `data-theme` stamp already drive the pairs.
-6. `DESIGN.md` section 3.1: write the dark palette, the Increase Contrast table and the iOS note. Fix the line about the Appearance setting.
+6. `DESIGN.md` section 3.1: write the dark palette, the Increase Contrast table and the iOS note. The "Appearance: System / Light / Dark" line is in the web account menu and stays as it is.
 7. Verify in a browser, both themes, desktop and phone, with and without Increase Contrast. Pages: Collection, Bulk editor (header row, locked cells, an editable cell), Numbers (charts), a bottle page with a white-mat photo, a popup, the Journal (the rating meter and the raised panel), and a form with a focused and an invalid field. Also open a delete dialog and check its confirm button.
 8. A unit test (vitest, which CI runs with `npm test`) that reads the `light-dark()` pairs from `globals.css` and asserts the ratios in sections 1 and 3: text, muted text and status colors 4.5:1 or better on the ground, card and header row, the destructive label 4.5:1 on its fill, and field edges 3:1 on the card. CI does not run Playwright, so this is the check that is enforced on every PR.
 

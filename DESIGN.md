@@ -14,9 +14,9 @@ for type (Inter, with Source Serif 4 SemiBold for the wordmark and headlines),
 the ivory ground and ink, the barrel-head logo in the header, page titles, and
 the ink-tinted light neutrals (section 3.1). Parts of the previous direction
 may remain (pastel painter's tape, the Char Level stave drawing, the old
-category colors in places); they were not re-audited. Dark mode is still
-undecided. Until a component is migrated, do not copy its old styling into new
-work.
+category colors in places); they were not re-audited. Dark mode is decided but
+not built (`docs/superpowers/specs/2026-12-07-dark-mode-design.md`). Until a
+component is migrated, do not copy its old styling into new work.
 
 Items marked *(proposed)* were introduced to make a decision work and still
 await the owner's confirmation. Items marked *(undecided)* are open; see
@@ -79,7 +79,10 @@ Hierarchy comes from size, weight, spacing and alignment, not from more fonts.
 ## 3.1 Surfaces
 
 Light mode is the default: warm ivory paper `#FFF8E7` ground, navy ink `#14213D`.
-Dark mode is a designed sibling; its palette is *(undecided)*.
+Dark mode is a designed sibling, decided on 2026-12-07 and not built yet: a deeper
+navy ground `#0E1629` with full ivory text, surfaces stepped up from the ground by
+mixing in ivory. The values, Increase Contrast, photo softening and the build plan
+are in `docs/superpowers/specs/2026-12-07-dark-mode-design.md`.
 
 On the web, the light neutrals are tinted from the ink, not grey:
 
@@ -92,10 +95,12 @@ On the web, the light neutrals are tinted from the ink, not grey:
 | Muted text | `#4C5566` | secondary text |
 
 Muted text is 7.1:1 on paper, 7.3:1 on the card and 5.9:1 on the header row.
-Rules and field edges are about 1.6:1 against the card, as before. That is under
-the 3:1 that non-text contrast asks for, and is an open gap. In a data sheet
-the cells keep the card fill and only the header row is darker; showing
-editable cells in white was tried and not chosen.
+Hairlines (rules and row lines) are about 1.6:1 against the card and stay that
+way, since they identify no control. The edge of a field or a bordered control is
+being raised to 3:1, which non-text contrast asks for (`--input`, `#8A8E98` in
+light; see section 7 of the dark mode spec). In a data sheet the cells keep the
+card fill and only the header row is darker; showing editable cells in white was
+tried and not chosen.
 
 ## 3.2 Category palette
 
@@ -430,7 +435,7 @@ data visualization. Until revisited, use them as background only.
 
 # 13. Open decisions
 
-Marker typeface and tape look; dark-mode palette; brandy and Other card facts;
+Marker typeface and tape look; brandy and Other card facts;
 outline vs filled tab icons; Android and web icon sets; frame thickness;
 voice guide; whether desktop has a gallery view. The owner and trigger for each
 are listed in section 15 of the design-language spec.
@@ -455,7 +460,7 @@ flat, no gradients, no mascot, no decoration.
   white.
 - **Default.** The light logo (ink on ivory) is the default. The dark logo is
   ivory on ink. Its navy ground belongs to the logo; it is not the dark-mode
-  palette, which is still *(undecided)* (section 13).
+  palette, which uses a deeper navy (section 3.1).
 - **Lockup.** Head diameter is 1.96 times the wordmark's cap height, the gap to
   the wordmark is 0.62 times the cap height, and clear space is one head radius
   on every side. Checked at 180 px wide (lockup) and 32 px (head alone); smaller
