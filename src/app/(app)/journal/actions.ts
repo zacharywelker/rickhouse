@@ -40,12 +40,13 @@ export async function savePourAction(input: JournalSave): Promise<SaveResult> {
     }
     result = await createTasting(user.id, parsed.data);
   } else {
-    const parsed = tastingPatchSchema.safeParse(tasting);
+    // The client's bottleId goes through the schema too: only absent, null or a positive whole number get as far as updateTasting.
+    const parsed = tastingPatchSchema.safeParse({ ...tasting, bottleId: input.bottleId });
     if (!parsed.success) {
       return { ok: false, part: "tasting", tastingSaved: false, error: parsed.error.issues[0]!.message };
     }
-    // Editing can change the bottle: the client's choice is passed on, and updateTasting checks it is the owner's bottle of this label.
-    result = await updateTasting(user.id, input.editId, { ...parsed.data, bottleId: input.bottleId });
+    // Editing can change the bottle; updateTasting checks it is the owner's bottle of this label.
+    result = await updateTasting(user.id, input.editId, parsed.data);
   }
   if (!result.ok) return { ok: false, part: "tasting", tastingSaved: false, error: result.message };
 

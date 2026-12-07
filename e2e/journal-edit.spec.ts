@@ -334,4 +334,59 @@ test.describe("Journal edit, delete and the unsaved-draft prompt", () => {
     await expect(status()).toContainText("Saved");
     expect(await tasting(ids[18]!)).toMatchObject({ bottle_id: standardBottle, source: "owned", overall: "Edited after the bottle left" });
   });
+
+  test("flavors that are not on the label's wheel are left out on load, said so, and Save changes then succeeds", async () => {
+    const id = (await journalSql((sql) => sql<{ id: number }[]>`
+      INSERT INTO tasting_notes (owner_id, expression_id, tasted_on, source, tags, overall)
+      SELECT e.owner_id, e.id, CURRENT_DATE - 3, 'bar', ARRAY['bourbon/sweet/confectionary/caramel'], 'Stray tag'
+      FROM expressions e WHERE e.name = 'Wheel Vodka' RETURNING id`))[0]!.id;
+    await edit(id);
+    await expect(status()).toContainText("Some flavors from this tasting are not on this label's flavor list and were left out.");
+    await expect(panel().getByRole("button", { name: /Remove/ })).toHaveCount(0);
+    await save().click();
+    await expect(heading()).toHaveText("Tonight’s pour");
+    await expect(page.getByTestId("pane-selected")).toBeVisible();
+    expect((await journalSql((sql) => sql<{ tags: string[] }[]>`SELECT tags FROM tasting_notes WHERE id = ${id}`))[0]!.tags).toEqual([]);
+  });
+
+  test("while a save is in flight the draft prompt is disabled and Edit says so; the finished save does not wipe anything", async () => {
+    await open(ids[21]!);
+    await draft("Saved while asking");
+    await editButton().click();
+    await expect(prompt()).toBeVisible();
+    let held = false;
+    await page.route("**/journal**", async (route) => {
+      if (!held && route.request().method() === "POST" && route.request().headers()["next-action"]) { held = true; await new Promise((done) => setTimeout(done, 2500)); }
+      await route.continue();
+    });
+    await save().click();
+    await expect(save()).toHaveText("Saving…");
+    await expect(prompt().getByRole("button", { name: "Keep my draft" })).toBeDisabled();
+    await expect(prompt().getByRole("button", { name: "Discard it and edit" })).toBeDisabled();
+    await editButton().click();
+    await expect(status()).toContainText("Finishing the save…");
+    await expect(status()).toContainText("Saved");
+    await page.unroute("**/journal**");
+    await expect(heading()).toHaveText("Tonight’s pour");
+    await expect(prompt()).toHaveCount(0);
+    await expect(panel().getByRole("combobox", { name: "Search labels" })).toBeVisible();
+  });
+
+  test("two quick Edit clicks: only the last requested load applies", async () => {
+    await open(ids[21]!);
+    let held = false;
+    await page.route("**/journal**", async (route) => {
+      if (!held && route.request().method() === "POST" && route.request().headers()["next-action"]) { held = true; await new Promise((done) => setTimeout(done, 3000)); }
+      await route.continue();
+    });
+    await editButton().click(); // tasting A: its response is held
+    await page.locator(`[data-testid="tasting-row"][href*="sel=${ids[27]}"]`).click();
+    await expect(pane().getByTestId("pane-selected")).toContainText("Overall 27");
+    await editButton().click(); // tasting B answers first
+    await expect(note("Overall")).toHaveValue("Overall 27");
+    await page.waitForTimeout(3600); // A's answer lands late and must be ignored
+    await expect(heading()).toHaveText("Editing Review Focus 1");
+    await expect(note("Overall")).toHaveValue("Overall 27");
+    await page.unroute("**/journal**");
+  });
 });

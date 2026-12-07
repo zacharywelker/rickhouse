@@ -319,11 +319,11 @@ export async function updateTasting(ownerId: number, id: number, input: z.infer<
   if (!note) return gone("That tasting is gone.");
 
   const { bottleId: asked, source, ...rest } = input;
-  if (typeof asked === "number") {
-    const own = await db.$count(
-      bottles,
-      and(eq(bottles.id, asked), eq(bottles.ownerId, ownerId), eq(bottles.expressionId, note.expressionId)),
-    );
+  if (asked !== undefined && asked !== null) {
+    // Fail closed: anything but a number that is the owner's bottle of this label is refused, whatever its type.
+    const own = typeof asked === "number" && Number.isInteger(asked) && asked > 0 && asked <= 2_147_483_647
+      ? await db.$count(bottles, and(eq(bottles.id, asked), eq(bottles.ownerId, ownerId), eq(bottles.expressionId, note.expressionId)))
+      : 0;
     if (own === 0) {
       const message = "That isn't one of your bottles of this label.";
       return { ok: false, status: 422, message, fields: { bottleId: message } };

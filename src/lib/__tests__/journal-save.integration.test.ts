@@ -195,6 +195,17 @@ describe.skipIf(!url)("savePourAction, against a real database", () => {
     expect(await bottleRow(own)).toMatchObject({ fill_pct: 60 });
   });
 
+  it("an edit whose bottleId is not a positive whole number is refused and the bottle stays", async () => {
+    const own = await openBottle();
+    const first = await savePourAction(pour(own));
+    if (!first.ok) throw new Error(first.error);
+    for (const bad of ["5", String(own), 1.5, 0, -3, Number.NaN, true, {}]) {
+      expect(await savePourAction(pour(bad as unknown as number, { editId: first.id, bottle: { fillPct: 20 } })), String(bad)).toMatchObject({ ok: false, part: "tasting", tastingSaved: false });
+    }
+    expect(await m.sql(`SELECT bottle_id FROM tasting_notes WHERE id = $1`, first.id)).toEqual([{ bottle_id: own }]);
+    expect(await bottleRow(own)).toMatchObject({ fill_pct: 60 });
+  });
+
   it("an edit to Elsewhere removes the bottle and never touches a bottle", async () => {
     const own = await openBottle();
     const first = await savePourAction(pour(own));

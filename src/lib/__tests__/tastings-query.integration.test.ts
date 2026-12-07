@@ -405,6 +405,17 @@ describe.skipIf(!url)("journal tasting queries, against a real database", () => 
       expect(await stored(id)).toEqual({ bottle_id: bottle, source: "owned", overall: null });
     });
 
+    it("fails closed on a bottleId of any other type, leaving the row as it was", async () => {
+      const owner = await fx.mkUser();
+      const label = await fx.mkLabel(owner, cats.whiskey, "Patch closed");
+      const bottle = await fx.mkBottle(owner, label);
+      const id = await owned(owner, label, bottle);
+      for (const bad of [String(bottle), "5", 1.5, true, {}]) {
+        expect(await queries.updateTasting(owner, id, { ...edit, bottleId: bad as unknown as number }), String(bad)).toMatchObject({ ok: false, status: 422, fields: { bottleId: expect.any(String) } });
+      }
+      expect(await stored(id)).toEqual({ bottle_id: bottle, source: "owned", overall: null });
+    });
+
     it("null removes the bottle and stores the posted remote source; owned is refused", async () => {
       const owner = await fx.mkUser();
       const label = await fx.mkLabel(owner, cats.whiskey, "Patch null");

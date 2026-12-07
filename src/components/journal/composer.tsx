@@ -12,6 +12,7 @@ import type { FieldGroup } from "@/db/schema";
 import type { PickBottle, PickLabelWithWheel as PickLabel } from "@/lib/nav-search/journal-pick";
 import { shortDate } from "@/lib/journal/dates";
 import { journalHref, parseJournalUrl } from "@/lib/journal/url";
+import { unknownTags } from "@/lib/tasting-wheels";
 import { cn } from "@/lib/utils";
 import { BottleMenu, CHIP_BUTTON, Caret } from "./bottle-menu";
 import { blankComposer, bottleFields, editKey, hasDraft, markSealedFields, origOf, toSave, type ComposerState, type NoteKey } from "./composer-state";
@@ -80,6 +81,7 @@ export function Composer() {
   const [confirmDel, setConfirmDel] = useState(false);
   const [focusNonce, setFocusNonce] = useState(0);
   const request = useRef(0);
+  const loadToken = useRef(0);
   const root = useRef<HTMLElement>(null);
   const pendingFocus = useRef(false);
   useEffect(() => () => { request.current += 1; }, []);
@@ -131,9 +133,12 @@ export function Composer() {
 
   // "Pour another" from the detail pane: an empty writing area with that label and bottle (Elsewhere when it had none), scrolled into view.
   async function pourAnother(target: PourTarget) {
+    const mine = ++loadToken.current; // only the last requested load applies
     let next: Awaited<ReturnType<typeof journalLabelAction>>;
-    try { next = await journalLabelAction(target.labelId); } catch { setError("Could not load that pour. Try again."); return; }
+    try { next = await journalLabelAction(target.labelId); } catch { if (mine === loadToken.current) setError("Could not load that pour. Try again."); return; }
+    if (mine !== loadToken.current) return;
     if (!next) { setError("That label is gone."); return; }
+    request.current += 1; // a save that is still out belongs to what was here before
     clear();
     pick(next);
     const bottle = next.bottles.find((candidate) => candidate.id === target.bottleId);
@@ -144,9 +149,14 @@ export function Composer() {
 
   // "Edit tasting" from the detail pane: the tasting's own row fills the writing area, its bottle is the chosen one, and the dial and tape start from that bottle.
   async function startEdit({ row, variant }: EditTarget) {
+    const mine = ++loadToken.current;
     let next: Awaited<ReturnType<typeof journalLabelAction>>;
-    try { next = await journalLabelAction(row.labelId); } catch { setError("Could not load that tasting. Try again."); return; }
+    try { next = await journalLabelAction(row.labelId); } catch { if (mine === loadToken.current) setError("Could not load that tasting. Try again."); return; }
+    if (mine !== loadToken.current) return;
     if (!next) { setError("That label is gone."); return; }
+    request.current += 1;
+    // Flavors belong to the label's wheel (as in pick()): the others could not be saved, so they are left out, and the person is told.
+    const off = new Set(unknownTags(next.wheel, row.tags));
     const own = row.bottleId === null ? undefined : next.bottles.find((bottle) => bottle.id === row.bottleId);
     const gone = row.bottleId !== null && own === undefined;
     const elsewhere = row.bottleId === null;
@@ -156,7 +166,7 @@ export function Composer() {
       // A pour with no bottle that was stored as "owned" (its bottle was deleted) is edited as a bar pour.
       source: elsewhere ? (row.source === "owned" ? "bar" : row.source) : "owned",
       place: elsewhere ? row.tastedAt ?? "" : "",
-      rating: row.rating === null ? null : Number(row.rating), tags: [...row.tags],
+      rating: row.rating === null ? null : Number(row.rating), tags: row.tags.filter((tag) => !off.has(tag)),
       nose: row.nose ?? "", palate: row.palate ?? "", finish: row.finish ?? "", overall: row.overall ?? "",
       ...bottleFields(own ? origOf(own) : { fillPct: 100, sealed: false, dateOpened: "" }),
     };
@@ -169,7 +179,7 @@ export function Composer() {
     setReturned(false);
     setPending(null);
     setConfirmDel(false);
-    setNote("");
+    setNote(off.size > 0 ? "Some flavors from this tasting are not on this label's flavor list and were left out." : "");
     setError("");
     pendingFocus.current = true;
     setFocusNonce((nonce) => nonce + 1);
@@ -177,7 +187,7 @@ export function Composer() {
 
   // Either button first asks when something would be lost: a draft, or an edit with changes. The same edit again just shows it.
   function ask(next: Pending) {
-    if (saving) return;
+    if (saving) { setNote("Finishing the save…"); return; } // the click is not queued: ask again once it is done
     if (next.kind === "edit" && next.target.row.id === state.editId) { reveal(); return; }
     const dirty = editing ? editKey(state) !== editBase : hasDraft(state);
     if (!dirty) { void (next.kind === "edit" ? startEdit(next.target) : pourAnother(next.target)); return; }
@@ -186,6 +196,7 @@ export function Composer() {
     reveal();
   }
   function proceed() {
+    if (saving) return;
     const next = pending;
     setPending(null);
     if (next) void (next.kind === "edit" ? startEdit(next.target) : pourAnother(next.target));
@@ -234,7 +245,7 @@ export function Composer() {
     } catch {
       if (mine === request.current) setError("Could not save. Check your connection and try again.");
     } finally {
-      if (mine === request.current) setSaving(false);
+      setSaving(false);
     }
   }
 
@@ -263,11 +274,11 @@ export function Composer() {
     } catch {
       if (mine === request.current) { setConfirmDel(false); setError("Could not delete. Check your connection and try again."); }
     } finally {
-      if (mine === request.current) setSaving(false);
+      setSaving(false);
     }
   }
 
-  const cancelEdit = () => { clear(); setReturned(true); setNote("Edit cancelled."); setError(""); };
+  const cancelEdit = () => { request.current += 1; loadToken.current += 1; clear(); setReturned(true); setNote("Edit cancelled."); setError(""); };
   const asking = pending
     ? editing
       ? { text: "You have unsaved changes to the tasting you are editing.", keep: "Keep editing", go: pending.kind === "edit" ? "Discard and edit this one" : "Discard and pour another" }
@@ -303,8 +314,8 @@ export function Composer() {
       {asking ? (
         <div role="alertdialog" aria-label="Unsaved changes" onKeyDown={escapeTo(() => setPending(null))} className={CONFIRM}>
           {asking.text}
-          <button type="button" autoFocus onClick={() => setPending(null)} className={BTN_PLAIN}>{asking.keep}</button>
-          <button type="button" onClick={proceed} className={BTN_PRIMARY}>{asking.go}</button>
+          <button type="button" autoFocus disabled={saving} onClick={() => setPending(null)} className={BTN_PLAIN}>{asking.keep}</button>
+          <button type="button" disabled={saving} onClick={proceed} className={BTN_PRIMARY}>{asking.go}</button>
         </div>
       ) : null}
       {editing && confirmDel ? (
