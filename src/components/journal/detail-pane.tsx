@@ -99,7 +99,7 @@ export function DetailPane({ selected, labelRows, url, compareSameCategory }: {
     <Actions
       row={selected} layout={layout}
       onPourAnother={() => bridge?.pourAnother({ labelId: selected.labelId, bottleId: selected.bottleId })}
-      onEdit={() => bridge?.startEdit(selected.id)}
+      onEdit={() => bridge?.startEdit({ row: selected, variant: variantLabel(selected) })}
     />
   );
 

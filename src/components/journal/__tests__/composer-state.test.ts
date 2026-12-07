@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blankComposer, bottleChanges, bottleFields, markSealedFields, moveDial, origOf, toSave, type ComposerState } from "../composer-state";
+import { blankComposer, bottleChanges, bottleFields, editKey, hasDraft, markSealedFields, moveDial, origOf, toSave, type ComposerState } from "../composer-state";
 
 const sealed = origOf({ id: 1, variant: "Standard", fillPct: 100, isOpen: false, dateOpened: null });
 const open = origOf({ id: 2, variant: "Standard", fillPct: 60, isOpen: true, dateOpened: "2026-11-01" });
@@ -61,5 +61,27 @@ describe("bottleChanges", () => {
     const back = apply(opened, moveDial(opened, sealed, 100, "2026-12-06"));
     expect(back).toMatchObject({ sealed: true, openedOn: "" });
     expect(toSave(back, sealed).bottle).toBeNull();
+  });
+});
+
+describe("hasDraft", () => {
+  it("is false for a blank writing area and true once there is anything to lose", () => {
+    const blank = blankComposer("2026-12-06");
+    expect(hasDraft(blank)).toBe(false);
+    for (const patch of [{ labelId: 3 }, { rating: 0 }, { tags: ["a/b"] }, { nose: "x" }, { overall: "y" }, { place: " Dave's " }, { savedId: 5 }] satisfies Partial<ComposerState>[]) {
+      expect(hasDraft({ ...blank, ...patch }), JSON.stringify(patch)).toBe(true);
+    }
+    expect(hasDraft({ ...blank, place: "  " })).toBe(false);
+  });
+});
+
+describe("editKey", () => {
+  it("changes with anything the person can change in an edit, and not with the label's own fields", () => {
+    const loaded = { ...start(open), editId: 7, nose: "a" };
+    const key = editKey(loaded);
+    expect(editKey({ ...loaded })).toBe(key);
+    for (const patch of [{ nose: "b" }, { rating: 7 }, { tags: ["x/y"] }, { bottleId: 2 }, { place: "p" }, { date: "2026-12-01" }, ...[moveDial(loaded, open, 20, "2026-12-06")]] satisfies Partial<ComposerState>[]) {
+      expect(editKey({ ...loaded, ...patch }), JSON.stringify(patch)).not.toBe(key);
+    }
   });
 });

@@ -37,6 +37,8 @@ export type ComposerState = {
   sealedMark: boolean;
   finished: boolean;
   savedId: number | null;
+  /** The tasting being edited (the writing area is in edit mode), or null for a new pour. */
+  editId: number | null;
 };
 
 /** The bottle as the picker returned it: what "changed" is measured against. */
@@ -87,7 +89,7 @@ export function bottleChanges(state: ComposerState, orig: BottleOrig): JournalSa
 export function toSave(state: ComposerState, orig: BottleOrig | null): JournalSave {
   const owned = state.bottleId !== null;
   return {
-    editId: state.savedId, labelId: state.labelId ?? 0, bottleId: state.bottleId, source: owned ? "owned" : state.source,
+    editId: state.editId ?? state.savedId, labelId: state.labelId ?? 0, bottleId: state.bottleId, source: owned ? "owned" : state.source,
     tastedAt: owned ? "" : state.place.trim(), tastedOn: state.date, rating: state.rating, tags: state.tags,
     nose: state.nose, palate: state.palate, finish: state.finish, overall: state.overall,
     bottle: owned && orig ? bottleChanges(state, orig) : null,
@@ -98,6 +100,17 @@ export function blankComposer(date = ""): ComposerState {
   return {
     labelId: null, labelName: "", bottleId: null, chosen: false, source: "bar", place: "", date, rating: null, tags: [], wheel: null,
     nose: "", palate: "", finish: "", overall: "", fillPct: 100, sealed: false, openedOn: "",
-    fillTouched: false, openedTouched: false, sealedMark: false, finished: false, savedId: null,
+    fillTouched: false, openedTouched: false, sealedMark: false, finished: false, savedId: null, editId: null,
   };
 }
+
+/** Whether the writing area holds something a new pour or edit would overwrite: a chosen label, a rating, flavors, any text, or a half-saved pour. */
+export const hasDraft = (state: ComposerState) =>
+  state.labelId !== null || state.rating !== null || state.tags.length > 0 || state.savedId !== null
+  || state.place.trim() !== "" || NOTE_KEYS.some((key) => state[key] !== "");
+
+/** What the person can change in an edit, as one string: the edit has unsaved changes when this differs from the key it was loaded with. */
+export const editKey = (state: ComposerState) => JSON.stringify([
+  state.bottleId, state.source, state.place, state.date, state.rating, state.tags, state.nose, state.palate, state.finish, state.overall,
+  state.fillPct, state.sealed, state.openedOn, state.fillTouched, state.openedTouched, state.sealedMark, state.finished,
+]);

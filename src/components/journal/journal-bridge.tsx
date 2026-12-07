@@ -1,15 +1,18 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
+import type { TastingRow } from "@/lib/tastings";
 
 /** The pour the detail pane hands to the writing area: its label, and its bottle (null for a pour from elsewhere). */
 export type PourTarget = { labelId: number; bottleId: number | null };
 
+/** The tasting the detail pane hands to the writing area to edit: its row, and the name of its bottle ("Standard", "Binny's pick"). */
+export type EditTarget = { row: TastingRow; variant: string };
+
 /** What the writing area can be asked to do from elsewhere on the page. */
 export type ComposerHandlers = {
   pourAnother: (target: PourTarget) => void;
-  /** Task 12 fills this in; until then the composer registers a no-op. */
-  startEdit: (id: number) => void;
+  startEdit: (target: EditTarget) => void;
 };
 
 type Bridge = ComposerHandlers & { register: (handlers: ComposerHandlers) => () => void };
@@ -21,7 +24,7 @@ export function JournalBridge({ children }: { children: ReactNode }) {
   const current = useRef<ComposerHandlers | null>(null);
   const bridge = useMemo<Bridge>(() => ({
     pourAnother: (target) => current.current?.pourAnother(target),
-    startEdit: (id) => current.current?.startEdit(id),
+    startEdit: (target) => current.current?.startEdit(target),
     register: (handlers) => {
       current.current = handlers;
       return () => { if (current.current === handlers) current.current = null; };

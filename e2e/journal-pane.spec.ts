@@ -176,8 +176,11 @@ test.describe("Journal detail pane", () => {
     await pane().getByRole("button", { name: "Pour another" }).click();
     await expect(panel.getByTestId("source-chip")).toContainText("Bar");
     await expect(panel.getByTestId("bottle-chip")).toContainText("Elsewhere");
-    // Editing is Task 12: the button is there and does nothing yet.
+    // Editing starts in the writing area (journal-edit.spec.ts covers it); the pour just loaded is a draft, so it asks first.
     await pane().getByRole("button", { name: "Edit tasting" }).click();
+    await expect(panel.getByRole("alertdialog")).toContainText("Tonight's pour has an unsaved draft.");
+    await panel.getByRole("button", { name: "Discard it and edit" }).click();
+    await expect(page.getByRole("heading", { level: 2, name: "Editing Pane Weller" })).toBeVisible();
     await expect(pane().getByTestId("pane-selected")).toBeVisible();
   });
 
