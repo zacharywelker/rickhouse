@@ -34,6 +34,7 @@ and from a few facts written the way a bartender writes them.
    used only for headlines.
 3. **Color has one job: category.** It appears on photo frames, one swatch
    beside the category name, and in charts. Everything else is paper and ink.
+   One narrow exception: the Journal's rating color (section 3.4).
 4. **The voice lives in headlines,** written from the user's own data, in the
    serif. Never in marker.
 5. **Marks are facts.** Tape and marker appear only where a person would really
@@ -133,6 +134,15 @@ are deliberately quieter than the named kinds.
 - Several colors are faint on paper (Gin, Irish, Intl whiskey, Other are under
   2:1). Every frame carries a 1px ink hairline *(proposed)*.
 - Do not use category colors as text on light backgrounds.
+
+## 3.4 Rating color (the one exception)
+
+The Journal's rating meter, the small rating bar in the history and the trend dots in the detail pane show a rating from 0 to 10 in a second color scale. This is the only use of color besides category.
+
+- **Where:** only on the meter's segments, the rating bar's fill and the trend dots. Never on text; the number is always printed beside it.
+- **Scale ("Ember to leaf"):** stops 0 `#6E1218`, 2 `#B5302A`, 4 `#E0662A`, 6 `#EDB233`, 8 `#B4D44A`, 10 `#7FE38D`, interpolated in RGB.
+- **Why this scale:** its lightness rises steadily from 0 to 10, so 0 and 10 stay clearly different under red-green color blindness (a traffic-light scale scores 7 on that measure; this one scores 47) and every step is distinct to normal vision. The owner chose it on 2026-12-04.
+- **No setting:** one scale serves everyone, so there is no separate color-blind mode.
 
 ---
 

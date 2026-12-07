@@ -2,7 +2,7 @@ import { searchLabels, words, type LabelDoc } from "@/lib/expressions/label-sear
 import { groupHref, type RailGroup } from "@/lib/groups/rail";
 
 export const PER_GROUP = 3;
-export type OwnedBottle = { id: number; expressionId: number; brand: string; name: string; category: string; proof: string | null; isOpen: boolean; fillPct: number };
+export type OwnedBottle = { id: number; expressionId: number; brand: string; name: string; category: string; proof: string | null; isOpen: boolean; fillPct: number; dateOpened: string | null };
 export type BrandRef = { id: number; name: string; labels: number; bottles: number };
 export type DistilleryRef = BrandRef & { place: string | null };
 export type NavSearchData = { labels: LabelDoc[]; ownedBottles: OwnedBottle[]; brands: BrandRef[]; distilleries: DistilleryRef[]; groups: RailGroup[] };

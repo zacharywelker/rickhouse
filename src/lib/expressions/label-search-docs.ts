@@ -67,7 +67,7 @@ export async function loadLabelDocs(ownerId: number): Promise<LabelDoc[]> {
       .innerJoin(brands, eq(expressions.brandId, brands.id))
       .where(eq(expressions.ownerId, ownerId))
       .orderBy(asc(expressions.id)),
-    db.select({ id: categories.id, name: categories.name, parentId: categories.parentId }).from(categories),
+    db.select({ id: categories.id, name: categories.name, parentId: categories.parentId, fieldGroup: categories.fieldGroup }).from(categories),
   ]);
 
   const byId = new Map(tree.map((c) => [c.id, c]));
@@ -90,6 +90,7 @@ export async function loadLabelDocs(ownerId: number): Promise<LabelDoc[]> {
     return {
       ...row,
       category: path[0]?.name ?? "",
+      fieldGroup: byId.get(row.categoryId)?.fieldGroup ?? "other",
       categoryPath: path,
     };
   });

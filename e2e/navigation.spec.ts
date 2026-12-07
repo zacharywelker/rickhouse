@@ -36,7 +36,7 @@ test("at half-screen width the four places are in the bar and no menu button is 
 
   await main.getByRole("link", { name: "Journal" }).click();
   await expect(page).toHaveURL(/\/journal$/);
-  await expect(page.getByText("Coming soon.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Journal", level: 1 })).toBeVisible();
   await expect(main.getByRole("link", { name: "Journal" })).toHaveAttribute("aria-current", "page");
 });
 
