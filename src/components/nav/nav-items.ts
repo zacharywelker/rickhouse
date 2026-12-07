@@ -3,8 +3,8 @@ import type { Route } from "next";
 export type NavPlace = { href: Route; label: string };
 
 /**
- * The main places, in bar order. Journal is a "Coming soon" page until the
- * web tasting log is designed; Flights keeps the /tournaments address.
+ * The main places, in bar order. Journal is the web tasting log (docs/superpowers/specs/2026-12-04-journal-page-design.md);
+ * Flights keeps the /tournaments address.
  */
 export const PLACES: readonly NavPlace[] = [
   { href: "/bottles" as Route, label: "Collection" },

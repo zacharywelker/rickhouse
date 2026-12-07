@@ -3,14 +3,15 @@ import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
 import { apiError, issueFields, parseId, readJsonObject } from "@/lib/api/v1";
 import { mapDbError } from "@/lib/db-errors";
-import { tastingEditSchema } from "@/lib/expressions/schema";
+import { tastingPatchSchema } from "@/lib/expressions/schema";
 import { deleteTasting, updateTasting } from "@/lib/tastings";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Replaces what a tasting says: send every field, as for a note (a field left out is cleared). Its label and bottle
- * stay as they are. Someone else's tasting is simply not found.
+ * Replaces what a tasting says: send every field, as for a note (a field left out is cleared). Its label
+ * is fixed. Its bottle stays unless `bottleId` is sent: a bottle id (the owner's, of the same label) moves it there, null makes it a
+ * pour with no bottle (send a remote `source`). Someone else's tasting is simply not found.
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }): Promise<NextResponse> {
   const user = await getCurrentUser();
@@ -21,7 +22,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
   const read = await readJsonObject(request);
   if ("error" in read) return read.error;
-  const parsed = tastingEditSchema.safeParse(read.body);
+  const parsed = tastingPatchSchema.safeParse(read.body);
   if (!parsed.success) {
     return apiError(422, "invalid", parsed.error.issues[0]?.message ?? "Check the fields.", issueFields(parsed.error.issues));
   }

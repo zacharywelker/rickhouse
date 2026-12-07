@@ -9,7 +9,8 @@ import { createTasting, queryTastings } from "@/lib/tastings";
 export const dynamic = "force-dynamic";
 
 /**
- * The tasting history: every note on the caller's bottles, newest first, paged (`page`, `size`).
+ * The tasting history, paged (`page`, `size`), with `q`, `category`, `minRating` and flavor-word `flavor` filters.
+ * `sort` is `new` (default), `high` or `low`; unrated tastings sort last by rating.
  * Each row names its label, and its bottle when it has one (a pour of a bottle you don't own has none), with where
  * it was tasted and its flavor keys. Photos are paths for `/api/images/<path>`.
  */
@@ -17,8 +18,19 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const user = await getCurrentUser();
   if (!user) return apiError(401, "unauthorized", "Sign in first.");
 
-  const { page, size } = pageParams(request.nextUrl.searchParams);
-  const { total, pageCount, rows } = await queryTastings(user.id, page, size);
+  const params = request.nextUrl.searchParams;
+  const paging = pageParams(params);
+  const sort = params.get("sort");
+  const rawMinRating = params.get("minRating");
+  const minRating = rawMinRating?.trim() ? Number(rawMinRating) : undefined;
+  const { total, pageCount, page, rows } = await queryTastings(user.id, {
+    ...paging,
+    q: params.get("q") ?? undefined,
+    sort: sort === "high" || sort === "low" ? sort : "new",
+    category: params.get("category") ?? undefined,
+    minRating: minRating !== undefined && Number.isFinite(minRating) ? minRating : undefined,
+    flavor: params.get("flavor") ?? undefined,
+  });
   return NextResponse.json({ page, pageCount, total, tastings: rows });
 }
 

@@ -5,7 +5,7 @@ import { navSearch, newLabelHref, type NavSearchData } from "../search";
 
 function label(id: number, brand: string, name: string, overrides: Partial<LabelDoc> = {}): LabelDoc {
   return {
-    id, brand, name, categoryId: 1, category: "Bourbon",
+    id, brand, name, categoryId: 1, category: "Bourbon", fieldGroup: "whiskey",
     categoryPath: [{ id: 1, name: "Bourbon" }], distilleries: [], finishes: [],
     upc: null, ttbIds: [], proof: null, bottles: 0, ...overrides,
   };
@@ -19,7 +19,7 @@ const data: NavSearchData = {
     label(4, "Eagle Rare", "Ten Year", { distilleries: ["Buffalo Trace"] }),
   ],
   ownedBottles: [
-    { id: 11, expressionId: 1, brand: "Elijah Craig", name: "Barrel Proof", category: "Bourbon", proof: "128", isOpen: true, fillPct: 65 },
+    { id: 11, expressionId: 1, brand: "Elijah Craig", name: "Barrel Proof", category: "Bourbon", proof: "128", isOpen: true, fillPct: 65, dateOpened: null },
   ],
   brands: [{ id: 21, name: "Buffalo Trace", labels: 1, bottles: 1 }],
   distilleries: [{ id: 31, name: "Buffalo Trace", labels: 2, bottles: 0, place: "Frankfort, KY" }],
@@ -133,13 +133,13 @@ describe("proof in a result's detail line", () => {
     const data: NavSearchData = {
       labels: [],
       ownedBottles: [
-        { id: 1, expressionId: 1, brand: "Elijah Craig", name: "Barrel Proof", category: "Bourbon", proof: "125.60", isOpen: false, fillPct: 100 },
+        { id: 1, expressionId: 1, brand: "Elijah Craig", name: "Barrel Proof", category: "Bourbon", proof: "125.60", isOpen: false, fillPct: 100, dateOpened: null },
       ],
       brands: [],
       distilleries: [],
       groups: [],
     };
-    const base = { id: 1, brand: "Elijah Craig", name: "Barrel Proof", categoryId: 1, category: "Bourbon", categoryPath: [], distilleries: [], finishes: [], upc: null, ttbIds: [], proof: "125.60", bottles: 1 };
+    const base = { id: 1, brand: "Elijah Craig", name: "Barrel Proof", categoryId: 1, category: "Bourbon", fieldGroup: "whiskey", categoryPath: [], distilleries: [], finishes: [], upc: null, ttbIds: [], proof: "125.60", bottles: 1 };
     const result = navSearch({ ...data, labels: [base] }, "elijah");
     expect(result.bottles[0]?.detail).toBe("Bourbon · 125.6 proof · sealed");
   });

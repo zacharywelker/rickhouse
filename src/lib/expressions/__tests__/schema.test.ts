@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bottleSchema, bottleStateSchema, tastingEditSchema, tastingSchema } from "../schema";
+import { bottleSchema, bottleStateSchema, tastingEditSchema, tastingPatchSchema, tastingSchema } from "../schema";
 
 describe("bottleStateSchema", () => {
   it("defaults to a full, closed bottle", () => {
@@ -97,5 +97,18 @@ describe("tastingEditSchema", () => {
 
   it("clears what is left out, as a note does", () => {
     expect(tastingEditSchema.parse({})).toMatchObject({ rating: null, nose: null, tastedAt: null, tags: [], source: "owned" });
+  });
+});
+
+describe("tastingPatchSchema", () => {
+  it("leaves bottleId out when it is not sent, and keeps null and a number as given", () => {
+    expect(tastingPatchSchema.parse({}).bottleId).toBeUndefined();
+    expect("bottleId" in tastingPatchSchema.parse({})).toBe(false);
+    expect(tastingPatchSchema.parse({ bottleId: null }).bottleId).toBeNull();
+    expect(tastingPatchSchema.parse({ bottleId: 5 }).bottleId).toBe(5);
+  });
+
+  it("refuses a bottleId that is not a positive whole number", () => {
+    for (const bottleId of [0, -1, 1.5, "7"]) expect(tastingPatchSchema.safeParse({ bottleId }).success).toBe(false);
   });
 });
