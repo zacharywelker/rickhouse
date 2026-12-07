@@ -79,7 +79,7 @@ Web places to check (found by search, not audited): `src/components/photos/photo
 
 **Phase 1, web** (one PR):
 1. `globals.css`: replace the dark half of each `light-dark()` pair with the values above, add `--header` dark, and add a `@media (prefers-contrast: more)` block for section 3.
-2. Replace the old dark status colors (`--destructive`, `--success`, `--warning`, `--info`) with the vivid set, and re-derive the dark chart tokens (`--viz-grid`, `--viz-accent`, `--viz-accent-soft`) from the new ground. `--viz-series-*` and the category colors are not changed, but need a contrast check on the new ground (the category swatches already clear 3:1 against it). The Journal's `--panel-raised` still has the old warm-brown dark value (`#211f1a`, 1.09:1 against the new ground); give it the dark card color.
+2. Replace the old dark status colors (`--destructive`, `--success`, `--warning`, `--info`) with the vivid set, and re-derive the dark chart tokens (`--viz-grid`, `--viz-accent`, `--viz-accent-soft`) from the new ground. `--viz-series-*` and the category colors are not changed, but need a contrast check on the new ground (the category swatches already clear 3:1 against it). Then the Journal's three dark-mode changes in section 8 (the raised panel, the offset shadow and the rating scale's low stops).
 3. Field and control edges (section 7): the stronger `--input`, and point the outline button and the chips and toggles at it.
 4. Photo softening (section 4) as one class applied to photos on a mat.
 5. The theme script and toggle stay as they are. `color-scheme` and the `data-theme` stamp already drive the pairs.
@@ -111,10 +111,28 @@ Which controls, from a search of `src` on 2026-12-07 (to verify in the build):
 - Row lines, dividers, table and card hairlines stay on `--border`. `border-input` has 22 uses in `src` and `border-border` 235, so the change is the token plus the button and chip classes, not a global border change.
 - The focus ring and the red error border are unchanged.
 
-## 8. Open items
+## 8. The Journal in dark
 
+The Journal (#489) is built mostly from `--foreground` and `--background` (`border-foreground` 32 times, `bg-foreground/10` for the selected row, and so on), so its panels, pill search, chips, selects and buttons turn ivory-on-navy with no change. Three things do not adapt. Decided with the owner on 2026-12-07 from the "Journal in Dark" mockup:
+
+1. **Raised panel.** `--panel-raised` has the old warm-brown dark value `#211f1a` (1.09:1 against the new ground). It becomes the dark card color `#1C2434`. There is no separate raised color. It is used in only two places, the track behind the rating meter and the box for typing a rating (`globals.css`); the big Journal panels use `bg-background`. So the change is hard to see on screen. It is a one-line token change that keeps the old brown off the navy.
+2. **Offset shadow.** The Journal's hard offset shadows use `color-mix(in srgb, var(--foreground) 18%, transparent)` in 8 places, which is a faint light edge in dark. Add a `--shadow-offset` token: unchanged in light, `rgba(0, 0, 0, 0.55)` in dark, and use it in those places.
+3. **Rating scale, low stops (`DESIGN.md` section 3.4).** Against the dark card, stops 0 to 2 are 1.3, 1.8 and 2.5:1, under the 3:1 a meaningful graphic needs. In dark only, lighten them:
+
+| Stop | Light and dark today | Dark, new | On dark card | On dark ground |
+|---|---|---|---|---|
+| 0 | `#6E1218` | `#DA2430` | 3.16 | 3.66 |
+| 1 | `#922121` | `#D33B3B` | 3.30 | 3.83 |
+| 2 | `#B5302A` | `#D2453F` | 3.46 | 4.01 |
+
+Stops 3 to 10 stay as they are (stop 3, `#CB4B2A`, is 3.39:1 on the card). Light mode is unchanged. The cost, accepted by the owner: stops 0 to 3 become near-identical reds in dark, so the low end loses its steps; the number is always printed beside the color and the meter keeps its outline. `DESIGN.md` section 3.4 says there is one scale for everyone (meaning no color-blind setting); add that the three lowest stops have a lighter dark variant. The outline option (an ivory outline on filled bars, segments and dots, scale unchanged) was shown and not chosen.
+
+Implementation: the stops are a table in `src/lib/journal/rating.ts` (its test pins stop 0 as `rgb(110,18,24)`), and the meter, the rating bar and the trend dots set the color inline from it. The `--rating-0` to `--rating-10` custom properties in `globals.css` exist, but as far as a search showed nothing reads them, so adding `light-dark()` pairs there would change nothing. The build needs a way to pick the dark values by theme: the simplest is to make those three components read `var(--rating-N)` (interpolating between stops with `color-mix`) and give `--rating-0` to `--rating-2` `light-dark()` pairs, then update the test. Check the result in the browser, since the meter animates between colors. On iOS, the same three values as Color Set variants if the Journal's rating color exists there.
+
+## 9. Open items
+
+- **The Journal's controls draw their edges with `border-foreground`** at full strength, not `--input`. They are already well over 3:1, so section 7 does not change them, but they will look heavier than the rest of the app's fields once those move to a 3:1 edge. Not decided.
 - **Hairlines** (row lines, dividers, card edges) stay at about 1.6:1 (light) and 1.7:1 (dark) by design, since they identify no control. Bordered controls are covered in section 7.
-- **The Journal's rating scale (`DESIGN.md` section 3.4) on the dark ground: decision needed.** The scale is one fixed set of colors with no dark variant. Against the new dark ground (`#0E1629`) its low stops are under the 3:1 that a meaningful graphic needs: stop 0 is 1.5:1, stop 1 is 2.1:1 and stop 2 is 2.9:1 (stops 3 to 10 are 3.9 to 11.4:1; against the card they are lower, 1.3, 1.8 and 2.5 for the first three). The number is always printed beside the color and the meter has a foreground-colored outline, so the rating is not lost, but the bottom of the scale is hard to see. Options: lighten stops 0 to 2 in dark only, which gives up "one scale for everyone"; add an outline to the filled segments, bar and dots in dark; or accept it. The owner approved that scale as the one exception, so I have not changed it.
 - **Muted text on the header row** is 7.3:1 at the 76% mix, so it clears 7:1; no action, noted so it is not lowered later.
 - **Status colors in light mode** were not revisited here.
 - **Real photos:** the 4% and 8% values need a check on real photos.
