@@ -338,4 +338,20 @@ describe.skipIf(!url)("journal tasting queries, against a real database", () => 
     expect(await queries.tastingPage(owner, foreign, { page: 1, size: 10 })).toBeNull();
     expect(await queries.tastingPage(owner, low, { page: 1, size: 10, q: "no such words" })).toBeNull();
   });
+  it("lists the distinct category names of the owner's tastings, sorted, and no one else's", async () => {
+    const owner = await fx.mkUser();
+    const stranger = await fx.mkUser();
+    const whiskeyLabel = await fx.mkLabel(owner, cats.whiskey, "Cats One");
+    const rumLabel = await fx.mkLabel(owner, cats.rum, "Cats Two");
+    const foreign = await fx.mkLabel(stranger, cats.whiskey, "Cats Foreign");
+    await pour(owner, whiskeyLabel);
+    await pour(owner, whiskeyLabel, "2026-12-02");
+    await pour(owner, rumLabel);
+    await pour(stranger, foreign);
+    const names = await Promise.all([cats.whiskey, cats.rum].map(async (id) => (await m.sql<{ name: string }>(`SELECT name FROM categories WHERE id = $1`, id))[0]!.name));
+    expect(await queries.tastingCategories(owner)).toEqual([...new Set(names)].sort((a, b) => a.localeCompare(b)));
+    expect(await queries.tastingCategories(owner)).toHaveLength(2);
+    expect(await queries.tastingCategories(stranger)).toEqual([names[0]]);
+    expect(await queries.tastingCategories(await fx.mkUser())).toEqual([]);
+  });
 });

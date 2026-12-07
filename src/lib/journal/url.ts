@@ -17,6 +17,16 @@ function positiveInteger(value: string | null): number | null {
   return Number.isInteger(number) && number > 0 ? number : null;
 }
 
+/** Next hands page.tsx a record whose values may be arrays (`?q=a&q=b`): keep the first value of each key. */
+export function paramsFromRecord(record: Record<string, string | string[] | undefined>): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(record)) {
+    const first = Array.isArray(value) ? value[0] : value;
+    if (first !== undefined) params.set(key, first);
+  }
+  return params;
+}
+
 export function parseJournalUrl(params: URLSearchParams): JournalUrl {
   const size = Number(params.get("size"));
   const sort = params.get("sort");

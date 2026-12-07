@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Route } from "next";
+import { RowFlavors } from "@/components/journal/row-flavors";
 import { RatingBar } from "@/components/journal/rating-bar";
 import { BottleFrame } from "@/components/journal/bottle-frame";
 import { monthOf, shortDate } from "@/lib/journal/dates";
@@ -28,6 +29,7 @@ function Row({ row, url, selected }: { row: TastingRow; url: JournalUrl; selecte
             {" · "}
             <span data-testid="row-variant">{variantLabel(row)}</span>
           </div>
+          <RowFlavors tags={row.tags} url={url} rowId={row.id} />
         </div>
         <RatingBar value={row.rating === null ? null : Number(row.rating)} size="row" />
       </Link>

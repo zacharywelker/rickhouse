@@ -225,6 +225,18 @@ export async function countTastings(ownerId: number): Promise<number> {
   return row?.total ?? 0;
 }
 
+/** The distinct category names of the owner's tastings, sorted. */
+export async function tastingCategories(ownerId: number): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ name: categories.name })
+    .from(tastingNotes)
+    .innerJoin(expressions, eq(expressions.id, tastingNotes.expressionId))
+    .innerJoin(categories, eq(categories.id, expressions.categoryId))
+    .where(eq(tastingNotes.ownerId, ownerId))
+    .orderBy(asc(categories.name));
+  return rows.map((row) => row.name);
+}
+
 /** All pours since the inclusive date, with the category leading by rated average. */
 export async function queryWeekSummary(
   ownerId: number,

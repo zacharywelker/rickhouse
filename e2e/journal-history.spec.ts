@@ -63,7 +63,7 @@ test.describe("Journal history", () => {
 
     // A filter with no matches says so, and the headline still describes the whole journal.
     await page.goto("/journal?q=zzzzzz");
-    await expect(page.getByTestId("history-empty")).toHaveText("No tastings match.");
+    await expect(page.getByTestId("history-empty")).toContainText("No tastings match.");
     await expect(page.getByTestId("headline")).toContainText(/this week|so far/);
 
     // No horizontal scroll at 375px (stacked) or 864px.

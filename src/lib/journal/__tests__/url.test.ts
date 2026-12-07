@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { journalHref, parseJournalUrl, type JournalUrl } from "../url";
+import { journalHref, paramsFromRecord, parseJournalUrl, type JournalUrl } from "../url";
 
 const defaults: JournalUrl = {
   page: 1,
@@ -114,5 +114,15 @@ describe("journalHref", () => {
     expect(journalHref({ q: "   ", category: " bourbon ", flavor: " oak " }))
       .toBe("/journal?category=bourbon&flavor=oak");
     expect(journalHref({ q: ` ${"x".repeat(101)} ` })).toBe(`/journal?q=${"x".repeat(100)}`);
+  });
+});
+
+describe("paramsFromRecord", () => {
+  it("takes the first value of a repeated key and skips undefined", () => {
+    const params = paramsFromRecord({ q: ["a", "b"], sort: "high", page: undefined, flavor: [] });
+    expect(params.get("q")).toBe("a");
+    expect(params.get("sort")).toBe("high");
+    expect(params.has("page")).toBe(false);
+    expect(params.has("flavor")).toBe(false);
   });
 });

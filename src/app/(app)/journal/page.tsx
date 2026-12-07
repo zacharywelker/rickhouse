@@ -1,14 +1,16 @@
 import type { Metadata, Route } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Composer } from "@/components/journal/composer";
 import { DetailPane } from "@/components/journal/detail-pane";
 import { History } from "@/components/journal/history";
 import { JournalBridge } from "@/components/journal/journal-bridge";
+import { HistoryControls } from "@/components/journal/history-controls";
 import { Pager } from "@/components/journal/pager";
 import { requireSession } from "@/lib/auth";
 import { headlineText } from "@/lib/journal/headline";
-import { journalHref, parseJournalUrl } from "@/lib/journal/url";
-import { countTastings, queryLabelTastings, queryTastings, queryWeekSummary, tastingPage, type TastingQuery } from "@/lib/tastings";
+import { journalHref, paramsFromRecord, parseJournalUrl } from "@/lib/journal/url";
+import { countTastings, queryLabelTastings, queryTastings, queryWeekSummary, tastingCategories, tastingPage, type TastingQuery } from "@/lib/tastings";
 
 export const metadata: Metadata = { title: "Journal" };
 
@@ -19,19 +21,18 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
   const user = await requireSession();
 
   const raw = await searchParams;
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(raw)) if (typeof value === "string") params.set(key, value);
-  const url = parseJournalUrl(params);
+  const url = parseJournalUrl(paramsFromRecord(raw));
 
   const since = new Date();
   since.setDate(since.getDate() - 6);
   const sinceIso = `${since.getFullYear()}-${String(since.getMonth() + 1).padStart(2, "0")}-${String(since.getDate()).padStart(2, "0")}`;
 
   const query: TastingQuery = { page: url.page, size: url.size, q: url.q, sort: url.sort, category: url.category || undefined, minRating: url.minRating || undefined, flavor: url.flavor || undefined };
-  const [history, week, accountTotal] = await Promise.all([
+  const [history, week, accountTotal, categories] = await Promise.all([
     queryTastings(user.id, query),
     queryWeekSummary(user.id, sinceIso),
     countTastings(user.id),
+    tastingCategories(user.id),
   ]);
 
   const headline = headlineText(accountTotal, week);
@@ -57,9 +58,11 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
         <span className="ml-auto text-[13px] text-muted-foreground">{history.total} {history.total === 1 ? "tasting" : "tastings"}</span>
       </div>
 
+      {accountTotal > 0 ? <HistoryControls url={url} categories={categories} /> : null}
+
       {history.total === 0 ? (
         <p data-testid="history-empty" className="px-2 py-[26px] text-center text-muted-foreground">
-          {accountTotal === 0 ? <>No tastings yet. Write your first one in Tonight&rsquo;s pour above.</> : "No tastings match."}
+          {accountTotal === 0 ? <>No tastings yet. Write your first one in Tonight&rsquo;s pour above.</> : <>No tastings match. <Link href={journalHref({ size: url.size, sort: url.sort }) as Route} className="underline">Clear filters</Link></>}
         </p>
       ) : (
         <>
