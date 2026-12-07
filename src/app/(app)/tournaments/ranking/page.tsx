@@ -36,7 +36,7 @@ export default async function RankingPage({ searchParams }: { searchParams: Prom
         <Link href={LIST} className="text-sm text-muted-foreground underline-offset-4 hover:underline">
           Flights
         </Link>
-        <h1 className="text-3xl text-accent">Ranking and audit</h1>
+        <h1 className="page-title">Ranking and audit</h1>
         <p className="text-sm text-muted-foreground">
           {result.competitors.length === 0 ? "Every finished flight of every tournament, pooled." : `${result.competitors.length} ranked from every finished flight of every tournament.`}
         </p>

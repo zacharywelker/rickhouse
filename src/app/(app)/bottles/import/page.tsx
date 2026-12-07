@@ -11,7 +11,7 @@ export default function ImportPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="max-w-2xl">
-        <h1 className="text-3xl text-accent">Import bottles</h1>
+        <h1 className="page-title">Import bottles</h1>
       </div>
 
       <Section>

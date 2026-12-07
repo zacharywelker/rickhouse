@@ -18,7 +18,7 @@ export default async function NewTournamentPage() {
         <Link href={"/tournaments" as Route} className="text-sm text-muted-foreground underline-offset-4 hover:underline">
           Flights
         </Link>
-        <h1 className="text-3xl text-accent">New tournament</h1>
+        <h1 className="page-title">New tournament</h1>
         <p className="text-sm text-muted-foreground">Choose who competes. You can come back to the draft over as many nights as you like.</p>
       </div>
       <TournamentSetup categories={categories} />

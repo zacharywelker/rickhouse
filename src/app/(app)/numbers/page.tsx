@@ -49,7 +49,7 @@ export default async function NumbersPage() {
   if (!lead && stock.onShelf === 0 && spend.acquired === 0) {
     return (
       <div className="flex flex-col gap-6">
-        <h1 className="text-xl">Numbers</h1>
+        <h1 className="page-title">Numbers</h1>
         <section className="max-w-prose border-t border-foreground pt-4">
           <p className="text-2xl leading-snug">Nothing to count yet.</p>
           <p className="mt-2 text-muted-foreground">
@@ -66,7 +66,7 @@ export default async function NumbersPage() {
 
   return (
     <div className="flex flex-col">
-      <h1 className="text-xl">Numbers</h1>
+      <h1 className="page-title">Numbers</h1>
 
       <div className="xl:grid xl:grid-cols-[14rem_minmax(0,1fr)] xl:grid-rows-[auto_1fr] xl:gap-x-14">
         {lead ? (
