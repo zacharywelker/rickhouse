@@ -8,6 +8,7 @@ import { journalPickAction } from "@/app/(app)/journal/actions";
 import { categoryColorVar } from "@/lib/bottles/category-color";
 import { newLabelHref } from "@/lib/nav-search/search";
 import type { PickLabelWithWheel as PickLabel } from "@/lib/nav-search/journal-pick";
+import { labelFullName } from "@/lib/journal/label-name";
 import type { FieldGroup } from "@/db/schema";
 
 const DEBOUNCE_MS = 150;
@@ -101,7 +102,7 @@ export function LabelSearch({ onPick, autoFocus = false }: { onPick: (label: Pic
               >
                 <Swatch group={label.categoryGroup} />
                 <div className="min-w-0">
-                  <div className="truncate font-semibold">{label.brand} {label.name}</div>
+                  <div className="truncate font-semibold">{labelFullName(label.brand, label.name)}</div>
                   <div className="text-xs text-muted-foreground">{counts(label)}</div>
                 </div>
               </div>

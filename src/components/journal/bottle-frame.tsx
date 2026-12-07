@@ -1,29 +1,53 @@
+"use client";
+
 import Image from "next/image";
+import { useState } from "react";
 import type { FieldGroup } from "@/db/schema";
 import { categoryColorVar } from "@/lib/bottles/category-color";
 import { cn } from "@/lib/utils";
 
+/** The darker floor a standing bottle's tile sits on (the Collection gallery's plate, bottle-gallery.tsx). */
+const FLOOR = "absolute inset-x-0 bottom-0 h-[24%] border-t border-foreground bg-[color-mix(in_srgb,var(--c)_78%,var(--foreground))]";
+
 /**
- * The framed bottle photo: the photo when there is one, else the category-colored frame with a bottle shape. The width comes from
- * `className`. CSS from the mock's `.frame` rules (journal-interactive-final.html lines ~23-30).
+ * The framed bottle every part of the Journal draws: category-colored frame, ink hairline, 3:4. With a photo it shows the WHOLE bottle the way
+ * the Collection does: a cutout's baked tile (bottle and floor shadow, `bottles/tiles/` beside the thumbnail) over the floor strip; a photo
+ * with no tile is contained (never cropped) on the colored mat. With no photo, a bottle shape. The width comes from `className`.
+ * CSS from the mock's `.frame` rules (journal-interactive-final.html lines ~23-30).
  */
-export function BottleFrame({ group, thumbPath, className, testId, size }: {
-  group: FieldGroup;
+export function BottleFrame({ group, thumbPath, className, testId }: {
+  group: FieldGroup | string;
   thumbPath: string | null;
   className: string;
   testId: string;
-  /** The photo's pixel width, for the image request. */
-  size: number;
 }) {
+  const tile = thumbPath?.includes("/thumbs/") ? thumbPath.replace("/thumbs/", "/tiles/") : null;
+  // The path of a tile that did not load (a photo that is not a cutout has none); keyed by path so a new photo gets its own try.
+  const [failed, setFailed] = useState<string | null>(null);
+  const useTile = tile !== null && failed !== tile;
+  const mode = thumbPath === null ? "none" : useTile ? "tile" : "contain";
   return (
     <div
       data-testid={testId}
+      data-photo={mode}
       aria-hidden="true"
-      style={{ "--c": categoryColorVar(group) } as React.CSSProperties}
+      style={{ "--c": categoryColorVar(group as FieldGroup) } as React.CSSProperties}
       className={cn("relative aspect-[3/4] overflow-hidden rounded-[4px] border border-foreground bg-[var(--c)] shadow-[2px_2px_0_color-mix(in_srgb,var(--foreground)_18%,transparent)]", className)}
     >
-      {thumbPath ? (
-        <Image src={`/api/images/${thumbPath}`} alt="" width={size} height={Math.round((size * 4) / 3)} unoptimized className="size-full object-cover" />
+      {mode === "tile" ? (
+        <>
+          <span className={FLOOR} />
+          <Image
+            src={`/api/images/${tile}`} alt="" fill unoptimized data-testid={`${testId}-img`} className="object-fill"
+            // An error that fired before hydration is gone: look at the element once it mounts.
+            ref={(img) => { if (img?.complete && img.naturalWidth === 0) setFailed(tile); }}
+            onError={() => setFailed(tile)}
+          />
+        </>
+      ) : mode === "contain" ? (
+        <div className="absolute inset-[5%]">
+          <Image src={`/api/images/${thumbPath}`} alt="" fill unoptimized data-testid={`${testId}-img`} className="object-contain" />
+        </div>
       ) : (
         <>
           <span className="absolute inset-x-0 bottom-0 h-1/5 bg-[color-mix(in_srgb,var(--c)_68%,var(--foreground))]" />

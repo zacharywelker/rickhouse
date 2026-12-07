@@ -4,6 +4,7 @@ import { TickBadge } from "@/components/journal/tick-badge";
 import { RowFlavors } from "@/components/journal/row-flavors";
 import { RatingBar } from "@/components/journal/rating-bar";
 import { BottleFrame } from "@/components/journal/bottle-frame";
+import { labelFullName } from "@/lib/journal/label-name";
 import { monthOf, shortDate } from "@/lib/journal/dates";
 import { variantLabel } from "@/lib/journal/variant";
 import { journalHref, type JournalUrl } from "@/lib/journal/url";
@@ -12,6 +13,7 @@ import { cn } from "@/lib/utils";
 
 function Row({ row, url, selected }: { row: TastingRow; url: JournalUrl; selected: boolean }) {
   const chosen = url.cmp.includes(row.id);
+  const fullName = labelFullName(row.brand, row.name);
   return (
     <li className="group/pick">
       <Link
@@ -24,11 +26,11 @@ function Row({ row, url, selected }: { row: TastingRow; url: JournalUrl; selecte
         )}
       >
         <span className="relative block">
-          <BottleFrame testId="row-thumb" group={row.fieldGroup} thumbPath={row.thumbPath} size={36} className={cn("w-9", chosen && "outline-2 outline-offset-2 outline-foreground")} />
+          <BottleFrame testId="row-thumb" group={row.fieldGroup} thumbPath={row.thumbPath} className={cn("w-9", chosen && "outline-2 outline-offset-2 outline-foreground")} />
           <TickBadge id={row.id} date={shortDate(row.tastedOn)} url={url} className="absolute -top-[7px] -left-[7px] z-[3]" />
         </span>
         <div className="min-w-0">
-          <div data-testid="row-label" className="truncate text-[13px] font-semibold">{row.name}</div>
+          <div data-testid="row-label" title={fullName} className="line-clamp-2 text-[13px] leading-[1.25] font-semibold break-words">{fullName}</div>
           <div className="mt-px truncate text-xs text-muted-foreground">
             <span data-testid="row-date">{shortDate(row.tastedOn)}</span>
             {" · "}

@@ -7,6 +7,7 @@ import { BottleFrame } from "@/components/journal/bottle-frame";
 import { ELSEWHERE_SOURCES } from "@/components/journal/elsewhere";
 import { latestSelection, recordSelection, useSettleSelection } from "@/components/journal/compare-selection";
 import { RatingBar } from "@/components/journal/rating-bar";
+import { labelFullName } from "@/lib/journal/label-name";
 import { shortDate } from "@/lib/journal/dates";
 import { flavorWord, sharedFlavorWords } from "@/lib/journal/flavors";
 import { journalHref, type JournalUrl } from "@/lib/journal/url";
@@ -62,15 +63,15 @@ export function CompareView({ rows, url }: { rows: TastingRow[]; url: JournalUrl
         {rows.map((row, index) => (
           <div key={row.id} data-testid="compare-column" data-col={index} className="relative min-w-0 pr-[22px]">
             <button
-              type="button" aria-label={`Remove ${row.name}, ${shortDate(row.tastedOn)}, from the comparison`} onClick={() => remove(row.id)}
+              type="button" aria-label={`Remove ${labelFullName(row.brand, row.name)}, ${shortDate(row.tastedOn)}, from the comparison`} onClick={() => remove(row.id)}
               className="absolute top-0 right-0 cursor-pointer border-0 bg-transparent text-[13px] text-muted-foreground hover:text-foreground"
             >
               {"✕"}
             </button>
             <div className="flex gap-2.5">
-              <BottleFrame testId="compare-photo" group={row.fieldGroup} thumbPath={row.thumbPath} size={60} className="w-[60px] flex-none self-start" />
+              <BottleFrame testId="compare-photo" group={row.fieldGroup} thumbPath={row.thumbPath} className="w-[60px] flex-none self-start" />
               <div className="min-w-0">
-                <Link data-testid="compare-label" href={`/expressions/${row.labelId}` as Route} className="block text-base font-semibold break-words underline-offset-2 hover:underline">{row.name}</Link>
+                <Link data-testid="compare-label" href={`/expressions/${row.labelId}` as Route} className="block text-base font-semibold break-words underline-offset-2 hover:underline">{labelFullName(row.brand, row.name)}</Link>
                 <div className="text-xs text-muted-foreground">{row.categoryName}</div>
                 <div data-testid="compare-variant" className="text-xs text-muted-foreground">{variantLabel(row)}</div>
                 <div data-testid="compare-date" className="text-xs text-muted-foreground">{[shortDate(row.tastedOn), placeOf(row)].filter(Boolean).join(" · ")}</div>

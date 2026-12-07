@@ -7,13 +7,13 @@ import { deleteTastingAction, journalLabelAction, savePourAction } from "@/app/(
 import { DateChip } from "@/components/sheet/date-chip";
 import { isoOf } from "@/components/sheet/calendar";
 import { CHIP, CHIP_LABEL } from "@/components/sheet/chip-styles";
-import { categoryColorVar } from "@/lib/bottles/category-color";
-import type { FieldGroup } from "@/db/schema";
 import type { PickBottle, PickLabelWithWheel as PickLabel } from "@/lib/nav-search/journal-pick";
 import { shortDate } from "@/lib/journal/dates";
+import { labelFullName } from "@/lib/journal/label-name";
 import { journalHref, parseJournalUrl } from "@/lib/journal/url";
 import { unknownTags } from "@/lib/tasting-wheels";
 import { cn } from "@/lib/utils";
+import { BottleFrame } from "./bottle-frame";
 import { BottleMenu, CHIP_BUTTON, Caret } from "./bottle-menu";
 import { blankComposer, bottleFields, editKey, hasDraft, markSealedFields, origOf, toSave, type ComposerState, type NoteKey } from "./composer-state";
 import { ElsewhereParts } from "./elsewhere";
@@ -36,23 +36,6 @@ const BTN_DANGER = cn(BTN, "border-destructive bg-transparent text-destructive")
 /** The mock's `.confirm` (line 93): a red-tinted bar with the question and its two buttons. */
 const CONFIRM = "my-1.5 flex flex-wrap items-center gap-2.5 rounded-[8px] border border-destructive bg-destructive/10 px-3 py-1.5 text-[13px]";
 const PANEL = "rounded-[8px] border border-foreground bg-background shadow-[3px_3px_0_color-mix(in_srgb,var(--foreground)_18%,transparent)] px-[18px] pt-2.5 pb-3.5";
-
-/** The framed bottle photo slot, from the mock's `.frame` rules (journal-interactive-final.html lines 21-24), in the label's category color. */
-function BottleFrame({ group }: { group: string }) {
-  return (
-    <div
-      data-testid="bottle-slot" aria-hidden="true"
-      style={{ "--c": categoryColorVar(group as FieldGroup) } as React.CSSProperties}
-      className="relative aspect-[3/4] w-full overflow-hidden rounded-[4px] border border-foreground bg-[var(--c)] shadow-[2px_2px_0_color-mix(in_srgb,var(--foreground)_18%,transparent)]"
-    >
-      <span className="absolute inset-x-0 bottom-0 h-1/5 bg-[color-mix(in_srgb,var(--c)_68%,var(--foreground))]" />
-      <svg viewBox="0 0 60 100" className="absolute bottom-[11%] left-1/2 h-[68%] -translate-x-1/2 fill-[color-mix(in_srgb,var(--c)_50%,var(--foreground))]">
-        <path d="M24 0h12v9c0 6 4 8 6 14 2 5 2 10 2 16v55a4 4 0 0 1-4 4H20a4 4 0 0 1-4-4V39c0-6 0-11 2-16 2-6 6-8 6-14z" />
-        <rect x="19" y="46" width="22" height="26" rx="1" className="fill-background opacity-90" />
-      </svg>
-    </div>
-  );
-}
 
 /** What a click on "Pour another" or "Edit tasting" waits on while the writing area holds work the person might want to keep. */
 type Pending = { kind: "edit"; target: EditTarget } | { kind: "pour"; target: PourTarget };
@@ -116,7 +99,7 @@ export function Composer() {
     setError("");
     pendingFocus.current = next.bottles.length <= 1; // several bottles open their menu, which takes focus itself
     // Flavors belong to the label's wheel: keep those that are still on it (changing label within a family), drop the rest.
-    change((previous) => ({ ...BOTTLE_RESET, labelId: next.id, labelName: next.name, wheel: next.wheel, tags: next.wheel ? previous.tags.filter((tag) => tag.startsWith(`${next.wheel}/`)) : [] }));
+    change((previous) => ({ ...BOTTLE_RESET, labelId: next.id, labelName: labelFullName(next.brand, next.name), wheel: next.wheel, tags: next.wheel ? previous.tags.filter((tag) => tag.startsWith(`${next.wheel}/`)) : [] }));
     if (next.bottles.length === 0) chooseElsewhere();
     else if (next.bottles.length === 1) chooseBottle(next.bottles[0]!);
   }
@@ -169,7 +152,7 @@ export function Composer() {
     const elsewhere = row.bottleId === null;
     const loaded: ComposerState = {
       ...blankComposer(row.tastedOn),
-      labelId: next.id, labelName: next.name, wheel: next.wheel, editId: row.id, bottleId: row.bottleId, chosen: true,
+      labelId: next.id, labelName: labelFullName(next.brand, next.name), wheel: next.wheel, editId: row.id, bottleId: row.bottleId, chosen: true,
       // A pour with no bottle that was stored as "owned" (its bottle was deleted) is edited as a bar pour.
       source: elsewhere ? (row.source === "owned" ? "bar" : row.source) : "owned",
       place: elsewhere ? row.tastedAt ?? "" : "",
@@ -177,7 +160,7 @@ export function Composer() {
       nose: row.nose ?? "", palate: row.palate ?? "", finish: row.finish ?? "", overall: row.overall ?? "",
       ...bottleFields(own ? origOf(own) : { fillPct: 100, sealed: false, dateOpened: "" }),
     };
-    setLabel(gone ? { ...next, bottles: [...next.bottles, { id: row.bottleId!, variant, fillPct: row.fillPct ?? 100, isOpen: row.bottleIsOpen ?? false, dateOpened: row.dateOpened }] } : next);
+    setLabel(gone ? { ...next, bottles: [...next.bottles, { id: row.bottleId!, variant, fillPct: row.fillPct ?? 100, isOpen: row.bottleIsOpen ?? false, dateOpened: row.dateOpened, thumbPath: null }] } : next);
     setState(loaded);
     setEditBase(editKey(loaded));
     setRetired(gone ? row.bottleId : null);
@@ -337,7 +320,7 @@ export function Composer() {
 
       {/* Frozen while a save is in flight, so nothing can change between submit and response. */}
       <fieldset disabled={saving || loading} inert={saving || loading} aria-busy={saving || loading} className={cn("relative m-0 min-w-0 border-0 p-0", label && "sm:min-h-[146px] sm:pr-[118px]")}>
-        {label ? <div className="absolute top-2 right-0 hidden w-[100px] sm:block"><BottleFrame group={label.categoryGroup} /></div> : null}
+        {label ? <div className="absolute top-2 right-0 hidden w-[100px] sm:block"><BottleFrame testId="bottle-slot" group={label.categoryGroup} thumbPath={(state.chosen ? chosenBottle?.thumbPath : null) ?? label.thumbPath} className="w-full" /></div> : null}
         <div className={ROW}>
           <span className={ROW_LABEL}>Bottle</span>
           {label ? (
@@ -346,12 +329,12 @@ export function Composer() {
                 // An existing tasting keeps its label: the same chip, but not a control (the mock's `lchip` does nothing while editing).
                 <span data-testid="label-chip" className={CHIP}>
                   <span className={CHIP_LABEL}><Swatch group={label.categoryGroup} />{label.categoryName}</span>
-                  <b className="min-w-0 font-semibold">{label.name}</b>
+                  <b className="min-w-0 font-semibold">{labelFullName(label.brand, label.name)}</b>
                 </span>
               ) : (
-                <button type="button" onClick={changeLabel} title="Change label" aria-label={`${label.name}, ${label.categoryName}. Change label`} className={CHIP_BUTTON}>
+                <button type="button" onClick={changeLabel} title="Change label" aria-label={`${labelFullName(label.brand, label.name)}, ${label.categoryName}. Change label`} className={CHIP_BUTTON}>
                   <span className={CHIP_LABEL}><Swatch group={label.categoryGroup} />{label.categoryName}</span>
-                  <b className="min-w-0 font-semibold">{label.name}</b>
+                  <b className="min-w-0 font-semibold">{labelFullName(label.brand, label.name)}</b>
                   <Caret />
                 </button>
               )}
@@ -392,7 +375,7 @@ export function Composer() {
                 <RatingMeter idPrefix="pour" value={state.rating} onChange={(rating) => set({ rating })} />
               </span>
             </div>
-            {state.wheel ? <FlavorRow wheelId={state.wheel} subject={label.name} tags={state.tags} onChange={(tags) => set({ tags })} /> : null}
+            {state.wheel ? <FlavorRow wheelId={state.wheel} subject={labelFullName(label.brand, label.name)} tags={state.tags} onChange={(tags) => set({ tags })} /> : null}
             <NotesRow
               notes={state}
               open={opened}
