@@ -95,7 +95,8 @@ export function Composer() {
   // "Pour another" from the detail pane: an empty writing area with that label and bottle (Elsewhere when it had none), scrolled into view.
   async function pourAnother(target: PourTarget) {
     if (saving) return;
-    const next = await journalLabelAction(target.labelId);
+    let next: Awaited<ReturnType<typeof journalLabelAction>>;
+    try { next = await journalLabelAction(target.labelId); } catch { setError("Could not load that pour. Try again."); return; }
     if (!next) { setError("That label is gone."); return; }
     setState(blankComposer());
     setOpened(new Set());

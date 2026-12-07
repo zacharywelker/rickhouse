@@ -1,5 +1,12 @@
 import postgres from "postgres";
 
+/** The machine's LOCAL calendar date `daysAgo` days back as YYYY-MM-DD: the browser's "today" is local, the database's CURRENT_DATE is UTC. */
+function localDate(daysAgo: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - daysAgo);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 /** Refuses anything but a throwaway database: no query string (the driver would let `?database=` override the name), and a name containing scratch, test, proto or tourney. */
 function disposableUrl(): { url: string; name: string } {
   const url = process.env.DATABASE_URL;
@@ -78,7 +85,7 @@ export async function seedJournal(): Promise<void> {
       const rating = k % 7 === 0 ? null : 5 + ((k * 3) % 10) / 2;
       const tags = k % 5 === 0 ? ["bourbon/sweet/confectionary/caramel"] : [];
       await sql`INSERT INTO tasting_notes (owner_id, expression_id, bottle_id, tasted_on, rating, nose, palate, finish, overall, tags)
-        VALUES (${admin.id}, ${expressionId}, ${bottleId}, CURRENT_DATE - ${k * 5}::int, ${rating}, ${`Nose ${k}`}, ${`Palate ${k}`}, ${`Finish ${k}`}, ${`Overall ${k}`}, ${tags})`;
+        VALUES (${admin.id}, ${expressionId}, ${bottleId}, ${localDate(k * 5)}::date, ${rating}, ${`Nose ${k}`}, ${`Palate ${k}`}, ${`Finish ${k}`}, ${`Overall ${k}`}, ${tags})`;
     }
   } finally {
     await sql.end();
@@ -124,7 +131,7 @@ export async function seedJournalPane(): Promise<PaneSeed> {
     const pick = async (labelId: number) => (await sql<{ id: number }[]>`INSERT INTO bottles (expression_id, owner_id, is_open, fill_pct, is_single_barrel, picked_by, barrel_number) VALUES (${labelId}, ${admin!.id}, true, 80, true, ${"Binny's"}, ${"12"}) RETURNING id`)[0]!.id;
     const pour = async (labelId: number, daysAgo: number, bottleId: number | null, rating: number | null, f: { nose?: string; palate?: string; finish?: string; overall?: string; tags?: string[]; source?: string; place?: string } = {}) =>
       (await sql<{ id: number }[]>`INSERT INTO tasting_notes (owner_id, expression_id, bottle_id, source, tasted_at, tasted_on, rating, nose, palate, finish, overall, tags)
-        VALUES (${admin!.id}, ${labelId}, ${bottleId}, ${bottleId === null ? (f.source ?? "bar") : "owned"}, ${f.place ?? ""}, CURRENT_DATE - ${daysAgo}::int, ${rating}, ${f.nose ?? ""}, ${f.palate ?? ""}, ${f.finish ?? ""}, ${f.overall ?? ""}, ${f.tags ?? []}) RETURNING id`)[0]!.id;
+        VALUES (${admin!.id}, ${labelId}, ${bottleId}, ${bottleId === null ? (f.source ?? "bar") : "owned"}, ${f.place ?? ""}, ${localDate(daysAgo)}::date, ${rating}, ${f.nose ?? ""}, ${f.palate ?? ""}, ${f.finish ?? ""}, ${f.overall ?? ""}, ${f.tags ?? []}) RETURNING id`)[0]!.id;
 
     const weller = await label("Pane Weller");
     const std = await standard(weller);

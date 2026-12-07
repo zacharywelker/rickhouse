@@ -39,6 +39,7 @@ export function Trend({ pours, selectedId, variant, onSelect }: { pours: TrendPo
               onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(p.id); } }}
             >
               <title>{label}</title>
+              <circle data-testid="trend-focus" cx={x(p)} cy={y(p.rating)} r={9} fill="none" strokeWidth={2.5} className="stroke-[var(--ring)] opacity-0 group-focus-visible:opacity-100" />
               <circle cx={x(p)} cy={y(p.rating)} r={11} fill="transparent" />
               <circle cx={x(p)} cy={y(p.rating)} r={4.6} fill={ratingColor(p.rating)} stroke="currentColor" strokeWidth={1} className="transition-[r] group-hover:[r:6.5px] group-focus-visible:[r:6.5px]" />
             </g>

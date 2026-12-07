@@ -117,6 +117,14 @@ test.describe("Journal detail pane", () => {
     await expect(dots).toHaveCount(11);
     await expect(pane().locator(`[data-testid="trend-dot"][data-pour="${seed.weller.unrated}"]`)).toHaveCount(0);
 
+    // Keyboard: shift-tab from the first variant chip lands on the last dot, and it shows a focus ring.
+    await pane().getByTestId("variant-chip").first().focus();
+    await page.keyboard.press("Shift+Tab");
+    const focused = pane().locator('[data-testid="trend-dot"]:focus');
+    await expect(focused).toHaveCount(1);
+    await expect(focused.getByTestId("trend-focus")).toHaveCSS("opacity", "1");
+    await expect(pane().getByRole("list", { name: "Other pours" }).getByRole("listitem")).toHaveCount(11);
+
     const target = seed.weller.ids[1]!;
     await pane().locator(`[data-testid="trend-dot"][data-pour="${target}"]`).click();
     await expect(page).toHaveURL(new RegExp(`sel=${target}(&|$)`));
@@ -191,7 +199,7 @@ test.describe("Journal detail pane", () => {
   test("a tasting whose bottle was deleted reads as Elsewhere with Open label page", async () => {
     await open(seed.gone.id);
     await expect(pane().getByTestId("pane-variant")).toHaveText("Elsewhere");
-    await expect(pane().getByTestId("pane-provenance")).toHaveText("");
+    await expect(pane().getByTestId("pane-provenance")).toHaveCount(0);
     await expect(pane().getByRole("link", { name: "Open label page" })).toHaveAttribute("href", `/expressions/${seed.gone.label}`);
     await expect(pane().getByRole("link", { name: "Open bottle page" })).toHaveCount(0);
   });

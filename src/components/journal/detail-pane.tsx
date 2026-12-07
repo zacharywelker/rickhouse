@@ -116,7 +116,7 @@ export function DetailPane({ selected, labelRows, url, compareSameCategory }: {
         </div>
         <div ref={detail} data-testid="pane-selected" className="min-w-0">
           <div data-testid="pane-variant" className="text-[15px] font-semibold">{variantLabel(selected)}</div>
-          <div data-testid="pane-provenance" className="mb-1.5 text-xs text-muted-foreground">{[provenance, place].filter(Boolean).join(" · ")}</div>
+          {provenance || place ? <div data-testid="pane-provenance" className="mb-1.5 text-xs text-muted-foreground">{[provenance, place].filter(Boolean).join(" · ")}</div> : <div className="mb-1.5" />}
           <div className="mb-2 flex items-start justify-between gap-2.5">
             <div data-testid="pane-date" className="text-[13px] text-muted-foreground">{fullDate(selected.tastedOn)}</div>
             <RatingBar value={ratingOf(selected)} size="pane" />
@@ -173,17 +173,17 @@ export function DetailPane({ selected, labelRows, url, compareSameCategory }: {
           </section>
           <section data-testid="pane-others" className="border-t border-foreground/18 pt-2.5">
             <div className={cn(SMALL_CAPS, "mb-1")}>Other pours{filter === "all" ? "" : ` · ${filter}`}</div>
-            {others.length === 0 ? <p className="text-xs text-muted-foreground">No other pours match.</p> : others.map((row) => (
-              <Link
-                key={row.id} href={journalHref({ ...url, sel: row.id }) as Route} scroll={false} data-testid="other-pour"
+            {others.length === 0 ? <p className="text-xs text-muted-foreground">No other pours match.</p> : <ul aria-label="Other pours">{others.map((row) => (
+              <li key={row.id}><Link
+                href={journalHref({ ...url, sel: row.id }) as Route} scroll={false} data-testid="other-pour"
                 className="grid grid-cols-[54px_104px_minmax(0,1fr)_78px] items-center gap-2.5 border-b border-foreground/18 px-1 py-[5px] text-[13px] hover:bg-foreground/[0.06]"
               >
                 <span className="truncate text-xs whitespace-nowrap text-muted-foreground">{shortDate(row.tastedOn)}</span>
                 <span className="truncate text-xs whitespace-nowrap text-muted-foreground">{variantLabel(row)}</span>
                 <span className="truncate whitespace-nowrap">{row.overall || row.nose || row.palate || ""}</span>
                 <span className="justify-self-end"><RatingBar value={ratingOf(row)} size="mini" /></span>
-              </Link>
-            ))}
+              </Link></li>
+            ))}</ul>}
           </section>
         </>
       )}
