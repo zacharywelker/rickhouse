@@ -87,6 +87,88 @@ test.describe("Journal polish B", () => {
     await panel().getByRole("button", { name: "Cancel" }).click();
   });
 
+  // ---- item 6: the rating number sits in its space; typing past either end plays the shake and overshoot ----------------------------
+
+  async function ratable() {
+    await open();
+    await search().fill("review");
+    await panel().getByRole("option", { name: /Review Focus 2/ }).click();
+    await expect(panel().getByRole("slider", { name: "Rating" })).toBeVisible();
+  }
+  const meter = () => panel().getByRole("slider", { name: "Rating" });
+  async function type(value: string) {
+    await panel().locator("#pour-rd").click();
+    await panel().locator("#pour-input").fill(value);
+    await panel().locator("#pour-input").press("Enter");
+  }
+  const animationOf = (locator: Locator) => locator.evaluate((el) => getComputedStyle(el).animationName);
+
+  test("the number is centered in the space beside the bar and the chip is as wide at 0.0 as at 10.0", async () => {
+    await ratable();
+    const chip = panel().getByTestId("rating-chip");
+    const widths: number[] = [];
+    for (const [typed, shown] of [["0", "0.0"], ["7.5", "7.5"], ["10", "10.0"]] as const) {
+      await type(typed);
+      await expect(panel().locator("[data-rating-value]")).toHaveText(shown);
+      const m = await chip.evaluate((el) => {
+        const button = el.querySelector("#pour-rd")!;
+        const range = document.createRange();
+        range.selectNodeContents(button);
+        const text = range.getBoundingClientRect();
+        const chipBox = el.getBoundingClientRect();
+        const bar = el.querySelector("[role=slider]")!.getBoundingClientRect();
+        return { text: { left: text.left, right: text.right }, chip: { left: chipBox.left, right: chipBox.right, width: chipBox.width }, barRight: bar.right };
+      });
+      widths.push(m.chip.width);
+      expect(m.text.left, `${shown} starts inside the chip`).toBeGreaterThanOrEqual(m.chip.left);
+      expect(m.text.right, `${shown} ends inside the chip`).toBeLessThanOrEqual(m.chip.right);
+      const space = (m.barRight + m.chip.right) / 2;
+      expect(Math.abs((m.text.left + m.text.right) / 2 - space), `${shown} is centered beside the bar`).toBeLessThanOrEqual(5);
+      if (shown === "10.0") await shot("rating-10", chip);
+      if (shown === "0.0") await shot("rating-0", chip);
+      if (shown === "7.5") await shot("rating-7-5", chip);
+    }
+    expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(0.5);
+  });
+
+  test("typing 15 or -3 clamps, shakes the meter and says nothing on screen; the live region still speaks", async () => {
+    await ratable();
+    const live = panel().locator("#pour-msg");
+    await type("15");
+    await expect(meter()).toHaveAttribute("aria-valuenow", "10");
+    await expect.poll(() => animationOf(meter()), { timeout: 300 }).not.toBe("none");
+    await expect.poll(() => animationOf(panel().locator("[data-rating-handle]")), { timeout: 300 }).not.toBe("none");
+    await expect(live).toHaveText("10 is the top");
+    await expect(live).toHaveClass(/sr-only/);
+    const box = (await live.boundingBox())!; // visually hidden: a pixel, clipped
+    expect(box.width).toBeLessThanOrEqual(1);
+    expect(box.height).toBeLessThanOrEqual(1);
+    await expect.poll(() => animationOf(meter()), { timeout: 2_000 }).toBe("none"); // it ends, and nothing sticks
+    await type("-3");
+    await expect(meter()).toHaveAttribute("aria-valuenow", "0");
+    await expect.poll(() => animationOf(meter()), { timeout: 300 }).not.toBe("none");
+    await expect(live).toHaveText("0 is the bottom");
+    await expect.poll(() => animationOf(meter()), { timeout: 2_000 }).toBe("none");
+    await type("8");
+    await expect(meter()).toHaveAttribute("aria-valuenow", "8");
+    await page.waitForTimeout(150);
+    expect(await animationOf(meter())).toBe("none"); // an ordinary value does not shake
+  });
+
+  test("with reduced motion the clamp still happens and nothing shakes", async () => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    try {
+      await ratable();
+      await type("15");
+      await expect(meter()).toHaveAttribute("aria-valuenow", "10");
+      await expect(panel().locator("#pour-msg")).toHaveText("10 is the top");
+      expect(await animationOf(meter())).toBe("none");
+      expect(await animationOf(panel().locator("[data-rating-handle]"))).toBe("none");
+    } finally {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+    }
+  });
+
   // ---- item 9: time-of-day heading ---------------------------------------------------------------------------------------------------
 
   test("the heading follows the local time of day", async () => {

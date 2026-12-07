@@ -370,7 +370,7 @@ export function Composer() {
             <div className={ROW}>
               <span className={ROW_LABEL}>When</span>
               <DateChip id="pour-date" label="Date" value={current.date} max={today || undefined} onChange={(date) => { setDateTouched(true); set({ date }); }} />
-              <span className={cn(CHIP, "gap-2")}>
+              <span data-testid="rating-chip" className={cn(CHIP, "gap-2")}>
                 <span className={CHIP_LABEL}>Rating</span>
                 <RatingMeter idPrefix="pour" value={state.rating} onChange={(rating) => set({ rating })} />
               </span>
