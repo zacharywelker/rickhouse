@@ -4,7 +4,7 @@ import type { z } from "zod";
 import type { FieldGroup } from "@/db/schema";
 import { db } from "@/db";
 import { bottleImages, bottles, brands, categories, expressionReleases, expressions, tastingNotes } from "@/db/schema";
-import type { tastingEditSchema, tastingSchema } from "@/lib/expressions/schema";
+import type { tastingPatchSchema, tastingSchema } from "@/lib/expressions/schema";
 import { unknownTags, WHEELS, type WheelId } from "@/lib/tasting-wheels";
 import { wheelOfLabel } from "@/lib/tasting-wheel-for";
 import { likePattern } from "@/lib/journal/like";
@@ -306,8 +306,11 @@ export async function createTasting(ownerId: number, input: z.infer<typeof tasti
   return { ok: true, id: row!.id, bottleId };
 }
 
-/** Changes a tasting of the owner's. Its label and bottle stay; a note on a bottle stays "owned". */
-export async function updateTasting(ownerId: number, id: number, input: z.infer<typeof tastingEditSchema>): Promise<TastingResult> {
+/**
+ * Changes a tasting of the owner's; its label stays. `bottleId` absent keeps its bottle; a number must be the owner's bottle of the
+ * same label (then the source is "owned"); null removes the bottle and stores the posted source, which must be a remote one.
+ */
+export async function updateTasting(ownerId: number, id: number, input: z.infer<typeof tastingPatchSchema>): Promise<TastingResult> {
   const [note] = await db
     .select({ expressionId: tastingNotes.expressionId, bottleId: tastingNotes.bottleId })
     .from(tastingNotes)
@@ -315,16 +318,31 @@ export async function updateTasting(ownerId: number, id: number, input: z.infer<
     .limit(1);
   if (!note) return gone("That tasting is gone.");
 
+  const { bottleId: asked, source, ...rest } = input;
+  if (typeof asked === "number") {
+    const own = await db.$count(
+      bottles,
+      and(eq(bottles.id, asked), eq(bottles.ownerId, ownerId), eq(bottles.expressionId, note.expressionId)),
+    );
+    if (own === 0) {
+      const message = "That isn't one of your bottles of this label.";
+      return { ok: false, status: 422, message, fields: { bottleId: message } };
+    }
+  } else if (asked === null && source === "owned") {
+    const message = "Pick where it was tasted.";
+    return { ok: false, status: 422, message, fields: { source: message } };
+  }
+
   const label = await wheelOfLabel(note.expressionId, ownerId);
   const problem = tagProblem(label?.wheel ?? null, input.tags);
   if (problem) return problem;
 
-  const { source, ...rest } = input;
+  const bottleId = asked === undefined ? note.bottleId : asked;
   await db
     .update(tastingNotes)
-    .set({ ...rest, source: note.bottleId === null ? source : "owned" })
+    .set({ ...rest, ...(asked === undefined ? {} : { bottleId }), source: bottleId === null ? source : "owned" })
     .where(and(eq(tastingNotes.id, id), eq(tastingNotes.ownerId, ownerId)));
-  return { ok: true, id, bottleId: note.bottleId };
+  return { ok: true, id, bottleId };
 }
 
 /** False when the tasting is not the owner's. */

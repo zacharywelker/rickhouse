@@ -171,31 +171,73 @@ describe.skipIf(!url)("savePourAction, against a real database", () => {
     expect(await bottleRow(foreign)).toMatchObject({ fill_pct: 100, is_open: false });
   });
 
-  it("an edit changes only the tasting's own bottle, whatever bottle id the client sends", async () => {
+  it("an edit that moves the tasting to another bottle of the label patches only the new bottle", async () => {
     const own = await openBottle();
     const other = await openBottle();
     const first = await savePourAction(pour(own));
     if (!first.ok) throw new Error(first.error);
     expect(await savePourAction(pour(other, { editId: first.id, bottle: { fillPct: 20 } }))).toMatchObject({ ok: true });
-    expect(await bottleRow(own)).toMatchObject({ fill_pct: 20 });
-    expect(await bottleRow(other)).toMatchObject({ fill_pct: 60, is_open: true, date_opened: "2026-11-01" });
+    expect(await tastingRows(other)).toEqual([expect.objectContaining({ id: first.id })]);
+    expect(await tastingRows(own)).toHaveLength(0);
+    expect(await bottleRow(other)).toMatchObject({ fill_pct: 20 });
+    expect(await bottleRow(own)).toMatchObject({ fill_pct: 60, is_open: true, date_opened: "2026-11-01" });
   });
 
-  it("an edit of an elsewhere tasting never touches the bottle the client names", async () => {
+  it("an edit naming another owner's bottle fails before any bottle is touched", async () => {
+    const own = await openBottle();
+    const stranger = await fx.mkUser();
+    const foreign = await fx.mkBottle(stranger, await fx.mkLabel(stranger, category, "Foreign Edit Reserve"));
+    const first = await savePourAction(pour(own));
+    if (!first.ok) throw new Error(first.error);
+    expect(await savePourAction(pour(foreign, { editId: first.id, bottle: { fillPct: 20 } }))).toMatchObject({ ok: false, part: "tasting", tastingSaved: false });
+    expect(await tastingRows(own)).toHaveLength(1);
+    expect(await bottleRow(foreign)).toMatchObject({ fill_pct: 100, is_open: false });
+    expect(await bottleRow(own)).toMatchObject({ fill_pct: 60 });
+  });
+
+  it("an edit to Elsewhere removes the bottle and never touches a bottle", async () => {
+    const own = await openBottle();
+    const first = await savePourAction(pour(own));
+    if (!first.ok) throw new Error(first.error);
+    expect(await savePourAction(pour(null, { editId: first.id, source: "sample", tastedAt: "Dave's", bottle: { fillPct: 20, markFinished: true } }))).toMatchObject({ ok: true, note: "Saved." });
+    expect(await m.sql(`SELECT bottle_id, source, tasted_at FROM tasting_notes WHERE id = $1`, first.id)).toEqual([{ bottle_id: null, source: "sample", tasted_at: "Dave's" }]);
+    expect(await bottleRow(own)).toMatchObject({ fill_pct: 60, is_open: true });
+  });
+
+  it("an edit of an elsewhere tasting that gains a bottle patches that bottle", async () => {
     const other = await openBottle();
     const first = await savePourAction(pour(null, { source: "bar" }));
     if (!first.ok) throw new Error(first.error);
-    expect(await savePourAction(pour(other, { editId: first.id, bottle: { fillPct: 20, markFinished: true } }))).toMatchObject({ ok: true, note: "Saved." });
-    expect(await bottleRow(other)).toMatchObject({ fill_pct: 60, is_open: true });
+    expect(await savePourAction(pour(other, { editId: first.id, bottle: { fillPct: 20 } }))).toMatchObject({ ok: true });
+    expect(await bottleRow(other)).toMatchObject({ fill_pct: 20 });
   });
 
-  it("edits the tasting in place and retains its original label and bottle", async () => {
+  it("deletes the signed-in owner's tasting; another owner's and a missing id are gone", async () => {
+    const { deleteTastingAction } = await import("@/app/(app)/journal/actions");
+    const bottle = await fx.mkBottle(owner, label);
+    const mine = await savePourAction(pour(bottle));
+    if (!mine.ok) throw new Error(mine.error);
+    const stranger = await fx.mkUser();
+    const theirLabel = await fx.mkLabel(stranger, category, "Foreign Delete Reserve");
+    const [theirs] = await m.sql<{ id: number }>(`INSERT INTO tasting_notes (owner_id, expression_id, tasted_on) VALUES ($1, $2, '2026-12-01') RETURNING id`, stranger, theirLabel);
+    const gone = { ok: false, error: "That tasting is gone." };
+    expect(await deleteTastingAction(theirs!.id)).toEqual(gone);
+    expect(await deleteTastingAction(2_000_000_000)).toEqual(gone);
+    expect(await deleteTastingAction(-1)).toEqual(gone);
+    expect(await deleteTastingAction(1.5)).toEqual(gone);
+    expect(await m.sql(`SELECT id FROM tasting_notes WHERE id = $1`, theirs!.id)).toHaveLength(1);
+    expect(await deleteTastingAction(mine.id)).toEqual({ ok: true });
+    expect(await m.sql(`SELECT id FROM tasting_notes WHERE id = $1`, mine.id)).toHaveLength(0);
+    expect(await deleteTastingAction(mine.id)).toEqual(gone);
+  });
+
+  it("edits the tasting in place and retains its original label, with a bottle change only through bottleId", async () => {
     const bottle = await fx.mkBottle(owner, label);
     const result = await savePourAction(pour(bottle, { rating: 7, overall: "First pour" }));
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error(result.error);
-    // Edit validation accepts only tasting fields; client label/bottle changes cannot move the row.
-    expect(await savePourAction(pour(null, { editId: result.id, labelId: -1, source: "bar", rating: 8.5, overall: "Second impression" })))
+    // The client's labelId cannot move the row to another label; the bottle stays because the edit names it.
+    expect(await savePourAction(pour(bottle, { editId: result.id, labelId: -1, rating: 8.5, overall: "Second impression" })))
       .toEqual({ ok: true, id: result.id, note: "Saved." });
     expect(await tastingRows(bottle)).toEqual([
       { id: result.id, expression_id: label, bottle_id: bottle, rating: "8.5", overall: "Second impression" },

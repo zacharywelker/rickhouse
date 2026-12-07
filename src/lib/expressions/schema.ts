@@ -368,6 +368,12 @@ export const tastingEditSchema = tastingNoteSchema.extend({
     .transform((tags) => [...new Set(tags)]),
 });
 
+/**
+ * An edit of a tasting. `bottleId` absent leaves the tasting's bottle alone (the phone's PATCH never sends it); a number moves it to
+ * that bottle of the same label; `null` makes it a pour with no bottle (the posted `source` then says where).
+ */
+export const tastingPatchSchema = tastingEditSchema.extend({ bottleId: z.number().int().positive().nullable().optional() });
+
 /** A new tasting: the label it belongs to, and the bottle when it was one of yours. */
 export const tastingSchema = tastingEditSchema.extend({
   expressionId: z.number({ message: "Pick a label." }).int().positive("Pick a label."),

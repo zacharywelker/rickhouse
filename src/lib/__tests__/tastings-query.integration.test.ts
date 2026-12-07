@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { tastingPatchSchema } from "@/lib/expressions/schema";
 import { connect, fixtures, url, type Db, type Fixtures } from "@/lib/tournaments/__tests__/fixtures";
 
 const session = vi.hoisted(() => ({ id: 0 }));
@@ -353,5 +354,80 @@ describe.skipIf(!url)("journal tasting queries, against a real database", () => 
     expect(await queries.tastingCategories(owner)).toHaveLength(2);
     expect(await queries.tastingCategories(stranger)).toEqual([names[0]]);
     expect(await queries.tastingCategories(await fx.mkUser())).toEqual([]);
+  });
+
+  describe("updateTasting's bottle", () => {
+    // What the route and the action hand over: the patch schema's output (the real parse fills the optional fields).
+    const edit = tastingPatchSchema.parse({ tastedOn: "2026-12-03", overall: "Edited" });
+    async function owned(owner: number, label: number, bottle: number | null, source = "owned") {
+      const [row] = await m.sql<{ id: number }>(
+        `INSERT INTO tasting_notes (owner_id, expression_id, bottle_id, source, tasted_on) VALUES ($1, $2, $3, $4, '2026-12-01') RETURNING id`,
+        owner, label, bottle, source,
+      );
+      return row!.id;
+    }
+    const stored = async (id: number) => (await m.sql<{ bottle_id: number | null; source: string; overall: string | null }>(`SELECT bottle_id, source, overall FROM tasting_notes WHERE id = $1`, id))[0]!;
+
+    it("keeps the bottle when bottleId is not sent", async () => {
+      const owner = await fx.mkUser();
+      const label = await fx.mkLabel(owner, cats.whiskey, "Patch keep");
+      const bottle = await fx.mkBottle(owner, label);
+      const id = await owned(owner, label, bottle);
+      expect(await queries.updateTasting(owner, id, edit)).toEqual({ ok: true, id, bottleId: bottle });
+      expect(await stored(id)).toEqual({ bottle_id: bottle, source: "owned", overall: "Edited" });
+    });
+
+    it("moves the tasting to another bottle of the same label and makes it owned", async () => {
+      const owner = await fx.mkUser();
+      const label = await fx.mkLabel(owner, cats.whiskey, "Patch move");
+      const first = await fx.mkBottle(owner, label);
+      const second = await fx.mkBottle(owner, label);
+      const id = await owned(owner, label, first);
+      expect(await queries.updateTasting(owner, id, { ...edit, bottleId: second })).toEqual({ ok: true, id, bottleId: second });
+      expect(await stored(id)).toMatchObject({ bottle_id: second, source: "owned" });
+      // A pour from elsewhere gains a bottle: the source becomes owned whatever was posted.
+      const bar = await owned(owner, label, null, "bar");
+      expect(await queries.updateTasting(owner, bar, { ...edit, source: "bar", bottleId: first })).toMatchObject({ ok: true, bottleId: first });
+      expect(await stored(bar)).toMatchObject({ bottle_id: first, source: "owned" });
+    });
+
+    it("refuses another label's bottle and another owner's bottle, leaving the row as it was", async () => {
+      const owner = await fx.mkUser();
+      const stranger = await fx.mkUser();
+      const label = await fx.mkLabel(owner, cats.whiskey, "Patch own");
+      const otherLabel = await fx.mkLabel(owner, cats.whiskey, "Patch other label");
+      const foreignLabel = await fx.mkLabel(stranger, cats.whiskey, "Patch foreign");
+      const bottle = await fx.mkBottle(owner, label);
+      const id = await owned(owner, label, bottle);
+      for (const wrong of [await fx.mkBottle(owner, otherLabel), await fx.mkBottle(stranger, foreignLabel), 2_000_000_000]) {
+        expect(await queries.updateTasting(owner, id, { ...edit, bottleId: wrong })).toMatchObject({ ok: false, status: 422, fields: { bottleId: "That isn't one of your bottles of this label." } });
+      }
+      expect(await stored(id)).toEqual({ bottle_id: bottle, source: "owned", overall: null });
+    });
+
+    it("null removes the bottle and stores the posted remote source; owned is refused", async () => {
+      const owner = await fx.mkUser();
+      const label = await fx.mkLabel(owner, cats.whiskey, "Patch null");
+      const bottle = await fx.mkBottle(owner, label);
+      const id = await owned(owner, label, bottle);
+      expect(await queries.updateTasting(owner, id, { ...edit, source: "owned", bottleId: null })).toMatchObject({ ok: false, status: 422, message: "Pick where it was tasted.", fields: { source: "Pick where it was tasted." } });
+      expect(await stored(id)).toEqual({ bottle_id: bottle, source: "owned", overall: null });
+      expect(await queries.updateTasting(owner, id, { ...edit, source: "bar", bottleId: null })).toEqual({ ok: true, id, bottleId: null });
+      expect(await stored(id)).toEqual({ bottle_id: null, source: "bar", overall: "Edited" });
+      // And back: null to a number gives a bottle.
+      expect(await queries.updateTasting(owner, id, { ...edit, bottleId: bottle })).toMatchObject({ ok: true, bottleId: bottle });
+      expect(await stored(id)).toMatchObject({ bottle_id: bottle, source: "owned" });
+    });
+
+    it("says gone for another owner's tasting, and changes nothing", async () => {
+      const owner = await fx.mkUser();
+      const stranger = await fx.mkUser();
+      const label = await fx.mkLabel(owner, cats.whiskey, "Patch gone");
+      const bottle = await fx.mkBottle(owner, label);
+      const id = await owned(owner, label, bottle);
+      expect(await queries.updateTasting(stranger, id, { ...edit, bottleId: null, source: "bar" })).toMatchObject({ ok: false, status: 404 });
+      expect(await queries.updateTasting(owner, 2_000_000_000, edit)).toMatchObject({ ok: false, status: 404 });
+      expect(await stored(id)).toEqual({ bottle_id: bottle, source: "owned", overall: null });
+    });
   });
 });

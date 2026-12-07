@@ -4,13 +4,13 @@ import { revalidatePath } from "next/cache";
 import { killBottleAction } from "@/app/(app)/bottles/actions";
 import { requireSession } from "@/lib/auth";
 import { updateBottle } from "@/lib/bottles/state";
-import { tastingSchema, tastingEditSchema } from "@/lib/expressions/schema";
+import { tastingSchema, tastingPatchSchema } from "@/lib/expressions/schema";
 import { fillWords } from "@/lib/journal/fill";
 import { bottlePatch, type JournalSave, type SaveResult } from "@/lib/journal/save";
 import { journalPick, journalPickById, type PickLabelWithWheel } from "@/lib/nav-search/journal-pick";
 import { loadBottleVariants } from "@/lib/nav-search/journal-pick-load";
 import { loadNavSearchData } from "@/lib/nav-search/load";
-import { createTasting, updateTasting, type TastingResult } from "@/lib/tastings";
+import { createTasting, deleteTasting, updateTasting, type TastingResult } from "@/lib/tastings";
 import { categoryWheels } from "@/lib/tasting-wheel-for";
 
 /** Label and bottle choices for the signed-in account's journal. */
@@ -40,11 +40,12 @@ export async function savePourAction(input: JournalSave): Promise<SaveResult> {
     }
     result = await createTasting(user.id, parsed.data);
   } else {
-    const parsed = tastingEditSchema.safeParse(tasting);
+    const parsed = tastingPatchSchema.safeParse(tasting);
     if (!parsed.success) {
       return { ok: false, part: "tasting", tastingSaved: false, error: parsed.error.issues[0]!.message };
     }
-    result = await updateTasting(user.id, input.editId, parsed.data);
+    // Editing can change the bottle: the client's choice is passed on, and updateTasting checks it is the owner's bottle of this label.
+    result = await updateTasting(user.id, input.editId, { ...parsed.data, bottleId: input.bottleId });
   }
   if (!result.ok) return { ok: false, part: "tasting", tastingSaved: false, error: result.message };
 
@@ -94,4 +95,13 @@ export async function savePourAction(input: JournalSave): Promise<SaveResult> {
     };
   }
   return { ok: true, id: result.id, note };
+}
+
+/** Deletes one of the signed-in account's tastings; someone else's, or a missing one, is simply gone. */
+export async function deleteTastingAction(id: number): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await requireSession();
+  if (!Number.isInteger(id) || id <= 0 || !(await deleteTasting(user.id, id))) return { ok: false, error: "That tasting is gone." };
+  revalidatePath("/journal");
+  revalidatePath("/bottles");
+  return { ok: true };
 }
