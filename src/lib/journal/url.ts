@@ -10,11 +10,14 @@ export type JournalUrl = {
   flavor: string;
   sel: number | null;
   cmp: number[];
+  /** The compare view is open (`compare=1`); it only shows while at least two chosen pours still exist. */
+  cv: boolean;
 };
 
 function positiveInteger(value: string | null): number | null {
   const number = Number(value);
-  return Number.isInteger(number) && number > 0 ? number : null;
+  // At most the largest 32-bit integer: bigger values are never ids or pages here, and the database would refuse them.
+  return Number.isInteger(number) && number > 0 && number <= 2_147_483_647 ? number : null;
 }
 
 /** Next hands page.tsx a record whose values may be arrays (`?q=a&q=b`): keep the first value of each key. */
@@ -49,6 +52,7 @@ export function parseJournalUrl(params: URLSearchParams): JournalUrl {
     flavor: (params.get("flavor") ?? "").trim(),
     sel: positiveInteger(params.get("sel")),
     cmp,
+    cv: params.get("compare") === "1",
   };
 }
 
@@ -68,6 +72,7 @@ export function journalHref(url: Partial<JournalUrl>): string {
   if (flavor) params.set("flavor", flavor);
   if (url.sel !== undefined && url.sel !== null) params.set("sel", String(url.sel));
   if (url.cmp?.length) params.set("cmp", url.cmp.join(","));
+  if (url.cv) params.set("compare", "1");
 
   const query = params.toString();
   return query ? `/journal?${query}` : "/journal";

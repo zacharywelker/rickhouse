@@ -170,3 +170,51 @@ export async function seedJournalPane(): Promise<PaneSeed> {
     return { weller: { label: weller, longNotes: ids[0]!, unrated: ids[5]!, standardBottle: std, pickBottle: pk, oldest: ids[11]!, ids }, short: { oneLine }, solo: { id: soloId, bottle: soloBottle }, gone: { id: goneId, label: gone } };
   });
 }
+
+export type CompareSeed = {
+  /** In selection order: Alpha 6.0 (caramel, vanilla), Beta unrated (caramel, cinnamon), Alpha 9.0 (caramel, oak), Beta 7.5 (caramel), Alpha 8.0 (no flavors). Dated 1, 2, 3, 4 and 6 days ago. */
+  ids: number[];
+  /** A pour of the `member` account (not the admin's), and a deleted pour's id. */
+  foreign: number;
+  gone: number;
+  /** The only pour of a bourbon label "Cmp Solo" (the first-pour card's Compare link). */
+  solo: number;
+};
+
+/** Adds the compare cases to what `seedJournal` made (call it after): two labels, five pours, flavors shared and unique, one unrated pour, a foreign and a deleted id. */
+export async function seedJournalCompare(): Promise<CompareSeed> {
+  return journalSql(async (sql) => {
+    const [admin] = await sql<{ id: number }[]>`SELECT id FROM users WHERE username = 'admin'`;
+    const [member] = await sql<{ id: number }[]>`SELECT id FROM users WHERE username = 'member'`;
+    const [cat] = await sql<{ id: number }[]>`SELECT id FROM categories WHERE field_group = 'whiskey' ORDER BY (slug = 'bourbon') DESC, id LIMIT 1`;
+    // A brand belongs to its owner (the label's foreign key is brand + owner), so each owner gets their own.
+    const brands = new Map<number, number>();
+    const label = async (name: string, owner: number) => {
+      if (!brands.has(owner)) brands.set(owner, (await sql<{ id: number }[]>`INSERT INTO brands (name, slug, owner_id) VALUES ('Cmp Works', ${`b-cmp-works-${owner}`}, ${owner}) RETURNING id`)[0]!.id);
+      return (await sql<{ id: number }[]>`INSERT INTO expressions (brand_id, category_id, name, slug, owner_id) VALUES (${brands.get(owner)!}, ${cat!.id}, ${name}, ${`e-${name.toLowerCase().replace(/\W+/g, "-")}`}, ${owner}) RETURNING id`)[0]!.id;
+    };
+    const pour = async (owner: number, labelId: number, daysAgo: number, rating: number | null, tags: string[], text: string) =>
+      (await sql<{ id: number }[]>`INSERT INTO tasting_notes (owner_id, expression_id, bottle_id, source, tasted_at, tasted_on, rating, nose, palate, finish, overall, tags)
+        VALUES (${owner}, ${labelId}, ${null}, 'bar', 'Corner bar', ${localDate(daysAgo)}::date, ${rating}, ${`${text} nose`}, ${`${text} palate`}, ${`${text} finish`}, ${`${text} overall`}, ${tags}) RETURNING id`)[0]!.id;
+    const caramel = "bourbon/sweet/confectionary/caramel";
+    const vanilla = "bourbon/sweet/confectionary/vanilla";
+    const cinnamon = "bourbon/spice/baking-spice/cinnamon";
+    const oak = "bourbon/woody/oak/oak";
+
+    const alpha = await label("Cmp Alpha", admin!.id);
+    const beta = await label("Cmp Beta", admin!.id);
+    const ids = [
+      await pour(admin!.id, alpha, 1, 6, [caramel, vanilla], "First"),
+      await pour(admin!.id, beta, 2, null, [caramel, cinnamon], "Second"),
+      await pour(admin!.id, alpha, 3, 9, [caramel, oak], "Third"),
+      await pour(admin!.id, beta, 4, 7.5, [caramel], "Fourth"),
+      await pour(admin!.id, alpha, 6, 8, [], "Fifth"),
+    ];
+    const memberLabel = await label("Cmp Member Label", member!.id);
+    const foreign = await pour(member!.id, memberLabel, 1, 5, [], "Foreign");
+    const gone = await pour(admin!.id, alpha, 7, 5, [], "Gone");
+    await sql`DELETE FROM tasting_notes WHERE id = ${gone}`;
+    const solo = await pour(admin!.id, await label("Cmp Solo", admin!.id), 9, 7, [], "Solo");
+    return { ids, foreign, gone, solo };
+  });
+}

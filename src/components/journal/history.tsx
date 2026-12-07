@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Route } from "next";
+import { TickBadge } from "@/components/journal/tick-badge";
 import { RowFlavors } from "@/components/journal/row-flavors";
 import { RatingBar } from "@/components/journal/rating-bar";
 import { BottleFrame } from "@/components/journal/bottle-frame";
@@ -10,8 +11,9 @@ import type { TastingRow } from "@/lib/tastings";
 import { cn } from "@/lib/utils";
 
 function Row({ row, url, selected }: { row: TastingRow; url: JournalUrl; selected: boolean }) {
+  const chosen = url.cmp.includes(row.id);
   return (
-    <li>
+    <li className="group/pick">
       <Link
         href={journalHref({ ...url, sel: row.id }) as Route}
         data-testid="tasting-row"
@@ -21,7 +23,10 @@ function Row({ row, url, selected }: { row: TastingRow; url: JournalUrl; selecte
           selected && "bg-foreground/10 before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-foreground",
         )}
       >
-        <BottleFrame testId="row-thumb" group={row.fieldGroup} thumbPath={row.thumbPath} size={36} className="w-9" />
+        <span className="relative block">
+          <BottleFrame testId="row-thumb" group={row.fieldGroup} thumbPath={row.thumbPath} size={36} className={cn("w-9", chosen && "outline-2 outline-offset-2 outline-foreground")} />
+          <TickBadge id={row.id} date={shortDate(row.tastedOn)} url={url} className="absolute -top-[7px] -left-[7px] z-[3]" />
+        </span>
         <div className="min-w-0">
           <div data-testid="row-label" className="truncate text-[13px] font-semibold">{row.name}</div>
           <div className="mt-px truncate text-xs text-muted-foreground">

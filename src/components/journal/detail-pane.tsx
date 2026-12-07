@@ -8,6 +8,7 @@ import { BottleFrame } from "@/components/journal/bottle-frame";
 import { ELSEWHERE_SOURCES } from "@/components/journal/elsewhere";
 import { useJournalBridge } from "@/components/journal/journal-bridge";
 import { Swatch } from "@/components/journal/label-search";
+import { TickBadge } from "@/components/journal/tick-badge";
 import { RatingBar } from "@/components/journal/rating-bar";
 import { FirstPour, Trend, type TrendPour } from "@/components/journal/trend";
 import { fullDate, shortDate } from "@/lib/journal/dates";
@@ -49,13 +50,14 @@ function Actions({ row, layout, onPourAnother, onEdit }: { row: TastingRow; layo
  * The right-hand pane (the mock's `paneHTML`, journal-interactive-final.html lines 740-751): the label, the selected tasting, ratings by
  * version with variant chips, and the other pours. `labelRows` are all the owner's pours of the label, newest first. Selection lives in
  * the URL; the variant filter is only state here, and the page keys this component by label so it starts at "All" for each one.
- * `compareSameCategory` is Task 11's: while the page does not pass it, the first-pour card has no Compare link.
+ * The first-pour card's Compare button (only with `compareSameCategory`) filters the list to this spirit with this pour chosen.
  */
 export function DetailPane({ selected, labelRows, url, compareSameCategory }: {
   selected: TastingRow;
   labelRows: TastingRow[];
   url: JournalUrl;
-  compareSameCategory?: (() => void) | null;
+  /** True when the owner has other pours of this spirit: the first-pour card then offers to start a comparison. */
+  compareSameCategory?: boolean;
 }) {
   const router = useRouter();
   const bridge = useJournalBridge();
@@ -149,7 +151,7 @@ export function DetailPane({ selected, labelRows, url, compareSameCategory }: {
       {all.length === 1 ? (
         <FirstPour
           label={selected.name} date={selected.tastedOn} rating={ratingOf(selected)}
-          compare={compareSameCategory ? { spirit: selected.categoryName, onCompare: compareSameCategory } : null}
+          compare={compareSameCategory ? { spirit: selected.categoryName, onCompare: () => router.push(journalHref({ ...url, category: selected.categoryName, page: 1, sel: selected.id, cmp: [selected.id], cv: false }) as Route) } : null}
         />
       ) : (
         <>
@@ -174,10 +176,11 @@ export function DetailPane({ selected, labelRows, url, compareSameCategory }: {
           <section data-testid="pane-others" className="border-t border-foreground/18 pt-2.5">
             <div className={cn(SMALL_CAPS, "mb-1")}>Other pours{filter === "all" ? "" : ` · ${filter}`}</div>
             {others.length === 0 ? <p className="text-xs text-muted-foreground">No other pours match.</p> : <ul aria-label="Other pours">{others.map((row) => (
-              <li key={row.id}><Link
+              <li key={row.id} className="group/pick"><Link
                 href={journalHref({ ...url, sel: row.id }) as Route} scroll={false} data-testid="other-pour"
-                className="grid grid-cols-[54px_104px_minmax(0,1fr)_78px] items-center gap-2.5 border-b border-foreground/18 px-1 py-[5px] text-[13px] hover:bg-foreground/[0.06]"
+                className="grid grid-cols-[19px_54px_104px_minmax(0,1fr)_78px] items-center gap-2.5 border-b border-foreground/18 px-1 py-[5px] text-[13px] hover:bg-foreground/[0.06]"
               >
+                <TickBadge id={row.id} date={shortDate(row.tastedOn)} url={url} />
                 <span className="truncate text-xs whitespace-nowrap text-muted-foreground">{shortDate(row.tastedOn)}</span>
                 <span className="truncate text-xs whitespace-nowrap text-muted-foreground">{variantLabel(row)}</span>
                 <span className="truncate whitespace-nowrap">{row.overall || row.nose || row.palate || ""}</span>

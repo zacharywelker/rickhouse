@@ -11,6 +11,7 @@ const defaults: JournalUrl = {
   flavor: "",
   sel: null,
   cmp: [],
+  cv: false,
 };
 
 describe("parseJournalUrl", () => {
@@ -71,6 +72,14 @@ describe("parseJournalUrl", () => {
       .toEqual([9, 4, 2]);
   });
 
+  it.each([["1", true], ["0", false], ["true", false], ["", false]])("reads compare=%j as open %j", (compare, open) => {
+    expect(parseJournalUrl(new URLSearchParams({ compare })).cv).toBe(open);
+  });
+
+  it("drops comparison ids too big for the database", () => {
+    expect(parseJournalUrl(new URLSearchParams({ cmp: "99999999999999999999,2147483648,2147483647,5" })).cmp).toEqual([2147483647, 5]);
+  });
+
   it("trims text filters and limits the trimmed query to 100 characters", () => {
     const parsed = parseJournalUrl(new URLSearchParams({
       q: `  ${"x".repeat(101)}  `,
@@ -100,9 +109,10 @@ describe("journalHref", () => {
       flavor: "vanilla/caramel",
       sel: 42,
       cmp: [9, 2, 17, 5],
+      cv: true,
     };
     const href = journalHref(url);
-    expect(href).toBe("/journal?page=3&size=50&q=rye+%26+oak&sort=high&category=american+whiskey&minRating=8&flavor=vanilla%2Fcaramel&sel=42&cmp=9%2C2%2C17%2C5");
+    expect(href).toBe("/journal?page=3&size=50&q=rye+%26+oak&sort=high&category=american+whiskey&minRating=8&flavor=vanilla%2Fcaramel&sel=42&cmp=9%2C2%2C17%2C5&compare=1");
     expect(parseJournalUrl(new URLSearchParams(href.split("?")[1] ?? ""))).toEqual(url);
   });
 

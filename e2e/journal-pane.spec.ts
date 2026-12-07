@@ -192,8 +192,8 @@ test.describe("Journal detail pane", () => {
     await expect(pane().getByRole("link", { name: "Open bottle page" })).toHaveAttribute("href", `/bottles/${seed.solo.bottle}`);
     await expect(pane().getByRole("button", { name: "Pour another" })).toBeVisible();
     await expect(pane().getByRole("button", { name: "Edit tasting" })).toBeVisible();
-    // Compare is Task 11: no link yet.
-    await expect(pane().getByRole("button", { name: /Compare with another/ })).toHaveCount(0);
+    // The seed has other pours of this spirit, so the card offers a comparison (journal-compare.spec.ts covers what it does).
+    await expect(pane().getByRole("button", { name: /Compare with another/ })).toHaveCount(1);
   });
 
   test("a tasting whose bottle was deleted reads as Elsewhere with Open label page", async () => {

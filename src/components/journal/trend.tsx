@@ -74,7 +74,6 @@ export function FirstPour({ label, date, rating, compare }: { label: string; dat
         <text x={144} y={Y + 26} fontSize={10} textAnchor="middle" className="fill-muted-foreground">next pour</text>
       </svg>
       <p className="font-display text-[15px] leading-snug"><b className="font-semibold">{label}</b> is just getting started. Pour it again and your ratings will start drawing a line here.</p>
-      {/* Compare itself is Task 11: the link appears once the page passes `compare`. */}
       {compare ? (
         <button type="button" onClick={compare.onCompare} className="mt-2.5 inline-flex h-[26px] items-center rounded-[8px] border border-foreground/35 px-2.5 text-xs font-semibold">
           Compare with another {compare.spirit.toLowerCase()}
