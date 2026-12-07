@@ -79,12 +79,12 @@ Web places to check (found by search, not audited): `src/components/photos/photo
 
 **Phase 1, web** (one PR):
 1. `globals.css`: replace the dark half of each `light-dark()` pair with the values above, add `--header` dark, and add a `@media (prefers-contrast: more)` block for section 3.
-2. Replace the old dark status colors (`--destructive`, `--success`, `--warning`, `--info`) with the vivid set, and re-derive the dark chart tokens (`--viz-grid`, `--viz-accent`, `--viz-accent-soft`) from the new ground. `--viz-series-*` and the category colors are not changed, but need a contrast check on the new ground (the category swatches already clear 3:1 against it).
+2. Replace the old dark status colors (`--destructive`, `--success`, `--warning`, `--info`) with the vivid set, and re-derive the dark chart tokens (`--viz-grid`, `--viz-accent`, `--viz-accent-soft`) from the new ground. `--viz-series-*` and the category colors are not changed, but need a contrast check on the new ground (the category swatches already clear 3:1 against it). The Journal's `--panel-raised` still has the old warm-brown dark value (`#211f1a`, 1.09:1 against the new ground); give it the dark card color.
 3. Field and control edges (section 7): the stronger `--input`, and point the outline button and the chips and toggles at it.
 4. Photo softening (section 4) as one class applied to photos on a mat.
 5. The theme script and toggle stay as they are. `color-scheme` and the `data-theme` stamp already drive the pairs.
 6. `DESIGN.md` section 3.1: write the dark palette, the Increase Contrast table and the iOS note. Fix the line about the Appearance setting.
-7. Verify in a browser, both themes, desktop and phone, with and without Increase Contrast. Pages: Collection, Bulk editor (header row, locked cells, an editable cell), Numbers (charts), a bottle page with a white-mat photo, a popup, and a form with a focused and an invalid field.
+7. Verify in a browser, both themes, desktop and phone, with and without Increase Contrast. Pages: Collection, Bulk editor (header row, locked cells, an editable cell), Numbers (charts), a bottle page with a white-mat photo, a popup, the Journal (the rating meter and the raised panel), and a form with a focused and an invalid field.
 
 **Phase 2, iOS** (separate PR, needs the Mac build host):
 1. Remove `.preferredColorScheme(.light)`. Move `Theme.swift` colors to Color Sets with light, dark and High Contrast variants.
@@ -114,6 +114,7 @@ Which controls, from a search of `src` on 2026-12-07 (to verify in the build):
 ## 8. Open items
 
 - **Hairlines** (row lines, dividers, card edges) stay at about 1.6:1 (light) and 1.7:1 (dark) by design, since they identify no control. Bordered controls are covered in section 7.
+- **The Journal's rating scale (`DESIGN.md` section 3.4) on the dark ground: decision needed.** The scale is one fixed set of colors with no dark variant. Against the new dark ground (`#0E1629`) its low stops are under the 3:1 that a meaningful graphic needs: stop 0 is 1.5:1, stop 1 is 2.1:1 and stop 2 is 2.9:1 (stops 3 to 10 are 3.9 to 11.4:1; against the card they are lower, 1.3, 1.8 and 2.5 for the first three). The number is always printed beside the color and the meter has a foreground-colored outline, so the rating is not lost, but the bottom of the scale is hard to see. Options: lighten stops 0 to 2 in dark only, which gives up "one scale for everyone"; add an outline to the filled segments, bar and dots in dark; or accept it. The owner approved that scale as the one exception, so I have not changed it.
 - **Muted text on the header row** is 7.3:1 at the 76% mix, so it clears 7:1; no action, noted so it is not lowered later.
 - **Status colors in light mode** were not revisited here.
 - **Real photos:** the 4% and 8% values need a check on real photos.
