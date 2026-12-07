@@ -10,6 +10,7 @@ import { CHIP, CHIP_LABEL } from "@/components/sheet/chip-styles";
 import type { PickBottle, PickLabelWithWheel as PickLabel } from "@/lib/nav-search/journal-pick";
 import { shortDate } from "@/lib/journal/dates";
 import { labelFullName } from "@/lib/journal/label-name";
+import { revealPanel, revealPanelSettled } from "@/lib/journal/reveal";
 import { journalHref, parseJournalUrl } from "@/lib/journal/url";
 import { unknownTags } from "@/lib/tasting-wheels";
 import { cn } from "@/lib/utils";
@@ -40,8 +41,6 @@ const PANEL = "rounded-[8px] border border-foreground bg-background shadow-[3px_
 
 /** What a click on "Pour another" or "Edit tasting" waits on while the writing area holds work the person might want to keep. */
 type Pending = { kind: "edit"; target: EditTarget } | { kind: "pour"; target: PourTarget };
-
-const smooth = (): ScrollBehavior => (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
 
 /**
  * The writing area ("This morning’s pour" and so on, by the time of day). Save writes the tasting and, when the dial or the tape was used, the bottle (`savePourAction`).
@@ -116,7 +115,7 @@ export function Composer() {
     setPending(null);
     setConfirmDel(false);
   };
-  const reveal = () => root.current?.scrollIntoView({ block: "start", behavior: smooth() });
+  const reveal = () => revealPanel(root.current);
 
   // "Pour another" from the detail pane: an empty writing area with that label and bottle (Elsewhere when it had none), scrolled into view.
   async function pourAnother(target: PourTarget) {
@@ -133,7 +132,7 @@ export function Composer() {
     const bottle = next.bottles.find((candidate) => candidate.id === target.bottleId);
     if (target.bottleId === null) chooseElsewhere();
     else if (bottle) chooseBottle(bottle);
-    window.scrollTo({ top: 0, behavior: smooth() });
+    requestAnimationFrame(() => revealPanelSettled(() => root.current)); // after the new pour has rendered into the panel
   }
 
   // "Edit tasting" from the detail pane: the tasting's own row fills the writing area, its bottle is the chosen one, and the dial and tape start from that bottle.
@@ -199,7 +198,7 @@ export function Composer() {
     if (!label || !pendingFocus.current) return;
     pendingFocus.current = false;
     root.current?.querySelector<HTMLElement>('[data-testid="bottle-chip"], [data-testid="source-chip"], #pour-date')?.focus({ preventScroll: true });
-    if (editing) root.current?.scrollIntoView({ block: "start", behavior: smooth() });
+    if (editing) revealPanelSettled(() => root.current);
   }, [label, focusNonce, editing]);
 
   const elsewhere = state.chosen && state.bottleId === null;

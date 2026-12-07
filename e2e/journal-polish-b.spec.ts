@@ -7,6 +7,8 @@ import { assertDisposableDatabase, composerPanel, seedJournal } from "./support/
 // Cancel pour, and the time-of-day heading.
 test.describe.configure({ mode: "serial" });
 
+/** A fresh client address per run: the sign-in limiter counts attempts per address, and the shared host sees many runs. */
+const ip = (n: number) => `198.18.${100 + Math.floor(Math.random() * 100)}.${n * 40 + Math.floor(Math.random() * 40)}`;
 const SHOTS = ".superpowers/sdd/2026-12-07-journal-polish/shots";
 
 test.describe("Journal polish B", () => {
@@ -17,11 +19,11 @@ test.describe("Journal polish B", () => {
     assertDisposableDatabase();
     await resetDatabase();
     await seedJournal();
-    const api = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { "x-forwarded-for": "198.18.250.9", origin: baseURL ?? "" } });
+    const api = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { "x-forwarded-for": ip(1), origin: baseURL ?? "" } });
     await api.post("/api/auth/sign-in/username", { data: { username: "admin", password: PASSWORD }, timeout: 120_000 });
     for (const path of ["/bottles", "/journal"]) await api.get(path, { timeout: 180_000 });
     await api.dispose();
-    context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 900 }, extraHTTPHeaders: { "x-forwarded-for": "198.18.250.10" } });
+    context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 900 }, extraHTTPHeaders: { "x-forwarded-for": ip(2) } });
     const response = await context.request.post("/api/auth/sign-in/username", { data: { username: "admin", password: PASSWORD }, headers: { origin: baseURL ?? "" }, timeout: 120_000 });
     expect(response.ok()).toBe(true);
     page = await context.newPage();
@@ -42,6 +44,48 @@ test.describe("Journal polish B", () => {
       return el !== null && Object.keys(el).some((key) => key.startsWith("__reactFiber"));
     }, undefined, { timeout: 20_000 });
   }
+
+  // ---- item 5: no scroll jump when the panel is already in view ---------------------------------------------------------------------
+
+  const pane = () => page.getByTestId("pane");
+  const rect = () => panel().evaluate((el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: r.height }; });
+  /** A click that never lets Playwright scroll the control into view first: what the test measures is the app's own scrolling. */
+  const clickInPlace = (button: Locator) => button.evaluate((el) => (el as HTMLButtonElement).click());
+  async function selectFirstRow() {
+    await open();
+    await page.getByTestId("tasting-row").first().click();
+    await expect(pane().getByTestId("pane-selected")).toBeVisible();
+  }
+
+  test("Edit tasting does not move the page when the whole panel is already in view", async () => {
+    await selectFirstRow();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const before = await rect();
+    expect(before.top).toBeGreaterThanOrEqual(0);
+    expect(before.bottom).toBeLessThanOrEqual(900);
+    await clickInPlace(pane().getByRole("button", { name: "Edit tasting" }));
+    await expect(panel().getByRole("heading", { level: 2 })).toHaveText(/^Editing /);
+    const after = await rect();
+    expect(after.bottom, "the edit panel still fits for this test to mean anything").toBeLessThanOrEqual(900);
+    await page.waitForTimeout(900); // a smooth scroll would be well under way by now
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await panel().getByRole("button", { name: "Cancel" }).click();
+  });
+
+  test("scrolled down, Edit tasting brings the whole panel into view and goes no further than that", async () => {
+    await selectFirstRow();
+    await page.evaluate(() => window.scrollTo(0, 900));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+    await clickInPlace(pane().getByRole("button", { name: "Edit tasting" }));
+    await expect(panel().getByRole("heading", { level: 2 })).toHaveText(/^Editing /);
+    // Next.js puts the page back at its top a moment after a server action answers when the page's own top is out of view; the panel
+    // is then whole in view at its natural place (top of the page) or, when the page stayed where it was, just under the top edge.
+    const whole = async () => { const r = await rect(); const y = await page.evaluate(() => window.scrollY); return r.top >= 0 && r.bottom <= 900 && (r.top <= 24 || y === 0); };
+    await expect.poll(whole, { timeout: 5_000 }).toBe(true);
+    await page.waitForTimeout(700);
+    expect(await whole()).toBe(true);
+    await panel().getByRole("button", { name: "Cancel" }).click();
+  });
 
   // ---- item 9: time-of-day heading ---------------------------------------------------------------------------------------------------
 
