@@ -13,23 +13,24 @@ The dark ground is a deeper navy than the logo's `#14213D`. Surfaces step up fro
 | Card (`--card`) | `#FFFCF2` | `#1C2434` | ivory 6% over ground |
 | Muted (`--muted`, hover, locked) | `#F3EDDE` | `#242A3A` | ivory 9% |
 | Header row (`--header`) | `#E8E3D6` | `#2B3140` | ivory 12% |
-| Border (`--border`, `--input`) | `#CBC9C2` | `#434853` | ivory 22% |
-| Text (`--foreground`) | `#14213D` | `#E2DDD0` | ivory 88% (default), full ivory `#FFF8E7` in Increase Contrast |
+| Hairlines (`--border`) | `#CBC9C2` | `#434853` | ivory 22% |
+| Field and control edges (`--input`) | `#CBC9C2` today, `#8A8E98` new | `#434853` today, `#6E7075` new | section 7 |
+| Text (`--foreground`) | `#14213D` | `#FFF8E7` | full ivory, the app's white. A dimmed ivory (88%) was tried and dropped on 2026-12-07 so every text and fill is one color. |
 | Muted text (`--muted-foreground`) | `#4C5566` | `#C5C2B9` | ivory 76% |
 | Primary fill | ink | full ivory `#FFF8E7` | text on it is the ground |
 | Focus ring | `#005fcc` | `#4d9fff` (kept) | 6.6, 5.7, 4.8 on ground, card, header |
-| Danger / info / success / warning | see globals | `#F77064` / `#47A1E1` / `#2FB15D` / `#DC8809` | saturation kept, lightness raised only as far as 4.5:1 needs |
+| Danger / info / success / warning (as text) | see globals | `#F77064` / `#47A1E1` / `#2FB15D` / `#DC8809` | saturation kept, lightness raised only as far as 4.5:1 needs |
+| Destructive fill (the confirm button) | `#b42318`, white label | `#CA3A2F`, ivory label | label 4.8:1; the fill is 3.1:1 against the card and 3.6:1 against the ground |
 
 Contrast of the dark values:
 
 | Pair | Ground | Card | Header row |
 |---|---|---|---|
-| Text, dimmed (`#E2DDD0`) | 13.3 | 11.5 | 9.6 |
-| Text, full ivory | 17.0 | 14.7 | 12.3 |
+| Text, full ivory (`#FFF8E7`) | 17.0 | 14.7 | 12.3 |
 | Muted text | 10.1 | 8.7 | 7.3 |
 | Status colors (lowest of the four) | 6.4 | 5.5 | 4.6 |
 
-Light mode text is 15.1:1 on the page for comparison, so dimmed dark text is the closer match in contrast level.
+Light mode text is 15.1:1 on the page for comparison. The destructive fill's label is white in light and ivory in dark; the `destructive` Button variant is `bg-destructive text-white` today (12 uses, the confirm buttons in the delete dialogs and the Bulk editor delete bar), so using the status text color as a fill would leave a light coral with a light label (2.8:1).
 
 ## 2. Why this one
 
@@ -44,20 +45,18 @@ Apple tells apps to test dark mode with Increase Contrast, and warns that it can
 
 | | Dark default | Dark, Increase Contrast | Light default | Light, Increase Contrast |
 |---|---|---|---|---|
-| Text | `#E2DDD0` | `#FFF8E7` | `#14213D` | `#14213D` |
+| Text | `#FFF8E7` | `#FFF8E7` | `#14213D` | `#14213D` |
 | Muted text | `#C5C2B9` | `#ECE6D8` (12.5 on card) | `#4C5566` | `#222E47` (13.2 on card) |
-| Border and field edges | `#434853` (1.7 on card) | `#7A7C7E` (3.7 on card) | `#CBC9C2` (1.6 on card) | `#7E848E` (3.7 on card) |
+| Hairlines (`--border`) | `#434853` (1.7 on card) | `#7A7C7E` (3.7 on card) | `#CBC9C2` (1.6 on card) | `#7E848E` (3.7 on card) |
+| Field and control edges (`--input`) | `#6E7075` (3.1 on card) | `#7A7C7E` (3.7 on card) | `#8A8E98` (3.2 on card) | `#7E848E` (3.7 on card) |
 
-The border row is the useful part: with Increase Contrast on, field edges reach 3:1, which they do not in the default themes (section 7).
-
-Always full ivory, in both text modes: the logo, the wordmark and the filled primary button, because the logo treats ivory as the app's white.
+Dark text is already full ivory, so Increase Contrast changes the muted text and the borders only. In the default themes the field and control edges already reach 3:1 (section 7); Increase Contrast makes them, and the hairlines, a little stronger.
 
 ## 4. Photos on a white mat
 
 A bottle photo shown on a white or paper mat glows against a dark ground (white against `#0E1629` is 18.0:1). Apple's guidance is to darken such images slightly. Owner's numbers:
 
-- **8%** darker (`brightness(0.92)`) with the default text.
-- **4%** darker (`brightness(0.96)`) with Increase Contrast, where the text is full ivory.
+- **4%** darker (`brightness(0.96)`), in dark mode, in every contrast setting. (The owner had picked 8% to pair with dimmed text; it went when the dimmed text did.)
 
 Only photos on a white or paper mat. Cutouts and photos in a category-colored frame are left alone. Applies in dark mode only. These are the owner's judgment from a mockup with stand-in photos; check them on real photos on a real display.
 
@@ -77,14 +76,15 @@ Web places to check (found by search, not audited): `src/components/photos/photo
 
 ## 6. Plan
 
-**Phase 1, web** (one PR):
-1. `globals.css`: replace the dark half of each `light-dark()` pair with the values above, add `--header` dark, and add a `@media (prefers-contrast: more)` block for section 3.
-2. Replace the old dark status colors (`--destructive`, `--success`, `--warning`, `--info`) with the vivid set, and re-derive the dark chart tokens (`--viz-grid`, `--viz-accent`, `--viz-accent-soft`) from the new ground. `--viz-series-*` and the category colors are not changed, but need a contrast check on the new ground (the category swatches already clear 3:1 against it). Then the Journal's three dark-mode changes in section 8 (the raised panel, the offset shadow and the rating scale's low stops).
+**Phase 1, web.** Three PRs, in this order: (1) field and control edges (step 3), which also fixes light mode today; (2) the tokens, status colors, destructive fill, Increase Contrast and the contrast test (steps 1, 2, 6 and 8); (3) photo softening and the Journal changes (step 4 and section 8). Steps:
+1. `globals.css`: replace the dark half of each `light-dark()` pair with the values above, replace the `--header` dark value (it exists, with the old brown `#302d26`), and add a `@media (prefers-contrast: more)` block for section 3.
+2. Replace the old dark status colors (`--destructive`, `--success`, `--warning`, `--info`) with the vivid set, and re-derive the dark chart tokens (`--viz-grid`, `--viz-accent`, `--viz-accent-soft`) from the new ground. `--viz-series-*` and the category colors are not changed, but need a contrast check on the new ground (the category swatches already clear 3:1 against it). Then the Journal's three dark-mode changes in section 8 (the raised panel, the offset shadow and the rating scale's low stops). Add a `--destructive-fill` token, `light-dark(#b42318, #CA3A2F)`, with a white (light) or ivory (dark) label, and use it for the filled `destructive` Button variant instead of reusing the status text color.
 3. Field and control edges (section 7): the stronger `--input`, and point the outline button and the chips and toggles at it.
 4. Photo softening (section 4) as one class applied to photos on a mat.
 5. The theme script and toggle stay as they are. `color-scheme` and the `data-theme` stamp already drive the pairs.
 6. `DESIGN.md` section 3.1: write the dark palette, the Increase Contrast table and the iOS note. Fix the line about the Appearance setting.
-7. Verify in a browser, both themes, desktop and phone, with and without Increase Contrast. Pages: Collection, Bulk editor (header row, locked cells, an editable cell), Numbers (charts), a bottle page with a white-mat photo, a popup, the Journal (the rating meter and the raised panel), and a form with a focused and an invalid field.
+7. Verify in a browser, both themes, desktop and phone, with and without Increase Contrast. Pages: Collection, Bulk editor (header row, locked cells, an editable cell), Numbers (charts), a bottle page with a white-mat photo, a popup, the Journal (the rating meter and the raised panel), and a form with a focused and an invalid field. Also open a delete dialog and check its confirm button.
+8. A unit test (vitest, which CI runs with `npm test`) that reads the `light-dark()` pairs from `globals.css` and asserts the ratios in sections 1 and 3: text, muted text and status colors 4.5:1 or better on the ground, card and header row, the destructive label 4.5:1 on its fill, and field edges 3:1 on the card. CI does not run Playwright, so this is the check that is enforced on every PR.
 
 **Phase 2, iOS** (separate PR, needs the Mac build host):
 1. Remove `.preferredColorScheme(.light)`. Move `Theme.swift` colors to Color Sets with light, dark and High Contrast variants.
@@ -135,5 +135,5 @@ Implementation: the stops are a table in `src/lib/journal/rating.ts` (its test p
 - **Hairlines** (row lines, dividers, card edges) stay at about 1.6:1 (light) and 1.7:1 (dark) by design, since they identify no control. Bordered controls are covered in section 7.
 - **Muted text on the header row** is 7.3:1 at the 76% mix, so it clears 7:1; no action, noted so it is not lowered later.
 - **Status colors in light mode** were not revisited here.
-- **Real photos:** the 4% and 8% values need a check on real photos.
+- **Real photos:** the 4% value needs a check on real photos.
 - **iOS dark app icon** is undecided.
