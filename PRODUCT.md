@@ -54,7 +54,7 @@ The product has bottle management and a tasting log today. A shared catalog and 
 
 ## Evidence on Hand
 
-- Real docs: `README.md`, `SPEC.md`, `schema.sql`, `docs/UNRAID.md`, `SECURITY.md`, and the design-language spec. `DESIGN.md` and `docs/DESIGN-TOKENS.md` are superseded.
+- Reference docs include `README.md`, `SPEC.md`, `schema.sql`, `docs/UNRAID.md` and `SECURITY.md`. Use [the design brief](docs/DESIGN-BRIEF.MD), [the design system](DESIGN.md) and [design tokens](docs/DESIGN-TOKENS.md) for current design guidance.
 - Seed and fixture data: `scripts/seed.ts` and `e2e/fixtures` (a local test collection of 41 bottles).
 - App icon: `public/icon.svg`.
 - None exist yet, so none may be invented: testimonials, user counts, reviews, press, benchmarks or pricing.
