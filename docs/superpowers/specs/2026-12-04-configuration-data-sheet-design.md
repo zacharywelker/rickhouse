@@ -1,6 +1,6 @@
 # Configuration in the data-sheet style, with entity pages and maps (#393)
 
-**Status:** approved by the owner on 2026-12-05 (decisions taken in the 2026-12-04 brainstorm). **Slice 1 is built** (plan: `docs/superpowers/plans/2026-12-05-configuration-entity-pages-slice-1.md`, branch `claude/configuration-entity-pages`; one design change: the post-edit redirect runs on the server, see the plan's notes). Slices 2, 3, 4a and 4b are not started.
+**Status:** approved by the owner on 2026-12-05 (decisions taken in the 2026-12-04 brainstorm). **Slice 1 is built** (plan: `docs/superpowers/plans/2026-12-05-configuration-entity-pages-slice-1.md`, branch `claude/configuration-entity-pages`; one design change: the post-edit redirect runs on the server, see the plan's notes). **Slice 2 is built** (plan: `docs/superpowers/plans/2026-12-06-popup-edit-mode.md`, spec: `docs/superpowers/specs/2026-12-06-popup-edit-mode-design.md`). Slices 3, 4a and 4b are not started.
 **Issue:** #393. **Builds on:** `2026-11-23-add-bottle-redesign-design.md` (section 16, the popups) and `2026-11-25-data-sheet-forms-design.md` (governing rules: today's tokens, no rule or save changes).
 
 ## Intent
