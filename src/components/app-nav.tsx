@@ -12,6 +12,27 @@ import { NavSearch } from "@/components/nav/nav-search";
 import { OPEN_SEARCH_EVENT } from "@/lib/nav-search/shortcuts";
 
 /**
+ * The barrel-head mark (DESIGN.md logo section, docs/brand/mark-ink.svg): five
+ * planks in a circle, the centre one Bourbon orange. The four outer planks take
+ * the text color, so the mark follows the theme.
+ */
+function BarrelHead({ className }: { className?: string }) {
+  const planks = [0, 62.2, 124.4, 186.6, 248.8];
+  return (
+    <svg viewBox="0 0 300 300" aria-hidden="true" className={className}>
+      <clipPath id="rh-barrel-head">
+        <circle cx="150" cy="150" r="150" />
+      </clipPath>
+      <g clipPath="url(#rh-barrel-head)">
+        {planks.map((x, i) => (
+          <rect key={x} x={x} y={-2} width={51.2} height={304} fill={i === 2 ? "#FC9350" : "currentColor"} />
+        ))}
+      </g>
+    </svg>
+  );
+}
+
+/**
  * The header nav (DESIGN.md §7, docs/superpowers/specs/2026-11-23-web-navigation-redesign-design.md).
  * The four main places sit in the bar from 720px up, which includes half of a
  * 16" MacBook Pro (~864px). Below that they collapse behind a Menu button
@@ -123,8 +144,9 @@ export function AppNav({
         </div>
       ) : null}
       <div className={cn("mx-auto flex w-full items-center gap-6 px-4 py-3 sm:px-6", !wide && "max-w-page", searchOpen && "max-[719px]:hidden")}>
-        <Link href="/bottles" className="text-lg font-bold uppercase tracking-wide text-foreground">
-          Rickhouse
+        <Link href="/bottles" className="flex items-center gap-2.5 text-foreground" aria-label="Rickhouse">
+          <BarrelHead className="size-7 shrink-0" />
+          <span className="font-display text-lg font-semibold uppercase leading-none tracking-[0.038em]">Rickhouse</span>
         </Link>
 
         <nav aria-label="Main" className="hidden items-center gap-5 min-[720px]:flex">

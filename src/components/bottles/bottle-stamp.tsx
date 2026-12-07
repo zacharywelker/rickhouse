@@ -106,7 +106,6 @@ function DryPatches({ id, rng }: { id: string; rng: () => number }) {
   );
 }
 
-const SERIF = "Georgia, 'Times New Roman', serif";
 
 /** A circular customs-ring stamp: two arced phrases plus one or two big center lines. Bottled-in-Bond and Cask Strength. */
 function RingMark({
@@ -153,7 +152,7 @@ function RingMark({
             fill={color}
             fontSize="16"
             fontWeight="700"
-            fontFamily={SERIF}
+            style={{ fontFamily: "var(--font-display)" }}
           >
             {line}
           </text>
@@ -226,7 +225,7 @@ function LedgerMark({
         <text x="80" y="57" textAnchor="middle" fill={color} fontSize="8.5" fontWeight="700" letterSpacing="1.5">
           {topText}
         </text>
-        <text x="80" y="84" textAnchor="middle" fill={color} fontSize="20" fontWeight="700" letterSpacing="1" fontFamily={SERIF}>
+        <text x="80" y="84" textAnchor="middle" fill={color} fontSize="20" fontWeight="700" letterSpacing="1" style={{ fontFamily: "var(--font-display)" }}>
           {centerText}
         </text>
         {bottomLines.map((line, i) => (
@@ -283,7 +282,7 @@ function DomeMark({
           </textPath>
         </text>
         {centerLines.map((line, i) => (
-          <text key={i} x="80" y={76 + i * 20} textAnchor="middle" fill={color} fontSize="16" fontWeight="700" fontFamily={SERIF}>
+          <text key={i} x="80" y={76 + i * 20} textAnchor="middle" fill={color} fontSize="16" fontWeight="700" style={{ fontFamily: "var(--font-display)" }}>
             {line}
           </text>
         ))}
