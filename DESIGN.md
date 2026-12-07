@@ -9,11 +9,14 @@ iOS and Android. It replaces the earlier Swiss field-guide direction, kept in
 `archive/DESIGN-2026-09-swiss-field-guide.md`. The decision record and its
 reasoning are in `docs/superpowers/specs/2026-10-05-design-language-design.md`.
 
-**Implementation status.** The web app still implements the previous direction
-(pastel painter's tape, Aileron and Georgia, the old nine-color category
-palette, the Char Level stave drawing). This document describes the target.
-Moving the code to it is the web redesign, which is its own spec. Until a
-component is migrated, do not copy its old styling into new work.
+**Implementation status (2026-12-07).** The web app now follows this document
+for type (Inter, with Source Serif 4 SemiBold for the wordmark and headlines),
+the ivory ground and ink, the barrel-head logo in the header, page titles, and
+the ink-tinted light neutrals (section 3.1). Parts of the previous direction
+may remain (pastel painter's tape, the Char Level stave drawing, the old
+category colors in places); they were not re-audited. Dark mode is still
+undecided. Until a component is migrated, do not copy its old styling into new
+work.
 
 Items marked *(proposed)* were introduced to make a decision work and still
 await the owner's confirmation. Items marked *(undecided)* are open; see
@@ -76,6 +79,22 @@ Hierarchy comes from size, weight, spacing and alignment, not from more fonts.
 
 Light mode is the default: warm ivory paper `#FFF8E7` ground, navy ink `#14213D`.
 Dark mode is a designed sibling; its palette is *(undecided)*.
+
+On the web, the light neutrals are tinted from the ink, not grey:
+
+| Role | Value | Where |
+|---|---|---|
+| Card | `#FFFCF2` | table bodies, inputs, popovers |
+| Header | `#E8E3D6` | a data sheet's column-header row (the Bulk editor) |
+| Muted | `#F3EDDE` | hovered rows, locked cells |
+| Border | `#CBC9C2` | rules and field edges |
+| Muted text | `#4C5566` | secondary text |
+
+Muted text is 7.1:1 on paper, 7.3:1 on the card and 5.9:1 on the header row.
+Rules and field edges are about 1.6:1 against the card, as before. That is under
+the 3:1 that non-text contrast asks for, and is an open gap. In a data sheet
+the cells keep the card fill and only the header row is darker; showing
+editable cells in white was tried and not chosen.
 
 ## 3.2 Category palette
 
@@ -367,6 +386,14 @@ One bar at the foot of the screen, one component, three kinds:
   a 44 pt target.
 - The serif is for a page's headline and short editorial lines (section 9),
   never for labels like "Fill level" or "About this label".
+- **A page's title** is the same small all-caps label: Inter 12 semibold,
+  +0.09 em tracking, muted ink (web: the `page-title` class). Collection,
+  Journal, Flights, Numbers, Bulk editor and every other page named for what it
+  is use it. Journal follows it when it is built.
+- **A thing's own name** (a bottle, label, brand, group, flight or tournament)
+  is a serif headline, Source Serif 4 SemiBold. The words that place it,
+  "Collection · Bourbon" and the brand, sit above it as the same small
+  all-caps label.
 - Web: `ui/section.tsx` titles follow the old direction until migrated.
 
 ## 12.7 Shape, chips and touch

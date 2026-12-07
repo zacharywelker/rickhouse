@@ -13,6 +13,12 @@ against the new one** (2, 3.1, 4 to 6, 8, 10 to 26, 29 to 57). The code in
 web redesign. Until a section is reviewed, treat carried-over values as the
 current implementation, not as the target.
 
+**Update (2026-12-07).** The web app now implements the typography in section
+9, the ivory ground and ink, and ink-tinted light neutrals. The shipped values
+are in `src/app/globals.css` and are listed in `DESIGN.md` section 3.1, which
+supersede the colors in sections 3.1 and 6 here. The other carried-over
+sections are still unreviewed.
+
 Do not introduce one-off visual values when an existing token can express the
 intent. If a new value is genuinely necessary, first ask whether the design
 system is missing a token.
@@ -310,8 +316,11 @@ Do not confuse them with spirit categories.
   data, controls or body copy.
 * Both are free and open-licensed. Bundle them (do not rely on a CDN) and
   subset to the needed languages *(proposed)*.
-* The previous fonts (Aileron, Georgia as the display face) are the
-  previous direction's values.
+* The previous fonts (Aileron, Georgia as the display face) are no longer
+  shipped on the web. The web serif is one SemiBold file at optical size 36
+  (Latin subset), since only SemiBold is used; iOS uses the Display cut. The
+  web Inter is one variable file per script, with the Latin-extended file
+  fetched only when a page has such a character.
 
 ## 9.2 Numerals and optical size
 

@@ -150,17 +150,19 @@ export default async function LabelPage({
       <BottleStamps stamps={stamps} />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-sm text-muted-foreground">
+          <p className="page-title">
             <Link href="/expressions" className="hover:text-accent">
               Labels
             </Link>
             {" · "}
-            <span className={cn("font-medium", categoryTextClass(group))}>{row.category.name}</span>
+            <span className={cn(categoryTextClass(group))}>{row.category.name}</span>
           </p>
-          <h1 className="text-3xl">
+          <p className="page-title mt-2">
             <Link href={`/brands/${row.brand.slug}` as Route} className="hover:underline">
               {row.brand.name}
-            </Link>{" "}
+            </Link>
+          </p>
+          <h1 className="mt-1 font-display text-3xl font-semibold">
             <span className="text-accent">{e.name}</span>
           </h1>
           {otherNames.length > 0 ? (
