@@ -4,7 +4,7 @@ Status: **APPROVED by the owner on 2026-12-05** (after the interactive mockup `j
 round records in §9 (Rounds 8 to 18) differ from §3 to §8, **§9's later rounds win**; §3.2, §4 and §7 below have been
 brought in line with them. Decided in conversation on 2026-12-04. Replaces the "Coming soon" page at `/journal`
 (`src/app/(app)/journal/page.tsx`). The navigation spec (`2026-11-23-web-navigation-redesign-design.md`) placed
-Journal in the bar and left its content to this document. Built on branch claude/journal-page (tasks 0 to 13 of docs/superpowers/plans/2026-12-05-journal-page.md); not yet merged. Known gap: the source "Other" listed in §3.4 and the mock is not in the data model (the database allows only owned, bar, bottle share, sample, store pour), so the Journal offers those five.
+Journal in the bar and left its content to this document. The Journal shipped in [PR #489](https://github.com/zacharywelker/rickhouse/pull/489). Known gap: the source "Other" listed in §3.4 and the mock is not in the data model (the database allows only owned, bar, bottle share, sample, store pour), so the Journal offers those five.
 
 ## 1. Intent
 
