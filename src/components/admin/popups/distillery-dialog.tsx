@@ -5,6 +5,7 @@ import {
   createdOptionAction,
   referenceOptionsAction,
   resourceFormSpecAction,
+  saveEntityEditAction,
   saveResourceAction,
 } from "@/app/(app)/admin/actions";
 import { ReferenceCombobox } from "@/components/admin/reference-combobox";
@@ -12,12 +13,13 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { SCOTCH_REGIONS } from "@/db/schema";
 import { countryForKind, distilleryNameOf, placeIdentifier } from "@/lib/admin/distillery-defaults";
-import { titleCase, type Problem } from "@/lib/admin/popup-problems";
+import { editFormData } from "@/lib/admin/popup-edit";
+import { tidyName, type Problem } from "@/lib/admin/popup-problems";
 import { IDLE_RESULT, type Option } from "@/lib/admin/types";
 import type { CategoryKind } from "@/lib/expressions/rules";
 import { isScotchCountry, normalizeCountry, normalizeState } from "@/lib/places";
 import { cn } from "@/lib/utils";
-import { PopupRow as Row, PopupShell } from "./popup-shell";
+import { PopupRow as Row, PopupShell, type PopupEdit } from "./popup-shell";
 
 type Props = {
   open: boolean;
@@ -28,7 +30,10 @@ type Props = {
   /** The label's spirit, which decides the identifier beside Country (DSP, NOM or Scotch region). */
   kind?: CategoryKind;
   defaultCompanyId?: number;
-  onCreated: (option: Option) => void;
+  /** Creating: what to do with the new row. Absent when editing. */
+  onCreated?: (option: Option) => void;
+  /** Editing an existing distillery instead of adding one. */
+  edit?: PopupEdit;
 };
 
 type MoreKey = "founded" | "names" | "notes";
@@ -41,20 +46,39 @@ export function DistilleryDialog(props: Props) {
   return props.open ? <DistilleryDialogBody {...props} /> : null;
 }
 
-function DistilleryDialogBody({ onOpenChange, initialName, defaultCountry, kind, defaultCompanyId, onCreated }: Props) {
-  const [name, setName] = React.useState(initialName);
-  const [companyId, setCompanyId] = React.useState<number | null>(defaultCompanyId ?? null);
+function DistilleryDialogBody({ onOpenChange, initialName, defaultCountry, kind, defaultCompanyId, onCreated, edit }: Props) {
+  const loaded = edit?.initial.values;
+  const text = (key: string): string => {
+    const value = loaded?.[key];
+    return typeof value === "string" || typeof value === "number" ? String(value) : "";
+  };
+  const [name, setName] = React.useState(edit ? text("name") : initialName);
+  const [companyId, setCompanyId] = React.useState<number | null>(
+    typeof loaded?.companyId === "number" ? loaded.companyId : (defaultCompanyId ?? null),
+  );
   const [companies, setCompanies] = React.useState<Option[]>([]);
-  const [city, setCity] = React.useState("");
-  const [state, setState] = React.useState("");
-  const [country, setCountry] = React.useState(defaultCountry ?? "USA");
+  const [city, setCity] = React.useState(text("city"));
+  const [state, setState] = React.useState(text("state"));
+  const [country, setCountry] = React.useState(edit ? text("country") || "USA" : (defaultCountry ?? "USA"));
   // One value per kind of identifier, so changing the country after typing never files a DSP number as a NOM.
-  const [identifiers, setIdentifiers] = React.useState<Record<"dsp" | "nom" | "region", string>>({ dsp: "", nom: "", region: "" });
-  const [founded, setFounded] = React.useState("");
-  const [defunct, setDefunct] = React.useState(false);
-  const [otherNames, setOtherNames] = React.useState("");
-  const [notes, setNotes] = React.useState("");
-  const [more, setMore] = React.useState<ReadonlySet<MoreKey>>(new Set());
+  const [identifiers, setIdentifiers] = React.useState<Record<"dsp" | "nom" | "region", string>>({
+    dsp: text("dspNumber"),
+    nom: text("nomNumber"),
+    region: text("region"),
+  });
+  const [founded, setFounded] = React.useState(text("founded"));
+  const [defunct, setDefunct] = React.useState(loaded?.isDefunct === true);
+  const [otherNames, setOtherNames] = React.useState(text("otherNames"));
+  const [notes, setNotes] = React.useState(text("notes"));
+  // An edit opens the sections that already hold something.
+  const [more, setMore] = React.useState<ReadonlySet<MoreKey>>(
+    () =>
+      new Set<MoreKey>([
+        ...(founded !== "" || defunct ? (["founded"] as const) : []),
+        ...(otherNames !== "" ? (["names"] as const) : []),
+        ...(notes !== "" ? (["notes"] as const) : []),
+      ]),
+  );
   const [existing, setExisting] = React.useState<Option[]>([]);
   const [saving, setSaving] = React.useState(false);
   const [serverError, setServerError] = React.useState<string | null>(null);
@@ -74,7 +98,8 @@ function DistilleryDialogBody({ onOpenChange, initialName, defaultCountry, kind,
     };
   }, []);
 
-  const tidy = titleCase(name);
+  const storedName = typeof loaded?.name === "string" ? loaded.name : null;
+  const tidy = tidyName(name, storedName);
   const place = normalizeCountry(country);
   const chip = placeIdentifier(place);
   const identifier = chip === null ? "" : identifiers[chip];
@@ -83,7 +108,7 @@ function DistilleryDialogBody({ onOpenChange, initialName, defaultCountry, kind,
   };
   const expected = kind ? countryForKind(kind) : null;
   const countryFits = expected === null || place === normalizeCountry(expected) || (expected === "Scotland" && isScotchCountry(place));
-  const duplicate = tidy === "" ? undefined : existing.find((option) => distilleryNameOf(option.label).toLowerCase() === tidy.toLowerCase());
+  const duplicate = tidy === "" ? undefined : existing.find((option) => option.value !== edit?.id && distilleryNameOf(option.label).toLowerCase() === tidy.toLowerCase());
 
   const problems: Problem[] = [];
   if (tidy === "") problems.push({ text: "Give it a name.", blocking: true });
@@ -91,7 +116,7 @@ function DistilleryDialogBody({ onOpenChange, initialName, defaultCountry, kind,
     problems.push({
       text: `A distillery named “${distilleryNameOf(duplicate.label)}” is already in your collection.`,
       blocking: true,
-      action: { label: "Use it", onClick: () => { onCreated(duplicate); onOpenChange(false); } },
+      ...(onCreated && !edit ? { action: { label: "Use it", onClick: () => { onCreated(duplicate); onOpenChange(false); } } } : {}),
     });
   }
   if (!countryFits) problems.push({ text: `This spirit is usually made in ${expected}. Check the country.`, blocking: false });
@@ -105,6 +130,33 @@ function DistilleryDialogBody({ onOpenChange, initialName, defaultCountry, kind,
     setSaving(true);
     setServerError(null);
     try {
+      if (edit) {
+        const stateValue = normalizeState(state, place);
+        const form = editFormData(
+          edit.initial.values,
+          {
+            name: tidy,
+            companyId: companyId === null ? null : String(companyId),
+            city: city.trim(),
+            state: stateValue,
+            country: place,
+            ...(chip === null ? {} : { [chip === "dsp" ? "dspNumber" : chip === "nom" ? "nomNumber" : "region"]: identifier.trim() }),
+            founded: founded.trim(),
+            isDefunct: defunct,
+            otherNames,
+            notes: notes.trim(),
+          },
+          ["disclosure"],
+        );
+        const result = await saveEntityEditAction("distilleries", edit.id, IDLE_RESULT, form);
+        if (!mounted.current) return;
+        if (!result.ok) setServerError(result.error);
+        else {
+          edit.onSaved();
+          onOpenChange(false);
+        }
+        return;
+      }
       const form = new FormData();
       form.set("name", tidy);
       if (companyId !== null) form.set("companyId", String(companyId));
@@ -128,7 +180,7 @@ function DistilleryDialogBody({ onOpenChange, initialName, defaultCountry, kind,
       const created = result.createdId === undefined ? null : await createdOptionAction("distilleries", result.createdId);
       if (!mounted.current) return;
       if (created?.ok) {
-        onCreated(created.option);
+        onCreated?.(created.option);
         onOpenChange(false);
       } else {
         setServerError("It was saved, but could not be chosen here. Close this and pick it from the list.");
@@ -144,14 +196,21 @@ function DistilleryDialogBody({ onOpenChange, initialName, defaultCountry, kind,
 
   return (
     <PopupShell
-      title="Add distillery"
-      description="Saved to your collection, and chosen here when you are done."
+      title={edit ? "Edit distillery" : "Add distillery"}
+      description={edit ? "Changes apply everywhere this is linked." : "Saved to your collection, and chosen here when you are done."}
       open
       onOpenChange={onOpenChange}
       problems={problems}
-      saveLabel="Save distillery"
+      saveLabel={edit ? "Save changes" : "Save distillery"}
       saving={saving}
       onSave={() => void save()}
+      footerLeft={
+        edit ? (
+          <button type="button" onClick={edit.onAllFields} className="shrink-0 text-sm underline underline-offset-2">
+            All fields
+          </button>
+        ) : null
+      }
     >
       <Row label="Name" htmlFor="distillery-name">
         <Input
@@ -162,7 +221,7 @@ function DistilleryDialogBody({ onOpenChange, initialName, defaultCountry, kind,
             setName(event.target.value);
             clearError();
           }}
-          onBlur={() => setName(titleCase(name))}
+          onBlur={() => setName(tidyName(name, storedName))}
         />
       </Row>
       <Row label="Company">

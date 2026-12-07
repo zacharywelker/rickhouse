@@ -2,6 +2,8 @@
 
 import { useEffect, useState, type JSX } from "react";
 import { adminEditSpecAction, saveEntityEditAction } from "@/app/(app)/admin/actions";
+import { DistilleryDialog } from "@/components/admin/popups/distillery-dialog";
+import { MashbillDialog } from "@/components/admin/popups/mashbill-dialog";
 import { FinishDialog } from "@/components/admin/popups/finish-dialog";
 import type { PopupEdit } from "@/components/admin/popups/popup-shell";
 import { ResourceForm } from "@/components/admin/resource-form";
@@ -10,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import type { ResourceFormSpec } from "@/lib/admin/types";
 
 /** These have a data-sheet popup that edits them; every other resource goes straight to the generic form. */
-const POPUP_RESOURCES: readonly string[] = ["finishes"];
+const POPUP_RESOURCES: readonly string[] = ["distilleries", "mashbills", "finishes"];
 
 type Mode = "closed" | "popup" | "generic";
 
@@ -78,6 +80,8 @@ function EditPopup({ resource, id, onClose, onAllFields }: { resource: string; i
 
   const edit: PopupEdit = { id, initial: spec.row, onSaved: onClose, onAllFields };
   const common = { open: true, onOpenChange: (open: boolean) => !open && onClose(), edit };
+  if (resource === "distilleries") return <DistilleryDialog {...common} initialName="" />;
+  if (resource === "mashbills") return <MashbillDialog {...common} category={null} />;
   return <FinishDialog {...common} initialName="" noun={spec.singular.toLowerCase()} />;
 }
 

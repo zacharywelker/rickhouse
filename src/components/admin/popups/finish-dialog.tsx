@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { inferFinishType } from "@/lib/admin/finish-type";
 import { editFormData } from "@/lib/admin/popup-edit";
-import { titleCase, type Problem } from "@/lib/admin/popup-problems";
+import { tidyName, type Problem } from "@/lib/admin/popup-problems";
 import { IDLE_RESULT, type Option } from "@/lib/admin/types";
 import { FINISH_TYPES, type FinishType } from "@/db/schema";
 import { cn } from "@/lib/utils";
@@ -70,7 +70,8 @@ function FinishDialogBody({ open, onOpenChange, initialName, noun = "finish", on
     };
   }, []);
 
-  const tidy = titleCase(name);
+  const storedName = typeof loaded?.name === "string" ? loaded.name : null;
+  const tidy = tidyName(name, storedName);
   const suggested = inferFinishType(tidy);
   const type = picked ?? suggested;
   const duplicate = tidy === "" ? undefined : existing.find((option) => option.value !== edit?.id && option.label.toLowerCase() === tidy.toLowerCase());
@@ -158,7 +159,7 @@ function FinishDialogBody({ open, onOpenChange, initialName, noun = "finish", on
             setName(event.target.value);
             setServerError(null);
           }}
-          onBlur={() => setName(titleCase(name))}
+          onBlur={() => setName(tidyName(name, storedName))}
         />
       </Row>
       <Row label="Type">
