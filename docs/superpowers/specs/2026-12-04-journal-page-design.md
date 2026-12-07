@@ -193,6 +193,7 @@ component for both new and edited tastings, so they cannot drift.
   Dairy: cream, popcorn butter) leaves most of the chip column empty, because a fixed size sized for Fruity cannot also be
   full for Lactic. *(Alternative if that is disliked: let the dialog's height follow the category while the ring stays
   anchored; rejected for now because the owner found the size change jarring.)*
+- **The web wheel's slices touch** (owner, 2026-12-07, overriding the line below for the web only): no angular gap and no 97% scaling, one shared 1px ink hairline between neighbours, the chosen slice keeps its 3px outline on top. iOS keeps its hair of gap.
 - **The wheel must match the iOS app exactly** (owner, 2026-12-04). The reference is `FlavorWheelScreen` and
   `FlavorChip` in `ios/Rickhouse/FlavorPicker.swift`; the builder ports it, it does not redesign it:
   a ring of the wheel's categories (16 for bourbon) starting at the top and running clockwise, inner radius 42% of the
