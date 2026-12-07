@@ -189,7 +189,8 @@ export function RatingMeter({ value, onChange, idPrefix }: {
             setEditing(true);
           }}
         >
-          {rating === null ? "—" : rating.toFixed(1)}
+          <span data-rating-value>{rating === null ? "—" : rating.toFixed(1)}</span>
+          <span aria-hidden="true" className="text-[0.8em] font-normal text-muted-foreground">{" / 10"}</span>
         </button>
       )}
       <span id={`${idPrefix}-msg`} className="sr-only" role="status" aria-live="polite" aria-atomic="true">{message}</span>

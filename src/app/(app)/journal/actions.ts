@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { killBottleAction } from "@/app/(app)/bottles/actions";
 import { requireSession } from "@/lib/auth";
 import { updateBottle } from "@/lib/bottles/state";
@@ -10,8 +11,21 @@ import { bottlePatch, type JournalSave, type SaveResult } from "@/lib/journal/sa
 import { journalPick, journalPickById, type PickLabelWithWheel } from "@/lib/nav-search/journal-pick";
 import { loadBottleVariants } from "@/lib/nav-search/journal-pick-load";
 import { loadNavSearchData } from "@/lib/nav-search/load";
-import { createTasting, deleteTasting, updateTasting, type TastingResult } from "@/lib/tastings";
+import { createTasting, deleteTastingReturning, updateTasting, type TastingResult } from "@/lib/tastings";
 import { categoryWheels } from "@/lib/tasting-wheel-for";
+
+/** What is safe to log of a thrown error: its message and code, never the error itself (database errors can embed bound values such as notes). */
+function safeSummary(error: unknown): string {
+  const code = typeof error === "object" && error !== null && "code" in error && typeof error.code === "string" ? ` [${error.code}]` : "";
+  return (error instanceof Error ? error.message.slice(0, 200) : "unknown") + code;
+}
+
+const positiveId = z.number().int().positive().max(2_147_483_647);
+const saveGuard = z.object({
+  editId: positiveId.nullable(),
+  labelId: positiveId,
+  bottle: z.object({ dateOpened: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional() }).passthrough().nullable(),
+});
 
 /** Label and bottle choices for the signed-in account's journal. */
 export async function journalPickAction(query: string): Promise<PickLabelWithWheel[]> {
@@ -31,6 +45,7 @@ export async function journalLabelAction(labelId: number): Promise<PickLabelWith
 /** Save the tasting first, then report any bottle failure without losing the pour. */
 export async function savePourAction(input: JournalSave): Promise<SaveResult> {
   const user = await requireSession();
+  if (!saveGuard.safeParse(input).success) return { ok: false, part: "tasting", tastingSaved: false, error: "Check the fields." };
   const tasting = { ...input, expressionId: input.labelId, rating: input.rating ?? "" };
   let result: TastingResult;
   if (input.editId === null) {
@@ -69,7 +84,7 @@ export async function savePourAction(input: JournalSave): Promise<SaveResult> {
       }
     } catch (error) {
       // A thrown error may carry database internals, so it is never shown.
-      console.error("savePourAction: bottle step failed", error);
+      console.error("savePourAction: bottle step failed", safeSummary(error));
       bottleError = "that bottle could not be updated.";
     }
     if (bottleError === null && input.bottle.markFinished === true) {
@@ -78,7 +93,7 @@ export async function savePourAction(input: JournalSave): Promise<SaveResult> {
         if (killed.ok) note += `${note.endsWith(".") ? " " : ". "}Marked finished.`;
         else bottleError = killed.error;
       } catch (error) {
-        console.error("savePourAction: marking finished failed", error);
+        console.error("savePourAction: marking finished failed", safeSummary(error));
         bottleError = "that bottle could not be updated.";
       }
     }
@@ -101,8 +116,11 @@ export async function savePourAction(input: JournalSave): Promise<SaveResult> {
 /** Deletes one of the signed-in account's tastings; someone else's, or a missing one, is simply gone. */
 export async function deleteTastingAction(id: number): Promise<{ ok: true } | { ok: false; error: string }> {
   const user = await requireSession();
-  if (!Number.isInteger(id) || id <= 0 || !(await deleteTasting(user.id, id))) return { ok: false, error: "That tasting is gone." };
+  const deleted = Number.isInteger(id) && id > 0 && id <= 2_147_483_647 ? await deleteTastingReturning(user.id, id) : null;
+  if (!deleted) return { ok: false, error: "That tasting is gone." };
   revalidatePath("/journal");
   revalidatePath("/bottles");
+  revalidatePath(`/expressions/${deleted.labelId}`);
+  if (deleted.bottleId !== null) revalidatePath(`/bottles/${deleted.bottleId}`);
   return { ok: true };
 }

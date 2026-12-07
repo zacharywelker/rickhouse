@@ -345,11 +345,16 @@ export async function updateTasting(ownerId: number, id: number, input: z.infer<
   return { ok: true, id, bottleId };
 }
 
-/** False when the tasting is not the owner's. */
-export async function deleteTasting(ownerId: number, id: number): Promise<boolean> {
+/** The deleted tasting's label and bottle (for refreshing their pages), or null when it is not the owner's. */
+export async function deleteTastingReturning(ownerId: number, id: number): Promise<{ labelId: number; bottleId: number | null } | null> {
   const rows = await db
     .delete(tastingNotes)
     .where(and(eq(tastingNotes.id, id), eq(tastingNotes.ownerId, ownerId)))
-    .returning({ id: tastingNotes.id });
-  return rows.length > 0;
+    .returning({ labelId: tastingNotes.expressionId, bottleId: tastingNotes.bottleId });
+  return rows[0] ?? null;
+}
+
+/** False when the tasting is not the owner's. */
+export async function deleteTasting(ownerId: number, id: number): Promise<boolean> {
+  return (await deleteTastingReturning(ownerId, id)) !== null;
 }

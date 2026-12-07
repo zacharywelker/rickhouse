@@ -195,7 +195,7 @@ test.describe("Journal writing area", () => {
     const box = (await meter().boundingBox())!;
     await page.mouse.click(box.x + box.width * 0.75, box.y + box.height / 2);
     await expect(meter()).toHaveAttribute("aria-valuenow", "7.5");
-    await expect(number).toHaveText("7.5");
+    await expect(number).toHaveText("7.5 / 10");
     await expect(number).toHaveAccessibleName("Rating 7.5 out of 10. Click to type a value");
 
     await meter().press("ArrowRight");
@@ -209,7 +209,7 @@ test.describe("Journal writing area", () => {
     await expect(meter()).toHaveAttribute("aria-valuenow", "10");
     await meter().press("Delete");
     await expect(meter()).not.toHaveAttribute("aria-valuenow", /.+/);
-    await expect(number).toHaveText("—");
+    await expect(number).toHaveText("— / 10");
 
     const typed = () => panel().getByRole("textbox", { name: "Rating, 0 to 10" });
     await number.click();

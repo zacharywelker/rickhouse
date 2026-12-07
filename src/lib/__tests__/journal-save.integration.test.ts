@@ -117,11 +117,11 @@ describe.skipIf(!url)("savePourAction, against a real database", () => {
     }
   });
 
-  it("reports a rejected bottle patch after saving the tasting", async () => {
+  it("refuses a malformed opened date before saving anything", async () => {
     const bottle = await openBottle();
     const result = await savePourAction(pour(bottle, { bottle: { dateOpened: "not a date" } }));
-    expect(result).toMatchObject({ ok: false, part: "bottle", tastingSaved: true });
-    expect(await tastingRows(bottle)).toHaveLength(1);
+    expect(result).toEqual({ ok: false, part: "tasting", tastingSaved: false, error: "Check the fields." });
+    expect(await tastingRows(bottle)).toHaveLength(0);
     expect(await bottleRow(bottle)).toEqual({ fill_pct: 60, is_open: true, date_opened: "2026-11-01" });
   });
 
@@ -223,6 +223,15 @@ describe.skipIf(!url)("savePourAction, against a real database", () => {
     expect(await bottleRow(other)).toMatchObject({ fill_pct: 20 });
   });
 
+  it("refuses a malformed editId or labelId with a tasting failure and no throw", async () => {
+    const bottle = await fx.mkBottle(owner, label);
+    const fail = { ok: false, part: "tasting", tastingSaved: false, error: "Check the fields." };
+    for (const editId of [1.5, "x", 0, -1, 2 ** 40]) expect(await savePourAction(pour(bottle, { editId: editId as unknown as number })), String(editId)).toEqual(fail);
+    for (const labelId of [0, "5", -2, 1.5, Number.NaN]) expect(await savePourAction(pour(bottle, { labelId: labelId as unknown as number })), String(labelId)).toEqual(fail);
+    expect(await savePourAction(pour(bottle, { bottle: { dateOpened: "2026-13" } }))).toEqual(fail);
+    expect(await tastingRows(bottle)).toHaveLength(0);
+  });
+
   it("deletes the signed-in owner's tasting; another owner's and a missing id are gone", async () => {
     const { deleteTastingAction } = await import("@/app/(app)/journal/actions");
     const bottle = await fx.mkBottle(owner, label);
@@ -248,7 +257,7 @@ describe.skipIf(!url)("savePourAction, against a real database", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error(result.error);
     // The client's labelId cannot move the row to another label; the bottle stays because the edit names it.
-    expect(await savePourAction(pour(bottle, { editId: result.id, labelId: -1, rating: 8.5, overall: "Second impression" })))
+    expect(await savePourAction(pour(bottle, { editId: result.id, labelId: label + 1_000_000, rating: 8.5, overall: "Second impression" })))
       .toEqual({ ok: true, id: result.id, note: "Saved." });
     expect(await tastingRows(bottle)).toEqual([
       { id: result.id, expression_id: label, bottle_id: bottle, rating: "8.5", overall: "Second impression" },

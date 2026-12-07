@@ -46,6 +46,8 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
     // A pour picked from the pane can be on another page of this list: go to that page (the same filters and sort) with it highlighted.
     const page = await tastingPage(user.id, url.sel, query);
     if (page !== null && page !== history.page) redirect(journalHref({ ...url, page }) as Route);
+    // Outside the filters (an other pour or a trend dot of the label): the pane still shows it, though no row is highlighted. Owner-scoped; a stale id falls through to the first row.
+    if (page === null) selected = (await queryTastingsByIds(user.id, [url.sel]))[0] ?? null;
   }
   selected ??= history.rows[0] ?? null;
   const labelRows = selected && !comparing ? await queryLabelTastings(user.id, selected.labelId) : [];

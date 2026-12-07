@@ -339,6 +339,21 @@ describe.skipIf(!url)("journal tasting queries, against a real database", () => 
     expect(await queries.tastingPage(owner, foreign, { page: 1, size: 10 })).toBeNull();
     expect(await queries.tastingPage(owner, low, { page: 1, size: 10, q: "no such words" })).toBeNull();
   });
+  it("deletes a tasting returning its label and bottle, and gives null for another owner's or a missing one", async () => {
+    const owner = await fx.mkUser();
+    const stranger = await fx.mkUser();
+    const label = await fx.mkLabel(owner, cats.whiskey, "Delete returning");
+    const bottle = await fx.mkBottle(owner, label);
+    const [row] = await m.sql<{ id: number }>(`INSERT INTO tasting_notes (owner_id, expression_id, bottle_id, tasted_on) VALUES ($1, $2, $3, '2026-12-01') RETURNING id`, owner, label, bottle);
+    const bare = await pour(owner, label);
+    expect(await queries.deleteTastingReturning(stranger, row!.id)).toBeNull();
+    expect(await queries.deleteTastingReturning(owner, 2_000_000_000)).toBeNull();
+    expect(await queries.deleteTastingReturning(owner, row!.id)).toEqual({ labelId: label, bottleId: bottle });
+    expect(await queries.deleteTastingReturning(owner, row!.id)).toBeNull();
+    expect(await queries.deleteTasting(owner, bare)).toBe(true);
+    expect(await queries.deleteTasting(owner, bare)).toBe(false);
+  });
+
   it("lists the distinct category names of the owner's tastings, sorted, and no one else's", async () => {
     const owner = await fx.mkUser();
     const stranger = await fx.mkUser();

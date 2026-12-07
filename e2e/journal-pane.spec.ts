@@ -135,6 +135,30 @@ test.describe("Journal detail pane", () => {
     await expect(page.locator('[data-testid="tasting-row"][aria-current="true"]')).toHaveCount(1);
   });
 
+  test("a pour outside the active filters, picked from Other pours or a trend dot, is shown in the pane with its sel", async () => {
+    // "8 and up" leaves only the Weller pours rated 8 or more in the list; the pane's other pours and trend still hold all twelve.
+    await open(seed.weller.ids[1]!, "&minRating=8");
+    const filtered = await page.getByTestId("tasting-row").count();
+    expect(filtered).toBeGreaterThan(0);
+    await expect(page.locator(`[data-testid="tasting-row"][href*="sel=${seed.weller.ids[2]}"]`)).toHaveCount(0);
+    const target = seed.weller.ids[2]!;
+    await pane().getByRole("list", { name: "Other pours" }).locator(`a[href*="sel=${target}"]`).click();
+    await expect(page).toHaveURL(new RegExp(`sel=${target}(&|$)`));
+    await expect(page).toHaveURL(/minRating=8/);
+    await expect(pane().getByTestId("pane-selected")).toContainText("Pane pour 2");
+    await expect(pane().getByTestId("pane-selected")).not.toContainText("Pane pour 1");
+    await expect(page.getByTestId("tasting-row")).toHaveCount(filtered);
+
+    const dot = seed.weller.ids[3]!;
+    await pane().locator(`[data-testid="trend-dot"][data-pour="${dot}"]`).click();
+    await expect(page).toHaveURL(new RegExp(`sel=${dot}(&|$)`));
+    await expect(pane().getByTestId("pane-selected")).toContainText("Pane pour 3");
+    // A stale or foreign sel still falls back to the first row.
+    await page.goto(`/journal?size=10&minRating=8&sel=2000000000`);
+    await expect(pane().getByTestId("pane-selected")).toBeVisible();
+    await expect(page.locator('[data-testid="tasting-row"][aria-current="true"]')).toHaveCount(1);
+  });
+
   test("a variant chip filters the trend and the other pours without touching the URL", async () => {
     await open(seed.weller.ids[1]!);
     const url = page.url();

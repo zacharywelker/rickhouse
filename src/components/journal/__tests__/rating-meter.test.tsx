@@ -42,7 +42,9 @@ describe("RatingMeter static markup", () => {
     expect(status.getAttribute("aria-live")).toBe("polite");
     expect(status.id).toBe("pour-msg");
     status.remove();
-    expect(root.textContent.trim()).toBe("7.5");
+    expect(root.querySelector("[data-rating-value]")!.textContent).toBe("7.5");
+    expect(root.textContent.trim()).toBe("7.5 / 10");
+    expect(root.querySelector('button [aria-hidden="true"]')!.textContent).toBe(" / 10");
     expect(root.querySelector("button")!.getAttribute("aria-label")).toBe("Rating 7.5 out of 10. Click to type a value");
   });
 
