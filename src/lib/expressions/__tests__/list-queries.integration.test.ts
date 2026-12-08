@@ -168,6 +168,24 @@ describe.skipIf(!url)("queryLabelList and labelFacets against a real database", 
     expect(none).toMatchObject({ rows: [], total: 0, pageCount: 1, page: 1 });
   });
 
+  it("builds the jump rail: brand letters, proof ticks that land on the right row, and none for Details", async () => {
+    const letters = await page({ pageSize: 25 });
+    expect(letters.rail.caption).toBe("Brand");
+    expect(letters.rail.items.map((r) => r.label)).toEqual(["Z"]);
+    const byDetails = await page({ group: "none", sort: "details" });
+    expect(byDetails.rail).toEqual({ caption: null, items: [] });
+    const asc = await page({ group: "none", sort: "proof", brandIds: [B.a!, B.b!], pageSize: 100 });
+    expect(asc.rail.caption).toBe("Proof");
+    const byId = new Map(asc.rows.map((r, i) => [r.id, i]));
+    for (const tick of asc.rail.items) {
+      const i = byId.get(tick.rowId!)!;
+      expect(Number(asc.rows[i]!.proofText!.split("–")[0])).toBeGreaterThanOrEqual(Number(tick.label));
+      if (i > 0 && asc.rows[i - 1]!.proofText !== null) expect(Number(asc.rows[i - 1]!.proofText!.split("–")[0])).toBeLessThan(Number(tick.label));
+    }
+    const desc = await page({ group: "none", sort: "proof", desc: true, brandIds: [B.a!, B.b!], pageSize: 100 });
+    expect(Number(desc.rail.items[0]!.label)).toBeGreaterThan(Number(desc.rail.items.at(-1)!.label));
+  });
+
   it("never shows another owner's labels, and facets count each category and brand once", async () => {
     const all = await page({ brandIds: [], pageSize: 250 });
     expect(all.rows.some((r) => r.id === labels.theirs)).toBe(false);

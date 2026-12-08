@@ -7,8 +7,9 @@ import { labelGaps } from "./incomplete";
 import { labelClauses } from "./queries";
 import { categorySortRank, listCategory, type ListCategory } from "./list-category";
 import { listDetails, mainGrain, type DetailsInput } from "./list-details";
+import { buildLetterRail, buildValueRail, railBucket, railCaption } from "./list-rail";
 import { formatAgeRange, formatMsrpRange, formatProofRange, mergeRange, rangeSortValue, type AgeFact } from "./list-ranges";
-import { GAP_KINDS, type GapKind, type LabelListGroup, type LabelListPage, type LabelListRow, type LabelListState } from "./list-types";
+import { GAP_KINDS, type GapKind, type LabelListGroup, type LabelListPage, type LabelListRow, type LabelListState, type RailItem } from "./list-types";
 
 /**
  * The labels list (spec 5): the whole filtered set is read once, then ordered, grouped and paged here. A home collection is a few
@@ -159,8 +160,35 @@ export async function queryLabelList(state: LabelListState, ownerId: number): Pr
 
   return {
     rows: slice.map(({ rank: _rank, proofKey: _p, msrpKey: _m, ...row }) => row), groups, total, pageCount, page,
-    rail: { caption: null, items: [] }, gapCounts,
+    rail: { caption: railCaption(state), items: buildRail(state, items) }, gapCounts,
   };
+}
+
+
+/** The jump rail over the whole ordered list (spec 5.11): letters for text order, value ticks for proof or MSRP, nothing otherwise. */
+function buildRail(state: LabelListState, items: Item[]): RailItem[] {
+  const caption = railCaption(state);
+  if (caption === null) return [];
+  if (caption === "Proof" || caption === "MSRP") {
+    const key = (item: Item) => (caption === "Proof" ? item.proofKey : item.msrpKey)[state.desc ? "desc" : "asc"];
+    const values = items.map(key).filter((v): v is number => v !== null);
+    if (values.length === 0) return [];
+    return buildValueRail(caption === "Proof" ? "proof" : "msrp", Math.min(...values), Math.max(...values), (tick) => {
+      const index = items.findIndex((item) => {
+        const v = key(item);
+        return v !== null && (state.desc ? v <= tick : v >= tick);
+      });
+      return index < 0 ? null : { before: index, rowId: items[index]!.id };
+    }, state.pageSize, state.desc);
+  }
+  const text = (item: Item) => (state.group === "brand" || caption === "Brand" ? item.brand : item.name);
+  const first = new Map<string, { bucket: string; firstRowId: number; firstGroupKey: string | null; before: number }>();
+  items.forEach((item, index) => {
+    const bucket = railBucket(text(item));
+    if (!first.has(bucket)) first.set(bucket, { bucket, firstRowId: item.id, firstGroupKey: item.groupKey, before: index });
+  });
+  // Brand grouping keeps brands A–Z whatever the label sort direction.
+  return buildLetterRail([...first.values()], state.pageSize, state.group === "brand" ? false : state.desc);
 }
 
 /** Unfiltered counts for the Category and Brand lists (spec 5.12), so a chip's list does not shrink as filters apply. */
