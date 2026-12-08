@@ -80,3 +80,47 @@ test("All fields from the list pencil opens the generic form", async ({ page }) 
   await dialog.getByRole("button", { name: "All fields" }).click();
   await expect(dialog.getByLabel("URL Slug")).toHaveValue(/^fields-cask-/);
 });
+
+test("a cooperage is added and edited in its popup", async ({ page }) => {
+  const suffix = stamp();
+  const name = `Popup Barrel ${suffix}`;
+  const slug = `popup-barrel-${suffix.toLowerCase()}`;
+  const dialog = page.getByRole("dialog");
+
+  await page.goto("/admin/cooperages");
+  await page.getByRole("button", { name: "Add cooperage" }).first().click();
+  await expect(dialog.getByRole("heading", { name: "Add cooperage" })).toBeVisible();
+  // The generic form has a URL slug field; the popup does not.
+  await expect(dialog.getByLabel("URL Slug")).toHaveCount(0);
+  await dialog.getByLabel("Name", { exact: true }).fill(name);
+  await dialog.getByRole("button", { name: "Notes", exact: true }).click();
+  await dialog.getByLabel("Notes", { exact: true }).fill("from the popup");
+  await dialog.getByRole("button", { name: "Save cooperage" }).click();
+  await expect(dialog).toBeHidden({ timeout: 20000 });
+  await expect(page.getByRole("link", { name })).toBeVisible();
+
+  // Its page: Edit opens the popup with the note showing; an unchanged save leaves the URL and the note alone.
+  await page.goto(`/cooperages/${slug}`);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(dialog.getByRole("heading", { name: "Edit cooperage" })).toBeVisible();
+  await expect(dialog.getByLabel("Notes", { exact: true })).toHaveValue("from the popup");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(dialog).toBeHidden({ timeout: 20000 });
+  await expect(page).toHaveURL(`/cooperages/${slug}`);
+
+  // Emptying the note clears it.
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await dialog.getByLabel("Notes", { exact: true }).fill("");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(dialog).toBeHidden({ timeout: 20000 });
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await dialog.getByRole("button", { name: "All fields" }).click();
+  await expect(dialog.getByLabel("Notes")).toHaveValue("");
+  await page.keyboard.press("Escape");
+
+  // A rename from the page follows the new URL.
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await dialog.getByLabel("Name", { exact: true }).fill(`Renamed Barrel ${suffix}`);
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await page.waitForURL(`**/cooperages/renamed-barrel-${suffix.toLowerCase()}`, { timeout: 20000 });
+});

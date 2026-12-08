@@ -158,19 +158,21 @@ test("a company with no brands shows no Brands label and zero bottles", async ({
 });
 
 test("a cooperage can be created, listed, linked and opened", async ({ page }) => {
-  const suffix = stamp();
+  // Letters only and capitalised: the cooperage popup tidies a new name, and the slug is lower case.
+  const letters = stamp().replace(/[^a-z]/g, "").padEnd(5, "x");
+  const suffix = letters[0]!.toUpperCase() + letters.slice(1);
   const name = `Test Cooperage ${suffix}`;
   await page.goto("/admin/cooperages");
   await page.getByRole("button", { name: "Add cooperage" }).first().click();
   await page.getByLabel("Name", { exact: true }).fill(name);
-  await page.getByRole("button", { name: "Add cooperage" }).last().click();
+  await page.getByRole("button", { name: "Save cooperage" }).click();
   await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
 
   await page.goto("/admin");
   await page.getByRole("navigation", { name: "Configuration sections" }).getByRole("link", { name: "Cooperages" }).click();
   await expect(page).toHaveURL("/admin/cooperages");
   const link = page.getByRole("link", { name, exact: true });
-  cooperagePath = `/cooperages/test-cooperage-${suffix}`;
+  cooperagePath = `/cooperages/test-cooperage-${suffix.toLowerCase()}`;
   await expect(link).toHaveAttribute("href", cooperagePath);
   await expect(page.getByRole("columnheader", { name: /Bottles/ })).toBeVisible();
   await link.click();
