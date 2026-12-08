@@ -3,11 +3,11 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { categories, expressionIngredients, expressions, ingredients, type IngredientKind } from "@/db/schema";
 import { labelLacksKeyFact } from "@/lib/housekeeping/missing-label-rules";
+import { GAP_KINDS, type GapKind } from "./list-types";
 import { labelGapIds, type LabelField } from "@/lib/housekeeping/missing-record-queries";
 
-/** What can be missing from a label, for the Incomplete filter and the "Missing N" pill (spec 5.10). */
-export type GapKind = "photo" | "msrp" | "proof" | "age" | "mashbill" | "distillery" | "fact";
-export const GAP_KINDS: readonly GapKind[] = ["photo", "msrp", "proof", "age", "mashbill", "distillery", "fact"];
+
+export { GAP_KINDS, type GapKind };
 
 const HOUSEKEEPING_KINDS: readonly LabelField[] = ["msrp", "proof", "age", "mashbill", "distillery"];
 

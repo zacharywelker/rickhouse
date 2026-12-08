@@ -37,14 +37,14 @@ export const DEFAULT_FILTERS: LabelFilters = {
 
 type Params = Record<string, string | string[] | undefined>;
 
-function first(params: Params, key: string): string | null {
+export function first(params: Params, key: string): string | null {
   const value = params[key];
   const raw = Array.isArray(value) ? value[0] : value;
   return raw === undefined || raw === "" ? null : raw;
 }
 
 /** "1,2,3" -> [1, 2, 3], dropping anything that is not a positive integer. */
-function idList(params: Params, key: string): number[] {
+export function idList(params: Params, key: string): number[] {
   const raw = first(params, key);
   if (raw === null) return [];
   const seen = new Set<number>();
