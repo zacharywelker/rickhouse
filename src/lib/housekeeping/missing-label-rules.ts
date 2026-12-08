@@ -83,7 +83,8 @@ export function labelLacksKeyFact(input: KeyFactInput): boolean {
     case "amaro": return blank(input.amaroStyle);
     case "liqueur": case "cream-liqueur": case "flavored-vodka": return !has("flavor");
     case "vodka": return !has("vodka_base", "flavor");
-    case "shochu": case "eau-de-vie": return !has("distillate");
+    case "shochu": return !has("vodka_base");
+    case "eau-de-vie": return !has("distillate");
     case "absinthe": case "akvavit": return !has("botanical");
     default: return false;
   }

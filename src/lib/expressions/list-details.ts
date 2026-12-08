@@ -90,7 +90,7 @@ function otherFacts(i: DetailsInput): { facts: Array<string | null>; origin: str
     case "liqueur": return { facts: names(i, "flavor"), origin: country };
     case "cream-liqueur": return { facts: [...names(i, "flavor"), "Cream"], origin: country };
     case "absinthe": case "akvavit": return { facts: names(i, "botanical"), origin: country };
-    case "shochu": return { facts: names(i, "distillate"), origin: i.originRegion ?? country };
+    case "shochu": return { facts: names(i, "vodka_base"), origin: i.originRegion ?? country };
     default: return { facts: [], origin: null };
   }
 }

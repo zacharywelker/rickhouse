@@ -132,7 +132,7 @@ describe("Gin, vodka, amaro, liqueur, others", () => {
   });
   it("absinthe and akvavit list botanicals; shochu its base with the prefecture", () => {
     expect(d({ slug: "absinthe", parentSlug: "other", fieldGroup: "other", ingredients: [{ kind: "botanical", name: "wormwood" }, { kind: "botanical", name: "anise" }] }).facts).toEqual(["Wormwood", "Anise"]);
-    expect(d({ slug: "shochu", parentSlug: "other", fieldGroup: "other", ingredients: [{ kind: "distillate", name: "sweet potato" }], originRegion: "Kagoshima", originCountry: "Japan" }))
+    expect(d({ slug: "shochu", parentSlug: "other", fieldGroup: "other", ingredients: [{ kind: "vodka_base", name: "sweet potato" }], originRegion: "Kagoshima", originCountry: "Japan" }))
       .toEqual({ facts: ["Sweet Potato"], origin: "Kagoshima" });
   });
 });
