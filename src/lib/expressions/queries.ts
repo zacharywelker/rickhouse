@@ -202,6 +202,21 @@ export async function getExpression(id: number, ownerId: number) {
 export { LABEL_SORTS, parseLabelSort, type LabelSort } from "@/lib/expressions/filters";
 
 /**
+ * The WHERE clauses shared by the labels list and the Bulk editor: this owner's labels, matched word by word by the same
+ * search as add-bottle ("Pursuit Double Oak" finds what it finds there), narrowed by brand and category.
+ */
+export async function labelClauses(filters: Pick<LabelFilters, "q" | "brandIds" | "categoryIds">, ownerId: number) {
+  const clauses = [eq(expressions.ownerId, ownerId)];
+  if (filters.q) {
+    const ids = matchingLabelIds(await loadLabelDocs(ownerId), filters.q);
+    clauses.push(ids.length > 0 ? inArray(expressions.id, ids) : sql`false`);
+  }
+  if (filters.brandIds.length > 0) clauses.push(inArray(expressions.brandId, filters.brandIds));
+  if (filters.categoryIds.length > 0) clauses.push(inArray(expressions.categoryId, filters.categoryIds));
+  return clauses;
+}
+
+/**
  * The labels list: filtered, sorted and paged in Postgres like the bottle
  * grid is (src/lib/bottles/grid.ts). With hundreds of labels, an unpaged
  * table shipping every row every load stops scaling long before the row
@@ -245,16 +260,7 @@ export async function queryExpressions(filters: LabelFilters, ownerId: number): 
 
   const direction = filters.desc ? sqlDesc(columns[filters.sort]) : sqlAsc(columns[filters.sort]);
 
-  const clauses = [eq(expressions.ownerId, ownerId)];
-  if (filters.q) {
-    // The same word-by-word matching as the add-bottle search, so "Pursuit
-    // Double Oak" finds what it finds there. The list keeps its own sort.
-    const ids = matchingLabelIds(await loadLabelDocs(ownerId), filters.q);
-    clauses.push(ids.length > 0 ? inArray(expressions.id, ids) : sql`false`);
-  }
-  if (filters.brandIds.length > 0) clauses.push(inArray(expressions.brandId, filters.brandIds));
-  if (filters.categoryIds.length > 0) clauses.push(inArray(expressions.categoryId, filters.categoryIds));
-  const where = and(...clauses);
+  const where = and(...(await labelClauses(filters, ownerId)));
 
   const [{ total } = { total: 0 }] = await db
     .select({ total: sql<number>`count(*)::int` })

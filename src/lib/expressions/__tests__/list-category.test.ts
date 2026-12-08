@@ -5,7 +5,7 @@ import { FAMILY_ORDER, categorySortRank, listCategory, paletteVar, type PaletteK
 // [slug, stored name, parent slug, parent stored name]: every slug in drizzle/0047_spirit_category_tree.sql and 0055_category_tree.sql.
 type Row = [string, string, string | null, string | null];
 const AMERICAN = ["american-whiskey", "American Whiskey"] as const;
-const SCOTCH = ["scotch", "Scotch"] as const;
+const SCOTCH = ["scotch", "Scotch Whisky"] as const;
 const IRISH = ["irish-whiskey", "Irish Whiskey"] as const;
 const WHISKEY = ["whiskey", "Whiskey"] as const;
 
@@ -19,9 +19,9 @@ const ROWS: Array<{ row: Row; name: string; key: PaletteKey }> = [
   { row: ["light-whiskey", "Light Whiskey", ...AMERICAN], name: "Light Whiskey", key: "american-whiskey" },
   { row: ["american-whiskey", "American Whiskey", null, null], name: "American Whiskey", key: "american-whiskey" },
   // Scotch and Irish stay broad: the subtype is shown in Details, so the Category column names the parent.
-  { row: ["single-malt-scotch", "Single Malt Scotch Whisky", ...SCOTCH], name: "Scotch", key: "scotch" },
-  { row: ["blended-malt-scotch", "Blended Malt Scotch Whisky", ...SCOTCH], name: "Scotch", key: "scotch" },
-  { row: ["scotch", "Scotch", null, null], name: "Scotch", key: "scotch" },
+  { row: ["single-malt-scotch", "Single Malt Scotch Whisky", ...SCOTCH], name: "Scotch Whisky", key: "scotch" },
+  { row: ["blended-malt-scotch", "Blended Malt Scotch Whisky", ...SCOTCH], name: "Scotch Whisky", key: "scotch" },
+  { row: ["scotch", "Scotch Whisky", null, null], name: "Scotch Whisky", key: "scotch" },
   { row: ["pot-still-irish-whiskey", "Pot Still Irish Whiskey", ...IRISH], name: "Irish Whiskey", key: "irish-whiskey" },
   { row: ["irish-whiskey", "Irish Whiskey", null, null], name: "Irish Whiskey", key: "irish-whiskey" },
   { row: ["canadian-whisky", "Canadian Whisky", ...WHISKEY], name: "Canadian Whisky", key: "canadian-whiskey" },

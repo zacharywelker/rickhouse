@@ -1,0 +1,185 @@
+import "server-only";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import { db } from "@/db";
+import { bottles, brands, categories, expressionIngredients, expressionMashbills, expressionReleases, expressions, ingredients, mashbillGrains, type IngredientKind } from "@/db/schema";
+import { labelGaps } from "./incomplete";
+import { labelClauses } from "./queries";
+import { categorySortRank, listCategory, type ListCategory } from "./list-category";
+import { listDetails, mainGrain, type DetailsInput } from "./list-details";
+import { formatAgeRange, formatMsrpRange, formatProofRange, mergeRange, rangeSortValue, type AgeFact } from "./list-ranges";
+import { GAP_KINDS, type GapKind, type LabelListGroup, type LabelListPage, type LabelListRow, type LabelListState } from "./list-types";
+
+/**
+ * The labels list (spec 5): the whole filtered set is read once, then ordered, grouped and paged here. A home collection is a few
+ * hundred labels, and Details, ranges and category rank are worked out in code, so sorting in SQL would only duplicate them.
+ */
+
+const num = (value: string | null | undefined): number | null => (value === null || value === undefined || value === "" ? null : Number(value));
+
+/** "Single Malt Scotch Whisky" -> "Single Malt"; the root Scotch and Irish categories have no subtype. */
+function subtypeFor(slug: string, name: string, parentSlug: string | null): string | null {
+  if (parentSlug !== "scotch" && parentSlug !== "irish-whiskey") return null;
+  const short = name.replace(/\s+(Scotch Whisky|Irish Whiskey)$/i, "").trim();
+  if (slug === "pot-still-irish-whiskey" || short === "Pot Still") return "Single Pot Still";
+  return short === "" ? null : short;
+}
+
+function compareNullsLast(a: number | string | null, b: number | string | null, desc: boolean): number {
+  if (a === null && b === null) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  const order = typeof a === "string" || typeof b === "string" ? String(a).localeCompare(String(b), "en", { sensitivity: "base", numeric: true }) : a - b;
+  return desc ? -order : order;
+}
+
+type Item = LabelListRow & { rank: number; proofKey: { asc: number | null; desc: number | null }; msrpKey: { asc: number | null; desc: number | null } };
+
+export async function queryLabelList(state: LabelListState, ownerId: number): Promise<LabelListPage> {
+  const gaps = await labelGaps(ownerId);
+  const gapCounts = Object.fromEntries(GAP_KINDS.map((kind) => [kind, 0])) as Record<GapKind, number>;
+  for (const kinds of gaps.values()) for (const kind of kinds) gapCounts[kind] += 1;
+
+  const clauses = await labelClauses(state, ownerId);
+  if (state.incomplete !== null) {
+    const wanted = state.incomplete;
+    const ids = [...gaps].filter(([, kinds]) => wanted === "any" || kinds.some((k) => wanted.includes(k))).map(([id]) => id);
+    clauses.push(ids.length > 0 ? inArray(expressions.id, ids) : sql`false`);
+  }
+
+  const parent = alias(categories, "parent_category");
+  const rows = await db
+    .select({
+      id: expressions.id, name: expressions.name, brand: brands.name, brandId: expressions.brandId,
+      categoryName: categories.name, categorySlug: categories.slug, fieldGroup: categories.fieldGroup, parentSlug: parent.slug, parentName: parent.name,
+      proof: expressions.proof, msrp: expressions.msrp, ageYears: expressions.ageYears, isNas: expressions.isNas, isAged: expressions.isAged,
+      isBottledInBond: expressions.isBottledInBond, isCaskStrength: expressions.isCaskStrength, peatStatus: expressions.peatStatus,
+      tequilaClass: expressions.tequilaClass, mezcalProduction: expressions.mezcalProduction, brandyGrade: expressions.brandyGrade,
+      brandyVintageYear: expressions.brandyVintageYear, calvadosAppellation: expressions.calvadosAppellation, ginStyle: expressions.ginStyle,
+      amaroStyle: expressions.amaroStyle, molassesOrCane: expressions.molassesOrCane, regions: expressions.regions,
+      originCountry: expressions.originCountry, originRegion: expressions.originRegion,
+    })
+    .from(expressions)
+    .innerJoin(brands, eq(expressions.brandId, brands.id))
+    .innerJoin(categories, eq(expressions.categoryId, categories.id))
+    .leftJoin(parent, eq(categories.parentId, parent.id))
+    .where(and(...clauses));
+
+  const ids = rows.map((r) => r.id);
+  const [releases, owned, links, grains] = ids.length === 0 ? [[], [], [], []] : await Promise.all([
+    db.select({ expressionId: expressionReleases.expressionId, proof: expressionReleases.proof, msrp: expressionReleases.msrp, ageYears: expressionReleases.ageYears, ageMonths: expressionReleases.ageMonths, ageDays: expressionReleases.ageDays, ageStatement: expressionReleases.ageStatement })
+      .from(expressionReleases).where(inArray(expressionReleases.expressionId, ids)),
+    db.select({ expressionId: bottles.expressionId, count: sql<number>`count(*)::int`, singleBarrel: sql<boolean>`bool_or(${bottles.isSingleBarrel})` })
+      .from(bottles).where(and(eq(bottles.ownerId, ownerId), inArray(bottles.expressionId, ids))).groupBy(bottles.expressionId),
+    db.select({ expressionId: expressionIngredients.expressionId, kind: ingredients.kind, name: ingredients.name })
+      .from(expressionIngredients).innerJoin(ingredients, eq(expressionIngredients.ingredientId, ingredients.id))
+      .where(inArray(expressionIngredients.expressionId, ids)).orderBy(asc(expressionIngredients.position)),
+    db.select({ expressionId: expressionMashbills.expressionId, mashbillId: expressionMashbills.mashbillId, position: expressionMashbills.position, grain: mashbillGrains.grain, percent: mashbillGrains.percent })
+      .from(expressionMashbills).innerJoin(mashbillGrains, eq(mashbillGrains.mashbillId, expressionMashbills.mashbillId))
+      .where(inArray(expressionMashbills.expressionId, ids)).orderBy(asc(expressionMashbills.position), asc(mashbillGrains.position)),
+  ]);
+
+  const releasesOf = new Map<number, typeof releases>();
+  for (const r of releases) releasesOf.set(r.expressionId, [...(releasesOf.get(r.expressionId) ?? []), r]);
+  const ownedOf = new Map(owned.map((o) => [o.expressionId, o]));
+  const ingredientsOf = new Map<number, Array<{ kind: IngredientKind; name: string }>>();
+  for (const l of links) ingredientsOf.set(l.expressionId, [...(ingredientsOf.get(l.expressionId) ?? []), { kind: l.kind as IngredientKind, name: l.name }]);
+  const grainsOf = new Map<number, Array<{ grain: string; percent: number }>>();
+  const firstBill = new Map<number, number>();
+  for (const g of grains) {
+    if (!firstBill.has(g.expressionId)) firstBill.set(g.expressionId, g.mashbillId);
+    if (firstBill.get(g.expressionId) === g.mashbillId) grainsOf.set(g.expressionId, [...(grainsOf.get(g.expressionId) ?? []), { grain: g.grain, percent: Number(g.percent) }]);
+  }
+
+  const items: Item[] = rows.map((r) => {
+    const vintages = releasesOf.get(r.id) ?? [];
+    const proof = mergeRange(num(r.proof), vintages.map((v) => num(v.proof)));
+    const msrp = mergeRange(num(r.msrp), vintages.map((v) => num(v.msrp)));
+    const label: AgeFact = { years: num(r.ageYears), isNas: r.isNas };
+    const vintageAges = vintages.map((v): AgeFact | null => {
+      const years = num(v.ageYears);
+      const blank = years === null && v.ageMonths === null && v.ageDays === null && (v.ageStatement ?? "").trim() === "";
+      return blank ? null : { years, isNas: false };
+    });
+    const category: ListCategory = listCategory({ name: r.categoryName, slug: r.categorySlug, parentSlug: r.parentSlug, parentName: r.parentName });
+    const input: DetailsInput = {
+      slug: r.categorySlug, parentSlug: r.parentSlug, fieldGroup: r.fieldGroup, proof: r.proof,
+      isBottledInBond: r.isBottledInBond, isCaskStrength: r.isCaskStrength, singleBarrel: ownedOf.get(r.id)?.singleBarrel ?? false, peatStatus: r.peatStatus,
+      isNas: r.isNas, ageText: formatAgeRange(label, vintageAges), isAged: r.isAged, tequilaClass: r.tequilaClass, mezcalProduction: r.mezcalProduction,
+      brandyGrade: r.brandyGrade, brandyVintageYear: r.brandyVintageYear, calvadosAppellation: r.calvadosAppellation, ginStyle: r.ginStyle,
+      amaroStyle: r.amaroStyle, molassesOrCane: r.molassesOrCane, scotchRegions: r.regions, originCountry: r.originCountry, originRegion: r.originRegion,
+      ingredients: ingredientsOf.get(r.id) ?? [], mainGrain: mainGrain(grainsOf.get(r.id) ?? []), subtypeName: subtypeFor(r.categorySlug, r.categoryName, r.parentSlug),
+    };
+    const groupKey = state.group === "brand" ? `brand:${r.brandId}` : state.group === "category" ? `category:${category.slug}` : null;
+    return {
+      id: r.id, groupKey, brand: r.brand, brandId: r.brandId, name: r.name, category, details: listDetails(input),
+      proofText: formatProofRange(proof), msrpText: formatMsrpRange(msrp), bottleCount: ownedOf.get(r.id)?.count ?? 0, vintageCount: vintages.length,
+      gaps: gaps.get(r.id) ?? [], rank: categorySortRank(category),
+      proofKey: { asc: rangeSortValue(proof, false), desc: rangeSortValue(proof, true) }, msrpKey: { asc: rangeSortValue(msrp, false), desc: rangeSortValue(msrp, true) },
+    };
+  });
+
+  const desc = state.desc;
+  const inside = (a: Item, b: Item): number => {
+    let order = 0;
+    switch (state.sort) {
+      case "brand": order = state.group === "brand" ? compareNullsLast(a.name, b.name, desc) : compareNullsLast(a.brand, b.brand, desc) || compareNullsLast(a.name, b.name, desc); break;
+      case "name": order = compareNullsLast(a.name, b.name, desc); break;
+      case "category": order = compareNullsLast(a.rank, b.rank, desc) || compareNullsLast(a.category.name, b.category.name, desc); break;
+      case "details": order = compareNullsLast(a.rank, b.rank, desc) || compareNullsLast(`${a.details.facts.join(" ")} ${a.details.origin ?? ""}`.trim(), `${b.details.facts.join(" ")} ${b.details.origin ?? ""}`.trim(), desc); break;
+      case "proof": order = compareNullsLast(desc ? a.proofKey.desc : a.proofKey.asc, desc ? b.proofKey.desc : b.proofKey.asc, desc); break;
+      case "msrp": order = compareNullsLast(desc ? a.msrpKey.desc : a.msrpKey.asc, desc ? b.msrpKey.desc : b.msrpKey.asc, desc); break;
+      case "bottles": order = compareNullsLast(a.bottleCount, b.bottleCount, desc); break;
+    }
+    // A stable tiebreak so paging never reshuffles.
+    return order || a.brand.localeCompare(b.brand, "en", { sensitivity: "base" }) || a.name.localeCompare(b.name, "en", { sensitivity: "base", numeric: true }) || a.id - b.id;
+  };
+  const outer = (a: Item, b: Item): number =>
+    state.group === "brand" ? a.brand.localeCompare(b.brand, "en", { sensitivity: "base" }) || a.brandId - b.brandId
+    : state.group === "category" ? a.rank - b.rank || a.category.name.localeCompare(b.category.name)
+    : 0;
+  items.sort((a, b) => outer(a, b) || inside(a, b));
+
+  const total = items.length;
+  const pageCount = Math.max(1, Math.ceil(total / state.pageSize));
+  const page = Math.min(state.page, pageCount);
+  const start = (page - 1) * state.pageSize;
+  const slice = items.slice(start, start + state.pageSize);
+
+  const totals = new Map<string, number>();
+  for (const item of items) if (item.groupKey) totals.set(item.groupKey, (totals.get(item.groupKey) ?? 0) + 1);
+  const groups: LabelListGroup[] = [];
+  slice.forEach((item, index) => {
+    if (item.groupKey === null || groups.some((g) => g.key === item.groupKey)) return;
+    groups.push({
+      key: item.groupKey, name: state.group === "brand" ? item.brand : item.category.name, paletteKey: state.group === "category" ? item.category.paletteKey : null,
+      total: totals.get(item.groupKey) ?? 0, continued: index === 0 && start > 0 && items[start - 1]!.groupKey === item.groupKey,
+    });
+  });
+
+  return {
+    rows: slice.map(({ rank: _rank, proofKey: _p, msrpKey: _m, ...row }) => row), groups, total, pageCount, page,
+    rail: { caption: null, items: [] }, gapCounts,
+  };
+}
+
+/** Unfiltered counts for the Category and Brand lists (spec 5.12), so a chip's list does not shrink as filters apply. */
+export async function labelFacets(ownerId: number): Promise<{
+  categories: Array<{ id: number; category: ListCategory; count: number }>;
+  brands: Array<{ id: number; name: string; count: number }>;
+}> {
+  const parent = alias(categories, "parent_category");
+  const [byCategory, byBrand] = await Promise.all([
+    db.select({ id: categories.id, name: categories.name, slug: categories.slug, parentSlug: parent.slug, parentName: parent.name, count: sql<number>`count(*)::int` })
+      .from(expressions).innerJoin(categories, eq(expressions.categoryId, categories.id)).leftJoin(parent, eq(categories.parentId, parent.id))
+      .where(eq(expressions.ownerId, ownerId)).groupBy(categories.id, parent.slug, parent.name),
+    db.select({ id: brands.id, name: brands.name, count: sql<number>`count(*)::int` })
+      .from(expressions).innerJoin(brands, eq(expressions.brandId, brands.id)).where(eq(expressions.ownerId, ownerId)).groupBy(brands.id),
+  ]);
+  return {
+    categories: byCategory
+      .map((c) => ({ id: c.id, category: listCategory({ name: c.name, slug: c.slug, parentSlug: c.parentSlug, parentName: c.parentName }), count: c.count }))
+      .sort((a, b) => categorySortRank(a.category) - categorySortRank(b.category) || a.category.name.localeCompare(b.category.name)),
+    brands: byBrand.sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" })),
+  };
+}
