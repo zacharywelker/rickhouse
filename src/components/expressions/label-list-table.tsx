@@ -8,10 +8,11 @@ import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsUpDown } from "l
 import { loadVintagesAction } from "@/app/(app)/expressions/vintage-actions";
 import { cn } from "@/lib/utils";
 import { paletteVar, type PaletteKey } from "@/lib/expressions/list-category";
-import { foldAll, foldToggleLabel, toggleFold, type FoldState } from "@/lib/expressions/list-model";
+import { foldAll, foldToggleLabel, toggleFold, unfoldFor, type FoldState } from "@/lib/expressions/list-model";
 import { serialiseListState, type GapKind, type LabelListPage, type LabelListRow, type LabelListState, type ListSort } from "@/lib/expressions/list-types";
 import type { VintageRow } from "@/lib/expressions/list-vintages";
 import { GAP_LABELS } from "./label-list-filters";
+import { JUMP_EVENT } from "./label-list-rail";
 
 type VintageData = { rows: VintageRow[]; more: number };
 
@@ -123,6 +124,32 @@ export function LabelListTable({ page, state }: { page: LabelListPage; state: La
   const [openMissing, setOpenMissing] = React.useState<Record<number, true>>({});
   const [vintages, setVintages] = React.useState<Record<number, VintageData | "loading">>({});
 
+  const [flash, setFlash] = React.useState<number | null>(null);
+
+  // A rail jump: open the row's group, scroll to it, highlight it briefly. It arrives as an event (same page) or as a #label-ID hash (new page).
+  const land = React.useCallback(
+    (rowId: number) => {
+      const target = page.rows.find((r) => r.id === rowId);
+      if (!target) return;
+      setFolds((s) => unfoldFor(s, target.groupKey));
+      setFlash(rowId);
+      requestAnimationFrame(() => document.getElementById(`label-${rowId}`)?.scrollIntoView({ block: "center" }));
+      window.setTimeout(() => setFlash((f) => (f === rowId ? null : f)), 1600);
+    },
+    [page.rows],
+  );
+  React.useEffect(() => {
+    const onJump = (e: Event) => land(Number((e as CustomEvent<number>).detail));
+    window.addEventListener(JUMP_EVENT, onJump);
+    return () => window.removeEventListener(JUMP_EVENT, onJump);
+  }, [land]);
+  React.useEffect(() => {
+    const match = /^#label-(\d+)$/.exec(window.location.hash);
+    if (!match) return;
+    const timer = window.setTimeout(() => land(Number(match[1])), 0);
+    return () => window.clearTimeout(timer);
+  }, [land]);
+
   const groupKeys = page.groups.map((g) => g.key);
   const toggleLabel = foldToggleLabel(folds, groupKeys);
   const showCategory = state.group !== "category";
@@ -163,7 +190,7 @@ export function LabelListTable({ page, state }: { page: LabelListPage; state: La
 
     const incompleteOn = state.incomplete !== null && row.gaps.length > 0;
     body.push(
-      <tr key={row.id} id={`label-${row.id}`} className="border-b border-border transition-colors hover:bg-muted/50">
+      <tr key={row.id} id={`label-${row.id}`} className={cn("border-b border-border transition-colors hover:bg-muted/50", flash === row.id && "label-flash")}>
         <td className="px-3 py-1.5 align-middle">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             {state.group !== "brand" ? <span className="text-muted-foreground">{`${row.brand} ·`}</span> : null}

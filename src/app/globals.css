@@ -642,3 +642,13 @@
   text-transform: uppercase;
   color: var(--muted-foreground);
 }
+
+/* The jump rail lands on a row and highlights it briefly; reduced motion keeps the colour and drops the fade (spec 5.17). */
+@keyframes label-flash {
+  from { background-color: var(--panel-warm); }
+  to { background-color: transparent; }
+}
+.label-flash { animation: label-flash 1.6s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .label-flash { animation: none; background-color: var(--panel-warm); }
+}
