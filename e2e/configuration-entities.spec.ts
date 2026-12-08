@@ -139,11 +139,13 @@ test("a company page lists its brands", async ({ page }) => {
 });
 
 test("a company with no brands shows no Brands label and zero bottles", async ({ page }) => {
-  const name = `Empty Company ${stamp()}`;
+  // Letters only and capitalised: the company popup tidies a new name.
+  const letters = stamp().replace(/[^a-z]/g, "").padEnd(5, "x");
+  const name = `Empty Company ${letters[0]!.toUpperCase()}${letters.slice(1)}`;
   await page.goto("/admin/companies");
   await page.getByRole("button", { name: "Add company" }).first().click();
   await page.getByLabel("Name", { exact: true }).fill(name);
-  await page.getByRole("button", { name: "Add company" }).last().click();
+  await page.getByRole("button", { name: "Save company" }).click();
   const link = page.getByRole("link", { name, exact: true });
   await expect(link).toBeVisible();
   const headers = await page.locator("thead th").allTextContents();
