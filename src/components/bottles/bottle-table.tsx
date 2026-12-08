@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import Image from "next/image";
+import { PhotoPlate } from "./photo-plate";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Route } from "next";
@@ -27,7 +27,6 @@ import type { GridRow } from "@/lib/bottles/grid";
 import { describeMarkup, markup, shortMarkup } from "@/lib/bottles/markup";
 import { DistilleryNames } from "@/components/ui/inferred";
 import { BottleCards } from "./bottle-cards";
-import { categoryColor } from "@/lib/bottles/category-palette";
 import { FillGauge } from "./fill-gauge";
 import { StatusMark } from "./status-mark";
 import { useGridFilters } from "./use-grid-filters";
@@ -104,19 +103,9 @@ export function BottleTable({
         header: "",
         cell: ({ row }) =>
           row.original.thumbPath ? (
-            // A 3:4 slot with the whole photo scaled to fit, on the category's
-            // colour like the gallery card — a cut-out bottle is never cropped.
-            <div
-              className="relative h-14 w-[42px] shrink-0 border border-foreground"
-              style={{ backgroundColor: categoryColor(row.original.category).hex }}
-            >
-              <Image
-                src={`/api/images/${row.original.thumbPath}`}
-                alt=""
-                fill
-                unoptimized
-                className="object-contain p-0.5"
-              />
+            // A 3:4 slot drawn like the gallery card: a cutout stands on the floor.
+            <div className="relative h-14 w-[42px] shrink-0 overflow-hidden border border-foreground">
+              <PhotoPlate category={row.original.category} path={row.original.thumbPath} isCutout={row.original.thumbIsCutout} mat="p-0.5" />
             </div>
           ) : (
             <div className="h-14 w-[42px] shrink-0 border border-dashed border-border" aria-hidden="true" />

@@ -23,6 +23,7 @@ const columns = {
   expressionId: expressionReleases.expressionId,
   photoPath: expressionReleases.photoPath,
   photoThumbPath: expressionReleases.photoThumbPath,
+  photoIsCutout: expressionReleases.photoIsCutout,
   notes: expressionReleases.notes,
 };
 

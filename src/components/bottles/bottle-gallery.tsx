@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { Layers, Star } from "lucide-react";
 import { categoryColor } from "@/lib/bottles/category-palette";
@@ -9,13 +8,12 @@ import { ageLabel } from "@/lib/expressions/display";
 import { cn, formatNumeric } from "@/lib/utils";
 import type { GridRow } from "@/lib/bottles/grid";
 import { FillGauge } from "./fill-gauge";
+import { PhotoPlate } from "./photo-plate";
 import { isSealedBottle } from "@/lib/bottles/terminology";
 
 /** A slight, deterministic stagger per stack position, never more than 2 degrees (DESIGN.md §5). */
 const STACK_TILT = ["-rotate-2", "rotate-1", "-rotate-1"];
 
-/** What the floor is darkened with. Fixed, so the floor is a darker shade of its wall in either theme. */
-const FLOOR_INK = "#14213D";
 /** A flat offset shadow: depth without blur (DESIGN.md §4.2). */
 const FRAME_SHADOW = "shadow-[2px_2px_0_rgb(20_33_61/0.18)]";
 
@@ -38,33 +36,6 @@ function tileFacts(row: GridRow): string[] {
 }
 
 /**
- * A cutout standing on the floor. The server bakes the bottle, its cleaned edge and its floor
- * shadow into one tile the size of the slot, so this is a single plain image. A photo with no
- * tile (one the server never called a cutout) falls back to the thumbnail, bottom-aligned.
- */
-function CutoutPhoto({ thumbPath }: { thumbPath: string }) {
-  const [noTile, setNoTile] = React.useState(false);
-  const tile = thumbPath.includes("/thumbs/") ? thumbPath.replace("/thumbs/", "/tiles/") : null;
-  if (tile && !noTile) {
-    return (
-      <Image
-        src={`/api/images/${tile}`}
-        alt=""
-        fill
-        unoptimized
-        className="object-fill"
-        onError={() => setNoTile(true)}
-      />
-    );
-  }
-  return (
-    <div className="absolute inset-x-1.5 bottom-[7%] top-[9%]">
-      <Image src={`/api/images/${thumbPath}`} alt="" fill unoptimized className="object-contain object-bottom" />
-    </div>
-  );
-}
-
-/**
  * The photo in a category-coloured frame with an ink hairline, in a fixed 3:4
  * slot (DESIGN.md §4.2). A cutout stands on a floor: a wall in the category's
  * colour over a darker floor, every bottle's base on the same line, so bottles
@@ -75,29 +46,13 @@ function CutoutPhoto({ thumbPath }: { thumbPath: string }) {
  */
 function Frame({ row, children }: { row: GridRow; children?: React.ReactNode }) {
   const color = categoryColor(row.category);
-  const standing = Boolean(row.thumbPath) && (row.thumbIsCutout ?? true);
   return (
     <div
-      className={cn(
-        "relative aspect-[3/4] overflow-hidden border border-foreground",
-        FRAME_SHADOW,
-        !standing && "p-1.5",
-      )}
+      className={cn("relative aspect-[3/4] overflow-hidden border border-foreground", FRAME_SHADOW)}
       style={{ backgroundColor: color.hex }}
     >
-      {standing ? (
-        <>
-          <span
-            aria-hidden
-            className="absolute inset-x-0 bottom-0 h-[24%] border-t border-foreground"
-            style={{ backgroundColor: `color-mix(in srgb, ${color.hex} 78%, ${FLOOR_INK})` }}
-          />
-          <CutoutPhoto thumbPath={row.thumbPath!} />
-        </>
-      ) : row.thumbPath ? (
-        <div className="relative size-full overflow-hidden">
-          <Image src={`/api/images/${row.thumbPath}`} alt="" fill unoptimized className="object-cover" />
-        </div>
+      {row.thumbPath ? (
+        <PhotoPlate category={row.category} path={row.thumbPath} isCutout={row.thumbIsCutout} />
       ) : (
         <div className="flex size-full items-center justify-center">
           <FillGauge
