@@ -81,7 +81,12 @@ The approved destructive button uses white text on light and ivory `#FFF8E7` on 
 
 ## 9. Typography
 
-Web uses `--font-sans` for Inter and `--font-display` for Source Serif 4 SemiBold. iOS uses Inter with Dynamic Type and Source Serif 4 Display SemiBold for headlines. Use tabular numerals for columns of figures. The web **RICKHOUSE** wordmark uses the bundled outlines, with Source Serif 4 SemiBold at optical size 36, weight 600 and tracking +0.038 em. [Brand files](brand/README.md)
+Web uses `--font-sans` for Inter and `--font-display` for Source Serif 4 SemiBold.
+Inter ships as two variable fonts for Latin and Latin Extended. The browser
+loads the Latin Extended file when it needs those glyphs. The web serif ships
+as one Latin-subset file at weight 600 and optical size 36.
+
+iOS uses Inter with Dynamic Type and Source Serif 4 Display SemiBold for headlines. Use tabular numerals for columns of figures. The web **RICKHOUSE** wordmark uses the bundled outlines, with Source Serif 4 SemiBold at optical size 36, weight 600 and tracking +0.038 em. [Brand files](brand/README.md)
 
 ### 10. Type scale
 
@@ -100,7 +105,7 @@ Web uses `--font-sans` for Inter and `--font-display` for Source Serif 4 SemiBol
 
 ### 13. Letter spacing
 
-Web `--tracking-tight` is `-0.025em`, `--tracking-wide` is `0.04em`, and `--tracking-wider` is `0.08em`. Static page headings use `page-title` (uppercase Inter, 12 px at a 16 px root, weight 600, tracking `0.09em`, muted foreground). Names of specific records keep their larger headings. The active desktop nav link has a 2 px ink underline.
+Web `--tracking-tight` is `-0.025em`, `--tracking-wide` is `0.04em`, and `--tracking-wider` is `0.08em`. Static page headings use `page-title` (uppercase Inter, 12 px at a 16 px root, weight 600, tracking `0.09em`, muted foreground). Named records use a larger Source Serif 4 SemiBold headline and use `page-title` for context above the name where applicable. The active desktop nav link has a 2 px ink underline.
 
 ### 14. Line height
 

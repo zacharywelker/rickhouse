@@ -44,7 +44,7 @@ Curiosity, then why, then the bottles: "huh, that's interesting" â†’ a pattern â
 
 ## Direction contract
 THESIS: Numbers is a chapter of the collector's own field guide: findings written as sentences, proven by one chart each, and ending at the bottles. It refuses the dashboard of equal KPI tiles.
-OWN-WORLD: DESIGN.md's lived-in Swiss world. Paper ground, ink type in Aileron, hairline ruled sections, category colours as the only chart colour, tabular numerals, chapter numerals as structure. No cards, shadows or rounded tiles.
+OWN-WORLD: DESIGN.md's lived-in Swiss world. Paper ground, ink type in Inter, hairline ruled sections, category colours as the only chart colour, tabular numerals, chapter numerals as structure. No cards, shadows or rounded tiles.
 STORY: The reader meets one surprising fact about their shelf, learns which chapter explains it, reads the pattern in one chart, and taps through to the exact bottles.
 FIRST VIEWPORT: The page title is small. The lead number runs across most of the content width at display scale, with its sentence directly below and a "see these bottles" link. The chapter index is a ruled row beneath it, and the top of chapter 01 is visible below the fold line on desktop.
 FORM: Field-Guide Chapters, position 1 of 7 on the ordered list; seed key f5ae31e3.

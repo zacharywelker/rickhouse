@@ -75,16 +75,16 @@ export default async function ReleasePage({ params }: { params: Promise<{ id: st
     <div className="flex flex-col gap-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-sm text-muted-foreground">
+          <p className="page-title">
             <Link href="/expressions" className="hover:text-accent">
               Labels
             </Link>
             {" · "}
-            <Link href={`/expressions/${e.id}`} className={cn("font-medium hover:underline", categoryTextClass(group))}>
+            <Link href={`/expressions/${e.id}`} className={cn("hover:underline", categoryTextClass(group))}>
               {row.brand.name} {e.name}
             </Link>
           </p>
-          <h1 className="text-3xl">
+          <h1 className="mt-1 font-display text-3xl font-semibold">
             <span className="text-accent">{releaseLabel(release)}</span>
           </h1>
         </div>

@@ -88,9 +88,10 @@ and popovers.
 | Hairlines and control edges | `#7E848E` | `#7A7C7E` |
 
 For the approved palette, control edges reach 3:1 in the default themes.
-Structural hairlines can stay quieter. In dark mode, photos on white or paper
-mats are dimmed 4%, with cutouts and category-framed photos left at their
-original brightness. [Token values](docs/DESIGN-TOKENS.md#43-dark-mode-and-increase-contrast) ·
+Structural hairlines can stay quieter. Data-sheet cells use the card fill,
+including editable cells. The column header uses the darker header token.
+The approved dark treatment dims photos on white or paper mats by 4%.
+Cutouts and category-framed photos keep their original brightness. [Token values](docs/DESIGN-TOKENS.md#43-dark-mode-and-increase-contrast) ·
 [Dark-mode design](docs/superpowers/specs/2026-12-07-dark-mode-design.md)
 
 ## 3.2 Category palette
@@ -401,9 +402,11 @@ One bar at the foot of the screen, one component, three kinds:
 - The serif is for a page's headline and short editorial lines (section 9),
   never for labels like "Fill level" or "About this label".
 - Web: static page headings use the `page-title` utility, an uppercase 12 px
-  Inter label with weight 600, 0.09 em tracking and muted ink. Named records
-  keep their larger titles. Ordinary section headings use the shared
-  `SectionTitle` where applicable.
+  Inter label with weight 600, 0.09 em tracking and muted ink. Collection,
+  Journal, Flights, Numbers and Bulk editor use this style.
+- Web: named records use a Source Serif 4 SemiBold headline. Where applicable,
+  the collection or catalog label, category and brand sit above the name in the
+  `page-title` style. Ordinary section headings use the shared `SectionTitle`.
 
 ## 12.7 Shape, chips and touch
 

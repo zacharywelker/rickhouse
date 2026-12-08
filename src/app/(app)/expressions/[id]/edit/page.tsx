@@ -39,7 +39,7 @@ export default async function EditExpressionPage({ params }: { params: Promise<{
   return (
     <div className="flex flex-col gap-6">
       <div className="max-w-2xl">
-        <h1 className="text-3xl text-accent">
+        <h1 className="font-display text-3xl font-semibold text-accent">
           {row.brand.name} {row.expression.name}
         </h1>
       </div>

@@ -36,7 +36,7 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
               Groups
             </Link>
           </p>
-          <h1 className="text-3xl text-accent">{group.name}</h1>
+          <h1 className="font-display text-3xl font-semibold text-accent">{group.name}</h1>
           {group.description ? <p className="mt-2 max-w-2xl whitespace-pre-wrap text-sm">{group.description}</p> : null}
         </div>
         <div className="flex items-center gap-2">
