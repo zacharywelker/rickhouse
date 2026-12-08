@@ -11,6 +11,7 @@ import {
 } from "@/app/(app)/admin/actions";
 import { DETAILED_RESOURCES, type AdminRow, type Option, type ResourceFormSpec } from "@/lib/admin/types";
 import type { CategoryKind } from "@/lib/expressions/rules";
+import { BrandDialog } from "./popups/brand-dialog";
 import { CompanyDialog } from "./popups/company-dialog";
 import { CooperageDialog } from "./popups/cooperage-dialog";
 import { DistilleryDialog } from "./popups/distillery-dialog";
@@ -20,7 +21,7 @@ import type { PopupEdit } from "./popups/popup-shell";
 import { ResourceForm } from "./resource-form";
 
 /** Resources with a data-sheet popup. Everything else (categories, tags) keeps the generic form. */
-const POPUP_RESOURCES: ReadonlySet<string> = new Set(["distilleries", "mashbills", "finishes", "cooperages", "companies"]);
+const POPUP_RESOURCES: ReadonlySet<string> = new Set(["distilleries", "mashbills", "finishes", "cooperages", "companies", "brands"]);
 
 export function hasPopup(resource: string): boolean {
   return POPUP_RESOURCES.has(resource);
@@ -176,6 +177,8 @@ function Popup(props: EntityDialogProps & { edit: PopupEdit | undefined }) {
       );
     case "mashbills":
       return <MashbillDialog {...common} category={props.category ?? null} />;
+    case "brands":
+      return <BrandDialog {...common} initialName={name} />;
     case "companies":
       return <CompanyDialog {...common} initialName={name} />;
     case "cooperages":

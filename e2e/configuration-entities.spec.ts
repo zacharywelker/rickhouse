@@ -89,8 +89,12 @@ test("search narrows the list and treats special characters as text", async ({ p
 test("Edit on an entity page saves in place", async ({ page }) => {
   await page.goto("/brands/pursuit-spirits-brand");
   await page.getByRole("button", { name: "Edit", exact: true }).click();
-  await page.getByLabel("Notes").fill("edited from the entity page");
-  await page.getByRole("button", { name: "Save brand" }).click();
+  const dialog = page.getByRole("dialog");
+  // Notes sits under More until the brand has some.
+  const notes = dialog.getByLabel("Notes", { exact: true });
+  if (!(await notes.isVisible())) await dialog.getByRole("button", { name: "Notes", exact: true }).click();
+  await notes.fill("edited from the entity page");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("edited from the entity page").first()).toBeVisible({ timeout: 20000 });
   await expect(page).toHaveURL("/brands/pursuit-spirits-brand");
 });

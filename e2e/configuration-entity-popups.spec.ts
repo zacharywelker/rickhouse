@@ -245,3 +245,72 @@ test("the parent picker's Add details opens the company popup and returns the ne
   await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue(outer);
   await expect(dialog.getByRole("combobox", { name: /Parent company/ })).toContainText(inner);
 });
+
+test("a brand is added with a company and the producer chip, edited in its popup, and keeps its notes", async ({ page }) => {
+  const suffix = stamp();
+  const company = `Brand Parent ${suffix}`;
+  const otherCompany = `Brand Other ${suffix}`;
+  const name = `Brand Alpha ${suffix}`;
+  const slug = `brand-alpha-${suffix.toLowerCase()}`;
+  const dialog = page.getByRole("dialog");
+  await addCompany(page, company);
+  await addCompany(page, otherCompany);
+
+  await page.goto("/admin/brands");
+  await page.getByRole("button", { name: "Add brand" }).first().click();
+  await expect(dialog.getByRole("heading", { name: "Add brand" })).toBeVisible();
+  await expect(dialog.getByLabel("URL Slug")).toHaveCount(0);
+  await dialog.getByLabel("Name", { exact: true }).fill(name);
+  await pickOption(page, dialog.getByRole("combobox", { name: /Company/ }), company);
+  await dialog.getByRole("button", { name: "Non-distiller producer" }).click();
+  await dialog.getByRole("button", { name: "Notes", exact: true }).click();
+  await dialog.getByLabel("Notes", { exact: true }).fill("sourced");
+  await dialog.getByRole("button", { name: "Save brand" }).click();
+  await expect(dialog).toBeHidden({ timeout: 20000 });
+
+  await page.goto(`/brands/${slug}`);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(dialog.getByRole("heading", { name: "Edit brand" })).toBeVisible();
+  await expect(dialog.getByRole("combobox", { name: /Company/ })).toContainText(company);
+  await expect(dialog.getByRole("button", { name: "Non-distiller producer" })).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.getByLabel("Notes", { exact: true })).toHaveValue("sourced");
+
+  // Changing the company and turning the chip off both save, and the notes stay; read back through the full form.
+  await pickOption(page, dialog.getByRole("combobox", { name: /Company/ }), otherCompany);
+  await dialog.getByRole("button", { name: "Non-distiller producer" }).click();
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(dialog).toBeHidden({ timeout: 20000 });
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await dialog.getByRole("button", { name: "All fields" }).click();
+  await expect(dialog.getByLabel("URL Slug")).toHaveValue(slug);
+  await expect(dialog.getByLabel("Non-Distiller Producer")).not.toBeChecked();
+  await expect(dialog.getByLabel("Notes")).toHaveValue("sourced");
+  await expect(dialog.getByRole("combobox", { name: /Company/ })).toContainText(otherCompany);
+});
+
+test("a brand's Add details opens the company popup, returns the company, and Cancel leaves the brand intact", async ({ page }) => {
+  const suffix = stamp();
+  const typed = `Fresh Company ${suffix}`;
+  const dialog = page.getByRole("dialog").first();
+  await page.goto("/admin/brands");
+  await page.getByRole("button", { name: "Add brand" }).first().click();
+  await dialog.getByLabel("Name", { exact: true }).fill(`Brand Beta ${suffix}`);
+
+  // Cancel the nested popup: the brand popup and what was typed in it are untouched.
+  await dialog.getByRole("combobox", { name: /Company/ }).click();
+  await page.locator("[cmdk-input]").fill(typed);
+  await page.locator('[cmdk-item][data-value="__details__"]').click();
+  const nested = page.getByRole("dialog").last();
+  await expect(nested.getByRole("heading", { name: "Add company" })).toBeVisible();
+  await nested.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue(`Brand Beta ${suffix}`);
+
+  // Save the nested popup: the new company becomes the brand's company.
+  await dialog.getByRole("combobox", { name: /Company/ }).click();
+  await page.locator("[cmdk-input]").fill(typed);
+  await page.locator('[cmdk-item][data-value="__details__"]').click();
+  await page.getByRole("dialog").last().getByRole("button", { name: "Save company" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(1, { timeout: 20000 });
+  await expect(dialog.getByRole("combobox", { name: /Company/ })).toContainText(typed);
+});
