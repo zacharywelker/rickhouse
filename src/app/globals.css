@@ -219,7 +219,7 @@
   --rating-10: rgb(127, 227, 141);
 
   /*
-   * Primary action color. Deliberately ink, not a spirit-category hue —
+   * Primary ink for text and small indicators. Deliberately neutral —
    * DESIGN.md 4.1 rejects a single "brand" color standing in for one
    * category, and Swiss graphic design's own answer to "what color is the
    * primary button" is usually "black." Category color stays reserved for
@@ -227,6 +227,14 @@
    */
   --primary: light-dark(#14213D, #FFF8E7);
   --primary-foreground: light-dark(#FFF8E7, #0E1629);
+
+  /* Filled actions and selected controls use a quieter surface in dark mode. */
+  --control: light-dark(#14213D, #35425C);
+  --control-foreground: #FFF8E7;
+  --control-edge: light-dark(#14213D, var(--input));
+  --control-marker: light-dark(transparent, var(--muted-foreground));
+  --section-rule: light-dark(#14213D, var(--border));
+
   --destructive: light-dark(#b42318, #F77064);
   --destructive-fill: light-dark(#b42318, #CA3A2F);
   --destructive-fill-foreground: light-dark(#FFFFFF, #FFF8E7);
@@ -332,6 +340,11 @@
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-ring: var(--ring);
+  --color-control: var(--control);
+  --color-control-foreground: var(--control-foreground);
+  --color-control-edge: var(--control-edge);
+  --color-control-marker: var(--control-marker);
+  --color-section-rule: var(--section-rule);
   --color-destructive: var(--destructive);
   --color-destructive-fill: var(--destructive-fill);
   --color-destructive-fill-foreground: var(--destructive-fill-foreground);
@@ -580,10 +593,11 @@
   background-color: var(--card);
   box-shadow: none;
 }
-[data-look="new"] [data-slot="dialog-content"] button[type="submit"][class*="h-10"],
-[data-look="new"] [data-slot="dialog-content"] button[class*="bg-primary"] {
-  background-color: var(--foreground);
-  color: var(--background);
+[data-look="new"] [data-slot="dialog-content"] button[type="submit"][class*="h-10"]:not([class~="bg-destructive-fill"]),
+[data-look="new"] [data-slot="dialog-content"] button[class~="bg-control"] {
+  border-color: var(--control-edge);
+  background-color: var(--control);
+  color: var(--control-foreground);
 }
 [data-look="new"] [data-slot="dialog-content"] button[disabled] {
   border-style: dashed;

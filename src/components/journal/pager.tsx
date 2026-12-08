@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Route } from "next";
 import { journalHref, type JournalUrl } from "@/lib/journal/url";
+import { SELECTED_CONTROL } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 /** Page numbers to show: first, last, and a window around the current page, with null for each gap. */
@@ -31,7 +32,7 @@ export function Pager({ url, page, pageCount, total }: { url: JournalUrl; page: 
             {page > 1 ? <Link href={href(page - 1)} aria-label="Previous page" className={box}>{"‹"}</Link> : <span aria-hidden className={cn(box, "opacity-35")}>{"‹"}</span>}
             {pageItems(page, pageCount).map((p, i) => p === null
               ? <span key={`gap${i}`} aria-hidden className="inline-flex h-8 items-center px-1">{"…"}</span>
-              : <Link key={p} href={href(p)} aria-label={`Page ${p}`} aria-current={p === page ? "page" : undefined} className={cn(box, p === page && "border-foreground bg-foreground text-background")}>{p}</Link>)}
+              : <Link key={p} href={href(p)} aria-label={`Page ${p}`} aria-current={p === page ? "page" : undefined} className={cn(box, p === page && [SELECTED_CONTROL, "border-control-edge"])}>{p}</Link>)}
             {page < pageCount ? <Link href={href(page + 1)} aria-label="Next page" className={box}>{"›"}</Link> : <span aria-hidden className={cn(box, "opacity-35")}>{"›"}</span>}
           </nav>
         ) : null}

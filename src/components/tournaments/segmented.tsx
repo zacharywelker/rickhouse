@@ -1,5 +1,6 @@
 "use client";
 
+import { SELECTED_CONTROL } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 /** A few exclusive choices side by side (a radio group that looks like buttons). Each choice is a 44px target. */
@@ -30,7 +31,7 @@ export function Segmented<T extends string | number>({
             className={cn(
               "min-h-11 min-w-11 px-3 text-sm tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
               i > 0 && "border-l border-border",
-              on ? "bg-primary text-primary-foreground" : "hover:bg-muted",
+              on ? SELECTED_CONTROL : "hover:bg-muted",
             )}
           >
             {option.label}

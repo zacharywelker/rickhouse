@@ -26,8 +26,10 @@ On web, define theme-dependent roles as `light-dark()` pairs in `:root` and map 
 | Sheet column header | `--header` | `#E8E3D6` | `#2B3140` |
 | Structural hairline | `--border` | `#CBC9C2` | `#434853` |
 | Control edge | `--input` | `#8A8E98` | `#6E7075` |
-| Primary action | `--primary` | `#14213D` | `#FFF8E7` |
-| Primary action text | `--primary-foreground` | `#FFF8E7` | `#0E1629` |
+| Primary ink | `--primary` | `#14213D` | `#FFF8E7` |
+| Primary ink foreground | `--primary-foreground` | `#FFF8E7` | `#0E1629` |
+| Filled controls | `--control` | `#14213D` | `#35425C` |
+| Filled control label | `--control-foreground` | `#FFF8E7` | `#FFF8E7` |
 | Journal rating track and input | `--panel-raised` | `#FFF8E7` | `#211F1A` |
 
 The planned Journal treatment uses `#1C2434` for the dark rating track and input.
@@ -44,7 +46,7 @@ Use foreground for content, muted foreground for metadata, and primary foregroun
 
 ### 6. Borders and rules
 
-Use `--border` for row dividers, table structure and card edges. Use `--input` for bordered controls. The control-edge token covers fields, outline buttons, sheet chips and toggles. The Journal's full-strength ink edges are a separate open decision. [Field and control edges](superpowers/specs/2026-12-07-dark-mode-design.md#7-field-and-control-edges)
+Use `--border` for row dividers, table structure and card edges. Use `--input` for bordered controls. The control-edge token covers fields, outline buttons, sheet chips and toggles. Filled controls use `--control-edge`, which follows the input edge in dark mode. Selected segments keep an underline in dark mode. Strong section rules and Journal panel frames use `--section-rule`, which follows the structural hairline in dark mode. [Field and control edges](superpowers/specs/2026-12-07-dark-mode-design.md#7-field-and-control-edges)
 
 ## 7. Category colors
 

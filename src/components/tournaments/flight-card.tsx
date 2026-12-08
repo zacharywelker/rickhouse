@@ -85,7 +85,7 @@ export function FlightCard({
       aria-label={flight.title.text}
       {...(flight.hidden ? {} : dnd.dropProps(flightTarget))}
       className={cn(
-        "relative mb-5 border-t-2 border-foreground",
+        "relative mb-5 border-t-2 border-section-rule",
         holdingThis && "opacity-50",
         flightCue?.ok && "outline outline-1 outline-offset-4 outline-dashed outline-foreground/40",
         flightCue?.ok && flightCue.hovered && "bg-muted/40 outline-2 !outline-solid outline-foreground",

@@ -17,7 +17,7 @@ The dark ground is a deeper navy than the logo's `#14213D`. Surfaces step up fro
 | Field and control edges (`--input`) | `#CBC9C2` today, `#8A8E98` new | `#434853` today, `#6E7075` new | section 7 |
 | Text (`--foreground`) | `#14213D` | `#FFF8E7` | full ivory, the app's white. A dimmed ivory (88%) was tried and dropped on 2026-12-07 so every text and fill is one color. |
 | Muted text (`--muted-foreground`) | `#4C5566` | `#C5C2B9` | ivory 76% |
-| Primary fill | ink | full ivory `#FFF8E7` | text on it is the ground |
+| Filled controls | ink `#14213D` | navy `#35425C` | ivory labels in both modes, with the control edge in dark mode |
 | Focus ring | `#005fcc` | `#4d9fff` (kept) | 6.6, 5.7, 4.8 on ground, card, header |
 | Danger / info / success / warning (as text) | see globals | `#F77064` / `#47A1E1` / `#2FB15D` / `#DC8809` | saturation kept, lightness raised only as far as 4.5:1 needs |
 | Destructive fill (the confirm button) | `#b42318`, white label | `#CA3A2F`, ivory label | label 4.8:1; the fill is 3.1:1 against the card and 3.6:1 against the ground |
@@ -131,7 +131,7 @@ Implementation: the stops are a table in `src/lib/journal/rating.ts` (its test p
 
 ## 9. Open items
 
-- **The Journal's controls draw their edges with `border-foreground`** at full strength, not `--input`. They are already well over 3:1, so section 7 does not change them, but they will look heavier than the rest of the app's fields once those move to a 3:1 edge. Not decided.
+- **Journal controls and rules.** Dark mode uses quieter fills for primary actions, a visible underline on selected segments, and the structural hairline color for panel frames and section rules. Several Journal chip borders still use full-strength ink.
 - **Hairlines** (row lines, dividers, card edges) stay at about 1.6:1 (light) and 1.7:1 (dark) by design, since they identify no control. Bordered controls are covered in section 7.
 - **Muted text on the header row** is 7.3:1 at the 76% mix, so it clears 7:1; no action, noted so it is not lowered later.
 - **Status colors in light mode** were not revisited here.

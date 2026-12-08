@@ -10,10 +10,11 @@ const schemes = ["light", "dark"] as const;
 type Scheme = (typeof schemes)[number];
 
 function color(token: string, scheme: Scheme, overrides = "") {
-  const pair = /^\s*--TOKEN:\s*light-dark\(\s*(#[\da-f]{6})\s*,\s*(#[\da-f]{6})\s*\)\s*;/im;
-  const declaration = new RegExp(pair.source.replace("TOKEN", token), pair.flags);
-  const hex = (overrides || css).match(declaration)?.[scheme === "light" ? 1 : 2];
-  if (!hex) throw new Error(`Missing --${token} color pair`);
+  const value = /^\s*--TOKEN:\s*(?:light-dark\(\s*(#[\da-f]{6})\s*,\s*(#[\da-f]{6})\s*\)|(#[\da-f]{6}))\s*;/im;
+  const declaration = new RegExp(value.source.replace("TOKEN", token), value.flags);
+  const match = (overrides || css).match(declaration);
+  const hex = match?.[3] ?? match?.[scheme === "light" ? 1 : 2];
+  if (!hex) throw new Error(`Missing --${token} color`);
   return hex;
 }
 
@@ -51,8 +52,9 @@ describe.each(schemes)("%s web palette", (scheme) => {
     expectContrast("card-foreground", "card", scheme, 4.5);
   });
 
-  it("keeps the field edge and destructive button distinct on a card", () => {
+  it("keeps field edges and filled buttons readable on cards", () => {
     expectContrast("input", "card", scheme, 3);
+    expectContrast("control-foreground", "control", scheme, 4.5);
     expectContrast("destructive-fill", "card", scheme, 3);
     expectContrast("destructive-fill-foreground", "destructive-fill", scheme, 4.5);
   });
