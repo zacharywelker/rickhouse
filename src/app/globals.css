@@ -302,6 +302,8 @@
   --palette-amaro: #ef426f;
   --palette-liqueur: #e93cac;
   --palette-other: #f7ea48;
+  /* The labels list's vintage panel (spec 5.14): ink on it clears 7:1, secondary text 4.5:1. */
+  --panel-warm: #F5EBD2;
 }
 
 @media (prefers-contrast: more) {
