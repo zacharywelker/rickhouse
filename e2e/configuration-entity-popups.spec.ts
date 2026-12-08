@@ -1,6 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import postgres from "postgres";
 import { signIn } from "./support/auth";
 import { resetDatabase } from "./support/db";
+import { assertThrowawayDatabase } from "./support/tournament-field";
 
 /** Unique per run, so repeated runs against the same database do not collide. Letters only and capitalised, so the popup's name tidying leaves it as typed. */
 const stamp = () => {
@@ -10,7 +12,11 @@ const stamp = () => {
 
 test.describe.configure({ mode: "serial" });
 
-test.beforeAll(resetDatabase);
+test.beforeAll(async () => {
+  // Before resetDatabase(), which wipes whatever DATABASE_URL names.
+  assertThrowawayDatabase();
+  await resetDatabase();
+});
 
 test.beforeEach(async ({ page }) => {
   await signIn(page);
@@ -391,4 +397,88 @@ test("a store's rename from the list stays on the list; from its page it follows
   await dialog.getByLabel("Name", { exact: true }).fill(`Store Epsilon ${suffix}`);
   await dialog.getByRole("button", { name: "Save changes" }).click();
   await page.waitForURL(`**/stores/store-epsilon-${suffix.toLowerCase()}`, { timeout: 20000 });
+});
+
+const sql = () => postgres(process.env.DATABASE_URL ?? "", { max: 1, onnotice: () => {} });
+
+async function addIngredient(page: Page, name: string, kind: string, family?: string) {
+  const dialog = page.getByRole("dialog");
+  await page.goto("/admin/ingredients");
+  await page.getByRole("button", { name: "Add ingredient" }).first().click();
+  await expect(dialog.getByRole("heading", { name: "Add ingredient" })).toBeVisible();
+  await dialog.getByLabel("Name", { exact: true }).fill(name);
+  await dialog.getByRole("group", { name: "Kind" }).getByRole("button", { name: kind, exact: true }).click();
+  if (family) await dialog.getByRole("group", { name: "Family" }).getByRole("button", { name: family, exact: true }).click();
+  await dialog.getByRole("button", { name: "Save ingredient" }).click();
+  await expect(dialog).toBeHidden({ timeout: 20000 });
+  await expect(page.getByRole("row").filter({ hasText: name })).toBeVisible();
+}
+
+test("an ingredient is added with kind chips, and only a distillate asks for a family", async ({ page }) => {
+  const suffix = stamp();
+  const dialog = page.getByRole("dialog");
+  await addIngredient(page, `Palm Sugar ${suffix}`, "Rum base");
+  await expect(page.getByRole("row").filter({ hasText: `Palm Sugar ${suffix}` })).toContainText("Rum base");
+
+  await page.getByRole("button", { name: "Add ingredient" }).first().click();
+  await dialog.getByLabel("Name", { exact: true }).fill(`Pear Spirit ${suffix}`);
+  await expect(dialog.getByRole("group", { name: "Family" })).toHaveCount(0);
+  await dialog.getByRole("group", { name: "Kind" }).getByRole("button", { name: "Distillate", exact: true }).click();
+  // A distillate needs a family before it can be saved.
+  await expect(dialog.getByText("Choose a family.")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Save ingredient" })).toBeDisabled();
+  await dialog.getByRole("group", { name: "Family" }).getByRole("button", { name: "Pear", exact: true }).click();
+  await dialog.getByRole("button", { name: "Save ingredient" }).click();
+  await expect(dialog).toBeHidden({ timeout: 20000 });
+  await expect(page.getByRole("row").filter({ hasText: `Pear Spirit ${suffix}` })).toContainText(/pear/i);
+});
+
+test("an ingredient is renamed from its page, and its kind cannot be changed there", async ({ page }) => {
+  const suffix = stamp();
+  const dialog = page.getByRole("dialog");
+  await addIngredient(page, `Rename Me ${suffix}`, "Botanical");
+  await page.getByRole("link", { name: `Rename Me ${suffix}` }).click();
+  await expect(page).toHaveURL(/\/ingredients\/\d+$/);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(dialog.getByRole("heading", { name: "Edit ingredient" })).toBeVisible();
+  await expect(dialog.getByRole("group", { name: "Kind" })).toHaveCount(0);
+  await expect(dialog.getByText("Botanical", { exact: true })).toBeVisible();
+  await dialog.getByLabel("Name", { exact: true }).fill(`Renamed ${suffix}`);
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(dialog).toBeHidden({ timeout: 20000 });
+  await expect(page.getByRole("heading", { name: `Renamed ${suffix}` })).toBeVisible();
+});
+
+test("a built-in ingredient shows why it cannot be edited, and a used distillate's family is read-only", async ({ page }) => {
+  const suffix = stamp();
+  const dialog = page.getByRole("dialog");
+  const db = sql();
+  try {
+    await addIngredient(page, `Preset Stand-in ${suffix}`, "Rum base");
+    // A name that is one of the app's presets makes the row built-in; the popup itself refuses to add such a name.
+    await db`UPDATE ingredients SET name = 'Molasses' WHERE name = ${`Preset Stand-in ${suffix}`}`;
+    // The list marks a locked row with a lock instead of a pencil, so the reason is reached from its page.
+    await page.goto("/admin/ingredients");
+    await expect(page.getByRole("button", { name: "Edit Molasses" })).toHaveCount(0);
+    await page.getByRole("link", { name: "Molasses", exact: true }).click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(dialog.getByText("This comes with the app, so it can't be renamed.")).toBeVisible();
+    await expect(dialog.getByLabel("Name", { exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    // Used by a label, a distillate's family cannot change, but its name can.
+    await addIngredient(page, `Used Spirit ${suffix}`, "Distillate", "Grape");
+    await db`INSERT INTO expression_ingredients (expression_id, ingredient_id)
+             SELECT 1, id FROM ingredients WHERE name = ${`Used Spirit ${suffix}`}`;
+    await page.goto("/admin/ingredients");
+    await page.getByRole("button", { name: `Edit Used Spirit ${suffix}` }).click();
+    await expect(dialog.getByRole("group", { name: "Family" }).getByRole("button", { name: "Pear", exact: true })).toBeDisabled();
+    await expect(dialog.getByText(/1 label uses this ingredient/)).toBeVisible();
+    await dialog.getByLabel("Name", { exact: true }).fill(`Used Spirit Two ${suffix}`);
+    await dialog.getByRole("button", { name: "Save changes" }).click();
+    await expect(dialog).toBeHidden({ timeout: 20000 });
+    await expect(page.getByRole("row").filter({ hasText: `Used Spirit Two ${suffix}` })).toBeVisible();
+  } finally {
+    await db.end();
+  }
 });

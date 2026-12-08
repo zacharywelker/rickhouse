@@ -125,15 +125,17 @@ export function PopupRow({ label, htmlFor, children }: { label: string; htmlFor?
 }
 
 /** A pill that is on or off, like the mashbill popup's Secret: the popup's way to show a yes/no field. */
-export function PopupChip({ label, on, onToggle }: { label: string; on: boolean; onToggle: () => void }) {
+export function PopupChip({ label, on, onToggle, disabled = false }: { label: string; on: boolean; onToggle: () => void; disabled?: boolean }) {
   return (
     <button
       type="button"
       aria-pressed={on}
+      disabled={disabled}
       onClick={onToggle}
       className={cn(
         "inline-flex h-7 items-center gap-1.5 rounded-full border border-foreground px-3 text-xs",
         on ? "bg-foreground text-background" : "bg-card hover:bg-muted",
+        disabled && "cursor-not-allowed opacity-50 hover:bg-card",
       )}
     >
       {on ? <span aria-hidden="true">✓</span> : null}
