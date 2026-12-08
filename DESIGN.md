@@ -74,12 +74,15 @@ Hierarchy comes from size, weight, spacing and alignment, not from more fonts.
 ## 3.1 Surfaces
 
 Light uses ivory `#FFF8E7` for the page, navy ink `#14213D` for text and
-`#FFFCF2` for cards. The approved dark palette uses a deeper navy ground
-`#0E1629`, full ivory text `#FFF8E7`, and elevated cards `#1C2434`. The web
-currently ships the earlier charcoal palette and a System / Light / Dark
-control. iOS currently ships light mode. The approved native implementation
-follows the system, using adaptive colors and elevated surfaces for sheets
-and popovers.
+`#FFFCF2` for cards. The web dark palette uses a deeper navy ground
+`#0E1629`, full ivory text `#FFF8E7`, elevated cards `#1C2434`, a muted
+surface `#242A3A`, and data-sheet headers `#2B3140`.
+
+The web account menu offers System, Light and Dark, with System as the
+default. iOS currently ships in light mode. The planned iOS palette follows
+system appearance and uses elevated surfaces for sheets and popovers.
+
+On the web, Increase Contrast follows the system's contrast preference.
 
 | Role | Light, Increase Contrast | Dark, Increase Contrast |
 | --- | --- | --- |
@@ -87,10 +90,10 @@ and popovers.
 | Muted text | `#222E47` | `#ECE6D8` |
 | Hairlines and control edges | `#7E848E` | `#7A7C7E` |
 
-For the approved palette, control edges reach 3:1 in the default themes.
+Web control edges reach 3:1 against the card in both default themes.
 Structural hairlines can stay quieter. Data-sheet cells use the card fill,
-including editable cells. The column header uses the darker header token.
-The approved dark treatment dims photos on white or paper mats by 4%.
+including editable cells. The column header uses its own surface token.
+The planned dark photo treatment dims photos on white or paper mats by 4%.
 Cutouts and category-framed photos keep their original brightness. [Token values](docs/DESIGN-TOKENS.md#43-dark-mode-and-increase-contrast) ·
 [Dark-mode design](docs/superpowers/specs/2026-12-07-dark-mode-design.md)
 

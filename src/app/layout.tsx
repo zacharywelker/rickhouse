@@ -56,7 +56,7 @@ export const viewport: Viewport = {
   // Both, so the browser chrome matches whichever theme is actually showing.
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#FFF8E7" },
-    { media: "(prefers-color-scheme: dark)", color: "#181713" },
+    { media: "(prefers-color-scheme: dark)", color: "#0E1629" },
   ],
   width: "device-width",
   initialScale: 1,

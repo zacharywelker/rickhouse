@@ -124,7 +124,7 @@ export function MissingRowView({ tab, field, row, stores = [] }: { tab: MissingT
             defaultValue=""
             aria-describedby={error ? `${key}-error` : undefined}
             onKeyDown={submitOnEnter}
-            className="h-8 border border-border bg-transparent px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-8 border border-input bg-transparent px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <option value="" disabled>
               Choose a type
@@ -177,7 +177,7 @@ export function MissingRowView({ tab, field, row, stores = [] }: { tab: MissingT
             defaultValue=""
             aria-describedby={error ? `${key}-error` : undefined}
             onKeyDown={submitOnEnter}
-            className="h-8 max-w-56 border border-border bg-transparent px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-8 max-w-56 border border-input bg-transparent px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <option value="" disabled>
               Choose a store

@@ -1,6 +1,6 @@
 # Dark mode: design
 
-Status: palette and rules decided with the owner on 2026-12-07. Nothing is built. Contrast figures are calculated from the hex values (WCAG relative luminance), not measured on a screen.
+Status: palette and rules decided with the owner on 2026-12-07. The web palette, field edges and Increase Contrast are implemented. The photo and Journal treatments and iOS work are pending. Contrast figures are calculated from the hex values (WCAG relative luminance), not measured on a screen.
 Fills in `DESIGN.md` section 3.1 (where dark was "undecided") and the "Dark mode is out of scope" line of `2026-10-08-web-redesign-design.md`. Interactive comparison the owner used: the "Dark Palettes" mockup (private artifact, 2026-12-07).
 
 ## 1. The palette ("B", a deeper navy)
