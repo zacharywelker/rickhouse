@@ -269,6 +269,25 @@ test.describe("Journal polish B", () => {
     await expect(cancelPour()).toHaveCount(0);
   });
 
+  test("Cancel pour asks once the Elsewhere source was changed, and not for a fresh Elsewhere pick", async () => {
+    await open();
+    await search().fill("review unowned");
+    await panel().getByRole("option", { name: /Review Unowned/ }).click();
+    await expect(panel().getByTestId("source-chip")).toBeVisible();
+    await cancelPour().click(); // nothing entered: at once
+    await expect(discardBar()).toHaveCount(0);
+    await expect(search()).toBeFocused();
+
+    await search().fill("review unowned");
+    await panel().getByRole("option", { name: /Review Unowned/ }).click();
+    await panel().getByTestId("source-chip").click();
+    await page.getByRole("listbox").getByRole("option", { name: "Sample" }).click();
+    await cancelPour().click();
+    await expect(discardBar()).toBeVisible();
+    await discardBar().getByRole("button", { name: "Discard pour" }).click();
+    await expect(search()).toBeFocused();
+  });
+
   test("a whitespace-only note does not count as entered, and edit mode keeps its own Cancel", async () => {
     await open();
     await chooseBottle();

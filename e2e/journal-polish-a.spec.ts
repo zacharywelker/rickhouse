@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { PASSWORD } from "./support/auth";
 import { resetDatabase } from "./support/db";
-import { composerPanel, assertDisposableDatabase, seedJournal, seedJournalPolish, type PolishSeed } from "./support/journal";
+import { composerPanel, assertDisposableDatabase, journalSql, seedJournal, seedJournalPolish, type PolishSeed } from "./support/journal";
 
 // Journal polish, group A: bottle photos, "Brand Label name" names, flavor chips on two lines at most, and the page width.
 test.describe.configure({ mode: "serial" });
@@ -182,6 +182,26 @@ test.describe("Journal polish A", () => {
       expect(tiles.some((url) => url.includes(cutout)), "a cutout asks for its tile").toBe(true);
     } finally {
       page.off("request", onRequest);
+    }
+  });
+
+  test("a photo whose files are missing settles on the bottle shape after a bounded number of requests", async () => {
+    const family = `missing-${Date.now()}`;
+    await journalSql((sql) => sql`UPDATE expressions SET photo_path = ${`bottles/${family}.png`}, photo_thumb_path = ${`bottles/thumbs/${family}.webp`}, photo_is_cutout = true WHERE id = ${seed.weller.label}`);
+    const requests: string[] = [];
+    const onRequest = (request: { url(): string }) => { if (request.url().includes(family)) requests.push(request.url()); };
+    page.on("request", onRequest);
+    try {
+      await open(seed.weller.pour);
+      await expect(row(seed.weller.pour).getByTestId("row-thumb")).toHaveAttribute("data-photo", "none");
+      await expect(pane().getByTestId("pane-photo")).toHaveAttribute("data-photo", "none");
+      await page.waitForTimeout(1500);
+      // The tile, then the thumbnail, once each per frame (the row and the pane); never a loop.
+      expect(requests.length).toBeLessThanOrEqual(4);
+      await expect(row(seed.weller.pour).getByTestId("row-thumb")).toHaveAttribute("data-photo", "none");
+    } finally {
+      page.off("request", onRequest);
+      await journalSql((sql) => sql`UPDATE expressions SET photo_path = NULL, photo_thumb_path = NULL, photo_is_cutout = NULL WHERE id = ${seed.weller.label}`);
     }
   });
 

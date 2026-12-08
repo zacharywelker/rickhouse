@@ -5,7 +5,7 @@ import { useState } from "react";
 import type { FieldGroup } from "@/db/schema";
 import { categoryColorVar } from "@/lib/bottles/category-color";
 import { cn } from "@/lib/utils";
-import { frameMode } from "./frame-mode";
+import { addFailure, failedOf, frameMode, type Failures } from "./frame-mode";
 
 /** The darker floor a standing bottle's tile sits on (the Collection gallery's plate, bottle-gallery.tsx). */
 const FLOOR = "absolute inset-x-0 bottom-0 h-[24%] border-t border-foreground bg-[color-mix(in_srgb,var(--c)_78%,var(--foreground))]";
@@ -24,8 +24,9 @@ export function BottleFrame({ group, thumbPath, isCutout, className, testId }: {
   className: string;
   testId: string;
 }) {
-  // The path of an image that did not load; keyed by path so a new photo gets its own try.
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failures, setFailures] = useState<Failures>({ photo: null, paths: [] });
+  const fail = (path: string) => setFailures((previous) => addFailure(previous, thumbPath, path));
+  const failed = failedOf(failures, thumbPath);
   const { mode, tile } = frameMode(thumbPath, isCutout, failed);
   return (
     <div
@@ -41,16 +42,16 @@ export function BottleFrame({ group, thumbPath, isCutout, className, testId }: {
           <Image
             src={`/api/images/${tile}`} alt="" fill unoptimized data-testid={`${testId}-img`} className="object-fill"
             // An error that fired before hydration is gone: look at the element once it mounts.
-            ref={(img) => { if (img?.complete && img.naturalWidth === 0) setFailed(tile); }}
-            onError={() => setFailed(tile)}
+            ref={(img) => { if (img?.complete && img.naturalWidth === 0) fail(tile!); }}
+            onError={() => fail(tile!)}
           />
         </>
       ) : mode === "contain" ? (
         <div className="absolute inset-[5%]">
           <Image
             src={`/api/images/${thumbPath}`} alt="" fill unoptimized data-testid={`${testId}-img`} className="object-contain"
-            ref={(img) => { if (img?.complete && img.naturalWidth === 0) setFailed(thumbPath); }}
-            onError={() => setFailed(thumbPath)}
+            ref={(img) => { if (img?.complete && img.naturalWidth === 0) fail(thumbPath!); }}
+            onError={() => fail(thumbPath!)}
           />
         </div>
       ) : (

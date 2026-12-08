@@ -94,6 +94,19 @@ describe("hasEntered", () => {
   });
 });
 
+describe("hasEntered: date and source", () => {
+  const elsewhere = { ...blankComposer("2026-12-06"), labelId: 3, chosen: true, bottleId: null, source: "bar" as const };
+  it("counts an explicitly changed date, not the default", () => {
+    expect(hasEntered(elsewhere, false)).toBe(false);
+    expect(hasEntered(elsewhere, true)).toBe(true);
+  });
+  it("counts an Elsewhere source other than bar, and ignores the source of an owned bottle", () => {
+    expect(hasEntered({ ...elsewhere, source: "sample" })).toBe(true);
+    expect(hasEntered({ ...elsewhere, source: "bar" })).toBe(false);
+    expect(hasEntered({ ...elsewhere, bottleId: 2, source: "owned" })).toBe(false);
+  });
+});
+
 describe("editKey", () => {
   it("changes with anything the person can change in an edit, and not with the label's own fields", () => {
     const loaded = { ...start(open), editId: 7, nose: "a" };

@@ -278,7 +278,7 @@ export function Composer() {
   /** Cancel pour on a new pour: nothing entered beyond the choice resets at once; otherwise it asks first. */
   const cancelPour = (confirmed: boolean) => {
     if (saving || loading) return;
-    if (!confirmed && hasEntered(state)) { setPending(null); setConfirmCancel(true); return; }
+    if (!confirmed && hasEntered(state, dateTouched)) { setPending(null); setConfirmCancel(true); return; }
     request.current += 1; loadToken.current += 1;
     clear(); setReturned(true); setNote("Pour cancelled."); setError("");
   };
