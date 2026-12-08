@@ -1,14 +1,14 @@
 import type { Route } from "next";
-import Image from "next/image";
+import { PhotoPlate } from "@/components/bottles/photo-plate";
 import Link from "next/link";
 
-export type VintagePhotoLink = { id: number; name: string; filePath: string; thumbPath: string | null };
+export type VintagePhotoLink = { id: number; name: string; filePath: string; thumbPath: string | null; isCutout: boolean | null };
 
 /**
  * The photos of a label's vintages, each with the vintage's name, linking to the vintage's page. Read-only: a vintage's photo is set on
  * its own page. It shows nothing when no vintage has a photo.
  */
-export function LabelVintagePhotos({ expressionId, vintages }: { expressionId: number; vintages: VintagePhotoLink[] }) {
+export function LabelVintagePhotos({ expressionId, category, vintages }: { expressionId: number; category: string; vintages: VintagePhotoLink[] }) {
   if (vintages.length === 0) return null;
   return (
     <section aria-label="Vintage photos" className="flex flex-col gap-2">
@@ -20,8 +20,8 @@ export function LabelVintagePhotos({ expressionId, vintages }: { expressionId: n
               href={`/expressions/${expressionId}/vintages/${vintage.id}` as Route}
               className="flex flex-col gap-1 text-xs hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <span className="relative block size-[96px] border border-foreground/20 bg-muted/30">
-                <Image src={`/api/images/${vintage.thumbPath ?? vintage.filePath}`} alt="" fill unoptimized className="object-contain p-1" />
+              <span className="relative block h-32 w-[96px] overflow-hidden border border-foreground">
+                <PhotoPlate category={category} path={vintage.thumbPath ?? vintage.filePath} isCutout={vintage.isCutout} />
               </span>
               <span className="line-clamp-2 break-words leading-tight" title={`Vintage ${vintage.name}`}>
                 Vintage {vintage.name}
