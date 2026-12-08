@@ -183,7 +183,7 @@ export async function queryLabelList(state: LabelListState, ownerId: number): Pr
 
   return {
     rows: slice.map(({ rank: _rank, proofKey: _p, msrpKey: _m, ...row }) => row), groups, total, pageCount, page,
-    rail: { caption: railCaption(state), items: buildRail(state, items) }, gapCounts,
+    rail: { caption: railCaption(state), items: buildRail(state, items) }, gapCounts, gapAny: gaps.size,
   };
 }
 

@@ -76,4 +76,6 @@ export type LabelListGroup = { key: string; name: string; paletteKey: PaletteKey
 export type LabelListPage = {
   rows: LabelListRow[]; groups: LabelListGroup[]; total: number; pageCount: number; page: number;
   rail: { caption: string | null; items: RailItem[] }; gapCounts: Record<GapKind, number>;
+  /** Labels with at least one gap (the "Any Missing Detail" count). */
+  gapAny: number;
 };
