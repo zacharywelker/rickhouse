@@ -95,7 +95,7 @@ export function PhotoCard({ item }: { item: MissingPhoto }) {
         take(event.dataTransfer.files);
       }}
     >
-      <Polaroid seed={item.seed}>
+      <Polaroid seed={item.seed} className={saved?.photoThumb && saved.photoIsCutout === false ? "photo-on-paper" : undefined}>
         {done ? (
           <>
             {saved.photoThumb ? (

@@ -1,26 +1,11 @@
-// Palette D: Ember to leaf. Each stop is [rating, red, green, blue].
-const RATING_STOPS = [
-  [0, 110, 18, 24],
-  [2, 181, 48, 42],
-  [4, 224, 102, 42],
-  [6, 237, 178, 51],
-  [8, 180, 212, 74],
-  [10, 127, 227, 141],
-] as const;
-
-/** Interpolate the rating palette in RGB, clamping to the meter's range. */
+/** Resolve integer stops and fractional sRGB mixes in CSS so the theme can change live. */
 export function ratingColor(value: number): string {
-  const clamped = Math.max(0, Math.min(10, value));
-  for (let i = 1; i < RATING_STOPS.length; i++) {
-    const [end, ...to] = RATING_STOPS[i]!;
-    if (clamped <= end) {
-      const [start, ...from] = RATING_STOPS[i - 1]!;
-      const fraction = (clamped - start) / (end - start);
-      const channels = from.map((channel, index) => Math.round(channel + (to[index]! - channel) * fraction));
-      return `rgb(${channels.join(",")})`;
-    }
-  }
-  return "rgb(127,227,141)";
+  const rating = Number.isNaN(value) ? 10 : Math.max(0, Math.min(10, value));
+  const lower = Math.floor(rating);
+  if (rating === lower) return `var(--rating-${lower})`;
+
+  const upperWeight = (rating - lower) * 100;
+  return `color-mix(in srgb, var(--rating-${lower}), var(--rating-${lower + 1}) ${upperWeight}%)`;
 }
 
 /** Round to the nearest half step; an invalid numeric input clears the rating. */

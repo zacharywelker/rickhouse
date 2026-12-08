@@ -230,7 +230,7 @@ export function BottleImages({
                   />
                 ) : (
                   <div
-                    className="relative size-full"
+                    className={cn("relative size-full", image.isCutout !== true && "photo-on-paper")}
                     style={{
                       backgroundColor: "var(--color-paper)",
                       padding: `${STAMP_MARGIN_TOP}px ${STAMP_MARGIN_X}px ${STAMP_MARGIN_BOTTOM}px`,

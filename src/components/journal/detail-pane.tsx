@@ -21,7 +21,7 @@ import type { TastingRow } from "@/lib/tastings";
 import { FILLED_CONTROL, SELECTED_CONTROL } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-const PANEL = "rounded-[8px] border border-section-rule bg-background shadow-[3px_3px_0_color-mix(in_srgb,var(--foreground)_18%,transparent)]";
+const PANEL = "rounded-[8px] border border-section-rule bg-background shadow-[3px_3px_0_var(--shadow-offset)]";
 const SMALL_CAPS = "text-[11px] font-semibold tracking-[0.09em] text-muted-foreground uppercase";
 const BUTTON = "inline-flex h-[26px] items-center justify-center whitespace-nowrap rounded-[8px] border border-foreground/35 px-2.5 text-xs font-semibold hover:bg-foreground/7";
 /** The buttons sit under the photo once the right column is at least as much taller than the photo as the stack is tall, plus 10px of slack (owner's rule): 26px each, 6px apart, 10px above. */
