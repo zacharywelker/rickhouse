@@ -295,7 +295,7 @@ export function Composer() {
   };
 
   return (
-    <section ref={root} aria-labelledby="composer-heading" className={cn(PANEL, "scroll-mt-4")}>
+    <section ref={root} aria-labelledby="composer-heading" className={cn(PANEL, "scroll-mt-4 [--sheet-control-edge:var(--foreground)]")}>
       <div className="flex flex-wrap items-center gap-y-1 border-b-2 border-foreground pb-1.5">
         <h2 id="composer-heading" className="font-display text-xl font-semibold">{editing ? `Editing ${state.labelName}` : <PourTitle />}</h2>
         {editing ? (

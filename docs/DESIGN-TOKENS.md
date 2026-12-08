@@ -25,7 +25,7 @@ On web, define theme-dependent roles as `light-dark()` pairs in `:root` and map 
 | Secondary text | `--muted-foreground` | `#4C5566` | `#D1CDC2` | Dark `#C5C2B9` |
 | Sheet column header | `--header` | `#E8E3D6` | `#302D26` | Dark `#2B3140` |
 | Structural hairline | `--border` | `#CBC9C2` | `#514D43` | Dark `#434853` |
-| Control edge | `--input` | `#CBC9C2` | `#514D43` | Light `#8A8E98`, dark `#6E7075` |
+| Control edge | `--input` | `#8A8E98` | `#6E7075` | Shipped pair |
 | Primary action | `--primary` | `#14213D` | `#F4F1E8` | Dark `#FFF8E7` |
 | Primary action text | `--primary-foreground` | `#FFF8E7` | `#181713` | Dark `#0E1629` |
 | Journal rating track and input | `--panel-raised` | `#FFF8E7` | `#211F1A` | Dark `#1C2434` |

@@ -29,7 +29,7 @@ export function PerPageSelect({
       <select
         aria-label={label}
         value={per}
-        className="h-8 border border-border bg-transparent px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="h-8 border border-input bg-transparent px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onChange={(event) => {
           const next = new URLSearchParams(params.toString());
           next.set(param, event.target.value);

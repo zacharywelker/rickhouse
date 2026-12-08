@@ -200,7 +200,7 @@
   --muted: light-dark(#F3EDDE, #292720);
   --muted-foreground: light-dark(#4C5566, #d1cdc2);
   --border: light-dark(#CBC9C2, #514d43);
-  --input: light-dark(#CBC9C2, #514d43);
+  --input: light-dark(#8A8E98, #6E7075);
   /* Column-header row of a data sheet (the Bulk editor): a step darker than the cells beneath it. */
   --header: light-dark(#E8E3D6, #302d26);
 
@@ -317,6 +317,7 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
+  --color-sheet-control: var(--sheet-control-edge, var(--input));
   --color-header: var(--header);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
