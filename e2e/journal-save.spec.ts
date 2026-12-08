@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { PASSWORD, signIn } from "./support/auth";
 import { resetDatabase } from "./support/db";
-import { assertDisposableDatabase, journalSql, seedJournal } from "./support/journal";
+import { POUR_TITLE, composerPanel, assertDisposableDatabase, journalSql, seedJournal } from "./support/journal";
 
 // One browser page signed in once for every check: each sign-in and page load is costly on the shared host.
 // The checks build on each other's database changes, so the order matters: the open Standard bottle of "Review Focus 1" is left
@@ -27,7 +27,7 @@ test.describe("Journal save, fill dial and opened tape", () => {
 
   test.afterAll(async () => { await page.context().close(); });
 
-  const panel = () => page.getByRole("region", { name: "Tonight's pour" });
+  const panel = () => composerPanel(page);
   const search = () => panel().getByRole("combobox", { name: "Search labels" });
   const save = () => panel().getByRole("button", { name: /Save pour|Saving/ });
   const dial = () => panel().getByRole("slider", { name: /Fill level/ });
@@ -65,10 +65,10 @@ test.describe("Journal save, fill dial and opened tape", () => {
     await expect(page).toHaveURL(new RegExp(`sel=${newest[0]!.id}`));
     const first = page.getByTestId("tasting-row").first();
     await expect(first).toHaveAttribute("aria-current", "true");
-    await expect(first.getByTestId("row-label")).toHaveText("Review Focus 1");
+    await expect(first.getByTestId("row-label")).toHaveText("Copper Lantern Review Focus 1");
     // The composer is blank again, and a dial nobody touched wrote nothing to the bottle.
     await expect(search()).toBeVisible();
-    await expect(panel().getByRole("heading", { name: "Tonight’s pour" })).toBeVisible();
+    await expect(panel().getByRole("heading", { name: POUR_TITLE })).toBeVisible();
     await expect(save()).toBeDisabled();
     expect(await bottle("Review Focus 1", 0)).toEqual(standard);
   });
@@ -165,6 +165,16 @@ test.describe("Journal save, fill dial and opened tape", () => {
     expect(await tastingCount()).toBe(before + 1);
     expect(await journalSql((sql) => sql<{ overall: string }[]>`SELECT overall FROM tasting_notes WHERE overall LIKE 'Half saved%'`))
       .toEqual([{ overall: "Half saved, edited" }]);
+    // A half-saved pour can still be cancelled, with its own wording: only what is on screen is lost.
+    await panel().getByRole("button", { name: "Cancel pour" }).click();
+    const bar = panel().getByRole("alertdialog", { name: "Discard this pour" });
+    await expect(bar).toContainText("Discard what is still on screen? Your pour was already saved.");
+    await bar.getByRole("button", { name: "Keep writing" }).click();
+    await expect(panel().getByRole("textbox", { name: "Overall" })).toHaveValue("Half saved, edited");
+    await panel().getByRole("button", { name: "Cancel pour" }).click();
+    await bar.getByRole("button", { name: "Discard", exact: true }).click();
+    await expect(search()).toBeVisible();
+    expect(await tastingCount()).toBe(before + 1);
     await journalSql((sql) => sql`UPDATE bottles SET status = 'open' WHERE id = ${standard.id}`);
   });
 

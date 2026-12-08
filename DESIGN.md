@@ -9,14 +9,11 @@ iOS and Android. It replaces the earlier Swiss field-guide direction, kept in
 `archive/DESIGN-2026-09-swiss-field-guide.md`. The decision record and its
 reasoning are in `docs/superpowers/specs/2026-10-05-design-language-design.md`.
 
-**Implementation status (2026-12-07).** The web app now follows this document
-for type (Inter, with Source Serif 4 SemiBold for the wordmark and headlines),
-the ivory ground and ink, the barrel-head logo in the header, page titles, and
-the ink-tinted light neutrals (section 3.1). Parts of the previous direction
-may remain (pastel painter's tape, the Char Level stave drawing, the old
-category colors in places); they were not re-audited. Dark mode is decided but
-not built (`docs/superpowers/specs/2026-12-07-dark-mode-design.md`). Until a
-component is migrated, do not copy its old styling into new work.
+The [design brief](docs/DESIGN-BRIEF.MD) summarizes the experience and links to
+the feature decisions. [Design Tokens](docs/DESIGN-TOKENS.md) records the
+shipped values and the approved changes. Web and iOS share the ivory and ink
+identity and use Inter and Source Serif 4. Web still uses spirit-family
+swatches, while iOS uses the spirit-kind palette below.
 
 Items marked *(proposed)* were introduced to make a decision work and still
 await the owner's confirmation. Items marked *(undecided)* are open; see
@@ -30,17 +27,17 @@ The records, photos and numbers are precise. The personality comes from voice,
 and from a few facts written the way a bartender writes them.
 
 1. **The bottle is the hero.** Photo first, in a frame colored by category.
-2. **Structure is quiet.** Paper and ink, one grid, tabular figures. A serif is
-   used only for headlines.
-3. **Color has one job: category.** It appears on photo frames, one swatch
-   beside the category name, and in charts. Everything else is paper and ink.
-   One narrow exception: the Journal's rating color (section 3.4).
+2. **Structure is quiet.** Paper and ink, one grid, tabular figures. The serif
+   is reserved for headlines, short editorial lines and the wordmark.
+3. **Color carries meaning.** Category color appears on photo frames, beside
+   the category name and in charts. Focus, feedback and Journal ratings use
+   their own semantic colors (section 3.4).
 4. **The voice lives in headlines,** written from the user's own data, in the
    serif. Never in marker.
 5. **Marks are facts.** Tape and marker appear only where a person would really
    write on a bottle (section 5).
 6. **One identity, native chrome.** Tab bars, navigation bars and sheets follow
-   iOS and Android, with the raised + button as one deliberate exception.
+   iOS and Android. The center iOS Add tab opens a sheet and preserves the selected tab.
 7. **Light first, dark as a sibling.** Dark is designed alongside light, not
    derived by inversion.
 
@@ -64,11 +61,9 @@ SaaS styling.
 
 - **Sans: Inter.** All UI, data, tables, labels, controls and numbers. Tabular
   figures wherever numbers are compared.
-- **Serif: Source Serif 4.** Headlines and short editorial lines only. Not for
-  data, controls or body copy. Lining figures, and the display optical size for
-  headlines *(proposed)*.
-- Both are free and open-licensed, bundled with the apps and subset to the
-  languages needed *(proposed)*.
+- **Serif: Source Serif 4 SemiBold.** Headlines, short editorial lines and the
+  wordmark. The iOS headline uses the display cut. The web and iOS bundle
+  their fonts under the SIL Open Font License.
 
 Hierarchy comes from size, weight, spacing and alignment, not from more fonts.
 
@@ -78,29 +73,26 @@ Hierarchy comes from size, weight, spacing and alignment, not from more fonts.
 
 ## 3.1 Surfaces
 
-Light mode is the default: warm ivory paper `#FFF8E7` ground, navy ink `#14213D`.
-Dark mode is a designed sibling, decided on 2026-12-07 and not built yet: a deeper
-navy ground `#0E1629` with full ivory text, surfaces stepped up from the ground by
-mixing in ivory. The values, Increase Contrast, photo softening and the build plan
-are in `docs/superpowers/specs/2026-12-07-dark-mode-design.md`.
+Light uses ivory `#FFF8E7` for the page, navy ink `#14213D` for text and
+`#FFFCF2` for cards. The approved dark palette uses a deeper navy ground
+`#0E1629`, full ivory text `#FFF8E7`, and elevated cards `#1C2434`. The web
+currently ships the earlier charcoal palette and a System / Light / Dark
+control. iOS currently ships light mode. The approved native implementation
+follows the system, using adaptive colors and elevated surfaces for sheets
+and popovers.
 
-On the web, the light neutrals are tinted from the ink, not grey:
+| Role | Light, Increase Contrast | Dark, Increase Contrast |
+| --- | --- | --- |
+| Primary text | `#14213D` | `#FFF8E7` |
+| Muted text | `#222E47` | `#ECE6D8` |
+| Hairlines and control edges | `#7E848E` | `#7A7C7E` |
 
-| Role | Value | Where |
-|---|---|---|
-| Card | `#FFFCF2` | table bodies, inputs, popovers |
-| Header | `#E8E3D6` | a data sheet's column-header row (the Bulk editor) |
-| Muted | `#F3EDDE` | hovered rows, locked cells |
-| Border | `#CBC9C2` | rules and field edges |
-| Muted text | `#4C5566` | secondary text |
-
-Muted text is 7.1:1 on paper, 7.3:1 on the card and 5.9:1 on the header row.
-Hairlines (rules and row lines) are about 1.6:1 against the card and stay that
-way, since they identify no control. The edge of a field or a bordered control is
-being raised to 3:1, which non-text contrast asks for (`--input`, `#8A8E98` in
-light; see section 7 of the dark mode spec). In a data sheet the cells keep the
-card fill and only the header row is darker; showing editable cells in white was
-tried and not chosen.
+For the approved palette, control edges reach 3:1 in the default themes.
+Structural hairlines can stay quieter. Data-sheet cells use the card fill,
+including editable cells. The column header uses the darker header token.
+The approved dark treatment dims photos on white or paper mats by 4%.
+Cutouts and category-framed photos keep their original brightness. [Token values](docs/DESIGN-TOKENS.md#43-dark-mode-and-increase-contrast) ·
+[Dark-mode design](docs/superpowers/specs/2026-12-07-dark-mode-design.md)
 
 ## 3.2 Category palette
 
@@ -140,14 +132,17 @@ are deliberately quieter than the named kinds.
   2:1). Every frame carries a 1px ink hairline *(proposed)*.
 - Do not use category colors as text on light backgrounds.
 
-## 3.4 Rating color (the one exception)
+## 3.4 Journal rating color
 
-The Journal's rating meter, the small rating bar in the history and the trend dots in the detail pane show a rating from 0 to 10 in a second color scale. This is the only use of color besides category.
+The Journal's rating meter, the small rating bar in the history and the trend dots in the detail pane show a rating from 0 to 10 in a second color scale. It is a separate semantic scale.
 
 - **Where:** only on the meter's segments, the rating bar's fill and the trend dots. Never on text; the number is always printed beside it.
 - **Scale ("Ember to leaf"):** stops 0 `#6E1218`, 2 `#B5302A`, 4 `#E0662A`, 6 `#EDB233`, 8 `#B4D44A`, 10 `#7FE38D`, interpolated in RGB.
 - **Why this scale:** its lightness rises steadily from 0 to 10, so 0 and 10 stay clearly different under red-green color blindness (a traffic-light scale scores 7 on that measure; this one scores 47) and every step is distinct to normal vision. The owner chose it on 2026-12-04.
-- **No setting:** one scale serves everyone, so there is no separate color-blind mode.
+- **Approved dark variant:** stops 0, 1 and 2 lighten to `#DA2430`,
+  `#D33B3B` and `#D2453F` so they reach 3:1 on the dark card. The visible
+  numeric rating distinguishes the low values. The web ships the same scale
+  in both themes today.
 
 ---
 
@@ -232,34 +227,36 @@ Design record: `docs/superpowers/specs/2026-11-23-web-navigation-redesign-design
   hideable rail on the Collection page only (never on the bulk editor). The rail
   starts hidden under ~1100px and the choice is remembered. Picking a group stays
   on the Collection, filtered.
-- **Journal** is the web tasting log; until it is designed it is a "Coming soon"
-  page.
+- **Journal** is the web tasting log, with a writing area, searchable history,
+  a detail pane, and comparison. [Journal design](docs/superpowers/specs/2026-12-04-journal-page-design.md)
 - **Search** (`⌘K` anywhere; `/` focuses the Collection's filter box, or opens
   search on pages without one): grouped results, top three each — Your bottles,
   Labels (only labels with no owned bottle), Brands, Distilleries, Groups — and
   "Add … as a new label" when nothing fits. It searches the user's own data.
-  Tastings and "Log tasting" arrive with the Journal.
+  Tasting history search and pour selection are in the Journal.
 - **Account menu:** Library (Labels, Housekeeping, Configuration), You (Account
   settings with the currency preference, Appearance: System / Light / Dark, Sign
   out), and Admin for admins (Users & sign-in, Backups).
 - **Under 720px:** logo, a search button and a Menu button; the menu holds the
   four places and the account sections, and search takes over the bar.
 
-**Mobile tab bar,** five icon-only slots (iOS SF Symbols shown):
+**iOS tab bar.** Five icon-only slots use SF Symbols.
 
 | Slot | Icon | Destination |
 |---|---|---|
 | 1 | `square.grid.2x2` | Collection |
 | 2 | `text.magnifyingglass` | Labels (a searchable history of tastings) |
-| 3, center, raised | `plus.circle.fill` | The + sheet |
-| 4 | `chart.bar.fill` | Numbers |
-| 5 | `person.circle.fill` | Account |
+| 3, center | `plus.app.fill` | The + sheet |
+| 4 | `chart.bar` | Numbers |
+| 5 | `person.circle` | Account |
 
 Every icon has an accessible name; targets are at least 44 pt (iOS) and 48 dp
 (Android). Outline vs filled for the selected state is *(undecided)*. The
 Android and web icon sets are *(undecided)*.
 
-The **+ sheet** offers Add a bottle, Log a tasting, and What to drink tonight.
+The **+ sheet** offers Add a bottle, barcode scanning, Log a tasting, and
+What to drink tonight. Web and iOS navigation naming remains open in
+[issue #477](https://github.com/zacharywelker/rickhouse/issues/477).
 **Account** shows the profile picture (initials until set *(proposed)*), the
 name, then Account, Preferences, Groups and Config (admins only *(proposed)*).
 
@@ -267,10 +264,13 @@ name, then Account, Preferences, Groups and Config (admins only *(proposed)*).
 
 # 8. Core flows
 
-- **Add a bottle** and **Log a tasting** begin with a search box and a barcode
-  scan button. Lookup is local to the user's own data for now. A tasting
-  belongs to a label and optionally to a bottle. Tasting notes are chosen from a
-  fixed vocabulary per category; free text stays with the user.
+- **Add a bottle** on web has a search-first option that puts the label and
+  the bottle on one page. The data-sheet form groups related values into
+  compact rows and gives empty optional fields a dashed add control. iOS
+  supports barcode lookup from the Add sheet. [Add bottle design](docs/superpowers/specs/2026-11-23-add-bottle-redesign-design.md)
+- **Log a tasting.** A tasting belongs to a label and may link to a bottle.
+  The Journal's pour picker and history serve the web. Flavor tags use a
+  fixed vocabulary and free text stays with the user.
 - **What to drink tonight** *(phone only)*: spirit, then proof point, then
   flavors, one step per screen, ending on one bottle. **Roulette** is the fully
   random option at the foot of every step. Flavors appear only once the user has
@@ -373,8 +373,8 @@ the fact is about the future (a mute's end).
   and Cancel last.
 - Deleting from a list is swipe-to-delete, which asks with the same sheet.
 - System alerts are only for a text prompt the system needs (typing a barcode).
-- Web: `window.confirm` today; moves to the dialog component (`ui/dialog.tsx`)
-  in the web redesign.
+- Web: use the shared dialog pattern for destructive confirmation. The
+  Bulk editor and Journal ask before deleting.
 
 ## 12.5 Saying what happened
 
@@ -401,15 +401,12 @@ One bar at the foot of the screen, one component, three kinds:
   a 44 pt target.
 - The serif is for a page's headline and short editorial lines (section 9),
   never for labels like "Fill level" or "About this label".
-- **A page's title** is the same small all-caps label: Inter 12 semibold,
-  +0.09 em tracking, muted ink (web: the `page-title` class). Collection,
-  Journal, Flights, Numbers, Bulk editor and every other page named for what it
-  is use it. Journal follows it when it is built.
-- **A thing's own name** (a bottle, label, brand, group, flight or tournament)
-  is a serif headline, Source Serif 4 SemiBold. The words that place it,
-  "Collection · Bourbon" and the brand, sit above it as the same small
-  all-caps label.
-- Web: `ui/section.tsx` titles follow the old direction until migrated.
+- Web: static page headings use the `page-title` utility, an uppercase 12 px
+  Inter label with weight 600, 0.09 em tracking and muted ink. Collection,
+  Journal, Flights, Numbers and Bulk editor use this style.
+- Web: named records use a Source Serif 4 SemiBold headline. Where applicable,
+  the collection or catalog label, category and brand sit above the name in the
+  `page-title` style. Ordinary section headings use the shared `SectionTitle`.
 
 ## 12.7 Shape, chips and touch
 
@@ -426,19 +423,24 @@ One bar at the foot of the screen, one component, three kinds:
 
 ## 12.8 Still not revisited
 
-These topics exist in `archive/DESIGN-2026-09-swiss-field-guide.md` and have not
-been reviewed against this direction: onboarding, bottle detail and history,
-fill level, locations, search and filtering (beyond 12.3), motion, sound and
-data visualization. Until revisited, use them as background only.
+The older [Swiss field guide](archive/DESIGN-2026-09-swiss-field-guide.md)
+provides background for onboarding, locations, motion, sound and data
+visualization. Use the newer records for the
+[fill dial](docs/superpowers/specs/2026-10-27-fill-dial-design.md),
+[bottle and vintage photography](docs/superpowers/specs/2026-11-23-add-bottle-redesign-design.md#11-photos),
+[web search](docs/superpowers/specs/2026-11-23-web-navigation-redesign-design.md#search),
+and [Journal history](docs/superpowers/specs/2026-12-04-journal-page-design.md).
 
 ---
 
 # 13. Open decisions
 
-Marker typeface and tape look; brandy and Other card facts;
-outline vs filled tab icons; Android and web icon sets; frame thickness;
-voice guide; whether desktop has a gallery view. The owner and trigger for each
-are listed in section 15 of the design-language spec.
+Marker typeface and tape look, brandy and Other card facts, tab icon
+selection style, Android and web icon sets, frame thickness, and the voice
+guide remain open. The desktop gallery is available as an alternate view.
+The [dark-mode spec](docs/superpowers/specs/2026-12-07-dark-mode-design.md#9-open-items)
+tracks its remaining implementation decisions. The [design brief](docs/DESIGN-BRIEF.MD)
+links to open product and surface work.
 
 ---
 
@@ -458,9 +460,9 @@ flat, no gradients, no mascot, no decoration.
 - **Color.** Ink `#14213D` and paper `#FFF8E7`. The same ivory is the app's light
   ground and the "white" of the dark logo, so the logo and the app share one
   white.
-- **Default.** The light logo (ink on ivory) is the default. The dark logo is
-  ivory on ink. Its navy ground belongs to the logo; it is not the dark-mode
-  palette, which uses a deeper navy (section 3.1).
+- **Default.** The light logo is ink on ivory. The dark logo is ivory on the
+  logo's ink `#14213D`. The approved dark interface uses the deeper navy in
+  section 3.1. The web header uses the barrel-head lockup.
 - **Lockup.** Head diameter is 1.96 times the wordmark's cap height, the gap to
   the wordmark is 0.62 times the cap height, and clear space is one head radius
   on every side. Checked at 180 px wide (lockup) and 32 px (head alone); smaller

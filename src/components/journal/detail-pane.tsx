@@ -11,6 +11,7 @@ import { Swatch } from "@/components/journal/label-search";
 import { TickBadge } from "@/components/journal/tick-badge";
 import { RatingBar } from "@/components/journal/rating-bar";
 import { FirstPour, Trend, type TrendPour } from "@/components/journal/trend";
+import { labelFullName } from "@/lib/journal/label-name";
 import { fullDate, shortDate } from "@/lib/journal/dates";
 import { flavorWord } from "@/lib/journal/flavors";
 import { journalHref, type JournalUrl } from "@/lib/journal/url";
@@ -22,24 +23,22 @@ import { cn } from "@/lib/utils";
 const PANEL = "rounded-[8px] border border-foreground bg-background shadow-[3px_3px_0_color-mix(in_srgb,var(--foreground)_18%,transparent)]";
 const SMALL_CAPS = "text-[11px] font-semibold tracking-[0.09em] text-muted-foreground uppercase";
 const BUTTON = "inline-flex h-[26px] items-center justify-center whitespace-nowrap rounded-[8px] border border-foreground/35 px-2.5 text-xs font-semibold hover:bg-foreground/7";
-/** The buttons sit under the photo once the right column is at least this much taller than the photo (owner's rule). */
-const STACK_AT = 110;
+/** The buttons sit under the photo once the right column is at least as much taller than the photo as the stack is tall, plus 10px of slack (owner's rule): 26px each, 6px apart, 10px above. */
+const stackAt = (buttons: number) => 26 * buttons + 6 * (buttons - 1) + 20;
 
 const ratingOf = (row: TastingRow) => (row.rating === null ? null : Number(row.rating));
 const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
 
-/** The three buttons: stacked under the photo or one row below the card (the mock's `.acts` and `.actrow`, lines 327 and 332). */
+/** The buttons (Open bottle page when the pour has a bottle, Open label page, Pour another, Edit tasting): stacked under the photo or one row below the card (the mock's `.acts` and `.actrow`, lines 327 and 332). */
 function Actions({ row, layout, onPourAnother, onEdit }: { row: TastingRow; layout: "stack" | "row"; onPourAnother: () => void; onEdit: () => void }) {
   const owned = row.bottleId !== null;
-  const fit = layout === "stack" ? "w-full" : "flex-1";
+  const fit = layout === "stack" ? "w-full" : "min-w-[118px] flex-1";
   return (
-    <div data-testid="pane-actions" data-layout={layout} className={layout === "stack" ? "mt-2.5 flex w-[140px] flex-col gap-1.5" : "mt-2.5 mb-1 flex gap-2"}>
-      <Link
-        href={(owned ? `/bottles/${row.bottleId}` : `/expressions/${row.labelId}`) as Route}
-        className={cn(BUTTON, fit, "border-foreground bg-foreground text-background hover:bg-foreground/90")}
-      >
-        {owned ? "Open bottle page" : "Open label page"}
-      </Link>
+    <div data-testid="pane-actions" data-layout={layout} className={layout === "stack" ? "mt-2.5 flex w-[140px] flex-col gap-1.5" : "mt-2.5 mb-1 flex flex-wrap gap-2"}>
+      {owned ? (
+        <Link href={`/bottles/${row.bottleId}` as Route} className={cn(BUTTON, fit, "border-foreground bg-foreground text-background hover:bg-foreground/90")}>Open bottle page</Link>
+      ) : null}
+      <Link href={`/expressions/${row.labelId}` as Route} className={cn(BUTTON, fit, owned ? "" : "border-foreground bg-foreground text-background hover:bg-foreground/90")}>Open label page</Link>
       <button type="button" onClick={onPourAnother} title="Open the writing area with this label and bottle chosen" className={cn(BUTTON, fit)}>Pour another</button>
       <button type="button" onClick={onEdit} className={cn(BUTTON, fit)}>Edit tasting</button>
     </div>
@@ -70,13 +69,13 @@ export function DetailPane({ selected, labelRows, url, compareSameCategory }: {
   // (the photo, and the text column on its own) does not depend on where the buttons are, so the flip cannot loop.
   useLayoutEffect(() => {
     const measure = () => {
-      if (photo.current && detail.current) setStacked(detail.current.offsetHeight - photo.current.offsetHeight >= STACK_AT);
+      if (photo.current && detail.current) setStacked(detail.current.offsetHeight - photo.current.offsetHeight >= stackAt(selected.bottleId === null ? 3 : 4));
     };
     measure();
     const observer = new ResizeObserver(measure);
     if (detail.current) observer.observe(detail.current);
     return () => observer.disconnect();
-  }, [selected.id]);
+  }, [selected.id, selected.bottleId]);
 
   const all = [...labelRows].sort((a, b) => a.tastedOn.localeCompare(b.tastedOn) || a.id - b.id);
   const rated: TrendPour[] = all.flatMap((row) => (row.rating === null ? [] : [{ id: row.id, date: row.tastedOn, rating: Number(row.rating), variant: variantLabel(row) }]));
@@ -105,15 +104,14 @@ export function DetailPane({ selected, labelRows, url, compareSameCategory }: {
 
   return (
     <aside data-testid="pane" aria-label="Selected tasting" className={cn(PANEL, "self-start px-[18px] pt-2.5 pb-3.5 lg:sticky lg:top-2.5 lg:max-h-[calc(100vh-24px)] lg:overflow-auto")}>
-      <div className="flex items-center border-b-2 border-foreground pb-1.5">
-        <h3 data-testid="pane-heading" className="font-display text-xl font-semibold">{selected.name}</h3>
-        <span data-testid="pane-meta" className="ml-3 flex-1 text-xs text-muted-foreground"><Swatch group={selected.fieldGroup} />{selected.categoryName} · {all.length} {all.length === 1 ? "pour" : "pours"}</span>
-        <Link href={`/expressions/${selected.labelId}` as Route} className="text-[13px] text-muted-foreground underline">Label page ›</Link>
+      <div className="border-b-2 border-foreground pb-1.5">
+        <h3 data-testid="pane-heading" className="font-display text-xl leading-tight font-semibold break-words">{labelFullName(selected.brand, selected.name)}</h3>
+        <div data-testid="pane-meta" className="mt-0.5 text-xs text-muted-foreground"><Swatch group={selected.fieldGroup} />{selected.categoryName} · {all.length} {all.length === 1 ? "pour" : "pours"}</div>
       </div>
 
       <div className="mt-3 grid grid-cols-[150px_minmax(0,1fr)] items-start gap-4" data-testid="pane-card">
         <div>
-          <div ref={photo} className="w-[140px]"><BottleFrame testId="pane-photo" group={selected.fieldGroup} thumbPath={selected.thumbPath} size={140} className="w-full" /></div>
+          <div ref={photo} className="w-[140px]"><BottleFrame testId="pane-photo" group={selected.fieldGroup} thumbPath={selected.thumbPath} isCutout={selected.thumbIsCutout} className="w-full" /></div>
           {stacked ? actions("stack") : null}
         </div>
         <div ref={detail} data-testid="pane-selected" className="min-w-0">
@@ -150,7 +148,7 @@ export function DetailPane({ selected, labelRows, url, compareSameCategory }: {
 
       {all.length === 1 ? (
         <FirstPour
-          label={selected.name} date={selected.tastedOn} rating={ratingOf(selected)}
+          label={labelFullName(selected.brand, selected.name)} date={selected.tastedOn} rating={ratingOf(selected)}
           compare={compareSameCategory ? { spirit: selected.categoryName, onCompare: () => router.push(journalHref({ ...url, category: selected.categoryName, page: 1, sel: selected.id, cmp: [selected.id], cv: false }) as Route) } : null}
         />
       ) : (

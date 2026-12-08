@@ -1,19 +1,19 @@
 "use client";
 
 import * as React from "react";
-import Image from "next/image";
+import { PhotoPlate } from "@/components/bottles/photo-plate";
 import { useRouter } from "next/navigation";
 import { removeLabelPhotoAction, setLabelHeroAction } from "@/app/(app)/expressions/photo-actions";
 import { galleryAfter, type GalleryAction } from "@/lib/expressions/label-gallery-model";
 
-export type GalleryPhoto = { id: number; filePath: string; thumbPath: string | null; isHero: boolean };
+export type GalleryPhoto = { id: number; filePath: string; thumbPath: string | null; isCutout: boolean | null; isHero: boolean };
 
 /**
  * A label's photos, one of them the hero, as a strip of thumbnails under the large photo. It only shows when the label has more than
  * one: a single photo is the large one, and its Remove button is in the controls below. The page remounts it (by key) when the
  * saved photos change, so it holds only what the person has just done until the server confirms.
  */
-export function LabelGallery({ expressionId, photos }: { expressionId: number; photos: GalleryPhoto[] }) {
+export function LabelGallery({ expressionId, category, photos }: { expressionId: number; category: string; photos: GalleryPhoto[] }) {
   const router = useRouter();
   const [shown, setShown] = React.useState(photos);
   const [message, setMessage] = React.useState<string | null>(null);
@@ -39,8 +39,8 @@ export function LabelGallery({ expressionId, photos }: { expressionId: number; p
       <ul aria-label="Label photos" className="flex flex-wrap gap-3">
         {shown.map((photo, index) => (
           <li key={photo.id} className="flex w-[72px] flex-col gap-1" data-photo-id={photo.id}>
-            <div className="relative size-[72px] border border-foreground/20 bg-muted/30">
-              <Image src={`/api/images/${photo.thumbPath ?? photo.filePath}`} alt={`Photo ${index + 1}`} fill unoptimized className="object-contain p-1" />
+            <div className="relative h-24 w-[72px] overflow-hidden border border-foreground" role="img" aria-label={`Photo ${index + 1}`}>
+              <PhotoPlate category={category} path={photo.thumbPath ?? photo.filePath} isCutout={photo.isCutout} mat="p-1" />
               {photo.isHero ? (
                 <span className="absolute bottom-0 left-0 bg-foreground px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-background">Hero</span>
               ) : null}

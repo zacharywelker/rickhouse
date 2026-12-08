@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { PASSWORD, signIn } from "./support/auth";
 import { resetDatabase } from "./support/db";
-import { assertDisposableDatabase, journalSql, seedJournal } from "./support/journal";
+import { composerPanel, assertDisposableDatabase, journalSql, seedJournal } from "./support/journal";
 
 // One signed-in page for every check (each sign-in and page load is costly on the shared host); the checks are independent
 // because each one reloads /journal, except that the last one reads what the save test wrote.
@@ -31,7 +31,7 @@ test.describe("Journal flavors row and wheel dialog", () => {
 
   test.afterAll(async () => { await page.context().close(); });
 
-  const panel = () => page.getByRole("region", { name: "Tonight's pour" });
+  const panel = () => composerPanel(page);
   const addChip = () => panel().getByRole("button", { name: "+ Flavors" });
   const find = () => panel().getByRole("combobox", { name: "Find a flavor" });
   const wheelButton = () => panel().getByRole("button", { name: "Open the flavor wheel" });

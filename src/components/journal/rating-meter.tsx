@@ -5,6 +5,8 @@ import { meterKey, meterPoint, parseRatingInput, ratingColor, snapRating } from 
 
 // The segment pop lasts .24s after at most 20 x 8ms of delay; after that the class goes, so nothing can replay it.
 const POP_MS = 500;
+// The over-range shake runs .3s and the handle's overshoot .4s; the classes go once both are done.
+const OVER_MS = 500;
 
 function focusEditor(input: HTMLInputElement | null) {
   input?.focus();
@@ -25,6 +27,8 @@ export function RatingMeter({ value, onChange, idPrefix }: {
   const [message, setMessage] = useState("");
   const [dragging, setDragging] = useState(false);
   const [wave, setWave] = useState({ from: filled, revision: 0, active: false });
+  // Typing past either end: the meter shakes, the handle overshoots and settles, the filled segments flash. `n` alternates the animation's name so a second one replays.
+  const [over, setOver] = useState({ n: 0, active: false });
   const announcing = useRef<number | undefined>(undefined);
   const pointer = useRef<number | null>(null);
   const finished = useRef(false);
@@ -36,6 +40,11 @@ export function RatingMeter({ value, onChange, idPrefix }: {
     const timer = window.setTimeout(() => setWave((previous) => ({ ...previous, active: false })), POP_MS);
     return () => window.clearTimeout(timer);
   }, [wave.active, wave.revision]);
+  useEffect(() => {
+    if (!over.active) return;
+    const timer = window.setTimeout(() => setOver((previous) => ({ ...previous, active: false })), OVER_MS);
+    return () => window.clearTimeout(timer);
+  }, [over.active, over.n]);
   useEffect(() => () => window.clearTimeout(announcing.current), []);
 
   /** Replace the live-region text: emptied first so the same message is announced again. */
@@ -66,6 +75,7 @@ export function RatingMeter({ value, onChange, idPrefix }: {
       else if (input.kind === "invalid") announce("Enter 0 to 10");
       else {
         change(input.value, true);
+        if (input.note === "top" || input.note === "bottom") setOver((previous) => ({ n: previous.n + 1, active: true }));
         announce(input.note === "top" ? "10 is the top" : input.note === "bottom" ? "0 is the bottom" : input.note === "rounded" ? `Rounded to ${input.value.toFixed(1)}` : "");
       }
     }
@@ -79,7 +89,8 @@ export function RatingMeter({ value, onChange, idPrefix }: {
     <>
       <div
         id={`${idPrefix}-m`}
-        className="journal-rating-meter"
+        className={over.active ? `journal-rating-meter over-${over.n % 2}` : "journal-rating-meter"}
+        data-over={over.active}
         role="slider"
         tabIndex={0}
         aria-label="Rating"
@@ -149,6 +160,7 @@ export function RatingMeter({ value, onChange, idPrefix }: {
           aria-hidden="true"
           data-rating-handle=""
           className="journal-rating-handle"
+          data-over={over.active ? over.n % 2 : undefined}
           style={{ display: rating === null ? "none" : "block", left: `${(rating ?? 0) * 10}%` }}
         />
       </div>

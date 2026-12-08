@@ -1,4 +1,10 @@
+import { randomUUID } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import type { Page } from "@playwright/test";
 import postgres from "postgres";
+import sharp from "sharp";
+import { buildTile } from "../../src/lib/cutout-tile";
 
 /** The machine's LOCAL calendar date `daysAgo` days back as YYYY-MM-DD: the browser's "today" is local, the database's CURRENT_DATE is UTC. */
 function localDate(daysAgo: number): string {
@@ -146,7 +152,7 @@ export async function seedJournalPane(): Promise<PaneSeed> {
             nose: "Caramel up front, then vanilla bean and a long thread of orange peel that keeps opening as the glass sits for a few minutes.",
             palate: "Cinnamon heat, a thin mid-palate and a little oak that grows louder with every sip, never quite settling into one note.",
             finish: "Short, oaky and a little drying, with a faint sweetness that comes back late and then disappears completely.",
-            overall: `A pour I would happily repeat. Better with a drop of water. The second glass opened with orange peel and a little oak. Long pane note ${i}.`,
+            overall: `A pour I would happily repeat. Better with a drop of water. The second glass opened with orange peel and a little oak, and the finish stayed warm and sweet for a good minute afterwards, which is the part I would want to remember next time. A drop of water brought out more cereal and a faint smoke, and a slow second pour a few days later tasted rounder, sweeter and a good deal less hot than the first. Long pane note ${i}.`,
             tags: ["bourbon/sweet/confectionary/caramel", "bourbon/spice/baking-spice/cinnamon"],
           }
         : { overall: `Pane pour ${i}`, source: "bar", place: "Corner bar" }));
@@ -218,3 +224,86 @@ export async function seedJournalCompare(): Promise<CompareSeed> {
     return { ids, foreign, gone, solo };
   });
 }
+
+export type PolishSeed = {
+  /** "High West Campfire": one open bottle with its own cutout photo (and baked tile); one pour with 28 flavors. */
+  highWest: { label: number; bottle: number; pour: number; flavors: number };
+  /** "Willett Family Estate Single Barrel Bourbon": a long name; the label (not the bottle) has a non-cutout photo; one pour. */
+  willett: { label: number; bottle: number; pour: number };
+  /** "Weller Weller 12" stored as brand Weller, name Weller 12: shown as "Weller 12". */
+  weller: { label: number; pour: number };
+};
+
+/** A tall bottle silhouette (300x560), transparent when `cutout`, else flattened on white like a studio photo. */
+async function bottlePicture(cutout: boolean): Promise<{ png: Buffer; webp: Buffer }> {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="560" viewBox="0 0 300 560">
+    <path d="M120 10h60v70c0 25 30 40 38 75 8 30 8 60 8 95v265a20 20 0 0 1-20 20H86a20 20 0 0 1-20-20V250c0-35 0-65 8-95 8-35 46-50 46-75z" fill="#6b3b17"/>
+    <rect x="86" y="300" width="128" height="140" rx="4" fill="#f3ead8"/><rect x="120" y="0" width="60" height="30" fill="#2b1a0c"/></svg>`;
+  const base = sharp(Buffer.from(svg));
+  const picture = cutout ? base.ensureAlpha() : base.flatten({ background: "#ffffff" });
+  const png = await picture.clone().png().toBuffer();
+  const webp = await picture.clone().resize({ height: 400, fit: "inside" }).webp({ quality: 85 }).toBuffer();
+  return { png, webp };
+}
+
+/** Writes one test photo into the uploads volume (`bottles/<id>.png`, `bottles/thumbs/<id>.webp` and, for a cutout, `bottles/tiles/<id>.webp`) and returns its paths. */
+async function writePhoto(cutout: boolean): Promise<{ filePath: string; thumbPath: string }> {
+  const root = process.env.UPLOAD_DIR;
+  if (!root || !path.resolve(root).startsWith("/tmp/")) throw new Error("writePhoto: UPLOAD_DIR must be a throwaway directory under /tmp");
+  const id = randomUUID();
+  const { png, webp } = await bottlePicture(cutout);
+  for (const dir of ["bottles", "bottles/thumbs", "bottles/tiles"]) await mkdir(path.join(root, dir), { recursive: true });
+  await writeFile(path.join(root, `bottles/${id}.png`), png);
+  await writeFile(path.join(root, `bottles/thumbs/${id}.webp`), webp);
+  if (cutout) {
+    const tile = await buildTile(png);
+    if (!tile) throw new Error("writePhoto: the silhouette was not read as a cutout");
+    await writeFile(path.join(root, `bottles/tiles/${id}.webp`), tile);
+  }
+  return { filePath: `bottles/${id}.png`, thumbPath: `bottles/thumbs/${id}.webp` };
+}
+
+const FLAVOR_WORDS = [
+  "caramel", "vanilla", "honey", "toffee", "maple", "butterscotch", "cinnamon", "clove", "nutmeg", "oak", "leather", "tobacco", "cherry", "orange",
+  "marzipan", "molasses", "brown-sugar", "baking-spice", "dried-fruit", "walnut", "pecan", "cocoa", "coffee", "mint", "pepper", "ginger", "raisin", "apricot",
+];
+
+/** Adds the Journal polish cases (names, photos, many flavors) to what `seedJournal` made; call it after. Writes photo files under UPLOAD_DIR. */
+export async function seedJournalPolish(): Promise<PolishSeed> {
+  const cutout = await writePhoto(true);
+  const plain = await writePhoto(false);
+  return journalSql(async (sql) => {
+    const [admin] = await sql<{ id: number }[]>`SELECT id FROM users WHERE username = 'admin'`;
+    const [cat] = await sql<{ id: number }[]>`SELECT id FROM categories WHERE field_group = 'whiskey' ORDER BY (slug = 'bourbon') DESC, id LIMIT 1`;
+    const label = async (brand: string, name: string, photo?: { filePath: string; thumbPath: string }) => {
+      const [b] = await sql<{ id: number }[]>`INSERT INTO brands (name, slug, owner_id) VALUES (${brand}, ${`b-polish-${brand.toLowerCase().replace(/\W+/g, "-")}`}, ${admin!.id}) RETURNING id`;
+      const [e] = await sql<{ id: number }[]>`INSERT INTO expressions (brand_id, category_id, name, slug, owner_id, photo_path, photo_thumb_path, photo_is_cutout)
+        VALUES (${b!.id}, ${cat!.id}, ${name}, ${`e-polish-${name.toLowerCase().replace(/\W+/g, "-")}`}, ${admin!.id}, ${photo?.filePath ?? null}, ${photo?.thumbPath ?? null}, ${photo ? false : null}) RETURNING id`;
+      return e!.id;
+    };
+    const bottle = async (labelId: number) => (await sql<{ id: number }[]>`INSERT INTO bottles (expression_id, owner_id, is_open, fill_pct) VALUES (${labelId}, ${admin!.id}, true, 70) RETURNING id`)[0]!.id;
+    const pour = async (labelId: number, bottleId: number, daysAgo: number, rating: number, tags: string[]) =>
+      (await sql<{ id: number }[]>`INSERT INTO tasting_notes (owner_id, expression_id, bottle_id, source, tasted_at, tasted_on, rating, nose, palate, finish, overall, tags)
+        VALUES (${admin!.id}, ${labelId}, ${bottleId}, 'owned', '', ${localDate(daysAgo)}::date, ${rating}, '', '', '', 'Polish pour', ${tags}) RETURNING id`)[0]!.id;
+
+    const campfire = await label("High West", "Campfire");
+    const campfireBottle = await bottle(campfire);
+    await sql`INSERT INTO bottle_images (bottle_id, file_path, thumb_path, is_primary, is_cutout) VALUES (${campfireBottle}, ${cutout.filePath}, ${cutout.thumbPath}, true, true)`;
+    const tags = FLAVOR_WORDS.map((word) => `bourbon/sweet/confectionary/${word}`);
+    const campfirePour = await pour(campfire, campfireBottle, 1, 8, tags);
+
+    const willett = await label("Willett", "Family Estate Single Barrel Bourbon", plain);
+    const willettBottle = await bottle(willett);
+    const willettPour = await pour(willett, willettBottle, 2, 9, ["bourbon/sweet/confectionary/caramel"]);
+
+    const weller = await label("Weller", "Weller 12");
+    const wellerPour = await pour(weller, await bottle(weller), 3, 7, []);
+    return { highWest: { label: campfire, bottle: campfireBottle, pour: campfirePour, flavors: tags.length }, willett: { label: willett, bottle: willettBottle, pour: willettPour }, weller: { label: weller, pour: wellerPour } };
+  });
+}
+
+/** The writing area's heading in new-pour mode changes with the viewer's time of day; either apostrophe. */
+export const POUR_TITLE = /^(This morning|Today|This evening|Tonight)['’]s pour$/;
+
+/** The writing area's panel, whichever mode it is in: a pour by the time of day, or "Editing {name}". The one place the specs name it. */
+export const composerPanel = (page: Page) => page.getByRole("region", { name: /^((This morning|Today|This evening|Tonight)['’]s pour|Editing .*)$/ });

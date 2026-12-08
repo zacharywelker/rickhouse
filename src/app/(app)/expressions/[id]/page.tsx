@@ -219,12 +219,14 @@ export default async function LabelPage({
           <LabelGallery
             key={gallery.map((photo) => `${photo.id}${photo.isHero ? "h" : ""}`).join(",")}
             expressionId={expressionId}
-            photos={gallery.map(({ id, filePath, thumbPath, isHero }) => ({ id, filePath, thumbPath, isHero }))}
+            category={row.category.name}
+            photos={gallery.map(({ id, filePath, thumbPath, isCutout, isHero }) => ({ id, filePath, thumbPath, isCutout, isHero }))}
           />
           <LabelVintagePhotos
             expressionId={expressionId}
+            category={row.category.name}
             vintages={releases.flatMap((release) =>
-              release.photoPath === null ? [] : [{ id: release.id, name: releaseLabel(release), filePath: release.photoPath, thumbPath: release.photoThumbPath }],
+              release.photoPath === null ? [] : [{ id: release.id, name: releaseLabel(release), filePath: release.photoPath, thumbPath: release.photoThumbPath, isCutout: release.photoIsCutout }],
             )}
           />
           <LabelPhotoControls

@@ -29,7 +29,7 @@ test.describe("Journal history", () => {
     await expect(rows).toHaveCount(30);
     expect(await page.getByTestId("month-heading").count()).toBeGreaterThanOrEqual(5);
     const first = rows.first();
-    await expect(first.getByTestId("row-label")).toHaveText("Review Focus 1");
+    await expect(first.getByTestId("row-label")).toHaveText("Copper Lantern Review Focus 1");
     await expect(first.getByTestId("row-variant")).not.toHaveText("");
     await expect(first.getByTestId("row-date")).toContainText(/[A-Z][a-z]{2} \d{1,2}/);
     await expect(first.getByTestId("row-thumb")).toBeVisible();
@@ -55,7 +55,7 @@ test.describe("Journal history", () => {
     // page=99 shows the last page, and selecting a row sets sel.
     await page.goto("/journal?page=99");
     await expect(page.getByTestId("tasting-row")).toHaveCount(5);
-    await expect(page.getByTestId("tasting-row").last().getByTestId("row-label")).toHaveText("Review Focus 2");
+    await expect(page.getByTestId("tasting-row").last().getByTestId("row-label")).toHaveText("Copper Lantern Review Focus 2");
     await expect(page.getByRole("link", { name: "Page 2" })).toHaveAttribute("aria-current", "page");
     await page.getByTestId("tasting-row").nth(2).click();
     await expect(page).toHaveURL(/sel=\d+/);
@@ -100,6 +100,6 @@ test.describe("Journal history", () => {
     await page.goto("/journal");
     await expect(page.getByRole("heading", { level: 1, name: "Journal" })).toBeVisible();
     await expect(page.getByTestId("tasting-row")).toHaveCount(0);
-    await expect(page.getByTestId("history-empty")).toContainText(/Tonight.s pour/);
+    await expect(page.getByTestId("history-empty")).toContainText("Write your first one above.");
   });
 });

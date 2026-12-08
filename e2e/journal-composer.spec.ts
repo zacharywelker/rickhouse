@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { PASSWORD, signIn } from "./support/auth";
 import { resetDatabase } from "./support/db";
-import { assertDisposableDatabase, seedJournal } from "./support/journal";
+import { POUR_TITLE, composerPanel, assertDisposableDatabase, seedJournal } from "./support/journal";
 
 // One browser page signed in once for every check: each sign-in and page load is costly on the shared host.
 test.describe.configure({ mode: "serial" });
@@ -24,7 +24,7 @@ test.describe("Journal writing area", () => {
 
   test.afterAll(async () => { await page.context().close(); });
 
-  const panel = () => page.getByRole("region", { name: "Tonight's pour" });
+  const panel = () => composerPanel(page);
   const search = () => panel().getByRole("combobox", { name: "Search labels" });
   const save = () => panel().getByRole("button", { name: "Save pour" });
   const meter = () => panel().getByRole("slider", { name: "Rating" });
@@ -41,7 +41,7 @@ test.describe("Journal writing area", () => {
 
   test("the search lists labels only, with no suggestions before typing", async () => {
     await open();
-    await expect(panel().getByRole("heading", { name: "Tonight’s pour" })).toBeVisible();
+    await expect(panel().getByRole("heading", { name: POUR_TITLE })).toBeVisible();
     await expect(save()).toBeDisabled();
     await search().focus();
     await expect(panel().getByRole("listbox")).toHaveCount(0);

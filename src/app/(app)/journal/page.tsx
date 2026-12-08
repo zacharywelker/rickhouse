@@ -56,7 +56,7 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
 
   return (
     <JournalBridge>
-    <div className="mx-auto w-full max-w-[900px]">
+    <div className="w-full">
       <h1 className="page-title">Journal</h1>
       <p data-testid="headline" className="mt-1 mb-4 min-h-[22px] font-display text-[17px] leading-[1.3] text-muted-foreground">{headline}</p>
 
@@ -73,11 +73,11 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
         <CompareView rows={compared} url={url} />
       ) : history.total === 0 ? (
         <p data-testid="history-empty" className="px-2 py-[26px] text-center text-muted-foreground">
-          {accountTotal === 0 ? <>No tastings yet. Write your first one in Tonight&rsquo;s pour above.</> : <>No tastings match. <Link href={journalHref({ size: url.size, sort: url.sort }) as Route} className="underline">Clear filters</Link></>}
+          {accountTotal === 0 ? <>No tastings yet. Write your first one above.</> : <>No tastings match. <Link href={journalHref({ size: url.size, sort: url.sort }) as Route} className="underline">Clear filters</Link></>}
         </p>
       ) : (
         <>
-          <div className="mt-1 grid grid-cols-1 items-start lg:grid-cols-[360px_minmax(0,1fr)] gap-[22px]">
+          <div className="mt-1 grid grid-cols-1 items-start lg:grid-cols-[minmax(360px,5fr)_minmax(0,7fr)] gap-[22px]">
             <History rows={history.rows} url={url} selectedId={selected?.id ?? null} />
             {selected ? <DetailPane key={selected.labelId} selected={selected} labelRows={labelRows} url={url} compareSameCategory={compareSameCategory} /> : null}
           </div>

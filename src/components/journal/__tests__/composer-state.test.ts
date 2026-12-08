@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { blankComposer, bottleChanges, bottleFields, editKey, hasDraft, markSealedFields, moveDial, origOf, toSave, type ComposerState } from "../composer-state";
+import { blankComposer, bottleChanges, bottleFields, editKey, hasDraft, hasEntered, markSealedFields, moveDial, origOf, toSave, type ComposerState } from "../composer-state";
 
-const sealed = origOf({ id: 1, variant: "Standard", fillPct: 100, isOpen: false, dateOpened: null });
-const open = origOf({ id: 2, variant: "Standard", fillPct: 60, isOpen: true, dateOpened: "2026-11-01" });
+const sealed = origOf({ id: 1, variant: "Standard", fillPct: 100, isOpen: false, dateOpened: null, thumbPath: null, thumbIsCutout: null });
+const open = origOf({ id: 2, variant: "Standard", fillPct: 60, isOpen: true, dateOpened: "2026-11-01", thumbPath: null, thumbIsCutout: null });
 const start = (orig: typeof open): ComposerState => ({ ...blankComposer("2026-12-06"), labelId: 9, bottleId: 1, chosen: true, source: "owned", ...bottleFields(orig) });
 const apply = (state: ComposerState, patch: Partial<ComposerState>): ComposerState => ({ ...state, ...patch });
 
@@ -20,14 +20,14 @@ describe("bottleChanges", () => {
   });
 
   it("moving the dial on an open bottle changes only the level, even with no opened date", () => {
-    const unknown = origOf({ id: 2, variant: "Standard", fillPct: 60, isOpen: true, dateOpened: null });
+    const unknown = origOf({ id: 2, variant: "Standard", fillPct: 60, isOpen: true, dateOpened: null, thumbPath: null, thumbIsCutout: null });
     const state = apply(start(unknown), moveDial(start(unknown), unknown, 25, "2026-12-06"));
     expect(bottleChanges(state, unknown)).toEqual({ fillPct: 25 });
   });
 
   it("Date unknown clears the date only when there was one", () => {
     expect(bottleChanges(apply(start(open), { openedOn: "", openedTouched: true }), open)).toEqual({ dateOpened: null });
-    const unknown = origOf({ id: 2, variant: "Standard", fillPct: 60, isOpen: true, dateOpened: null });
+    const unknown = origOf({ id: 2, variant: "Standard", fillPct: 60, isOpen: true, dateOpened: null, thumbPath: null, thumbIsCutout: null });
     expect(bottleChanges(apply(start(unknown), { openedTouched: true }), unknown)).toBeNull();
   });
 
@@ -79,6 +79,31 @@ describe("hasDraft", () => {
       expect(hasDraft({ ...blank, ...patch }), JSON.stringify(patch)).toBe(true);
     }
     expect(hasDraft({ ...blank, place: "  " })).toBe(false);
+  });
+});
+
+describe("hasEntered", () => {
+  it("ignores choosing the label and bottle, and counts anything written, rated or touched", () => {
+    const blank = blankComposer("2026-12-06");
+    expect(hasEntered(blank)).toBe(false);
+    expect(hasEntered({ ...blank, labelId: 3, chosen: true, bottleId: 2, labelName: "X" })).toBe(false);
+    expect(hasEntered({ ...blank, place: "  ", nose: " \n", overall: "  " })).toBe(false);
+    for (const patch of [{ rating: 0 }, { tags: ["a/b"] }, { nose: "x" }, { place: "Dave's" }, { fillTouched: true }, { openedTouched: true }, { sealedMark: true }, { finished: true }, { savedId: 5 }] satisfies Partial<ComposerState>[]) {
+      expect(hasEntered({ ...blank, labelId: 3, ...patch }), JSON.stringify(patch)).toBe(true);
+    }
+  });
+});
+
+describe("hasEntered: date and source", () => {
+  const elsewhere = { ...blankComposer("2026-12-06"), labelId: 3, chosen: true, bottleId: null, source: "bar" as const };
+  it("counts an explicitly changed date, not the default", () => {
+    expect(hasEntered(elsewhere, false)).toBe(false);
+    expect(hasEntered(elsewhere, true)).toBe(true);
+  });
+  it("counts an Elsewhere source other than bar, and ignores the source of an owned bottle", () => {
+    expect(hasEntered({ ...elsewhere, source: "sample" })).toBe(true);
+    expect(hasEntered({ ...elsewhere, source: "bar" })).toBe(false);
+    expect(hasEntered({ ...elsewhere, bottleId: 2, source: "owned" })).toBe(false);
   });
 });
 

@@ -109,6 +109,15 @@ export const hasDraft = (state: ComposerState) =>
   state.labelId !== null || state.rating !== null || state.tags.length > 0 || state.savedId !== null
   || state.place.trim() !== "" || NOTE_KEYS.some((key) => state[key] !== "");
 
+/**
+ * Whether anything has been entered beyond choosing the label and bottle (what Cancel pour would throw away, so it asks first): a rating (0 counts),
+ * flavors, trimmed note or place text, an explicitly changed date (`dateTouched`; today's default is not), an Elsewhere source other than the default
+ * bar, a touched dial or tape, or a half-saved pour.
+ */
+export const hasEntered = (state: ComposerState, dateTouched = false) =>
+  dateTouched || (state.chosen && state.bottleId === null && state.source !== "bar") || state.rating !== null || state.tags.length > 0 || state.savedId !== null || state.place.trim() !== "" || NOTE_KEYS.some((key) => state[key].trim() !== "")
+  || state.fillTouched || state.openedTouched || state.sealedMark || state.finished;
+
 /** What the person can change in an edit, as one string: the edit has unsaved changes when this differs from the key it was loaded with. */
 export const editKey = (state: ComposerState) => JSON.stringify([
   state.bottleId, state.source, state.place, state.date, state.rating, state.tags, state.nose, state.palate, state.finish, state.overall,

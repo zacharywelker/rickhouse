@@ -7,15 +7,16 @@ import { deleteTastingAction, journalLabelAction, savePourAction } from "@/app/(
 import { DateChip } from "@/components/sheet/date-chip";
 import { isoOf } from "@/components/sheet/calendar";
 import { CHIP, CHIP_LABEL } from "@/components/sheet/chip-styles";
-import { categoryColorVar } from "@/lib/bottles/category-color";
-import type { FieldGroup } from "@/db/schema";
 import type { PickBottle, PickLabelWithWheel as PickLabel } from "@/lib/nav-search/journal-pick";
 import { shortDate } from "@/lib/journal/dates";
+import { labelFullName } from "@/lib/journal/label-name";
+import { revealPanel, revealPanelSettled } from "@/lib/journal/reveal";
 import { journalHref, parseJournalUrl } from "@/lib/journal/url";
 import { unknownTags } from "@/lib/tasting-wheels";
 import { cn } from "@/lib/utils";
+import { BottleFrame } from "./bottle-frame";
 import { BottleMenu, CHIP_BUTTON, Caret } from "./bottle-menu";
-import { blankComposer, bottleFields, editKey, hasDraft, markSealedFields, origOf, toSave, type ComposerState, type NoteKey } from "./composer-state";
+import { blankComposer, bottleFields, editKey, hasDraft, hasEntered, markSealedFields, origOf, toSave, type ComposerState, type NoteKey } from "./composer-state";
 import { ElsewhereParts } from "./elsewhere";
 import { FillDial } from "./fill-dial";
 import { FlavorRow } from "./flavor-chip";
@@ -23,6 +24,7 @@ import { useRegisterComposer, type EditTarget, type PourTarget } from "./journal
 import { LabelSearch, Swatch } from "./label-search";
 import { NotesRow, ROW, ROW_LABEL } from "./notes-row";
 import { OpenedTape } from "./opened-tape";
+import { PourTitle } from "./pour-title";
 import { RatingMeter } from "./rating-meter";
 
 export type { ComposerState } from "./composer-state";
@@ -37,30 +39,11 @@ const BTN_DANGER = cn(BTN, "border-destructive bg-transparent text-destructive")
 const CONFIRM = "my-1.5 flex flex-wrap items-center gap-2.5 rounded-[8px] border border-destructive bg-destructive/10 px-3 py-1.5 text-[13px]";
 const PANEL = "rounded-[8px] border border-foreground bg-background shadow-[3px_3px_0_color-mix(in_srgb,var(--foreground)_18%,transparent)] px-[18px] pt-2.5 pb-3.5";
 
-/** The framed bottle photo slot, from the mock's `.frame` rules (journal-interactive-final.html lines 21-24), in the label's category color. */
-function BottleFrame({ group }: { group: string }) {
-  return (
-    <div
-      data-testid="bottle-slot" aria-hidden="true"
-      style={{ "--c": categoryColorVar(group as FieldGroup) } as React.CSSProperties}
-      className="relative aspect-[3/4] w-full overflow-hidden rounded-[4px] border border-foreground bg-[var(--c)] shadow-[2px_2px_0_color-mix(in_srgb,var(--foreground)_18%,transparent)]"
-    >
-      <span className="absolute inset-x-0 bottom-0 h-1/5 bg-[color-mix(in_srgb,var(--c)_68%,var(--foreground))]" />
-      <svg viewBox="0 0 60 100" className="absolute bottom-[11%] left-1/2 h-[68%] -translate-x-1/2 fill-[color-mix(in_srgb,var(--c)_50%,var(--foreground))]">
-        <path d="M24 0h12v9c0 6 4 8 6 14 2 5 2 10 2 16v55a4 4 0 0 1-4 4H20a4 4 0 0 1-4-4V39c0-6 0-11 2-16 2-6 6-8 6-14z" />
-        <rect x="19" y="46" width="22" height="26" rx="1" className="fill-background opacity-90" />
-      </svg>
-    </div>
-  );
-}
-
 /** What a click on "Pour another" or "Edit tasting" waits on while the writing area holds work the person might want to keep. */
 type Pending = { kind: "edit"; target: EditTarget } | { kind: "pour"; target: PourTarget };
 
-const smooth = (): ScrollBehavior => (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
-
 /**
- * Tonight's pour: the writing area. Save writes the tasting and, when the dial or the tape was used, the bottle (`savePourAction`).
+ * The writing area ("This morning’s pour" and so on, by the time of day). Save writes the tasting and, when the dial or the tape was used, the bottle (`savePourAction`).
  * The same panel edits a tasting (`state.editId` set, "Editing {label}"): the label is locked, the bottle can change, and Delete asks first.
  * "Pour another" and "Edit tasting" from the pane ask before replacing a draft or an edit with changes.
  */
@@ -81,6 +64,7 @@ export function Composer() {
   const [loading, setLoading] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [confirmDel, setConfirmDel] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const [focusNonce, setFocusNonce] = useState(0);
   const request = useRef(0);
   const loadToken = useRef(0);
@@ -110,18 +94,19 @@ export function Composer() {
   // What belongs to the bottle or the source; date, rating, notes and tags are what is being written and stay.
   const BOTTLE_RESET = { bottleId: null, chosen: false, source: "bar", place: "", savedId: null, ...bottleFields({ fillPct: 100, sealed: false, dateOpened: "" }) } as const;
   function pick(next: PickLabel) {
+    setConfirmCancel(false);
     setLabel(next);
     setReturned(false);
     setNote("");
     setError("");
     pendingFocus.current = next.bottles.length <= 1; // several bottles open their menu, which takes focus itself
     // Flavors belong to the label's wheel: keep those that are still on it (changing label within a family), drop the rest.
-    change((previous) => ({ ...BOTTLE_RESET, labelId: next.id, labelName: next.name, wheel: next.wheel, tags: next.wheel ? previous.tags.filter((tag) => tag.startsWith(`${next.wheel}/`)) : [] }));
+    change((previous) => ({ ...BOTTLE_RESET, labelId: next.id, labelName: labelFullName(next.brand, next.name), wheel: next.wheel, tags: next.wheel ? previous.tags.filter((tag) => tag.startsWith(`${next.wheel}/`)) : [] }));
     if (next.bottles.length === 0) chooseElsewhere();
     else if (next.bottles.length === 1) chooseBottle(next.bottles[0]!);
   }
-  const changeLabel = () => { setLabel(null); setReturned(true); set({ ...BOTTLE_RESET, labelId: null, labelName: "", wheel: null }); };
-  /** Back to an empty "Tonight's pour": no label, no edit, no prompt. */
+  const changeLabel = () => { setConfirmCancel(false); setLabel(null); setReturned(true); set({ ...BOTTLE_RESET, labelId: null, labelName: "", wheel: null }); };
+  /** Back to an empty writing area: no label, no edit, no prompt. */
   const clear = () => {
     setState(blankComposer());
     setLabel(null);
@@ -131,8 +116,9 @@ export function Composer() {
     setRetired(null);
     setPending(null);
     setConfirmDel(false);
+    setConfirmCancel(false);
   };
-  const reveal = () => root.current?.scrollIntoView({ block: "start", behavior: smooth() });
+  const reveal = () => revealPanel(root.current);
 
   // "Pour another" from the detail pane: an empty writing area with that label and bottle (Elsewhere when it had none), scrolled into view.
   async function pourAnother(target: PourTarget) {
@@ -149,7 +135,7 @@ export function Composer() {
     const bottle = next.bottles.find((candidate) => candidate.id === target.bottleId);
     if (target.bottleId === null) chooseElsewhere();
     else if (bottle) chooseBottle(bottle);
-    window.scrollTo({ top: 0, behavior: smooth() });
+    requestAnimationFrame(() => revealPanelSettled(() => root.current)); // after the new pour has rendered into the panel
   }
 
   // "Edit tasting" from the detail pane: the tasting's own row fills the writing area, its bottle is the chosen one, and the dial and tape start from that bottle.
@@ -169,7 +155,7 @@ export function Composer() {
     const elsewhere = row.bottleId === null;
     const loaded: ComposerState = {
       ...blankComposer(row.tastedOn),
-      labelId: next.id, labelName: next.name, wheel: next.wheel, editId: row.id, bottleId: row.bottleId, chosen: true,
+      labelId: next.id, labelName: labelFullName(next.brand, next.name), wheel: next.wheel, editId: row.id, bottleId: row.bottleId, chosen: true,
       // A pour with no bottle that was stored as "owned" (its bottle was deleted) is edited as a bar pour.
       source: elsewhere ? (row.source === "owned" ? "bar" : row.source) : "owned",
       place: elsewhere ? row.tastedAt ?? "" : "",
@@ -177,7 +163,7 @@ export function Composer() {
       nose: row.nose ?? "", palate: row.palate ?? "", finish: row.finish ?? "", overall: row.overall ?? "",
       ...bottleFields(own ? origOf(own) : { fillPct: 100, sealed: false, dateOpened: "" }),
     };
-    setLabel(gone ? { ...next, bottles: [...next.bottles, { id: row.bottleId!, variant, fillPct: row.fillPct ?? 100, isOpen: row.bottleIsOpen ?? false, dateOpened: row.dateOpened }] } : next);
+    setLabel(gone ? { ...next, bottles: [...next.bottles, { id: row.bottleId!, variant, fillPct: row.fillPct ?? 100, isOpen: row.bottleIsOpen ?? false, dateOpened: row.dateOpened, thumbPath: null, thumbIsCutout: null }] } : next);
     setState(loaded);
     setEditBase(editKey(loaded));
     setRetired(gone ? row.bottleId : null);
@@ -199,6 +185,7 @@ export function Composer() {
     const dirty = editing ? editKey(state) !== editBase : hasDraft(state);
     if (!dirty) { void (next.kind === "edit" ? startEdit(next.target) : pourAnother(next.target)); return; }
     setConfirmDel(false);
+    setConfirmCancel(false);
     setPending(next);
     reveal();
   }
@@ -215,12 +202,14 @@ export function Composer() {
     if (!label || !pendingFocus.current) return;
     pendingFocus.current = false;
     root.current?.querySelector<HTMLElement>('[data-testid="bottle-chip"], [data-testid="source-chip"], #pour-date')?.focus({ preventScroll: true });
-    if (editing) root.current?.scrollIntoView({ block: "start", behavior: smooth() });
+    if (editing) revealPanelSettled(() => root.current);
   }, [label, focusNonce, editing]);
 
   const elsewhere = state.chosen && state.bottleId === null;
   const owned = (label?.bottles.length ?? 0) > 0;
   const chosenBottle = label?.bottles.find((bottle) => bottle.id === state.bottleId);
+  // The chosen bottle's photo, else the label's; the cutout flag goes with the photo.
+  const slotPhoto = state.chosen && chosenBottle?.thumbPath ? chosenBottle : label;
   const orig = chosenBottle && chosenBottle.id !== retired ? origOf(chosenBottle) : null;
 
   async function onSave() {
@@ -286,10 +275,19 @@ export function Composer() {
   }
 
   const cancelEdit = () => { request.current += 1; loadToken.current += 1; setLoading(false); clear(); setReturned(true); setNote("Edit cancelled."); setError(""); };
+  /** Cancel pour on a new pour: nothing entered beyond the choice resets at once; otherwise it asks first. */
+  const cancelPour = (confirmed: boolean) => {
+    if (saving || loading) return;
+    if (!confirmed && hasEntered(state, dateTouched)) { setPending(null); setConfirmCancel(true); return; }
+    request.current += 1; loadToken.current += 1;
+    clear(); setReturned(true); setNote("Pour cancelled."); setError("");
+  };
+  /** Keep writing: the bar goes, and focus returns to the button that opened it. */
+  const keepWriting = () => { setConfirmCancel(false); requestAnimationFrame(() => document.getElementById("cancel-pour")?.focus({ preventScroll: true })); };
   const asking = pending
     ? editing
       ? { text: "You have unsaved changes to the tasting you are editing.", keep: "Keep editing", go: pending.kind === "edit" ? "Discard and edit this one" : "Discard and pour another" }
-      : { text: "Tonight's pour has an unsaved draft.", keep: "Keep my draft", go: pending.kind === "edit" ? "Discard it and edit" : "Discard it and pour another" }
+      : { text: "Your pour has an unsaved draft.", keep: "Keep my draft", go: pending.kind === "edit" ? "Discard it and edit" : "Discard it and pour another" }
     : null;
   /** Escape on one of the bars means its safe choice (the mock's alertdialogs have none; this is the owner's rule). */
   const escapeTo = (done: () => void) => (event: KeyboardEvent<HTMLDivElement>) => {
@@ -297,9 +295,9 @@ export function Composer() {
   };
 
   return (
-    <section ref={root} aria-label={editing ? `Editing ${state.labelName}` : "Tonight's pour"} className={cn(PANEL, "scroll-mt-4")}>
+    <section ref={root} aria-labelledby="composer-heading" className={cn(PANEL, "scroll-mt-4")}>
       <div className="flex flex-wrap items-center gap-y-1 border-b-2 border-foreground pb-1.5">
-        <h2 className="font-display text-xl font-semibold">{editing ? `Editing ${state.labelName}` : "Tonight’s pour"}</h2>
+        <h2 id="composer-heading" className="font-display text-xl font-semibold">{editing ? `Editing ${state.labelName}` : <PourTitle />}</h2>
         {editing ? (
           <>
             <span data-testid="edit-date" className="mr-auto ml-3 text-xs text-muted-foreground">{current.date ? shortDate(current.date) : ""}</span>
@@ -310,12 +308,15 @@ export function Composer() {
             </button>
           </>
         ) : (
+          <>
+            {state.labelId !== null ? <button type="button" id="cancel-pour" disabled={saving || loading} onClick={() => cancelPour(false)} className={cn(BTN_PLAIN, "ml-auto mr-2")}>Cancel pour</button> : null}
           <button
             type="button" disabled={!state.chosen || saving || loading} aria-busy={saving} title={state.chosen ? undefined : "Choose which bottle first"} onClick={() => void onSave()}
-            className={cn(BTN_PRIMARY, "ml-auto")}
+            className={cn(BTN_PRIMARY, state.labelId === null && "ml-auto")}
           >
             {saving ? "Saving…" : "Save pour"}
           </button>
+          </>
         )}
       </div>
       {asking ? (
@@ -323,6 +324,13 @@ export function Composer() {
           {asking.text}
           <button type="button" autoFocus disabled={saving} onClick={() => setPending(null)} className={BTN_PLAIN}>{asking.keep}</button>
           <button type="button" disabled={saving} onClick={proceed} className={BTN_PRIMARY}>{asking.go}</button>
+        </div>
+      ) : null}
+      {!editing && confirmCancel ? (
+        <div role="alertdialog" aria-label="Discard this pour" onKeyDown={escapeTo(() => keepWriting())} className={CONFIRM}>
+          {state.savedId !== null ? "Discard what is still on screen? Your pour was already saved." : "Discard this pour? What you have entered will be lost."}
+          <button type="button" disabled={saving} onClick={() => cancelPour(true)} className={BTN_DANGER}>{state.savedId !== null ? "Discard" : "Discard pour"}</button>
+          <button type="button" autoFocus onClick={() => keepWriting()} className={BTN_PLAIN}>Keep writing</button>
         </div>
       ) : null}
       {editing && confirmDel ? (
@@ -337,7 +345,7 @@ export function Composer() {
 
       {/* Frozen while a save is in flight, so nothing can change between submit and response. */}
       <fieldset disabled={saving || loading} inert={saving || loading} aria-busy={saving || loading} className={cn("relative m-0 min-w-0 border-0 p-0", label && "sm:min-h-[146px] sm:pr-[118px]")}>
-        {label ? <div className="absolute top-2 right-0 hidden w-[100px] sm:block"><BottleFrame group={label.categoryGroup} /></div> : null}
+        {label ? <div className="absolute top-2 right-0 hidden w-[100px] sm:block"><BottleFrame testId="bottle-slot" group={label.categoryGroup} thumbPath={slotPhoto?.thumbPath ?? null} isCutout={slotPhoto?.thumbIsCutout ?? null} className="w-full" /></div> : null}
         <div className={ROW}>
           <span className={ROW_LABEL}>Bottle</span>
           {label ? (
@@ -346,12 +354,12 @@ export function Composer() {
                 // An existing tasting keeps its label: the same chip, but not a control (the mock's `lchip` does nothing while editing).
                 <span data-testid="label-chip" className={CHIP}>
                   <span className={CHIP_LABEL}><Swatch group={label.categoryGroup} />{label.categoryName}</span>
-                  <b className="min-w-0 font-semibold">{label.name}</b>
+                  <b className="min-w-0 font-semibold">{labelFullName(label.brand, label.name)}</b>
                 </span>
               ) : (
-                <button type="button" onClick={changeLabel} title="Change label" aria-label={`${label.name}, ${label.categoryName}. Change label`} className={CHIP_BUTTON}>
+                <button type="button" onClick={changeLabel} title="Change label" aria-label={`${labelFullName(label.brand, label.name)}, ${label.categoryName}. Change label`} className={CHIP_BUTTON}>
                   <span className={CHIP_LABEL}><Swatch group={label.categoryGroup} />{label.categoryName}</span>
-                  <b className="min-w-0 font-semibold">{label.name}</b>
+                  <b className="min-w-0 font-semibold">{labelFullName(label.brand, label.name)}</b>
                   <Caret />
                 </button>
               )}
@@ -387,12 +395,12 @@ export function Composer() {
             <div className={ROW}>
               <span className={ROW_LABEL}>When</span>
               <DateChip id="pour-date" label="Date" value={current.date} max={today || undefined} onChange={(date) => { setDateTouched(true); set({ date }); }} />
-              <span className={cn(CHIP, "gap-2")}>
+              <span data-testid="rating-chip" className={cn(CHIP, "gap-2")}>
                 <span className={CHIP_LABEL}>Rating</span>
                 <RatingMeter idPrefix="pour" value={state.rating} onChange={(rating) => set({ rating })} />
               </span>
             </div>
-            {state.wheel ? <FlavorRow wheelId={state.wheel} subject={label.name} tags={state.tags} onChange={(tags) => set({ tags })} /> : null}
+            {state.wheel ? <FlavorRow wheelId={state.wheel} subject={labelFullName(label.brand, label.name)} tags={state.tags} onChange={(tags) => set({ tags })} /> : null}
             <NotesRow
               notes={state}
               open={opened}
