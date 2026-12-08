@@ -11,7 +11,7 @@ import { quickCreateAction } from "@/app/(app)/admin/actions";
 import { DETAILED_RESOURCES, type DetailedResource, type Option, type ReferenceResource } from "@/lib/admin/types";
 import { companyPrefill } from "@/lib/admin/distillery-defaults";
 import type { CategoryKind } from "@/lib/expressions/rules";
-import { CreateWithDetailsDialog } from "./create-with-details-dialog";
+import { EntityDialog } from "./entity-dialog";
 
 type Props = {
   id: string;
@@ -273,7 +273,7 @@ export function ReferenceCombobox({
         </p>
       ) : null}
       {detailed !== null ? (
-        <CreateWithDetailsDialog
+        <EntityDialog
           resource={detailed}
           open={detailing}
           onOpenChange={setDetailing}

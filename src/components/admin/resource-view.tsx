@@ -21,6 +21,7 @@ import { deleteResourceAction } from "@/app/(app)/admin/actions";
 import { filterAdminRows } from "@/lib/admin/search";
 import { adminSortQuery, sortAdminRows, type AdminSort } from "@/lib/admin/sort";
 import type { AdminRow, CellValue, ColumnSpec, FieldSpec, Option } from "@/lib/admin/types";
+import { EntityDialog, hasPopup } from "./entity-dialog";
 import { ResourceForm } from "./resource-form";
 
 /** The data sheet's table head (as the Add bottle sheet's "Distilled by" table): small caps over an ink rule, no box. */
@@ -244,7 +245,16 @@ export function ResourceView({
         </div>
       )}
 
-      <Dialog open={editing !== undefined} onOpenChange={(open) => !open && close()}>
+      {hasPopup(resourceKey) ? (
+        <EntityDialog
+          resource={resourceKey}
+          open={editing !== undefined}
+          onOpenChange={(open) => !open && close()}
+          {...(editing ? { recordId: editing.id, row: editing } : {})}
+        />
+      ) : null}
+
+      <Dialog open={editing !== undefined && !hasPopup(resourceKey)} onOpenChange={(open) => !open && close()}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>

@@ -12,6 +12,8 @@ export type PopupEdit = {
   id: number;
   /** The row as the admin list loads it: its form values and its cells. */
   initial: AdminRow;
+  /** Only from an entity page: a rename that changes the slug moves the page to its new URL. */
+  follow: boolean;
   /** Called after a save that did not move the page. */
   onSaved: () => void;
   /** Swaps this popup for the generic form with every field. */

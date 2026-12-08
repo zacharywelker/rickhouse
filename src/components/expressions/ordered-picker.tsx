@@ -13,7 +13,7 @@ import type { Option, ReferenceResource } from "@/lib/admin/types";
 import { cn } from "@/lib/utils";
 import { CHIP } from "@/components/sheet/chip-styles";
 import { quickCreateAction } from "@/app/(app)/admin/actions";
-import { CreateWithDetailsDialog } from "@/components/admin/create-with-details-dialog";
+import { EntityDialog } from "@/components/admin/entity-dialog";
 
 /** The JSON a list is submitted as, read back by `parseLinks` on the server. */
 export function serializeLinks(rows: LinkedRow[]): string {
@@ -326,7 +326,7 @@ export function OrderedPicker({
         {footer}
         {placeOpen ? <UndisclosedTick idPrefix={`${name}-undisclosed`} rows={undisclosedRows} open onChange={(next) => onAllRowsChange([...value, ...next])} /> : null}
         {editing && resource !== null && ["distilleries", "mashbills", "finishes"].includes(resource) ? (
-          <CreateWithDetailsDialog
+          <EntityDialog
             resource={resource as "distilleries" | "mashbills" | "finishes"} open onOpenChange={(open) => { if (!open) setEditing(null); }}
             initialName="" recordId={editing.id} {...(defaultCountry ? { defaultCountry } : {})}
             onCreated={(option) => {
@@ -543,7 +543,7 @@ export function OrderedPicker({
       {optionNotice ? <p role="status" className="text-xs text-muted-foreground">{optionNotice}</p> : null}
       {footer}
       {editing && resource !== null && ["distilleries", "mashbills", "finishes"].includes(resource) ? (
-        <CreateWithDetailsDialog
+        <EntityDialog
           resource={resource as "distilleries" | "mashbills" | "finishes"}
           open
           onOpenChange={(open) => { if (!open) setEditing(null); }}

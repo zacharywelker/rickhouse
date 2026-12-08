@@ -13,13 +13,24 @@ test.beforeEach(async ({ page }) => {
   await signIn(page);
 });
 
-/** Makes a finish through the list's add form and opens its page. */
+/**
+ * Makes a finish and opens its page. The list's Add popup tidies the name, so it is added tidy and then given the lower-case
+ * word the tests want through "All fields" (the generic form stores what it is given): an unchanged edit must not re-case it.
+ */
 async function openNewFinish(page: Page, name: string, slug: string) {
+  const dialog = page.getByRole("dialog");
+  const tidy = name.replace(/\S+$/, (word) => word[0]!.toUpperCase() + word.slice(1));
   await page.goto("/admin/finishes");
   await page.getByRole("button", { name: /^Add finish/i }).first().click();
-  await page.getByLabel("Name", { exact: true }).fill(name);
-  await page.getByRole("button", { name: /^Add finish/i }).last().click();
-  await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
+  await dialog.getByLabel("Name", { exact: true }).fill(tidy);
+  await dialog.getByRole("button", { name: "Other", exact: true }).click();
+  await dialog.getByRole("button", { name: /^Save finish/i }).click();
+  await expect(dialog).toBeHidden({ timeout: 20000 });
+  await page.getByRole("button", { name: `Edit ${tidy}` }).click();
+  await dialog.getByRole("button", { name: "All fields" }).click();
+  await dialog.getByLabel("Name", { exact: true }).fill(name);
+  await dialog.getByRole("button", { name: /^Save finish/i }).click();
+  await expect(dialog).toBeHidden({ timeout: 20000 });
   await page.goto(`/finishes/${slug}`);
   await expect(page.locator("h1")).toHaveText(name);
 }
