@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { bottles, brands, categories, expressionIngredients, expressionMashbills, expressionReleases, expressions, ingredients, mashbillGrains, type IngredientKind } from "@/db/schema";
@@ -36,18 +36,8 @@ function compareNullsLast(a: number | string | null, b: number | string | null, 
 
 type Item = LabelListRow & { rank: number; proofKey: { asc: number | null; desc: number | null }; msrpKey: { asc: number | null; desc: number | null } };
 
-export async function queryLabelList(state: LabelListState, ownerId: number): Promise<LabelListPage> {
-  const gaps = await labelGaps(ownerId);
-  const gapCounts = Object.fromEntries(GAP_KINDS.map((kind) => [kind, 0])) as Record<GapKind, number>;
-  for (const kinds of gaps.values()) for (const kind of kinds) gapCounts[kind] += 1;
-
-  const clauses = await labelClauses(state, ownerId);
-  if (state.incomplete !== null) {
-    const wanted = state.incomplete;
-    const ids = [...gaps].filter(([, kinds]) => wanted === "any" || kinds.some((k) => wanted.includes(k))).map(([id]) => id);
-    clauses.push(ids.length > 0 ? inArray(expressions.id, ids) : sql`false`);
-  }
-
+/** One label with everything Details and the ranges need, read in a handful of queries for a whole set. */
+export async function loadLabels(clauses: SQL[], ownerId: number) {
   const parent = alias(categories, "parent_category");
   const rows = await db
     .select({
@@ -92,29 +82,62 @@ export async function queryLabelList(state: LabelListState, ownerId: number): Pr
     if (firstBill.get(g.expressionId) === g.mashbillId) grainsOf.set(g.expressionId, [...(grainsOf.get(g.expressionId) ?? []), { grain: g.grain, percent: Number(g.percent) }]);
   }
 
-  const items: Item[] = rows.map((r) => {
-    const vintages = releasesOf.get(r.id) ?? [];
+  return rows.map((r) => ({
+    r,
+    vintages: releasesOf.get(r.id) ?? [],
+    owned: ownedOf.get(r.id),
+    ingredients: ingredientsOf.get(r.id) ?? [],
+    grains: grainsOf.get(r.id) ?? [],
+  }));
+}
+export type LoadedLabel = Awaited<ReturnType<typeof loadLabels>>[number];
+
+/** The vintage's age facts: a blank vintage inherits the label's, so it is null here. */
+export const vintageAge = (v: { ageYears: string | null; ageMonths: number | null; ageDays: number | null; ageStatement: string | null }): AgeFact | null => {
+  const years = num(v.ageYears);
+  const blank = years === null && v.ageMonths === null && v.ageDays === null && (v.ageStatement ?? "").trim() === "";
+  return blank ? null : { years, isNas: false };
+};
+
+export function detailsInputOf(l: LoadedLabel, ageText: string | null): DetailsInput {
+  const { r } = l;
+  return {
+    slug: r.categorySlug, parentSlug: r.parentSlug, fieldGroup: r.fieldGroup, proof: r.proof,
+    isBottledInBond: r.isBottledInBond, isCaskStrength: r.isCaskStrength, singleBarrel: l.owned?.singleBarrel ?? false, peatStatus: r.peatStatus,
+    isNas: r.isNas, ageText, isAged: r.isAged, tequilaClass: r.tequilaClass, mezcalProduction: r.mezcalProduction,
+    brandyGrade: r.brandyGrade, brandyVintageYear: r.brandyVintageYear, calvadosAppellation: r.calvadosAppellation, ginStyle: r.ginStyle,
+    amaroStyle: r.amaroStyle, molassesOrCane: r.molassesOrCane, scotchRegions: r.regions, originCountry: r.originCountry, originRegion: r.originRegion,
+    ingredients: l.ingredients, mainGrain: mainGrain(l.grains), subtypeName: subtypeFor(r.categorySlug, r.categoryName, r.parentSlug),
+  };
+}
+
+export const labelAgeFact = (l: LoadedLabel): AgeFact => ({ years: num(l.r.ageYears), isNas: l.r.isNas });
+
+
+export async function queryLabelList(state: LabelListState, ownerId: number): Promise<LabelListPage> {
+  const gaps = await labelGaps(ownerId);
+  const gapCounts = Object.fromEntries(GAP_KINDS.map((kind) => [kind, 0])) as Record<GapKind, number>;
+  for (const kinds of gaps.values()) for (const kind of kinds) gapCounts[kind] += 1;
+
+  const clauses = await labelClauses(state, ownerId);
+  if (state.incomplete !== null) {
+    const wanted = state.incomplete;
+    const ids = [...gaps].filter(([, kinds]) => wanted === "any" || kinds.some((k) => wanted.includes(k))).map(([id]) => id);
+    clauses.push(ids.length > 0 ? inArray(expressions.id, ids) : sql`false`);
+  }
+
+  const loaded = await loadLabels(clauses, ownerId);
+
+  const items: Item[] = loaded.map((l) => {
+    const { r, vintages } = l;
     const proof = mergeRange(num(r.proof), vintages.map((v) => num(v.proof)));
     const msrp = mergeRange(num(r.msrp), vintages.map((v) => num(v.msrp)));
-    const label: AgeFact = { years: num(r.ageYears), isNas: r.isNas };
-    const vintageAges = vintages.map((v): AgeFact | null => {
-      const years = num(v.ageYears);
-      const blank = years === null && v.ageMonths === null && v.ageDays === null && (v.ageStatement ?? "").trim() === "";
-      return blank ? null : { years, isNas: false };
-    });
     const category: ListCategory = listCategory({ name: r.categoryName, slug: r.categorySlug, parentSlug: r.parentSlug, parentName: r.parentName });
-    const input: DetailsInput = {
-      slug: r.categorySlug, parentSlug: r.parentSlug, fieldGroup: r.fieldGroup, proof: r.proof,
-      isBottledInBond: r.isBottledInBond, isCaskStrength: r.isCaskStrength, singleBarrel: ownedOf.get(r.id)?.singleBarrel ?? false, peatStatus: r.peatStatus,
-      isNas: r.isNas, ageText: formatAgeRange(label, vintageAges), isAged: r.isAged, tequilaClass: r.tequilaClass, mezcalProduction: r.mezcalProduction,
-      brandyGrade: r.brandyGrade, brandyVintageYear: r.brandyVintageYear, calvadosAppellation: r.calvadosAppellation, ginStyle: r.ginStyle,
-      amaroStyle: r.amaroStyle, molassesOrCane: r.molassesOrCane, scotchRegions: r.regions, originCountry: r.originCountry, originRegion: r.originRegion,
-      ingredients: ingredientsOf.get(r.id) ?? [], mainGrain: mainGrain(grainsOf.get(r.id) ?? []), subtypeName: subtypeFor(r.categorySlug, r.categoryName, r.parentSlug),
-    };
+    const input = detailsInputOf(l, formatAgeRange(labelAgeFact(l), vintages.map(vintageAge)));
     const groupKey = state.group === "brand" ? `brand:${r.brandId}` : state.group === "category" ? `category:${category.slug}` : null;
     return {
       id: r.id, groupKey, brand: r.brand, brandId: r.brandId, name: r.name, category, details: listDetails(input),
-      proofText: formatProofRange(proof), msrpText: formatMsrpRange(msrp), bottleCount: ownedOf.get(r.id)?.count ?? 0, vintageCount: vintages.length,
+      proofText: formatProofRange(proof), msrpText: formatMsrpRange(msrp), bottleCount: l.owned?.count ?? 0, vintageCount: vintages.length,
       gaps: gaps.get(r.id) ?? [], rank: categorySortRank(category),
       proofKey: { asc: rangeSortValue(proof, false), desc: rangeSortValue(proof, true) }, msrpKey: { asc: rangeSortValue(msrp, false), desc: rangeSortValue(msrp, true) },
     };
