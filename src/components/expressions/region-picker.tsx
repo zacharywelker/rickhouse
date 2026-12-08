@@ -2,7 +2,7 @@
 
 import { TOGGLE } from "@/components/sheet/chip-styles";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
+import { Button, FILLED_CONTROL } from "@/components/ui/button";
 import { SCOTCH_REGIONS } from "@/db/schema";
 
 /** The Scotch regions, as buttons: a blend comes from several. */
@@ -37,7 +37,7 @@ export function RegionPicker({
               <button
                 key={region} id={`${idPrefix}-region-${region}`} type="button" aria-pressed={on}
                 onClick={() => onChange(on ? value.filter((r) => r !== region) : [...value, region])}
-                className={cn(TOGGLE, on ? "bg-foreground text-background" : "bg-card")}
+                className={cn(TOGGLE, on ? FILLED_CONTROL : "bg-card")}
               >
                 {on ? <span aria-hidden="true" className="text-[11px]">✓</span> : null}
                 {region}

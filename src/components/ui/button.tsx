@@ -3,15 +3,20 @@ import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
+export const FILLED_CONTROL = "border-control-edge bg-control text-control-foreground";
+
+export const SELECTED_CONTROL =
+  "bg-control text-control-foreground underline decoration-2 decoration-control-marker underline-offset-4";
+
 const buttonVariants = cva(
   "inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:brightness-110",
-        outline: "border border-border bg-transparent hover:bg-muted",
+        default: `border ${FILLED_CONTROL} hover:brightness-110`,
+        outline: "border border-input bg-transparent hover:bg-muted",
         ghost: "hover:bg-muted",
-        destructive: "bg-destructive text-white hover:brightness-110",
+        destructive: "bg-destructive-fill text-destructive-fill-foreground hover:brightness-105",
       },
       size: {
         default: "h-10 px-4 py-2",

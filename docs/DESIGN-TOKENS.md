@@ -2,7 +2,7 @@
 
 [Design brief](DESIGN-BRIEF.MD) · [Design system](../DESIGN.md)
 
-Use the shipped columns to check what appears in the app today. The approved column records the next palette. [Web CSS](../src/app/globals.css) · [iOS theme](../ios/Rickhouse/Theme.swift) · [Dark-mode decision](superpowers/specs/2026-12-07-dark-mode-design.md)
+The shipped columns show the current colors. Pending treatments are noted alongside them. [Web CSS](../src/app/globals.css) · [iOS theme](../ios/Rickhouse/Theme.swift) · [Dark-mode decision](superpowers/specs/2026-12-07-dark-mode-design.md)
 
 ## 1. Core philosophy
 
@@ -16,19 +16,23 @@ On web, define theme-dependent roles as `light-dark()` pairs in `:root` and map 
 
 ### 3.2 Neutral palette
 
-| Role | Token | Shipped light | Shipped dark | Approved update |
-| --- | --- | --- | --- | --- |
-| Page | `--background` | `#FFF8E7` | `#181713` | Dark `#0E1629` |
-| Primary text and card text | `--foreground`, `--card-foreground` | `#14213D` | `#F4F1E8` | Dark `#FFF8E7` |
-| Card and elevated surface | `--card` | `#FFFCF2` | `#211F1A` | Dark `#1C2434` |
-| Hover and locked surface | `--muted` | `#F3EDDE` | `#292720` | Dark `#242A3A` |
-| Secondary text | `--muted-foreground` | `#4C5566` | `#D1CDC2` | Dark `#C5C2B9` |
-| Sheet column header | `--header` | `#E8E3D6` | `#302D26` | Dark `#2B3140` |
-| Structural hairline | `--border` | `#CBC9C2` | `#514D43` | Dark `#434853` |
-| Control edge | `--input` | `#CBC9C2` | `#514D43` | Light `#8A8E98`, dark `#6E7075` |
-| Primary action | `--primary` | `#14213D` | `#F4F1E8` | Dark `#FFF8E7` |
-| Primary action text | `--primary-foreground` | `#FFF8E7` | `#181713` | Dark `#0E1629` |
-| Journal rating track and input | `--panel-raised` | `#FFF8E7` | `#211F1A` | Dark `#1C2434` |
+| Role | Token | Shipped light | Shipped dark |
+| --- | --- | --- | --- |
+| Page | `--background` | `#FFF8E7` | `#0E1629` |
+| Primary text and card text | `--foreground`, `--card-foreground` | `#14213D` | `#FFF8E7` |
+| Card and elevated surface | `--card` | `#FFFCF2` | `#1C2434` |
+| Hover and locked surface | `--muted` | `#F3EDDE` | `#242A3A` |
+| Secondary text | `--muted-foreground` | `#4C5566` | `#C5C2B9` |
+| Sheet column header | `--header` | `#E8E3D6` | `#2B3140` |
+| Structural hairline | `--border` | `#CBC9C2` | `#434853` |
+| Control edge | `--input` | `#8A8E98` | `#6E7075` |
+| Primary ink | `--primary` | `#14213D` | `#FFF8E7` |
+| Primary ink foreground | `--primary-foreground` | `#FFF8E7` | `#0E1629` |
+| Filled controls | `--control` | `#14213D` | `#35425C` |
+| Filled control label | `--control-foreground` | `#FFF8E7` | `#FFF8E7` |
+| Journal rating track and input | `--panel-raised` | `#FFF8E7` | `#211F1A` |
+
+The planned Journal treatment uses `#1C2434` for the dark rating track and input.
 
 The web light ground, card, muted colors, structural rules and sheet header shipped in [PR #486](https://github.com/zacharywelker/rickhouse/pull/486) and [PR #488](https://github.com/zacharywelker/rickhouse/pull/488). iOS currently uses paper `#FFF8E7`, ink `#14213D`, muted text `#5B6478` and error text `#BA0C2F`.
 
@@ -42,7 +46,7 @@ Use foreground for content, muted foreground for metadata, and primary foregroun
 
 ### 6. Borders and rules
 
-Use `--border` for row dividers, table structure and card edges. Use `--input` for bordered controls. The approved control-edge update covers fields, outline buttons, sheet chips and toggles. The Journal's full-strength ink edges are a separate open decision. [Field and control edges](superpowers/specs/2026-12-07-dark-mode-design.md#7-field-and-control-edges)
+Use `--border` for row dividers, table structure and card edges. Use `--input` for bordered controls. The control-edge token covers fields, outline buttons, sheet chips and toggles. Filled controls use `--control-edge`, which follows the input edge in dark mode. Selected segments keep an underline in dark mode. Strong section rules and Journal panel frames use `--section-rule`, which follows the structural hairline in dark mode. [Field and control edges](superpowers/specs/2026-12-07-dark-mode-design.md#7-field-and-control-edges)
 
 ## 7. Category colors
 
@@ -63,25 +67,31 @@ The [16-color spirit-kind palette](../DESIGN.md#32-category-palette) is the inte
 
 ### 7.2 Usage
 
-Use category color for a photo frame or plate, a swatch beside a category name, or a chart series that denotes a spirit. Print the category name. Use the appropriate ink or paper pairing for text over a category fill and check it at 4.5:1 for normal text. The approved dark-mode work retains category colors and checks their contrast on the new ground.
+Use category color for a photo frame or plate, a swatch beside a category name, or a chart series that denotes a spirit. Print the category name. Use the appropriate ink or paper pairing for text over a category fill and check it at 4.5:1 for normal text. The dark category swatches clear 3:1 on the navy ground and card.
 
 ## 8. Accent and system colors
 
-| Role | Shipped light | Shipped dark | Approved dark |
-| --- | --- | --- | --- |
-| Focus `--ring` | `#005FCC` | `#4D9FFF` | `#4D9FFF` |
-| Success `--success` | `#2F7D4A` | `#4A9C67` | `#2FB15D` |
-| Warning `--warning` | `#A86600` | `#C98319` | `#DC8809` |
-| Info `--info` | `#246B9B` | `#4589BB` | `#47A1E1` |
-| Danger text `--destructive` | `#B42318` | `#D9483A` | `#F77064` |
-| Destructive button fill | `#B42318` | `#D9483A` | `#CA3A2F` on planned `--destructive-fill` |
-| Inferred data `--inferred` | `#B0410F` | `#E8834F` | Shipped pair |
+| Role | Shipped light | Shipped dark |
+| --- | --- | --- |
+| Focus `--ring` | `#005FCC` | `#4D9FFF` |
+| Success `--success` | `#2F7D4A` | `#2FB15D` |
+| Warning `--warning` | `#A86600` | `#DC8809` |
+| Info `--info` | `#246B9B` | `#47A1E1` |
+| Danger text `--destructive` | `#B42318` | `#F77064` |
+| Destructive button fill `--destructive-fill` | `#B42318` | `#CA3A2F` |
+| Destructive button text `--destructive-fill-foreground` | `#FFFFFF` | `#FFF8E7` |
+| Inferred data `--inferred` | `#B0410F` | `#E8834F` |
 
-The approved destructive button uses white text on light and ivory `#FFF8E7` on dark. Keep the button fill and danger text as separate roles. Rust indicates an inferred distillery. System state colors carry their own meaning independently of spirit color.
+Use the fill and label tokens together for destructive confirmation buttons. Rust indicates an inferred distillery. System state colors carry their own meaning independently of spirit color.
 
 ## 9. Typography
 
-Web uses `--font-sans` for Inter and `--font-display` for Source Serif 4 SemiBold. iOS uses Inter with Dynamic Type and Source Serif 4 Display SemiBold for headlines. Use tabular numerals for columns of figures. The web **RICKHOUSE** wordmark uses the bundled outlines, with Source Serif 4 SemiBold at optical size 36, weight 600 and tracking +0.038 em. [Brand files](brand/README.md)
+Web uses `--font-sans` for Inter and `--font-display` for Source Serif 4 SemiBold.
+Inter ships as two variable fonts for Latin and Latin Extended. The browser
+loads the Latin Extended file when it needs those glyphs. The web serif ships
+as one Latin-subset file at weight 600 and optical size 36.
+
+iOS uses Inter with Dynamic Type and Source Serif 4 Display SemiBold for headlines. Use tabular numerals for columns of figures. The web **RICKHOUSE** wordmark uses the bundled outlines, with Source Serif 4 SemiBold at optical size 36, weight 600 and tracking +0.038 em. [Brand files](brand/README.md)
 
 ### 10. Type scale
 
@@ -100,7 +110,7 @@ Web uses `--font-sans` for Inter and `--font-display` for Source Serif 4 SemiBol
 
 ### 13. Letter spacing
 
-Web `--tracking-tight` is `-0.025em`, `--tracking-wide` is `0.04em`, and `--tracking-wider` is `0.08em`. Static page headings use `page-title` (uppercase Inter, 12 px at a 16 px root, weight 600, tracking `0.09em`, muted foreground). Names of specific records keep their larger headings. The active desktop nav link has a 2 px ink underline.
+Web `--tracking-tight` is `-0.025em`, `--tracking-wide` is `0.04em`, and `--tracking-wider` is `0.08em`. Static page headings use `page-title` (uppercase Inter, 12 px at a 16 px root, weight 600, tracking `0.09em`, muted foreground). Named records use a larger Source Serif 4 SemiBold headline and use `page-title` for context above the name where applicable. The active desktop nav link has a 2 px ink underline.
 
 ### 14. Line height
 
@@ -148,9 +158,9 @@ The shipped Journal uses the [rating color table](../src/lib/journal/rating.ts).
 
 ## 43. Dark mode and Increase Contrast
 
-The approved updates in §3.2, §8, §20 and §42 are pending implementation. On web, apply the contrast overrides with `prefers-contrast: more`. On iOS, follow the system appearance with light, dark and High Contrast Color Set variants. Map the page and card colors to base and elevated surfaces. Sheets and popovers use the elevated surface.
+Web applies these contrast overrides with `prefers-contrast: more`. The planned iOS implementation follows system appearance with light, dark and High Contrast Color Set variants. It maps page and card colors to base and elevated surfaces and uses the elevated surface for sheets and popovers.
 
-| Role | Approved light, Increase Contrast | Approved dark, Increase Contrast |
+| Role | Light, Increase Contrast | Dark, Increase Contrast |
 | --- | --- | --- |
 | Primary text | `#14213D` | `#FFF8E7` |
 | Muted text | `#222E47` | `#ECE6D8` |
@@ -160,7 +170,7 @@ The approved dark treatment sets photos on white or paper mats to `brightness(0.
 
 ## 44. Accessibility contrast
 
-Use at least 4.5:1 for normal text and 3:1 for large text and necessary UI boundaries or meaningful graphics. The approved theme sets normal control edges to at least 3:1 on the card. Structural hairlines may be subtler because they do not identify a control. Check the states on page, card and header, including focus, errors and destructive confirmation. Respect system text size and reduced motion.
+Use at least 4.5:1 for normal text and 3:1 for large text and necessary UI boundaries or meaningful graphics. The web theme sets normal control edges to at least 3:1 on the card. Structural hairlines may be subtler because they do not identify a control. Check the states on page, card and header, including focus, errors and destructive confirmation. Respect system text size and reduced motion.
 
 ## 54. Component guardrails
 

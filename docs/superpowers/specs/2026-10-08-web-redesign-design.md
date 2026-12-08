@@ -1,6 +1,8 @@
 # Web redesign: design
 
 Status: proposed on 2026-10-08. Nothing here is decided until the owner confirms the rows marked *Proposed*.
+
+Update 2026-12-07: type, ground and ink, the barrel-head logo, page titles and the neutrals have shipped (PRs 486 and 488, and the entity-title change). Inter and Source Serif 4 are self-hosted with `next/font/local`, and Aileron is removed. Where the shipped values differ from the proposals below, the shipped values stand: `--card` is a warmed `#FFFCF2`, not paper with a hairline; muted text is `#4C5566` (7.1:1 on paper), not `#5B6478`; borders are `#CBC9C2`; the serif is one SemiBold file at optical size 36, not the display cut; and page titles are a small all-caps label, with the serif kept for a thing's own name. The listed values are in `DESIGN.md` section 3.1. Tape, polaroid, margin-tag, grain and the category colors were not re-audited here.
 Builds on `2026-10-05-design-language-design.md` and `DESIGN.md`, which set the direction. This file decides what that spec left to "the web redesign": the desktop navigation, the desktop entry points for the + actions, whether desktop has a gallery, and what happens to the tape, polaroid, margin-tag, grain and char-stave components. Where this file and the design-language spec disagree on the web, this file is newer.
 
 Dark mode is out of scope (section 8).

@@ -89,7 +89,7 @@ function BoundBox({ label, placeholder, value, onChange }: { label: string; plac
         setText(event.target.value);
         onChange(asBound(event.target.value));
       }}
-      className="h-8 w-24 border border-border bg-card px-2 text-sm tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="h-8 w-24 border border-input bg-card px-2 text-sm tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     />
   );
 }
@@ -170,7 +170,7 @@ export function FindBar({ find, onFind, categories, brands, stores, more, bottle
           placeholder="Search the sheet"
           aria-label="Search the sheet"
           autoComplete="off"
-          className="h-8 w-52 border border-border bg-card pl-8 pr-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-8 w-52 border border-input bg-card pl-8 pr-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
       </div>
       <MultiPick label="Category" items={categories} selected={find.categoryIds} onToggle={(id) => onFind({ ...find, categoryIds: toggle(find.categoryIds, id) })} />
@@ -204,7 +204,7 @@ export function FindBar({ find, onFind, categories, brands, stores, more, bottle
           value={find.sort?.column ?? ""}
           // A different column starts ascending, as a click on its header does.
           onChange={(event) => onFind({ ...find, sort: event.target.value === "" ? null : { column: event.target.value, desc: find.sort?.column === event.target.value ? find.sort.desc : false } })}
-          className="h-8 border border-border bg-card px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-8 border border-input bg-card px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <option value="">Shelf order</option>
           {sortable.map((column) => (

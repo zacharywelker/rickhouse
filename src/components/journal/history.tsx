@@ -54,7 +54,7 @@ export function History({ rows, url, selectedId }: { rows: TastingRow[]; url: Jo
       month = heading;
       items.push(
         <li key={`m-${heading}`} role="presentation">
-          <h3 data-testid="month-heading" className="border-b border-foreground px-[22px] pt-[14px] pb-[5px] text-[11px] font-semibold tracking-[0.09em] text-muted-foreground uppercase">{heading}</h3>
+          <h3 data-testid="month-heading" className="border-b border-section-rule px-[22px] pt-[14px] pb-[5px] text-[11px] font-semibold tracking-[0.09em] text-muted-foreground uppercase">{heading}</h3>
         </li>,
       );
     }

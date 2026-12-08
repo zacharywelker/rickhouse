@@ -154,17 +154,19 @@ export default async function BottlePage({
       <BottleStamps stamps={stamps} />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-sm text-muted-foreground">
+          <p className="page-title">
             <Link href="/bottles" className="hover:text-accent">
               Collection
             </Link>
             {" · "}
-            <span className={cn("font-medium", categoryTextClass(group))}>{row.category.name}</span>
+            <span className={cn(categoryTextClass(group))}>{row.category.name}</span>
           </p>
-          <h1 className="flex items-center gap-2 text-3xl">
+          <p className="page-title mt-2">
             <Link href={`/brands/${row.brand.slug}` as Route} className="hover:underline">
               {row.brand.name}
-            </Link>{" "}
+            </Link>
+          </p>
+          <h1 className="mt-1 flex items-center gap-2 font-display text-3xl font-semibold">
             <Link href={`/expressions/${e.id}`} className="text-accent hover:underline">
               {e.name}
             </Link>

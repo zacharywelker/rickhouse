@@ -5,7 +5,7 @@ import { useActionState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Loader2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, FILLED_CONTROL, SELECTED_CONTROL } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Section, SectionContent, SectionDescription, SectionHeader, SectionTitle } from "@/components/ui/section";
 import { Field, initialFieldValues, type FieldValue } from "@/components/forms/field";
@@ -361,7 +361,7 @@ export function ExpressionFields({
     if (field.name === "peatStatus" && chip && kind === "irish") {
       const on = values.peatStatus === "peated";
       return (
-        <label key="peatStatus" className={cn(TOGGLE, on ? "bg-foreground text-background" : "bg-card")}>
+        <label key="peatStatus" className={cn(TOGGLE, on ? FILLED_CONTROL : "bg-card")}>
           <input type="hidden" name="peatStatus" value={String(values.peatStatus ?? "unknown")} />
           <input type="checkbox" className="sr-only" checked={on} onChange={(event) => change("peatStatus", event.target.checked ? "peated" : "unknown")} />
           {on ? <span aria-hidden="true" className="text-[11px]">✓</span> : null}
@@ -381,7 +381,7 @@ export function ExpressionFields({
         <legend className="font-medium">Peat</legend>
         <div className="inline-flex w-fit border border-border">
           {(["unknown", "unpeated", "peated"] as const).map((status) => (
-            <label key={status} className={`cursor-pointer px-3 py-2 ${values.peatStatus === status || (!values.peatStatus && status === "unknown") ? "bg-foreground text-background" : ""}`}>
+            <label key={status} className={`cursor-pointer px-3 py-2 ${values.peatStatus === status || (!values.peatStatus && status === "unknown") ? SELECTED_CONTROL : ""}`}>
               <input className="sr-only" type="radio" name="peatStatus" value={status} checked={(values.peatStatus ?? "unknown") === status} onChange={() => change("peatStatus", status)} />
               {status[0]!.toUpperCase() + status.slice(1)}
             </label>
@@ -566,7 +566,7 @@ export function ExpressionFields({
     const frame = categoryColor(options.categoryId?.find((option) => option.value === Number(values.categoryId))?.label ?? "");
     return (
       <div className="flex min-w-0 flex-col sm:flex-row sm:gap-3.5">
-        <div className="flex min-w-0 flex-1 flex-col border-t-2 border-foreground pt-2">
+        <div className="flex min-w-0 flex-1 flex-col border-t-2 border-section-rule pt-2">
           {layout.map((row) => {
             // "|" starts a second group: the row is one line when it fits, and breaks there when it does not.
             const groups: React.ReactNode[][] = [[]];
@@ -595,7 +595,7 @@ export function ExpressionFields({
           {sectionIds.includes("label") && kind === "pisco" ? <SheetRow label="Style">{piscoNote}</SheetRow> : null}
           {sectionIds.includes("label") ? <MoreLine items={moreItems} /> : null}
         </div>
-        {extra ? <div className="shrink-0 border-t-2 border-foreground pt-[14px] sm:w-[100px]" style={{ "--photo-frame": frame.hex, "--photo-ink": frame.dark ? "#ffffff" : "#171717" } as React.CSSProperties}>{extra}</div> : null}
+        {extra ? <div className="shrink-0 border-t-2 border-section-rule pt-[14px] sm:w-[100px]" style={{ "--photo-frame": frame.hex, "--photo-ink": frame.dark ? "#ffffff" : "#171717" } as React.CSSProperties}>{extra}</div> : null}
       </div>
     );
   };
@@ -1024,7 +1024,7 @@ export function ExpressionForm({
         // A new label's approvals, attached on create (SPEC M11). An existing
         // label's are managed below its form instead, saved as they are added.
         <PendingColas
-          className="border-t border-foreground pt-3"
+          className="border-t border-section-rule pt-3"
           brandName={optionsByField.brandId?.find((option) => String(option.value) === String(values.brandId))?.label ?? ""}
           labelName={typeof values.name === "string" ? values.name : ""}
           distilleryIds={links.distilleries.map((row) => row.id).filter((id) => id > 0)}

@@ -193,16 +193,16 @@
    * Base neutrals — DESIGN-TOKENS.md §3.2, §4, §5, §6. Warm paper family in
    * light; DESIGN-TOKENS.md §43's dark foundation in dark (not an inversion).
    */
-  --background: light-dark(#FFF8E7, #181713);
-  --foreground: light-dark(#14213D, #f4f1e8);
-  --card: light-dark(#FFFCF2, #211f1a);
-  --card-foreground: light-dark(#14213D, #f4f1e8);
-  --muted: light-dark(#F3EDDE, #292720);
-  --muted-foreground: light-dark(#4C5566, #d1cdc2);
-  --border: light-dark(#CBC9C2, #514d43);
-  --input: light-dark(#CBC9C2, #514d43);
-  /* Column-header row of a data sheet (the Bulk editor): a step darker than the cells beneath it. */
-  --header: light-dark(#E8E3D6, #302d26);
+  --background: light-dark(#FFF8E7, #0E1629);
+  --foreground: light-dark(#14213D, #FFF8E7);
+  --card: light-dark(#FFFCF2, #1C2434);
+  --card-foreground: light-dark(#14213D, #FFF8E7);
+  --muted: light-dark(#F3EDDE, #242A3A);
+  --muted-foreground: light-dark(#4C5566, #C5C2B9);
+  --border: light-dark(#CBC9C2, #434853);
+  --input: light-dark(#8A8E98, #6E7075);
+  /* Separate surface for the Bulk editor’s column headers. */
+  --header: light-dark(#E8E3D6, #2B3140);
 
   /* Journal: the raised panel uses the mock's paper; Palette D uses RGB interpolation. */
   --panel-raised: light-dark(#fff8e7, #211f1a);
@@ -219,15 +219,25 @@
   --rating-10: rgb(127, 227, 141);
 
   /*
-   * Primary action color. Deliberately ink, not a spirit-category hue —
+   * Primary ink for text and small indicators. Deliberately neutral —
    * DESIGN.md 4.1 rejects a single "brand" color standing in for one
    * category, and Swiss graphic design's own answer to "what color is the
    * primary button" is usually "black." Category color stays reserved for
    * category meaning.
    */
-  --primary: light-dark(#14213D, #f4f1e8);
-  --primary-foreground: light-dark(#FFF8E7, #181713);
-  --destructive: light-dark(#b42318, #d9483a);
+  --primary: light-dark(#14213D, #FFF8E7);
+  --primary-foreground: light-dark(#FFF8E7, #0E1629);
+
+  /* Filled actions and selected controls use a quieter surface in dark mode. */
+  --control: light-dark(#14213D, #35425C);
+  --control-foreground: #FFF8E7;
+  --control-edge: light-dark(#14213D, var(--input));
+  --control-marker: light-dark(transparent, var(--muted-foreground));
+  --section-rule: light-dark(#14213D, var(--border));
+
+  --destructive: light-dark(#b42318, #F77064);
+  --destructive-fill: light-dark(#b42318, #CA3A2F);
+  --destructive-fill-foreground: light-dark(#FFFFFF, #FFF8E7);
 
   /* Focus — DESIGN-TOKENS.md §8, §21. A dedicated system color, kept
      separate from brand/category color so it's never ambiguous. */
@@ -239,13 +249,13 @@
    * reason --primary is ink — DESIGN.md 4.1's "avoid one color standing in
    * for the brand."
    */
-  --accent: light-dark(#14213D, #f4f1e8);
+  --accent: light-dark(#14213D, #FFF8E7);
 
   /* System colors — DESIGN-TOKENS.md §8. Independent from category color
      (§45): orange whiskey is never "warning." */
-  --success: light-dark(#2f7d4a, #4a9c67);
-  --warning: light-dark(#a86600, #c98319);
-  --info: light-dark(#246b9b, #4589bb);
+  --success: light-dark(#2f7d4a, #2FB15D);
+  --warning: light-dark(#a86600, #DC8809);
+  --info: light-dark(#246b9b, #47A1E1);
 
   /* A distillery identified from outside the label. Rust, its own token: blue
      read as a link, and it is not a warning or a category color. */
@@ -274,6 +284,14 @@
   --category-other: light-dark(#6d6a63, #8f8b81);
 }
 
+@media (prefers-contrast: more) {
+  :root {
+    --muted-foreground: light-dark(#222E47, #ECE6D8);
+    --border: light-dark(#7E848E, #7A7C7E);
+    --input: light-dark(#7E848E, #7A7C7E);
+  }
+}
+
 /* The toggle wins over the OS in both directions. */
 :root[data-theme="light"] {
   color-scheme: only light;
@@ -296,7 +314,7 @@
  */
 :root {
   --viz-surface: var(--card);
-  --viz-grid: light-dark(#CBC9C2, #514d43);
+  --viz-grid: var(--border);
   --viz-series-1: light-dark(#2a78d6, #3987e5);
   --viz-series-2: light-dark(#eb6834, #d95926);
   --viz-series-3: light-dark(#1baf7a, #199e70);
@@ -304,8 +322,8 @@
   --viz-series-5: light-dark(#e87ba4, #d55181);
   --viz-other: light-dark(#8a8074, #6b6257);
   /* Single-hue measures (proof, counts, spend) use the app's own ink accent. */
-  --viz-accent: light-dark(#14213D, #f4f1e8);
-  --viz-accent-soft: light-dark(#969187, #514d43);
+  --viz-accent: var(--accent);
+  --viz-accent-soft: light-dark(#969187, color-mix(in srgb, var(--foreground) 40%, var(--background)));
 }
 
 @theme inline {
@@ -317,11 +335,19 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
+  --color-sheet-control: var(--sheet-control-edge, var(--input));
   --color-header: var(--header);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-ring: var(--ring);
+  --color-control: var(--control);
+  --color-control-foreground: var(--control-foreground);
+  --color-control-edge: var(--control-edge);
+  --color-control-marker: var(--control-marker);
+  --color-section-rule: var(--section-rule);
   --color-destructive: var(--destructive);
+  --color-destructive-fill: var(--destructive-fill);
+  --color-destructive-fill-foreground: var(--destructive-fill-foreground);
   --color-accent: var(--accent);
   --color-viz-grid: var(--viz-grid);
   --color-viz-accent: var(--viz-accent);
@@ -567,10 +593,11 @@
   background-color: var(--card);
   box-shadow: none;
 }
-[data-look="new"] [data-slot="dialog-content"] button[type="submit"][class*="h-10"],
-[data-look="new"] [data-slot="dialog-content"] button[class*="bg-primary"] {
-  background-color: var(--foreground);
-  color: var(--background);
+[data-look="new"] [data-slot="dialog-content"] button[type="submit"][class*="h-10"]:not([class~="bg-destructive-fill"]),
+[data-look="new"] [data-slot="dialog-content"] button[class~="bg-control"] {
+  border-color: var(--control-edge);
+  background-color: var(--control);
+  color: var(--control-foreground);
 }
 [data-look="new"] [data-slot="dialog-content"] button[disabled] {
   border-style: dashed;

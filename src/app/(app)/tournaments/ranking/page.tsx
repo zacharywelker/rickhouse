@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import type { Route } from "next";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, SELECTED_CONTROL } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { REFERENCE_OPTION_LOADERS } from "@/lib/admin/registry";
 import { requireSession } from "@/lib/auth";
@@ -52,7 +52,7 @@ export default async function RankingPage({ searchParams }: { searchParams: Prom
               className={cn(
                 "inline-flex min-h-11 min-w-11 items-center px-4 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                 i > 0 && "border-l border-border",
-                view === v ? "bg-primary text-primary-foreground" : "hover:bg-muted",
+                view === v ? SELECTED_CONTROL : "hover:bg-muted",
               )}
             >
               {v === "ranking" ? "Ranking" : "Audit"}

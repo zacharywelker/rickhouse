@@ -10,6 +10,7 @@ import { linksPayload } from "@/lib/expressions/links";
 import { UndisclosedTick } from "./undisclosed-tick";
 import type { CategoryKind } from "@/lib/expressions/rules";
 import type { Option, ReferenceResource } from "@/lib/admin/types";
+import { SELECTED_CONTROL } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { CHIP } from "@/components/sheet/chip-styles";
 import { quickCreateAction } from "@/app/(app)/admin/actions";
@@ -200,7 +201,7 @@ export function OrderedPicker({
     const shares = amountSuffix === "%" && showAmount && value.length >= 2 ? value.map((row) => Number(lockedAmounts?.[row.id] ?? row.amount)) : null;
     const total = shares ? Math.round(shares.reduce((sum, share) => sum + (Number.isFinite(share) ? share : 0), 0) * 100) / 100 : null;
     const placeOpen = undisclosable && (notDisclosed || undisclosedRows.length > 0);
-    const th = "border-b border-foreground pb-0.5 pr-2 text-left text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground";
+    const th = "border-b border-section-rule pb-0.5 pr-2 text-left text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground";
     const td = "border-b border-border py-[3px] pr-2 align-middle";
     return (
       <div className="flex min-w-0 flex-col gap-1.5">
@@ -241,12 +242,12 @@ export function OrderedPicker({
                     ) : null}
                     {table.third ? <td className={td}>
                       {inferable && !row.undisclosed ? (
-                        <span role="radiogroup" aria-label={`Source of ${row.label}`} className="inline-flex border border-foreground">
+                        <span role="radiogroup" aria-label={`Source of ${row.label}`} className="inline-flex border border-control-edge">
                           {([["Stated", false], ["Inferred", true]] as const).map(([text, inferred]) => (
                             <button
                               key={text} type="button" role="radio" aria-checked={(row.inferred === true) === inferred}
                               onClick={() => onChange(value.map((r) => (r.id === row.id ? { ...r, inferred } : r)))}
-                              className={cn("inline-flex h-[23px] items-center px-[9px] text-[11.5px]", (row.inferred === true) === inferred ? "bg-foreground text-background" : "bg-card")}
+                              className={cn("inline-flex h-[23px] items-center px-[9px] text-[11.5px]", (row.inferred === true) === inferred ? SELECTED_CONTROL : "bg-card")}
                             >{text}</button>
                           ))}
                         </span>
@@ -286,7 +287,7 @@ export function OrderedPicker({
           {/* The whole dashed bar is the control: the combobox fills it, and its padding is the button's, so a click anywhere in it opens the list. */}
           {/* A list with a limit (one barrel type) takes no more once it is full, as the list above does. */}
           {full ? null : (
-          <div className="flex h-[27px] min-w-0 flex-1 items-center border border-dashed border-foreground [&>div]:h-full [&>div]:min-w-0 [&>div]:flex-1 [&>div>div]:h-full">
+          <div className="flex h-[27px] min-w-0 flex-1 items-center border border-dashed border-control-edge [&>div]:h-full [&>div]:min-w-0 [&>div]:flex-1 [&>div>div]:h-full">
             <ReferenceCombobox
               id={`${name}-add`} labelledBy={`${name}-add-label`} resource={resource}
               {...(resource === null && name === "mashbillLinks" ? { detailResource: "mashbills" as const } : {})}
@@ -498,7 +499,7 @@ export function OrderedPicker({
         sheet ? <span className={cn(CHIP, "w-fit bg-muted font-semibold")}>None ✓</span> : <p className="text-sm text-muted-foreground">None yet.</p>
       ) : null}
 
-      {full ? null : <div className={sheet ? "flex h-[27px] min-w-0 items-center border border-dashed border-foreground [&>div]:h-full [&>div]:min-w-0 [&>div]:flex-1 [&>div>div]:h-full" : undefined}><ReferenceCombobox
+      {full ? null : <div className={sheet ? "flex h-[27px] min-w-0 items-center border border-dashed border-control-edge [&>div]:h-full [&>div]:min-w-0 [&>div]:flex-1 [&>div>div]:h-full" : undefined}><ReferenceCombobox
         id={`${name}-add`}
         labelledBy={`${name}-add-label`}
         resource={resource}

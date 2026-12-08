@@ -198,7 +198,7 @@ export function Bracket({
                   })}
                 </div>
               ) : (
-                <article className="mb-5 border-t-2 border-foreground">
+                <article className="mb-5 border-t-2 border-section-rule">
                   <h3 className="pt-1 text-base font-medium leading-snug">{column.title}</h3>
                   <p className="pb-2 text-xs tabular-nums text-muted-foreground">{column.count}</p>
                   <p className="border border-dashed border-border px-3 py-2 text-sm text-muted-foreground">{column.fill}</p>

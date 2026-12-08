@@ -15,7 +15,7 @@ import { countTastings, queryLabelTastings, queryTastings, queryTastingsByIds, q
 
 export const metadata: Metadata = { title: "Journal" };
 
-const sectionHead = "flex items-center border-b-2 border-foreground pb-1.5";
+const sectionHead = "flex items-center border-b-2 border-section-rule pb-1.5";
 
 /** Journal: headline, the writing area (Task 6), and the history list with its detail pane (Task 9). */
 export default async function JournalPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {

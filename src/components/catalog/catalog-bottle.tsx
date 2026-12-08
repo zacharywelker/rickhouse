@@ -459,7 +459,7 @@ export function CatalogBottle({
     <>
     {title && !sheetLook ? (
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-3xl text-accent">{title}</h1>
+        <h1 className="page-title">{title}</h1>
         {note}
       </div>
     ) : null}

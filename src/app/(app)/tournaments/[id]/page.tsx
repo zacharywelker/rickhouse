@@ -50,7 +50,7 @@ export default async function TournamentPage({ params }: { params: Promise<{ id:
           Flights
         </Link>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 className="text-3xl text-accent">{view.name}</h1>
+          <h1 className="font-display text-3xl font-semibold text-accent">{view.name}</h1>
           <Badge>{STATUS[view.status]}</Badge>
           {view.blind ? <Badge>Blind</Badge> : null}
         </div>

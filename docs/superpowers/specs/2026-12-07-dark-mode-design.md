@@ -1,6 +1,6 @@
 # Dark mode: design
 
-Status: palette and rules decided with the owner on 2026-12-07. Nothing is built. Contrast figures are calculated from the hex values (WCAG relative luminance), not measured on a screen.
+Status: palette and rules decided with the owner on 2026-12-07. The web palette, field edges and Increase Contrast are implemented. The photo and Journal treatments and iOS work are pending. Contrast figures are calculated from the hex values (WCAG relative luminance), not measured on a screen.
 Fills in `DESIGN.md` section 3.1 (where dark was "undecided") and the "Dark mode is out of scope" line of `2026-10-08-web-redesign-design.md`. Interactive comparison the owner used: the "Dark Palettes" mockup (private artifact, 2026-12-07).
 
 ## 1. The palette ("B", a deeper navy)
@@ -17,7 +17,7 @@ The dark ground is a deeper navy than the logo's `#14213D`. Surfaces step up fro
 | Field and control edges (`--input`) | `#CBC9C2` today, `#8A8E98` new | `#434853` today, `#6E7075` new | section 7 |
 | Text (`--foreground`) | `#14213D` | `#FFF8E7` | full ivory, the app's white. A dimmed ivory (88%) was tried and dropped on 2026-12-07 so every text and fill is one color. |
 | Muted text (`--muted-foreground`) | `#4C5566` | `#C5C2B9` | ivory 76% |
-| Primary fill | ink | full ivory `#FFF8E7` | text on it is the ground |
+| Filled controls | ink `#14213D` | navy `#35425C` | ivory labels in both modes, with the control edge in dark mode |
 | Focus ring | `#005fcc` | `#4d9fff` (kept) | 6.6, 5.7, 4.8 on ground, card, header |
 | Danger / info / success / warning (as text) | see globals | `#F77064` / `#47A1E1` / `#2FB15D` / `#DC8809` | saturation kept, lightness raised only as far as 4.5:1 needs |
 | Destructive fill (the confirm button) | `#b42318`, white label | `#CA3A2F`, ivory label | label 4.8:1; the fill is 3.1:1 against the card and 3.6:1 against the ground |
@@ -66,7 +66,7 @@ Web places to check (found by search, not audited): `src/components/photos/photo
 
 | Guideline | What it means here |
 |---|---|
-| Avoid an app-specific appearance setting | iOS follows the system. `DESIGN.md` line 209 lists "Appearance: System / Light / Dark" under Account; drop it for iOS. The web has no system settings page, so its existing toggle (`src/components/theme-toggle.tsx`, defaulting to System) is a separate case and stays. |
+| Avoid an app-specific appearance setting | iOS follows the system, and has no in-app Appearance setting today (none found in `ios/`); do not add one. (`DESIGN.md` lists "Appearance: System / Light / Dark" in the *web* account menu, not iOS; that stays.) The web has no system settings page, so its existing toggle (`src/components/theme-toggle.tsx`, defaulting to System) is a separate case and stays. |
 | Look good in both modes, and when Auto switches while running | Real dynamic colors, not a one-time read of the setting. `RickhouseApp.swift` currently forces `.preferredColorScheme(.light)`. |
 | Test with Increase Contrast and Reduce Transparency | Section 3. |
 | Use adaptive colors and Color Sets, not hard-coded values | `Theme.swift` colors move to asset-catalog Color Sets with light, dark and high-contrast variants. |
@@ -82,7 +82,7 @@ Web places to check (found by search, not audited): `src/components/photos/photo
 3. Field and control edges (section 7): the stronger `--input`, and point the outline button and the chips and toggles at it.
 4. Photo softening (section 4) as one class applied to photos on a mat.
 5. The theme script and toggle stay as they are. `color-scheme` and the `data-theme` stamp already drive the pairs.
-6. `DESIGN.md` section 3.1: write the dark palette, the Increase Contrast table and the iOS note. Fix the line about the Appearance setting.
+6. `DESIGN.md` section 3.1: write the dark palette, the Increase Contrast table and the iOS note. The "Appearance: System / Light / Dark" line is in the web account menu and stays as it is.
 7. Verify in a browser, both themes, desktop and phone, with and without Increase Contrast. Pages: Collection, Bulk editor (header row, locked cells, an editable cell), Numbers (charts), a bottle page with a white-mat photo, a popup, the Journal (the rating meter and the raised panel), and a form with a focused and an invalid field. Also open a delete dialog and check its confirm button.
 8. A unit test (vitest, which CI runs with `npm test`) that reads the `light-dark()` pairs from `globals.css` and asserts the ratios in sections 1 and 3: text, muted text and status colors 4.5:1 or better on the ground, card and header row, the destructive label 4.5:1 on its fill, and field edges 3:1 on the card. CI does not run Playwright, so this is the check that is enforced on every PR.
 
@@ -131,7 +131,7 @@ Implementation: the stops are a table in `src/lib/journal/rating.ts` (its test p
 
 ## 9. Open items
 
-- **The Journal's controls draw their edges with `border-foreground`** at full strength, not `--input`. They are already well over 3:1, so section 7 does not change them, but they will look heavier than the rest of the app's fields once those move to a 3:1 edge. Not decided.
+- **Journal controls and rules.** Dark mode uses quieter fills for primary actions, a visible underline on selected segments, and the structural hairline color for panel frames and section rules. Several Journal chip borders still use full-strength ink.
 - **Hairlines** (row lines, dividers, card edges) stay at about 1.6:1 (light) and 1.7:1 (dark) by design, since they identify no control. Bordered controls are covered in section 7.
 - **Muted text on the header row** is 7.3:1 at the 76% mix, so it clears 7:1; no action, noted so it is not lowered later.
 - **Status colors in light mode** were not revisited here.
