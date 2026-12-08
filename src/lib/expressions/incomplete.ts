@@ -31,7 +31,7 @@ export async function labelGaps(ownerId: number): Promise<Map<number, GapKind[]>
       .select({
         id: expressions.id, categoryId: expressions.categoryId, tequilaClass: expressions.tequilaClass, mezcalProduction: expressions.mezcalProduction,
         brandyGrade: expressions.brandyGrade, calvadosAppellation: expressions.calvadosAppellation, ginStyle: expressions.ginStyle,
-        amaroStyle: expressions.amaroStyle, isAged: expressions.isAged,
+        amaroStyle: expressions.amaroStyle, isAged: expressions.isAged, molassesOrCane: expressions.molassesOrCane,
       })
       .from(expressions)
       .where(eq(expressions.ownerId, ownerId)),
@@ -52,7 +52,7 @@ export async function labelGaps(ownerId: number): Promise<Map<number, GapKind[]>
     const lacks = labelLacksKeyFact({
       slug: cat.slug, parentSlug: cat.parentId === null ? null : (category.get(cat.parentId)?.slug ?? null), fieldGroup: cat.fieldGroup,
       tequilaClass: row.tequilaClass, mezcalProduction: row.mezcalProduction, brandyGrade: row.brandyGrade, calvadosAppellation: row.calvadosAppellation,
-      ginStyle: row.ginStyle, amaroStyle: row.amaroStyle, isAged: row.isAged, ingredientKinds: kinds.get(row.id) ?? new Set(),
+      ginStyle: row.ginStyle, amaroStyle: row.amaroStyle, isAged: row.isAged, molassesOrCane: row.molassesOrCane, ingredientKinds: kinds.get(row.id) ?? new Set(),
     });
     if (lacks) add(row.id, "fact");
   }

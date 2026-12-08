@@ -52,7 +52,7 @@ export const BOTTLE_STATUSES_LEFT_OUT = ["wishlist", "sampled"] as const;
 
 export type KeyFactInput = {
   slug: string; parentSlug: string | null; fieldGroup: FieldGroup; tequilaClass: string | null; mezcalProduction: string | null;
-  brandyGrade: string | null; calvadosAppellation: string | null; ginStyle: string | null; amaroStyle: string | null; isAged: boolean | null;
+  brandyGrade: string | null; calvadosAppellation: string | null; ginStyle: string | null; amaroStyle: string | null; isAged: boolean | null; molassesOrCane: string | null;
   ingredientKinds: ReadonlySet<IngredientKind>;
 };
 
@@ -67,7 +67,7 @@ export function keyFactName(input: KeyFactInput): "Class" | "Designation" | "App
     case "calvados": return "Appellation";
     case "gin": case "amaro": return "Style";
     case "liqueur": case "cream-liqueur": case "flavored-vodka": case "eau-de-vie": return "Flavor";
-    case "vodka": case "shochu": return "Base";
+    case "vodka": case "shochu": case "rum": case "spiced-rum": return "Base";
     case "absinthe": case "akvavit": return "Botanicals";
     default: return null;
   }
@@ -83,6 +83,8 @@ export function labelLacksKeyFact(input: KeyFactInput): boolean {
     case "amaro": return blank(input.amaroStyle);
     case "liqueur": case "cream-liqueur": case "flavored-vodka": return !has("flavor");
     case "vodka": return !has("vodka_base", "flavor");
+    // Agricole and cachaça are Cane Juice by definition, so only the others can lack a base.
+    case "rum": case "spiced-rum": return blank(input.molassesOrCane) && !has("rum_base");
     case "shochu": return !has("vodka_base");
     case "eau-de-vie": return !has("distillate");
     case "absinthe": case "akvavit": return !has("botanical");

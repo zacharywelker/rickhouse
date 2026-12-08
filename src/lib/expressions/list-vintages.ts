@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { expressions } from "@/db/schema";
 import { expressionReleaseList } from "@/lib/releases-store";
-import { detailsInputOf, labelAgeFact, loadLabels, vintageAge } from "./list-queries";
+import { ageTextOf, detailsInputOf, labelAgeFact, loadLabels, vintageAge } from "./list-queries";
 import { listDetails } from "./list-details";
 import { formatAgeRange, formatMsrpRange, formatProofRange, mergeRange } from "./list-ranges";
 
@@ -22,7 +22,7 @@ export async function vintageRowsFor(ownerId: number, expressionId: number): Pro
   if (!label) return { rows: [], more: 0 };
   const releases = await expressionReleaseList(expressionId);
   const rows = releases.slice(0, VINTAGE_PANEL_LIMIT).map((release): VintageRow => {
-    const ageText = formatAgeRange(labelAgeFact(label), [vintageAge(release)]);
+    const ageText = ageTextOf(label, formatAgeRange(labelAgeFact(label), [vintageAge(release)]) ?? (release.ageStatement?.trim() || null));
     const input = { ...detailsInputOf(label, ageText), proof: release.proof ?? label.r.proof };
     const details = listDetails(input);
     return {

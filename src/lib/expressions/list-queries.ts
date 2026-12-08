@@ -43,7 +43,7 @@ export async function loadLabels(clauses: SQL[], ownerId: number) {
     .select({
       id: expressions.id, name: expressions.name, brand: brands.name, brandId: expressions.brandId,
       categoryName: categories.name, categorySlug: categories.slug, fieldGroup: categories.fieldGroup, parentSlug: parent.slug, parentName: parent.name,
-      proof: expressions.proof, msrp: expressions.msrp, ageYears: expressions.ageYears, isNas: expressions.isNas, isAged: expressions.isAged,
+      proof: expressions.proof, msrp: expressions.msrp, ageYears: expressions.ageYears, ageStatement: expressions.ageStatement, isNas: expressions.isNas, isAged: expressions.isAged,
       isBottledInBond: expressions.isBottledInBond, isCaskStrength: expressions.isCaskStrength, peatStatus: expressions.peatStatus,
       tequilaClass: expressions.tequilaClass, mezcalProduction: expressions.mezcalProduction, brandyGrade: expressions.brandyGrade,
       brandyVintageYear: expressions.brandyVintageYear, calvadosAppellation: expressions.calvadosAppellation, ginStyle: expressions.ginStyle,
@@ -111,6 +111,9 @@ export function detailsInputOf(l: LoadedLabel, ageText: string | null): DetailsI
   };
 }
 
+/** What the Details age fact reads: the age in years, NAS, or else the label's own age statement ("Aged 12 Years"). */
+export const ageTextOf = (l: LoadedLabel, fromYears: string | null): string | null => fromYears ?? (l.r.ageStatement?.trim() || null);
+
 export const labelAgeFact = (l: LoadedLabel): AgeFact => ({ years: num(l.r.ageYears), isNas: l.r.isNas });
 
 
@@ -133,7 +136,7 @@ export async function queryLabelList(state: LabelListState, ownerId: number): Pr
     const proof = mergeRange(num(r.proof), vintages.map((v) => num(v.proof)));
     const msrp = mergeRange(num(r.msrp), vintages.map((v) => num(v.msrp)));
     const category: ListCategory = listCategory({ name: r.categoryName, slug: r.categorySlug, parentSlug: r.parentSlug, parentName: r.parentName });
-    const input = detailsInputOf(l, formatAgeRange(labelAgeFact(l), vintages.map(vintageAge)));
+    const input = detailsInputOf(l, ageTextOf(l, formatAgeRange(labelAgeFact(l), vintages.map(vintageAge))));
     const groupKey = state.group === "brand" ? `brand:${r.brandId}` : state.group === "category" ? `category:${category.slug}` : null;
     return {
       id: r.id, groupKey, brand: r.brand, brandId: r.brandId, name: r.name, category, details: listDetails(input),

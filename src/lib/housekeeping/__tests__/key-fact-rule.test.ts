@@ -3,7 +3,7 @@ import { keyFactName, labelLacksKeyFact, type KeyFactInput } from "../missing-la
 
 const base: KeyFactInput = {
   slug: "tequila", parentSlug: "agave", fieldGroup: "agave", tequilaClass: null, mezcalProduction: null, brandyGrade: null,
-  calvadosAppellation: null, ginStyle: null, amaroStyle: null, isAged: null, ingredientKinds: new Set(),
+  calvadosAppellation: null, ginStyle: null, amaroStyle: null, isAged: null, molassesOrCane: null, ingredientKinds: new Set(),
 };
 const k = (over: Partial<KeyFactInput>): KeyFactInput => ({ ...base, ...over });
 
@@ -53,6 +53,15 @@ describe("key fact per spirit", () => {
     expect(keyFactName(k({ slug: "absinthe", parentSlug: "other", fieldGroup: "other" }))).toBe("Botanicals");
     expect(labelLacksKeyFact(k({ slug: "absinthe", parentSlug: "other", fieldGroup: "other", ingredientKinds: new Set(["botanical"]) }))).toBe(false);
     expect(keyFactName(k({ slug: "shochu", parentSlug: "other", fieldGroup: "other" }))).toBe("Base");
+  });
+  it("rum, and flavored or spiced rum, need a base; agricole and cachaça never do (the base is fixed)", () => {
+    const rum = k({ slug: "rum", parentSlug: null, fieldGroup: "rum" });
+    expect(keyFactName(rum)).toBe("Base");
+    expect(labelLacksKeyFact(rum)).toBe(true);
+    expect(labelLacksKeyFact({ ...rum, molassesOrCane: "Molasses" })).toBe(false);
+    expect(labelLacksKeyFact({ ...rum, ingredientKinds: new Set(["rum_base"]) })).toBe(false);
+    expect(labelLacksKeyFact({ ...rum, slug: "spiced-rum", parentSlug: "rum" })).toBe(true);
+    for (const slug of ["agricole", "cachaca"]) expect(labelLacksKeyFact({ ...rum, slug, parentSlug: "rum" })).toBe(false);
   });
   it("an unknown slug has no key fact and does not throw", () => {
     expect(keyFactName(k({ slug: "mystery", parentSlug: null, fieldGroup: "other" }))).toBeNull();

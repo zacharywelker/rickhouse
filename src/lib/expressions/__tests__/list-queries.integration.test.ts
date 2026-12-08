@@ -64,6 +64,7 @@ describe.skipIf(!url)("queryLabelList and labelFacets against a real database", 
       { expressionId: labels.ranged, name: "Batch 3", position: 2 },
     ]);
     labels.noProof = await mkLabel(B.a!, "Aa NoProof", "bourbon");
+    labels.statementOnly = await mkLabel(B.a!, "Aa Statement", "bourbon", { ageStatement: "aged 12 years", proof: "90" });
     labels.picked = await mkLabel(B.a!, "Aa Picked", "bourbon", { proof: "95" });
     labels.theirs = await mkLabel(await mkBrand("Zq Other", other), "Theirs", "bourbon", {}, other);
     const bought = await db
@@ -86,11 +87,11 @@ describe.skipIf(!url)("queryLabelList and labelFacets against a real database", 
 
   it("orders brand A–Z then label name, 50 to a page, with each group's filtered total", async () => {
     const p = await page({});
-    expect(p.total).toBe(63);
+    expect(p.total).toBe(64);
     expect(p.rows).toHaveLength(50);
     expect(p.rows[0]!.name).toBe("A00");
     expect(p.rows.map((r) => r.brand).slice(0, 3)).toEqual(["Zq Alpha", "Zq Alpha", "Zq Alpha"]);
-    expect(p.groups.map((g) => [g.name, g.total, g.continued])).toEqual([["Zq Alpha", 33, false], ["Zq Bravo", 20, false]]);
+    expect(p.groups.map((g) => [g.name, g.total, g.continued])).toEqual([["Zq Alpha", 34, false], ["Zq Bravo", 20, false]]);
     expect(p.rows.every((r) => r.groupKey === `brand:${r.brandId}`)).toBe(true);
     expect(p.pageCount).toBe(2);
   });
@@ -99,7 +100,7 @@ describe.skipIf(!url)("queryLabelList and labelFacets against a real database", 
     const two = await page({ pageSize: 25, page: 2 });
     expect(two.groups.map((g) => [g.name, g.continued])).toEqual([["Zq Alpha", true], ["Zq Bravo", false]]);
     const exact = await page({ pageSize: 25, page: 3, brandIds: [B.a!, B.b!] });
-    // 33 + 20 = 53 labels: page 3 holds the last 3 of Bravo, which began on page 2.
+    // 34 + 20 = 54 labels: page 3 holds the last 4 of Bravo, which began on page 2.
     expect(exact.groups.map((g) => [g.name, g.continued])).toEqual([["Zq Bravo", true]]);
     // 5 Aardvark + 20 Bravo fill page 1 exactly, so Charlie starts page 2 and is not "continued".
     const boundary = await page({ pageSize: 25, page: 2, brandIds: [aardvark, B.b!, B.c!] });
@@ -168,6 +169,11 @@ describe.skipIf(!url)("queryLabelList and labelFacets against a real database", 
     expect(none).toMatchObject({ rows: [], total: 0, pageCount: 1, page: 1 });
   });
 
+  it("shows an age statement in Details when the label has no age in years", async () => {
+    const p = await page({ brandIds: [B.a!], pageSize: 100 });
+    expect(p.rows.find((r) => r.id === labels.statementOnly)!.details.facts).toContain("Aged 12 Years");
+  });
+
   it("builds the jump rail: brand letters, proof ticks that land on the right row, and none for Details", async () => {
     const letters = await page({ pageSize: 25 });
     expect(letters.rail.caption).toBe("Brand");
@@ -191,7 +197,7 @@ describe.skipIf(!url)("queryLabelList and labelFacets against a real database", 
     expect(all.rows.some((r) => r.id === labels.theirs)).toBe(false);
     const facets = await q.labelFacets(owner);
     const brandsByName = Object.fromEntries(facets.brands.map((b) => [b.name, b.count]));
-    expect(brandsByName["Zq Alpha"]).toBe(33);
+    expect(brandsByName["Zq Alpha"]).toBe(34);
     expect(brandsByName["Zq Other"]).toBeUndefined();
     const bourbon = facets.categories.find((c) => c.category.slug === "bourbon")!;
     expect(bourbon.count).toBeGreaterThanOrEqual(18);
