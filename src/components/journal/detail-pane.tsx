@@ -18,9 +18,10 @@ import { journalHref, type JournalUrl } from "@/lib/journal/url";
 import { variantLabel } from "@/lib/journal/variant";
 import { provenanceTags } from "@/lib/provenance";
 import type { TastingRow } from "@/lib/tastings";
+import { FILLED_CONTROL, SELECTED_CONTROL } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-const PANEL = "rounded-[8px] border border-foreground bg-background shadow-[3px_3px_0_color-mix(in_srgb,var(--foreground)_18%,transparent)]";
+const PANEL = "rounded-[8px] border border-section-rule bg-background shadow-[3px_3px_0_color-mix(in_srgb,var(--foreground)_18%,transparent)]";
 const SMALL_CAPS = "text-[11px] font-semibold tracking-[0.09em] text-muted-foreground uppercase";
 const BUTTON = "inline-flex h-[26px] items-center justify-center whitespace-nowrap rounded-[8px] border border-foreground/35 px-2.5 text-xs font-semibold hover:bg-foreground/7";
 /** The buttons sit under the photo once the right column is at least as much taller than the photo as the stack is tall, plus 10px of slack (owner's rule): 26px each, 6px apart, 10px above. */
@@ -36,9 +37,9 @@ function Actions({ row, layout, onPourAnother, onEdit }: { row: TastingRow; layo
   return (
     <div data-testid="pane-actions" data-layout={layout} className={layout === "stack" ? "mt-2.5 flex w-[140px] flex-col gap-1.5" : "mt-2.5 mb-1 flex flex-wrap gap-2"}>
       {owned ? (
-        <Link href={`/bottles/${row.bottleId}` as Route} className={cn(BUTTON, fit, "border-foreground bg-foreground text-background hover:bg-foreground/90")}>Open bottle page</Link>
+        <Link href={`/bottles/${row.bottleId}` as Route} className={cn(BUTTON, fit, FILLED_CONTROL, "hover:bg-control/90")}>Open bottle page</Link>
       ) : null}
-      <Link href={`/expressions/${row.labelId}` as Route} className={cn(BUTTON, fit, owned ? "" : "border-foreground bg-foreground text-background hover:bg-foreground/90")}>Open label page</Link>
+      <Link href={`/expressions/${row.labelId}` as Route} className={cn(BUTTON, fit, !owned && [FILLED_CONTROL, "hover:bg-control/90"])}>Open label page</Link>
       <button type="button" onClick={onPourAnother} title="Open the writing area with this label and bottle chosen" className={cn(BUTTON, fit)}>Pour another</button>
       <button type="button" onClick={onEdit} className={cn(BUTTON, fit)}>Edit tasting</button>
     </div>
@@ -104,7 +105,7 @@ export function DetailPane({ selected, labelRows, url, compareSameCategory }: {
 
   return (
     <aside data-testid="pane" aria-label="Selected tasting" className={cn(PANEL, "self-start px-[18px] pt-2.5 pb-3.5 lg:sticky lg:top-2.5 lg:max-h-[calc(100vh-24px)] lg:overflow-auto")}>
-      <div className="border-b-2 border-foreground pb-1.5">
+      <div className="border-b-2 border-section-rule pb-1.5">
         <h3 data-testid="pane-heading" className="font-display text-xl leading-tight font-semibold break-words">{labelFullName(selected.brand, selected.name)}</h3>
         <div data-testid="pane-meta" className="mt-0.5 text-xs text-muted-foreground"><Swatch group={selected.fieldGroup} />{selected.categoryName} · {all.length} {all.length === 1 ? "pour" : "pours"}</div>
       </div>
@@ -164,7 +165,7 @@ export function DetailPane({ selected, labelRows, url, compareSameCategory }: {
               ] as const)].map(([value, text, title]) => (
                 <button
                   key={value} type="button" data-testid="variant-chip" aria-pressed={filter === value} title={title} onClick={() => setFilter(value)}
-                  className={cn("inline-flex h-[25px] items-center border border-foreground/45 bg-foreground/[0.06] px-2 text-[13px] hover:bg-foreground/10", filter === value && "border-foreground bg-foreground font-semibold text-background hover:bg-foreground")}
+                  className={cn("inline-flex h-[25px] items-center border border-foreground/45 bg-foreground/[0.06] px-2 text-[13px] hover:bg-foreground/10", filter === value && [SELECTED_CONTROL, "border-control-edge font-semibold hover:bg-control"])}
                 >
                   {text}
                 </button>

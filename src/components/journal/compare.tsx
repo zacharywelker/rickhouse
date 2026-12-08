@@ -13,6 +13,7 @@ import { flavorWord, sharedFlavorWords } from "@/lib/journal/flavors";
 import { journalHref, type JournalUrl } from "@/lib/journal/url";
 import { variantLabel } from "@/lib/journal/variant";
 import type { TastingRow } from "@/lib/tastings";
+import { FILLED_CONTROL } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 const SMALL_CAPS = "text-[11px] font-semibold tracking-[0.09em] text-muted-foreground uppercase";
@@ -53,7 +54,7 @@ export function CompareView({ rows, url }: { rows: TastingRow[]; url: JournalUrl
 
   return (
     <section data-testid="compare" aria-label="Comparing tastings" className="pt-2.5 pb-5">
-      <div className="mb-1 flex items-center border-b-2 border-foreground pb-1.5">
+      <div className="mb-1 flex items-center border-b-2 border-section-rule pb-1.5">
         <h3 className="font-display text-xl font-semibold">Comparing {rows.length} tastings</h3>
         <Link href={journalHref({ ...url, cv: false }) as Route} className={cn(BUTTON, "ml-auto")}>Back to history</Link>
       </div>
@@ -112,11 +113,11 @@ export function CompareTray({ url }: { url: JournalUrl }) {
   const count = url.cmp.length;
   if (count === 0) return null;
   return (
-    <div data-testid="compare-tray" role="region" aria-label="Comparing" className="fixed bottom-16 left-1/2 z-35 flex -translate-x-1/2 items-center gap-3.5 rounded-[8px] border border-foreground bg-background px-3.5 py-2 text-[13px] shadow-[3px_3px_0_color-mix(in_srgb,var(--foreground)_18%,transparent)]">
+    <div data-testid="compare-tray" role="region" aria-label="Comparing" className="fixed bottom-16 left-1/2 z-35 flex -translate-x-1/2 items-center gap-3.5 rounded-[8px] border border-section-rule bg-background px-3.5 py-2 text-[13px] shadow-[3px_3px_0_color-mix(in_srgb,var(--foreground)_18%,transparent)]">
       <span role="status" aria-atomic="true"><b>{count}</b> selected</span>
       <button
         type="button" disabled={count < 2} onClick={() => { const next = { cmp: latestSelection(url).cmp, cv: true }; recordSelection(next); router.push(journalHref({ ...url, ...next }) as Route); }}
-        className={cn(BUTTON, "border-foreground bg-foreground text-background hover:bg-foreground/90 disabled:cursor-not-allowed disabled:opacity-40")}
+        className={cn(BUTTON, FILLED_CONTROL, "hover:bg-control/90 disabled:cursor-not-allowed disabled:opacity-40")}
       >
         Compare
       </button>

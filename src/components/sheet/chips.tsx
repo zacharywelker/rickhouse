@@ -7,6 +7,7 @@ import { chipKind } from "@/lib/expressions/chip-kind";
 import { ChipMenu } from "./chip-menu";
 import { DateChip } from "./date-chip";
 import { ADD_CHIP, BARE_INPUT, BOX_INPUT, CHIP, CHIP_LABEL, INPUT_WIDTHS, TOGGLE } from "./chip-styles";
+import { FILLED_CONTROL } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { FieldSpec } from "@/lib/admin/types";
 import type { FieldValue } from "@/lib/forms/values";
@@ -25,7 +26,7 @@ export function ToggleChip({ spec, idPrefix, value, onChange }: { spec: FieldSpe
   const id = `${idPrefix}-${spec.name}`;
   const on = value === true || value === "true" || value === "on";
   return (
-    <label htmlFor={id} className={cn(TOGGLE, on ? "bg-foreground text-background" : "bg-card")}>
+    <label htmlFor={id} className={cn(TOGGLE, on ? FILLED_CONTROL : "bg-card")}>
       <input id={id} name={spec.name} type="checkbox" className="sr-only" checked={on} onChange={(event) => onChange(event.target.checked)} />
       {on ? <span aria-hidden="true" className="text-[11px]">✓</span> : null}
       {spec.label}

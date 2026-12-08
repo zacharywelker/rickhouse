@@ -123,7 +123,7 @@ export default async function BottlesPage({
           ]}
         />
       </div>
-      <p className="-mt-2 border-t-2 border-foreground pt-2 text-sm text-muted-foreground sm:hidden">
+      <p className="-mt-2 border-t-2 border-section-rule pt-2 text-sm text-muted-foreground sm:hidden">
         {summary.open} open · {formatMoney(summary.spend, currency)} {filtered ? "spent, filtered" : "spent"} ·{" "}
         {formatNumeric(summary.avgProof)} average proof
       </p>

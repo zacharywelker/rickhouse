@@ -4,7 +4,7 @@ import * as React from "react";
 import { Check, LayoutGrid, Rows3, Search, X } from "lucide-react";
 import { useCurrencySymbol } from "@/components/currency-context";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, SELECTED_CONTROL } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -251,6 +251,7 @@ export function FilterBar({
             size="sm"
             onClick={() => apply({ view: "table" })}
             aria-pressed={filters.view === "table"}
+            className={filters.view === "table" ? SELECTED_CONTROL : undefined}
             title="Table view"
           >
             <Rows3 className="size-4 sm:hidden" aria-hidden="true" />
@@ -262,6 +263,7 @@ export function FilterBar({
             size="sm"
             onClick={() => apply({ view: "gallery" })}
             aria-pressed={filters.view === "gallery"}
+            className={filters.view === "gallery" ? SELECTED_CONTROL : undefined}
             title="Gallery view"
           >
             <LayoutGrid className="size-4 sm:hidden" aria-hidden="true" />

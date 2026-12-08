@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Loader2, Search } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, SELECTED_CONTROL } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BOTTLE_STATUSES, type BottleStatus } from "@/db/schema";
 import { searchFieldAction } from "@/app/(app)/tournaments/actions";
@@ -113,7 +113,7 @@ export function FieldPicker({
               onClick={() => toggleStatus(status)}
               className={cn(
                 "min-h-11 border px-3 text-sm capitalize transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                on ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted",
+                on ? [SELECTED_CONTROL, "border-control-edge"] : "border-border hover:bg-muted",
               )}
             >
               {status}

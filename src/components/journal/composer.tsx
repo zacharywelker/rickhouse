@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent }
 import { deleteTastingAction, journalLabelAction, savePourAction } from "@/app/(app)/journal/actions";
 import { DateChip } from "@/components/sheet/date-chip";
 import { isoOf } from "@/components/sheet/calendar";
+import { FILLED_CONTROL } from "@/components/ui/button";
 import { CHIP, CHIP_LABEL } from "@/components/sheet/chip-styles";
 import type { PickBottle, PickLabelWithWheel as PickLabel } from "@/lib/nav-search/journal-pick";
 import { shortDate } from "@/lib/journal/dates";
@@ -33,11 +34,11 @@ const noSubscription = () => () => {};
 /** The mock's `.btn` (journal-interactive-final.html line 46): 34px, 8px radius, 13px semibold; `.pri` is ink, `.del` is red. */
 const BTN = "inline-flex h-[34px] items-center justify-center rounded-[8px] border px-4 text-[13px] font-semibold disabled:cursor-not-allowed disabled:opacity-35";
 const BTN_PLAIN = cn(BTN, "border-foreground/35 bg-transparent");
-const BTN_PRIMARY = cn(BTN, "border-foreground bg-foreground text-background");
+const BTN_PRIMARY = cn(BTN, FILLED_CONTROL);
 const BTN_DANGER = cn(BTN, "border-destructive bg-transparent text-destructive");
 /** The mock's `.confirm` (line 93): a red-tinted bar with the question and its two buttons. */
 const CONFIRM = "my-1.5 flex flex-wrap items-center gap-2.5 rounded-[8px] border border-destructive bg-destructive/10 px-3 py-1.5 text-[13px]";
-const PANEL = "rounded-[8px] border border-foreground bg-background shadow-[3px_3px_0_color-mix(in_srgb,var(--foreground)_18%,transparent)] px-[18px] pt-2.5 pb-3.5";
+const PANEL = "rounded-[8px] border border-section-rule bg-background shadow-[3px_3px_0_color-mix(in_srgb,var(--foreground)_18%,transparent)] px-[18px] pt-2.5 pb-3.5";
 
 /** What a click on "Pour another" or "Edit tasting" waits on while the writing area holds work the person might want to keep. */
 type Pending = { kind: "edit"; target: EditTarget } | { kind: "pour"; target: PourTarget };
@@ -296,7 +297,7 @@ export function Composer() {
 
   return (
     <section ref={root} aria-labelledby="composer-heading" className={cn(PANEL, "scroll-mt-4 [--sheet-control-edge:var(--foreground)]")}>
-      <div className="flex flex-wrap items-center gap-y-1 border-b-2 border-foreground pb-1.5">
+      <div className="flex flex-wrap items-center gap-y-1 border-b-2 border-section-rule pb-1.5">
         <h2 id="composer-heading" className="font-display text-xl font-semibold">{editing ? `Editing ${state.labelName}` : <PourTitle />}</h2>
         {editing ? (
           <>

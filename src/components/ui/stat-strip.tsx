@@ -12,7 +12,7 @@ export type StatItem = { label: string; value: React.ReactNode };
 export function StatStrip({ items, className }: { items: StatItem[]; className?: string }) {
   return (
     <div
-      className={`stat-strip border-t-2 border-foreground ${className ?? ""}`}
+      className={`stat-strip border-t-2 border-section-rule ${className ?? ""}`}
       style={{ "--stat-cols": items.length } as React.CSSProperties}
     >
       {items.map((item) => (

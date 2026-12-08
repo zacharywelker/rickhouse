@@ -22,7 +22,7 @@ export function RatingBar({ value, size }: { value: number | null; size: "row" |
         {value.toFixed(1)}
         {size === "pane" ? <small className="text-xs font-normal text-muted-foreground">/10</small> : null}
       </b>
-      <div className={`relative ml-auto mt-[3px] border border-foreground ${s.bar}`}>
+      <div className={`relative ml-auto mt-[3px] border border-control-edge ${s.bar}`}>
         <i className="absolute inset-y-0 left-0" style={{ width: `${value * 10}%`, background: ratingColor(value) }} />
       </div>
     </div>
