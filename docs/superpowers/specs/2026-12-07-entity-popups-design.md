@@ -59,3 +59,14 @@ Unit: the hook's create/edit branches are not unit-testable without a component 
 2. Company parent picker excludes only the row itself; cycles are caught by the server.
 3. No retrofit of the slice 2 popups onto `usePopupSave`.
 4. Ingredients get no picker "Add details…" (they are not a picker resource today); entry points for them are list Add, list pencil and entity-page Edit.
+
+## Answers to the builder check (read from the code, 2026-12-07)
+
+- **Brand chip:** it is the existing `brands.is_ndp` boolean (default false), the generic form's "Non-Distiller Producer" checkbox. Sent as `isNdp`, carried like any other field.
+- **Which pickers exist:** a resource offers "Add details…" exactly when it is in `DETAILED_RESOURCES` and a `ReferenceCombobox` is rendered for it (`field.tsx`, `grid-cell.tsx`, `ordered-picker.tsx`). `EntityDialog` does not need to know which resources have a picker; each call site passes what it has. Ingredients are not in `DETAILED_RESOURCES`, so they have no picker route.
+- **`createdOptionAction`:** it reads `REFERENCE_OPTION_LOADERS`, which exist for every `DETAILED_RESOURCES` member (companies, brands, cooperages, stores included). Ingredients are never added from a picker, so they need no case. Adding from the list passes no `onCreated`; the revalidation refreshes the list.
+- **Locks:** only ingredients return `locked` (`registry.ts:1153`, via `lockFor`). The dialog's load flow shows a lock reason for any resource that returns one, so nothing else is needed for the other seven.
+- **Ingredient Kind and Family on edit:** both are sent as stored when unchanged (the server overrides Kind regardless, and refuses a Family change only when it differs). When labels use the ingredient (`cells.uses > 0`), Family is shown read-only with the server's reason, so a change cannot be attempted.
+- **Usage for Family:** `row.cells.uses` is the number of labels using the ingredient; no new data is needed.
+- **Store Online and place:** the generic form edits them independently and the server ties them together nowhere, so the popup hides the place when Online is on and still carries the stored place unchanged.
+- **Nesting:** the brand popup's company picker is a `ReferenceCombobox`, which renders `EntityDialog` for "Add details…", exactly as the distillery popup's does today. The nested dialog is therefore an `EntityDialog` and its `onCreated` returns the option to the brand's picker.
