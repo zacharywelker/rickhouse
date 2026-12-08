@@ -3,10 +3,11 @@ import { and, asc, avg, count, desc, eq, gt, gte, ilike, inArray, isNotNull, isN
 import type { z } from "zod";
 import type { FieldGroup } from "@/db/schema";
 import { db } from "@/db";
-import { bottleImages, bottles, brands, categories, expressionReleases, expressions, tastingNotes } from "@/db/schema";
+import { bottles, brands, categories, expressionReleases, expressions, tastingNotes } from "@/db/schema";
 import type { tastingPatchSchema, tastingSchema } from "@/lib/expressions/schema";
 import { unknownTags, WHEELS, type WheelId } from "@/lib/tasting-wheels";
 import { wheelOfLabel } from "@/lib/tasting-wheel-for";
+import { photoIsCutoutSql, photoPathSql } from "@/lib/journal-photo-sql";
 import { likePattern } from "@/lib/journal/like";
 import { provenanceOf, type Provenance } from "@/lib/provenance";
 
@@ -34,6 +35,8 @@ export type TastingRow = Pick<
   categoryName: string;
   fieldGroup: FieldGroup;
   thumbPath: string | null;
+  /** Whether that photo is a cutout (null: not yet known, drawn as one). */
+  thumbIsCutout: boolean | null;
   provenance: Provenance | null;
   bottleIsOpen: boolean | null;
   fillPct: number | null;
@@ -73,13 +76,9 @@ function tastingSelect() {
       palate: tastingNotes.palate,
       finish: tastingNotes.finish,
       overall: tastingNotes.overall,
-      // The bottle's own photo, then its release's, then its label's. A pour with no bottle uses the label's.
-      thumbPath: sql<string | null>`coalesce((
-        select coalesce(${bottleImages.thumbPath}, ${bottleImages.filePath}) from ${bottleImages}
-        where ${bottleImages.bottleId} = ${bottles.id}
-        order by ${bottleImages.isPrimary} desc, ${bottleImages.sortOrder}, ${bottleImages.id}
-        limit 1
-      ), ${expressionReleases.photoThumbPath}, ${expressionReleases.photoPath}, ${expressions.photoThumbPath}, ${expressions.photoPath})`,
+      // The bottle's own photo, then its release's, then its label's; the flag is that photo's.
+      thumbPath: photoPathSql,
+      thumbIsCutout: photoIsCutoutSql,
     })
     .from(tastingNotes)
     .innerJoin(expressions, eq(expressions.id, tastingNotes.expressionId))

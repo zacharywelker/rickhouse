@@ -50,7 +50,8 @@
 .journal-rating-input {
   display: inline-block;
   vertical-align: middle;
-  width: 38px;
+  /* Wide enough for "10.0 / 10" in tabular figures, so the chip keeps its width from 0.0 to 10.0 and the text never clips. */
+  width: 60px;
   margin-left: 7px;
   padding: 0 2px;
   color: var(--foreground);
@@ -64,6 +65,17 @@
 /* The mock's .rd (line 121): a dotted underline marks the number as typeable. */
 .journal-rating-number { border: 0; border-bottom: 1px dotted var(--foreground); cursor: text; }
 .journal-rating-input { border: 1px solid var(--foreground); background: var(--panel-raised); }
+/* Typed past 0 or 10: the meter shakes, the handle overshoots and settles, the filled segments flash (the mock's .rate.shake, .hnd.over, .mtr.flash). Two names so a repeat replays. */
+.journal-rating-meter.over-0 { animation: journal-rating-shake-0 .3s ease-in-out; }
+.journal-rating-meter.over-1 { animation: journal-rating-shake-1 .3s ease-in-out; }
+@keyframes journal-rating-shake-0 { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 50% { transform: translateX(3px); } 75% { transform: translateX(-2px); } }
+@keyframes journal-rating-shake-1 { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 50% { transform: translateX(3px); } 75% { transform: translateX(-2px); } }
+.journal-rating-handle[data-over="0"] { animation: journal-rating-over-0 .4s cubic-bezier(.3, 1.3, .5, 1); }
+.journal-rating-handle[data-over="1"] { animation: journal-rating-over-1 .4s cubic-bezier(.3, 1.3, .5, 1); }
+@keyframes journal-rating-over-0 { 0% { transform: translateX(14px); } 55% { transform: translateX(-3px); } 100% { transform: none; } }
+@keyframes journal-rating-over-1 { 0% { transform: translateX(14px); } 55% { transform: translateX(-3px); } 100% { transform: none; } }
+.journal-rating-meter[data-over="true"] .journal-rating-segment[data-filled="true"] { animation: journal-rating-flash .45s ease-out; }
+@keyframes journal-rating-flash { 0% { filter: brightness(1.4); } 100% { filter: none; } }
 .journal-rating-meter:focus-visible,
 .journal-rating-number:focus-visible,
 .journal-rating-input:focus-visible {
@@ -71,10 +83,11 @@
   outline-offset: 4px;
 }
 @media (prefers-reduced-motion: reduce) {
+  .journal-rating-meter,
   .journal-rating-meter .journal-rating-segment,
   .journal-rating-meter .journal-rating-handle {
     transition: none;
-    animation: none;
+    animation: none !important;
   }
 }
 

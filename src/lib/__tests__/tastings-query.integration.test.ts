@@ -123,7 +123,7 @@ describe.skipIf(!url)("queryTastings, against a real database", () => {
       bottleId: bottle, expressionId: label, labelId: label, category, categoryName: category,
       brand: "Copper Lantern", name: "Orchard Reserve", source: "owned", tastedAt: "Library bar",
       tastedOn: "2026-12-01", rating: "8.5", tags: ["bourbon/sweet/confectionary/caramel"],
-      nose: "Orange blossom", palate: "Toasted pecan", finish: "Lingering pepper", overall: "Velvet evening", thumbPath: null,
+      nose: "Orange blossom", palate: "Toasted pecan", finish: "Lingering pepper", overall: "Velvet evening", thumbPath: null, thumbIsCutout: null,
       bottleIsOpen: true, fillPct: 60, dateOpened: "2026-11-02",
       provenance: { singleBarrel: true, privateSelection: true, pickName: "Journal Pick", pickedBy: "Journal Club", barrelNumber: "42", vintage: "Winter Batch", batch: "J1", releaseYear: 2025 },
     });

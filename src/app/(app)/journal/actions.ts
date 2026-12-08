@@ -8,8 +8,8 @@ import { updateBottle } from "@/lib/bottles/state";
 import { tastingSchema, tastingPatchSchema } from "@/lib/expressions/schema";
 import { fillWords } from "@/lib/journal/fill";
 import { bottlePatch, type JournalSave, type SaveResult } from "@/lib/journal/save";
-import { journalPick, journalPickById, type PickLabelWithWheel } from "@/lib/nav-search/journal-pick";
-import { loadBottleVariants } from "@/lib/nav-search/journal-pick-load";
+import { journalPickById, journalPickHits, journalPickRows, type PickLabelWithWheel } from "@/lib/nav-search/journal-pick";
+import { loadBottleVariants, loadPickPhotos } from "@/lib/nav-search/journal-pick-load";
 import { loadNavSearchData } from "@/lib/nav-search/load";
 import { createTasting, deleteTastingReturning, updateTasting, type TastingResult } from "@/lib/tastings";
 import { categoryWheels } from "@/lib/tasting-wheel-for";
@@ -31,14 +31,16 @@ const saveGuard = z.object({
 export async function journalPickAction(query: string): Promise<PickLabelWithWheel[]> {
   const user = await requireSession();
   const wheels = await categoryWheels();
-  return journalPick(await loadNavSearchData(user.id), query.trim().slice(0, 100), await loadBottleVariants(user.id))
+  const data = await loadNavSearchData(user.id);
+  const hits = journalPickHits(data, query.trim().slice(0, 100));
+  return journalPickRows(data, hits, await loadBottleVariants(user.id), await loadPickPhotos(user.id, hits.map((hit) => hit.id)))
     .map((label) => ({ ...label, wheel: wheels.get(label.categoryId) ?? null }));
 }
 
 /** One label with its bottles, for "Pour another"; null when the label is gone. */
 export async function journalLabelAction(labelId: number): Promise<PickLabelWithWheel | null> {
   const user = await requireSession();
-  const label = journalPickById(await loadNavSearchData(user.id), labelId, await loadBottleVariants(user.id));
+  const label = journalPickById(await loadNavSearchData(user.id), labelId, await loadBottleVariants(user.id), await loadPickPhotos(user.id, [labelId]));
   return label ? { ...label, wheel: (await categoryWheels()).get(label.categoryId) ?? null } : null;
 }
 

@@ -5,15 +5,17 @@ export const HUES = ["#F7EA48", "#FC9350", "#F4633A", "#9678D3", "#48D597", "#56
 /** Slice text and outlines are ink on the fixed hues in both themes (iOS prints Theme.ink there; #14213D itself is 4.32:1 on #EF426F, so this is the nearest darker ink that reaches 4.5:1 on all eight); a theme token would turn pale in dark mode. */
 export const INK = "#121D36";
 const INNER_RATIO = 0.42;
-const GAP_DEG = 0.6;
 const rad = (degrees: number) => (degrees * Math.PI) / 180;
 
-/** One slice of the ring: starts at the top, runs clockwise, a hair of gap each side (the mock's `slice`, journal-interactive-final.html line 887). */
-function slicePath(index: number, count: number, half: number, inner: number): string {
+/**
+ * One slice of the ring: starts at the top and runs clockwise. Slices touch: each ends on the exact edge where the next begins, so
+ * the ring reads as one disc cut into pie slices (owner, 2026-12-07; the iOS wheel keeps a hair of gap, the web does not).
+ */
+export function slicePath(index: number, count: number, half: number, inner: number): string {
   const step = 360 / count;
   const point = (r: number, degrees: number) => `${half + r * Math.cos(rad(degrees))} ${half + r * Math.sin(rad(degrees))}`;
-  const from = -90 + step * index + GAP_DEG;
-  const to = -90 + step * (index + 1) - GAP_DEG;
+  const from = -90 + step * index;
+  const to = -90 + step * (index + 1);
   return `M${point(half, from)}A${half} ${half} 0 0 1 ${point(half, to)}L${point(inner, to)}A${inner} ${inner} 0 0 0 ${point(inner, from)}Z`;
 }
 
@@ -31,24 +33,23 @@ export function RingIcon({ size, count = 16 }: { size: number; count?: number })
 
 /**
  * The wheel as a picture of its categories (the mock's `wheelSvg`, lines 885-896, itself a port of `FlavorWheelScreen.ring`):
- * 300px, the others at 97% scale with a 1px outline, the chosen slice last at full size with a 3px outline, each name along its
+ * 300px, every slice at full size with a shared 1px ink hairline, the chosen slice last with a 3px outline on top, each name along its
  * slice's middle and turned so it never reads upside down. Clicking a slice chooses a category, never a flavor.
  */
 export function WheelRing({ wheel, selected, onSelect }: { wheel: Wheel; selected: number; onSelect: (index: number) => void }) {
   const size = 300, half = 150, inner = half * INNER_RATIO;
   const count = wheel.categories.length;
   const step = 360 / count;
-  const slice = (index: number, scaled: boolean) => (
+  const slice = (index: number, chosen: boolean) => (
     <path
       key={index} data-testid="wheel-slice" data-i={index} d={slicePath(index, count, half, inner)} fill={HUES[index % 8]}
-      strokeWidth={scaled ? 1 : 3} stroke={INK} className="cursor-pointer" onClick={() => onSelect(index)}
-      transform={scaled ? `translate(${half} ${half}) scale(.97) translate(${-half} ${-half})` : undefined}
+      strokeWidth={chosen ? 3 : 1} strokeLinejoin="round" stroke={INK} className="cursor-pointer" onClick={() => onSelect(index)}
     />
   );
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ overflow: "visible" }} aria-hidden="true">
-      {wheel.categories.map((_, i) => (i === selected ? null : slice(i, true)))}
-      {slice(selected, false)}
+      {wheel.categories.map((_, i) => (i === selected ? null : slice(i, false)))}
+      {slice(selected, true)}
       {wheel.categories.map((category, i) => {
         const degrees = -90 + step * (i + 0.5);
         const mid = (half * (1 + INNER_RATIO)) / 2;

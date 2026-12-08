@@ -69,9 +69,10 @@ Save button pinned at its right; one row per concern with a small-caps label on 
 rows; short facts as chips with the input inline ("Date 12/04/2026", "Rating − 7.5 +"); optional things as dashed "+"
 chips ("+ Flavors", "+ Tasted at"); one framed bottle photo at the right of the rows (shown only once a bottle is chosen);
 the writing area is its own **panel** (see §3.1), not a bare top part of the page. Built from the new look's tokens (the owner chose that look over today's tokens,
-which the add-bottle forms use). Design width about 900px. Mockup: `assets/journal-interactive-final.html`.
+which the add-bottle forms use). The page uses the app's shared content width (owner, 2026-12-07); about 900px was the half-screen design target. Mockup: `assets/journal-interactive-final.html`.
 
 ### 3.1 Writing area ("Tonight's pour")
+- **Time-of-day title** (owner, 2026-12-07): the heading is by the viewer's local time: 05:00-10:59 "This morning's pour", 11:00-16:59 "Today's pour", 17:00-20:59 "This evening's pour", 21:00-04:59 "Tonight's pour" (`pourTitle`, `src/lib/journal/pour-title.ts`). The server and first render show "Today's pour"; the real title follows after mount. The region's name is the heading.
 - **A panel of its own** (owner, 2026-12-04: it must not read as just the top of the page, and the history's search box must not seem to belong to it): a darker paper tint (`rgba(14,33,61,.055)` over the page, not white: the owner disliked a white card), a hairline edge and an 8px radius, with its heading and pinned Save inside. Below it the history has **its own section heading, "History"** (serif, 2px rule, with the tasting count), and the search and page-size controls sit under that heading. Roughly 40px between the two. Alternative shown and not chosen yet: a 2px ink frame with no tint. The inline edit keeps its own 2px frame, so only one thing looks "being edited" at a time.
 - Always open. Leads with **one search field** for the bottle or label (a combobox, `src/components/ui/command.tsx`,
   per `DESIGN.md` §12.3 web). There is **no list of suggested or open bottles**: the owner rejected it (2026-12-04)
@@ -192,6 +193,7 @@ component for both new and edited tastings, so they cannot drift.
   Dairy: cream, popcorn butter) leaves most of the chip column empty, because a fixed size sized for Fruity cannot also be
   full for Lactic. *(Alternative if that is disliked: let the dialog's height follow the category while the ring stays
   anchored; rejected for now because the owner found the size change jarring.)*
+- **The web wheel's slices touch** (owner, 2026-12-07, overriding the line below for the web only): no angular gap and no 97% scaling, one shared 1px ink hairline between neighbours, the chosen slice keeps its 3px outline on top. iOS keeps its hair of gap.
 - **The wheel must match the iOS app exactly** (owner, 2026-12-04). The reference is `FlavorWheelScreen` and
   `FlavorChip` in `ios/Rickhouse/FlavorPicker.swift`; the builder ports it, it does not redesign it:
   a ring of the wheel's categories (16 for bourbon) starting at the top and running clockwise, inner radius 42% of the

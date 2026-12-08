@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { PASSWORD } from "./support/auth";
 import { resetDatabase } from "./support/db";
-import { assertDisposableDatabase, seedJournal, seedJournalPane, type PaneSeed } from "./support/journal";
+import { composerPanel, assertDisposableDatabase, seedJournal, seedJournalPane, type PaneSeed } from "./support/journal";
 
 // One browser page signed in once for every check: each sign-in and page load is costly on the shared host.
 test.describe.configure({ mode: "serial" });
@@ -56,7 +56,7 @@ test.describe("Journal detail pane", () => {
     await open(seed.weller.longNotes);
     await expect(pane().getByRole("heading", { name: "Pane Weller" })).toBeVisible();
     await expect(pane().getByTestId("pane-meta")).toContainText(/12 pours/);
-    await expect(pane().getByRole("link", { name: "Label page ›" })).toHaveAttribute("href", `/expressions/${seed.weller.label}`);
+    await expect(pane().getByRole("link", { name: "Open label page" })).toHaveAttribute("href", `/expressions/${seed.weller.label}`);
 
     await expect(pane().getByTestId("pane-variant")).toHaveText("Binny's pick · Barrel 12");
     await expect(pane().getByTestId("pane-provenance")).toContainText("Private selection · Picked by Binny's · Single barrel · Barrel 12");
@@ -93,7 +93,8 @@ test.describe("Journal detail pane", () => {
     const selected = await box("pane-selected");
     expect(stacked.y).toBeGreaterThanOrEqual(photo.y + photo.height - 1);
     expect(stacked.x + stacked.width).toBeLessThanOrEqual(selected.x);
-    expect(selected.height - photo.height).toBeGreaterThanOrEqual(110);
+    // Four buttons (a bottle pour has Open bottle page and Open label page) need 142px: 4 x 26 + 3 x 6 + 10 above + 10 spare.
+    expect(selected.height - photo.height).toBeGreaterThanOrEqual(142);
 
     await open(seed.short.oneLine);
     await expect(actions).toHaveAttribute("data-layout", "row");
@@ -180,19 +181,20 @@ test.describe("Journal detail pane", () => {
     await expect(page).toHaveURL(/page=[2-9]/);
     const current = page.locator('[data-testid="tasting-row"][aria-current="true"]');
     await expect(current).toHaveCount(1);
-    await expect(current.getByTestId("row-label")).toHaveText("Pane Weller");
+    await expect(current.getByTestId("row-label")).toHaveText("Pane Works Pane Weller");
     await expect(pane().getByTestId("pane-variant")).toHaveText("Elsewhere");
     await expect(pane().getByTestId("pane-provenance")).toContainText("Bar · Corner bar");
   });
 
-  test("Pour another loads the label and bottle into an empty writing area and scrolls to the top", async () => {
+  test("Pour another loads the label and bottle into an empty writing area and brings it into view", async () => {
     await open(seed.weller.ids[3]!); // a Binny's pick pour
     await pane().scrollIntoViewIfNeeded();
     await pane().getByRole("button", { name: "Pour another" }).click();
-    const panel = page.getByRole("region", { name: "Tonight's pour" });
+    const panel = composerPanel(page);
     await expect(panel.getByRole("button", { name: /Pane Weller/ })).toBeVisible();
     await expect(panel.getByTestId("bottle-chip")).toContainText("Binny's pick");
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(5);
+    // Group B item 5: the page goes only as far as showing the whole writing area, not to the very top.
+    await expect.poll(() => panel.evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= -1 && r.bottom <= window.innerHeight + 1; })).toBe(true);
 
     // A pour with no bottle loads Elsewhere.
     await pane().getByRole("button", { name: "Pour another" }).waitFor();
@@ -202,9 +204,9 @@ test.describe("Journal detail pane", () => {
     await expect(panel.getByTestId("bottle-chip")).toContainText("Elsewhere");
     // Editing starts in the writing area (journal-edit.spec.ts covers it); the pour just loaded is a draft, so it asks first.
     await pane().getByRole("button", { name: "Edit tasting" }).click();
-    await expect(panel.getByRole("alertdialog")).toContainText("Tonight's pour has an unsaved draft.");
+    await expect(panel.getByRole("alertdialog")).toContainText("Your pour has an unsaved draft.");
     await panel.getByRole("button", { name: "Discard it and edit" }).click();
-    await expect(page.getByRole("heading", { level: 2, name: "Editing Pane Weller" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Editing Pane Works Pane Weller" })).toBeVisible();
     await expect(pane().getByTestId("pane-selected")).toBeVisible();
   });
 
