@@ -97,7 +97,7 @@ function FinishDialogBody({ open, onOpenChange, initialName, noun = "finish", on
     try {
       if (edit) {
         const form = editFormData(edit.initial.values, { name: tidy, finishType: type, notes: notes.trim() });
-        const result = await saveEntityEditAction("finishes", edit.id, IDLE_RESULT, form);
+        const result = await (edit.follow ? saveEntityEditAction : saveResourceAction)("finishes", edit.id, IDLE_RESULT, form);
         if (stale()) return;
         if (!result.ok) setServerError(result.error);
         else {

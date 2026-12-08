@@ -104,7 +104,7 @@ test("names only have to be unique within an account", async ({ page }) => {
   await page.getByRole("button", { name: "Add brand" }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name", { exact: true }).fill("Pursuit Spirits");
-  await dialog.getByRole("button", { name: "Add brand" }).click();
+  await dialog.getByRole("button", { name: "Save brand" }).click();
   await expect(page.getByRole("cell", { name: "Pursuit Spirits", exact: true })).toBeVisible();
 });
 

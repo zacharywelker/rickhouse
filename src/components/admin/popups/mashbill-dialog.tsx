@@ -106,7 +106,7 @@ function MashbillDialogBody({ onOpenChange, category, onCreated, edit }: Props) 
           notes: notes.trim(),
           grains: JSON.stringify(grains),
         });
-        const result = await saveEntityEditAction("mashbills", edit.id, IDLE_RESULT, form);
+        const result = await (edit.follow ? saveEntityEditAction : saveResourceAction)("mashbills", edit.id, IDLE_RESULT, form);
         if (!mounted.current) return;
         if (!result.ok) setServerError(result.error);
         else {

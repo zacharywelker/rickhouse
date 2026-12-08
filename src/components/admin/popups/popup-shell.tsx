@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { hasBlocking, type Problem } from "@/lib/admin/popup-problems";
+import { cn } from "@/lib/utils";
 import type { AdminRow } from "@/lib/admin/types";
 
 /** What a popup needs to edit an existing row instead of making a new one. */
@@ -12,6 +13,8 @@ export type PopupEdit = {
   id: number;
   /** The row as the admin list loads it: its form values and its cells. */
   initial: AdminRow;
+  /** Only from an entity page: a rename that changes the slug moves the page to its new URL. */
+  follow: boolean;
   /** Called after a save that did not move the page. */
   onSaved: () => void;
   /** Swaps this popup for the generic form with every field. */
@@ -118,5 +121,25 @@ export function PopupRow({ label, htmlFor, children }: { label: string; htmlFor?
       </label>
       <div>{children}</div>
     </div>
+  );
+}
+
+/** A pill that is on or off, like the mashbill popup's Secret: the popup's way to show a yes/no field. */
+export function PopupChip({ label, on, onToggle, disabled = false }: { label: string; on: boolean; onToggle: () => void; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      disabled={disabled}
+      onClick={onToggle}
+      className={cn(
+        "inline-flex h-7 items-center gap-1.5 rounded-full border border-foreground px-3 text-xs",
+        on ? "bg-foreground text-background" : "bg-card hover:bg-muted",
+        disabled && "cursor-not-allowed opacity-50 hover:bg-card",
+      )}
+    >
+      {on ? <span aria-hidden="true">✓</span> : null}
+      {label}
+    </button>
   );
 }

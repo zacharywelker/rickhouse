@@ -89,29 +89,39 @@ test("search narrows the list and treats special characters as text", async ({ p
 test("Edit on an entity page saves in place", async ({ page }) => {
   await page.goto("/brands/pursuit-spirits-brand");
   await page.getByRole("button", { name: "Edit", exact: true }).click();
-  await page.getByLabel("Notes").fill("edited from the entity page");
-  await page.getByRole("button", { name: "Save brand" }).click();
+  const dialog = page.getByRole("dialog");
+  // Notes sits under More until the brand has some.
+  const notes = dialog.getByLabel("Notes", { exact: true });
+  if (!(await notes.isVisible())) await dialog.getByRole("button", { name: "Notes", exact: true }).click();
+  await notes.fill("edited from the entity page");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("edited from the entity page").first()).toBeVisible({ timeout: 20000 });
   await expect(page).toHaveURL("/brands/pursuit-spirits-brand");
 });
 
 test("changing a store's slug moves the page to the new URL", async ({ page }) => {
-  const suffix = stamp();
+  // Letters only and capitalised: the store popup tidies a new name, and the slug is lower case.
+  const letters = stamp().replace(/[^a-z]/g, "").padEnd(5, "x");
+  const suffix = letters[0]!.toUpperCase() + letters.slice(1);
+  const lower = suffix.toLowerCase();
   const name = `Check Store ${suffix}`;
+  const dialog = page.getByRole("dialog");
   await page.goto("/admin/stores");
   await page.getByRole("button", { name: "Add store" }).first().click();
-  await page.getByLabel("Name", { exact: true }).fill(name);
-  await page.getByRole("button", { name: "Add store" }).last().click();
+  await dialog.getByLabel("Name", { exact: true }).fill(name);
+  await dialog.getByRole("button", { name: "Save store" }).click();
   const link = page.getByRole("link", { name, exact: true });
-  await expect(link).toHaveAttribute("href", `/stores/check-store-${suffix}`);
-  const oldPath = `/stores/check-store-${suffix}`;
+  await expect(link).toHaveAttribute("href", `/stores/check-store-${lower}`);
+  const oldPath = `/stores/check-store-${lower}`;
   await link.click();
   await expect(page).toHaveURL(oldPath);
 
+  // The slug is edited in the full form, which the popup links to.
   await page.getByRole("button", { name: "Edit", exact: true }).click();
-  await page.getByLabel("URL Slug").fill(`moved-slug-${suffix}`);
-  await page.getByRole("button", { name: "Save store" }).click();
-  const movedPath = `/stores/moved-slug-${suffix}`;
+  await dialog.getByRole("button", { name: "All fields" }).click();
+  await dialog.getByLabel("URL Slug").fill(`moved-slug-${lower}`);
+  await dialog.getByRole("button", { name: "Save store" }).click();
+  const movedPath = `/stores/moved-slug-${lower}`;
   await page.waitForURL(`**${movedPath}`, { timeout: 20000 });
   await expect(page).toHaveURL(movedPath);
   await expect(page.locator("h1")).toHaveText(name);
@@ -120,11 +130,12 @@ test("changing a store's slug moves the page to the new URL", async ({ page }) =
 
   await page.goto(movedPath);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
-  await page.getByLabel("URL Slug").fill("");
+  await dialog.getByRole("button", { name: "All fields" }).click();
+  await dialog.getByLabel("URL Slug").fill("");
   const newName = `Check Store Two ${suffix}`;
-  await page.getByLabel("Name", { exact: true }).fill(newName);
-  await page.getByRole("button", { name: "Save store" }).click();
-  storePath = `/stores/check-store-two-${suffix}`;
+  await dialog.getByLabel("Name", { exact: true }).fill(newName);
+  await dialog.getByRole("button", { name: "Save store" }).click();
+  storePath = `/stores/check-store-two-${lower}`;
   await page.waitForURL(`**${storePath}`, { timeout: 20000 });
   await expect(page).toHaveURL(storePath);
   await expect(page.locator("h1")).toHaveText(newName);
@@ -139,11 +150,13 @@ test("a company page lists its brands", async ({ page }) => {
 });
 
 test("a company with no brands shows no Brands label and zero bottles", async ({ page }) => {
-  const name = `Empty Company ${stamp()}`;
+  // Letters only and capitalised: the company popup tidies a new name.
+  const letters = stamp().replace(/[^a-z]/g, "").padEnd(5, "x");
+  const name = `Empty Company ${letters[0]!.toUpperCase()}${letters.slice(1)}`;
   await page.goto("/admin/companies");
   await page.getByRole("button", { name: "Add company" }).first().click();
   await page.getByLabel("Name", { exact: true }).fill(name);
-  await page.getByRole("button", { name: "Add company" }).last().click();
+  await page.getByRole("button", { name: "Save company" }).click();
   const link = page.getByRole("link", { name, exact: true });
   await expect(link).toBeVisible();
   const headers = await page.locator("thead th").allTextContents();
@@ -158,19 +171,21 @@ test("a company with no brands shows no Brands label and zero bottles", async ({
 });
 
 test("a cooperage can be created, listed, linked and opened", async ({ page }) => {
-  const suffix = stamp();
+  // Letters only and capitalised: the cooperage popup tidies a new name, and the slug is lower case.
+  const letters = stamp().replace(/[^a-z]/g, "").padEnd(5, "x");
+  const suffix = letters[0]!.toUpperCase() + letters.slice(1);
   const name = `Test Cooperage ${suffix}`;
   await page.goto("/admin/cooperages");
   await page.getByRole("button", { name: "Add cooperage" }).first().click();
   await page.getByLabel("Name", { exact: true }).fill(name);
-  await page.getByRole("button", { name: "Add cooperage" }).last().click();
+  await page.getByRole("button", { name: "Save cooperage" }).click();
   await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
 
   await page.goto("/admin");
   await page.getByRole("navigation", { name: "Configuration sections" }).getByRole("link", { name: "Cooperages" }).click();
   await expect(page).toHaveURL("/admin/cooperages");
   const link = page.getByRole("link", { name, exact: true });
-  cooperagePath = `/cooperages/test-cooperage-${suffix}`;
+  cooperagePath = `/cooperages/test-cooperage-${suffix.toLowerCase()}`;
   await expect(link).toHaveAttribute("href", cooperagePath);
   await expect(page.getByRole("columnheader", { name: /Bottles/ })).toBeVisible();
   await link.click();

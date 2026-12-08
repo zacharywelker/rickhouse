@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { MEMBER, signIn, signOut } from "./support/auth";
 import { resetDatabase } from "./support/db";
 
@@ -28,46 +28,51 @@ test("every configuration section is reachable and lists its rows", async ({ pag
 
 test("creates a distillery and generates its slug", async ({ page }) => {
   const name = `Willett Distillery ${stamp()}`;
+  const dialog = page.getByRole("dialog");
   await page.goto("/admin/distilleries");
   await page.getByRole("button", { name: "Add distillery" }).first().click();
 
-  await page.getByLabel("Name", { exact: true }).fill(name);
-  await page.getByLabel("State").fill("KY");
-  await page.getByLabel("Founded").fill("1936");
-  await page.getByRole("button", { name: "Add distillery" }).last().click();
+  await dialog.getByLabel("Name", { exact: true }).fill(name);
+  await dialog.getByLabel("State").fill("KY");
+  await dialog.getByRole("button", { name: "Founded or defunct" }).click();
+  await dialog.getByLabel("Founded").fill("1936");
+  await dialog.getByRole("button", { name: "Save distillery" }).click();
 
-  await expect(page.getByRole("cell", { name, exact: true })).toBeVisible();
+  await expect(page.getByRole("cell", { name: new RegExp(`^${name}$`, "i") })).toBeVisible();
 
-  // Reopening shows the slug that was generated from the name.
+  // Reopening shows the slug that was generated from the name, in the full form.
   await page.getByRole("button", { name: `Edit ${name}` }).click();
-  await expect(page.getByLabel("URL slug")).toHaveValue(/^willett-distillery-/);
+  await dialog.getByRole("button", { name: "All fields" }).click();
+  await expect(dialog.getByLabel("URL slug")).toHaveValue(/^willett-distillery-/);
 });
 
-/** Adds one grain row to the editor, which starts empty. */
-async function addGrain(page: Page, grain: string, percent: string, index: number) {
-  await page.getByRole("button", { name: "Add an ingredient" }).click();
-  await page.getByLabel(`Grain ${index + 1}`, { exact: true }).fill(grain);
-  await page.getByLabel(`${grain} percentage`, { exact: true }).fill(percent);
+/** Fills the popup's ingredient rows (the first row is there already; each further row is added). */
+async function fillRows(dialog: Locator, rows: Array<[string, string]>) {
+  for (const [index, [grain, percent]] of rows.entries()) {
+    if (index > 0) await dialog.getByRole("button", { name: "Add an ingredient" }).click();
+    await dialog.locator('input[id$="-grain"]').nth(index).fill(grain);
+    await dialog.locator('input[type="number"]').nth(index).fill(percent);
+  }
 }
 
+const saveMashbill = (dialog: Locator) => dialog.getByRole("button", { name: "Save mashbill" });
+
 test("the mashbill editor totals the grains live and blocks a bad sum", async ({ page }) => {
+  const dialog = page.getByRole("dialog");
   await page.goto("/admin/mashbills");
   await page.getByRole("button", { name: "Add mashbill" }).first().click();
 
-  await addGrain(page, "Corn", "70", 0);
-  await expect(page.getByText("30% short of 100%.")).toBeVisible();
+  await fillRows(dialog, [["Corn", "70"]]);
+  await expect(dialog).toContainText("30 short");
+  await expect(saveMashbill(dialog)).toBeDisabled();
 
-  await addGrain(page, "Rye", "20", 1);
-  await expect(page.getByText("10% short of 100%.")).toBeVisible();
+  await fillRows(dialog, [["Corn", "70"], ["Rye", "20"]]);
+  await expect(dialog).toContainText("10 short");
+  await expect(saveMashbill(dialog)).toBeDisabled();
 
-  // Saving while short must not reach the database.
-  await page.getByRole("button", { name: "Add mashbill" }).last().click();
-  await expect(page.getByRole("alert").filter({ hasText: "90" }).first()).toBeVisible();
-
-  await addGrain(page, "Malted Barley", "10", 2);
-  await expect(page.getByText("Adds up to 100%.")).toBeVisible();
-
-  await page.getByRole("button", { name: "Add mashbill" }).last().click();
+  await fillRows(dialog, [["Corn", "70"], ["Rye", "20"], ["Malted Barley", "10"]]);
+  await expect(saveMashbill(dialog)).toBeEnabled();
+  await saveMashbill(dialog).click();
   // A mashbill is presented as its recipe, not a name.
   await expect(
     page.getByRole("cell", { name: "70% Corn · 20% Rye · 10% Malted Barley", exact: true }).first(),
@@ -76,21 +81,21 @@ test("the mashbill editor totals the grains live and blocks a bad sum", async ({
 
 test("a secret mashbill shows its reference name instead of the inferred recipe", async ({ page }) => {
   const name = `Wheated ${stamp()}`;
+  const dialog = page.getByRole("dialog");
   await page.goto("/admin/mashbills");
   await page.getByRole("button", { name: "Add mashbill" }).first().click();
   // The reference name only appears once the mashbill is marked secret.
-  await expect(page.getByLabel("Name", { exact: true })).toHaveCount(0);
-  await page.getByLabel("Secret mashbill").click();
-  await page.getByLabel("Name", { exact: true }).fill(name);
-  await addGrain(page, "Corn", "70", 0);
-  await addGrain(page, "Wheat", "20", 1);
-  await addGrain(page, "Malted Barley", "10", 2);
+  await expect(dialog.getByLabel("Name", { exact: true })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Secret", exact: true }).click();
+  await dialog.getByLabel("Name", { exact: true }).fill(name);
+  await fillRows(dialog, [["Corn", "70"], ["Wheat", "20"], ["Malted Barley", "10"]]);
 
-  await page.getByRole("button", { name: "Add mashbill" }).last().click();
-  await expect(page.getByRole("cell", { name, exact: true })).toBeVisible();
+  await saveMashbill(dialog).click();
+  await expect(page.getByRole("cell", { name: new RegExp(`^${name}$`, "i") })).toBeVisible();
 });
 
 test("every account starts with generic styles, and can add its own with no recipe", async ({ page }) => {
+  const dialog = page.getByRole("dialog");
   await page.goto("/admin/mashbills");
   for (const style of ["High Rye", "Low Rye", "Wheated"]) {
     await expect(page.getByRole("cell", { name: style, exact: true })).toBeVisible();
@@ -98,49 +103,45 @@ test("every account starts with generic styles, and can add its own with no reci
 
   const name = `Bottled Oddity ${stamp()}`;
   await page.getByRole("button", { name: "Add mashbill" }).first().click();
-  await page.getByLabel("Generic style").click();
+  await dialog.getByRole("button", { name: "Generic style" }).click();
   // A style has no recipe, so there are no grains to enter.
-  await expect(page.getByRole("button", { name: "Add an ingredient" })).toHaveCount(0);
-  await page.getByLabel("Name", { exact: true }).fill(name);
-  await page.getByRole("button", { name: "Add mashbill" }).last().click();
-  await expect(page.getByRole("cell", { name, exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Add an ingredient" })).toHaveCount(0);
+  await dialog.getByLabel("Name", { exact: true }).fill(name);
+  await saveMashbill(dialog).click();
+  await expect(page.getByRole("cell", { name: new RegExp(`^${name}$`, "i") })).toBeVisible();
 });
 
 test("grains typed in lowercase are saved title-cased", async ({ page }) => {
+  const dialog = page.getByRole("dialog");
   await page.goto("/admin/mashbills");
   await page.getByRole("button", { name: "Add mashbill" }).first().click();
-  await addGrain(page, "corn", "61", 0);
-  await addGrain(page, "rye", "27", 1);
-  await addGrain(page, "malted barley", "12", 2);
-  await page.getByRole("button", { name: "Add mashbill" }).last().click();
+  await fillRows(dialog, [["corn", "61"], ["rye", "27"], ["malted barley", "12"]]);
+  await saveMashbill(dialog).click();
   await expect(page.getByRole("cell", { name: "61% Corn · 27% Rye · 12% Malted Barley", exact: true })).toBeVisible();
 });
 
 test("the same mashbill cannot be added twice", async ({ page }) => {
+  const dialog = page.getByRole("dialog");
   await page.goto("/admin/mashbills");
 
   await page.getByRole("button", { name: "Add mashbill" }).first().click();
-  await addGrain(page, "Corn", "62", 0);
-  await addGrain(page, "Rye", "26", 1);
-  await addGrain(page, "Malted Barley", "12", 2);
-  await page.getByRole("button", { name: "Add mashbill" }).last().click();
+  await fillRows(dialog, [["Corn", "62"], ["Rye", "26"], ["Malted Barley", "12"]]);
+  await saveMashbill(dialog).click();
   await expect(page.getByRole("cell", { name: "62% Corn · 26% Rye · 12% Malted Barley", exact: true })).toBeVisible();
 
   // The same recipe again, typed in another order and case.
   await page.getByRole("button", { name: "Add mashbill" }).first().click();
-  await addGrain(page, "malted barley", "12", 0);
-  await addGrain(page, "Rye", "26", 1);
-  await addGrain(page, "CORN", "62", 2);
-  await page.getByRole("button", { name: "Add mashbill" }).last().click();
-  await expect(page.getByText("That recipe is already a mashbill").first()).toBeVisible();
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await fillRows(dialog, [["malted barley", "12"], ["Rye", "26"], ["CORN", "62"]]);
+  await saveMashbill(dialog).click();
+  await expect(dialog.getByText("That recipe is already a mashbill").first()).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
 
   // A generic style that is already there, in another case.
   await page.getByRole("button", { name: "Add mashbill" }).first().click();
-  await page.getByLabel("Generic style").click();
-  await page.getByLabel("Name", { exact: true }).fill("high rye");
-  await page.getByRole("button", { name: "Add mashbill" }).last().click();
-  await expect(page.getByText("There is already a mashbill called high rye").first()).toBeVisible();
+  await dialog.getByRole("button", { name: "Generic style" }).click();
+  await dialog.getByLabel("Name", { exact: true }).fill("high rye");
+  await saveMashbill(dialog).click();
+  await expect(dialog.getByText("There is already a mashbill called high rye").first()).toBeVisible();
 });
 
 test("the mashbill table sorts by any column, and the sort stays in the URL", async ({ page }) => {
@@ -167,16 +168,14 @@ test("the mashbill table sorts by any column, and the sort stays in the URL", as
 // The whole point of the child table: the old fixed columns could hold exactly
 // one unusual grain, and lost the second one's name.
 test("a recipe can carry two grains the old fixed columns had no room for", async ({ page }) => {
+  const dialog = page.getByRole("dialog");
   await page.goto("/admin/mashbills");
   await page.getByRole("button", { name: "Add mashbill" }).first().click();
 
-  await addGrain(page, "Corn", "60", 0);
-  await addGrain(page, "Oats", "20", 1);
-  await addGrain(page, "Triticale", "10", 2);
-  await addGrain(page, "Malted Barley", "10", 3);
-  await expect(page.getByText("Adds up to 100%.")).toBeVisible();
+  await fillRows(dialog, [["Corn", "60"], ["Oats", "20"], ["Triticale", "10"], ["Malted Barley", "10"]]);
+  await expect(saveMashbill(dialog)).toBeEnabled();
 
-  await page.getByRole("button", { name: "Add mashbill" }).last().click();
+  await saveMashbill(dialog).click();
   // Convention first, then the unusual grains, biggest first.
   await expect(
     page.getByRole("cell", { name: "60% Corn · 10% Malted Barley · 20% Oats · 10% Triticale", exact: true }).first(),
@@ -188,19 +187,20 @@ test("a recipe can carry two grains the old fixed columns had no room for", asyn
 // company picker instead.
 test("creates a company inline from the distillery picker", async ({ page }) => {
   const company = `Inline Company ${stamp()}`;
+  const dialog = page.getByRole("dialog");
   await page.goto("/admin/distilleries");
   await page.getByRole("button", { name: "Add distillery" }).first().click();
 
   // The point of this: the company does not exist, and we never leave.
-  await page.getByRole("combobox", { name: "Company" }).click();
-  await page.getByPlaceholder("Search or create").fill(company);
-  await page.getByRole("option", { name: `Create ${company}` }).click();
+  await dialog.getByRole("combobox", { name: "Company" }).click();
+  await page.locator("[cmdk-input]").fill(company);
+  await page.locator('[cmdk-item][data-value="__create__"]').click();
 
-  await expect(page.getByRole("combobox", { name: "Company" })).toContainText(company);
+  await expect(dialog.getByRole("combobox", { name: "Company" })).toContainText(company);
 
   const name = `Inline Distillery ${stamp()}`;
-  await page.getByLabel("Name", { exact: true }).fill(name);
-  await page.getByRole("button", { name: "Add distillery" }).last().click();
+  await dialog.getByLabel("Name", { exact: true }).fill(name);
+  await dialog.getByRole("button", { name: "Save distillery" }).click();
   await expect(
     page.getByRole("row").filter({ hasText: name }).getByRole("cell", { name: company, exact: true }),
   ).toBeVisible();
@@ -228,11 +228,15 @@ test("deleting a brand in use is blocked and explains why", async ({ page }) => 
 test("edits an existing row and persists the change", async ({ page }) => {
   const city = `Louisville ${stamp()}`;
   await page.goto("/admin/stores");
+  const dialog = page.getByRole("dialog");
   await page.getByRole("button", { name: "Edit P.Club by Pursuit Spirits" }).click();
-  await page.getByLabel("City").fill(city);
-  await page.getByLabel("State").fill("ky");
-  await page.getByLabel("Country").fill("United States");
-  await page.getByRole("button", { name: "Save store" }).click();
+  // This seeded store is online, and the popup hides the place while Online is on.
+  const online = dialog.getByRole("button", { name: "Online", exact: true });
+  if ((await online.getAttribute("aria-pressed")) === "true") await online.click();
+  await dialog.getByLabel("City").fill(city);
+  await dialog.getByLabel("State").fill("ky");
+  await dialog.getByLabel("Country").fill("United States");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
 
   // Saved as one tidy place: the state spelled out, the US left off.
   const location = `${city}, Kentucky`;
@@ -242,12 +246,13 @@ test("edits an existing row and persists the change", async ({ page }) => {
 });
 
 test("rejects a duplicate name with a readable message", async ({ page }) => {
+  const dialog = page.getByRole("dialog");
   await page.goto("/admin/finishes");
   await page.getByRole("button", { name: "Add finish" }).first().click();
-  await page.getByLabel("Name", { exact: true }).fill("French Oak");
-  await page.getByRole("button", { name: "Add finish" }).last().click();
+  await dialog.getByLabel("Name", { exact: true }).fill("French Oak");
 
-  await expect(page.getByRole("alert").filter({ hasText: /already/i }).first()).toBeVisible();
+  await expect(dialog.getByText(/already in your collection/i).first()).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /^Save finish/ })).toBeDisabled();
 });
 
 test("currency is set on Account and no longer on Configuration", async ({ page }) => {

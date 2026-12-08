@@ -148,7 +148,7 @@ function DistilleryDialogBody({ onOpenChange, initialName, defaultCountry, kind,
           },
           ["disclosure"],
         );
-        const result = await saveEntityEditAction("distilleries", edit.id, IDLE_RESULT, form);
+        const result = await (edit.follow ? saveEntityEditAction : saveResourceAction)("distilleries", edit.id, IDLE_RESULT, form);
         if (!mounted.current) return;
         if (!result.ok) setServerError(result.error);
         else {

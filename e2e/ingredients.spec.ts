@@ -20,9 +20,12 @@ async function pick(page: Page, comboboxLabel: string, search: string) {
 async function addIngredient(page: Page, kind: string, name: string) {
   await page.goto("/admin/ingredients");
   await page.getByRole("button", { name: "Add ingredient" }).first().click();
-  await page.getByLabel("Name", { exact: true }).fill(name);
-  await page.getByLabel("Kind").selectOption(kind);
-  await page.getByRole("button", { name: "Add ingredient" }).last().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name", { exact: true }).fill(name);
+  // The popup's kind chips are labelled "Rum base", where the form's select value was rum_base.
+  const label = kind.replace("_", " ").replace(/^./, (letter) => letter.toUpperCase());
+  await dialog.getByRole("group", { name: "Kind" }).getByRole("button", { name: label, exact: true }).click();
+  await dialog.getByRole("button", { name: "Save ingredient" }).click();
   await expect(page.getByRole("cell", { name, exact: true })).toBeVisible();
 }
 
@@ -58,8 +61,10 @@ test("an ingredient added in Configuration is offered on a rum label and its chi
 test("a built-in name is refused", async ({ page }) => {
   await page.goto("/admin/ingredients");
   await page.getByRole("button", { name: "Add ingredient" }).first().click();
-  await page.getByLabel("Name", { exact: true }).fill("Molasses");
-  await page.getByLabel("Kind").selectOption("rum_base");
-  await page.getByRole("button", { name: "Add ingredient" }).last().click();
-  await expect(page.getByText("Molasses is a built-in choice.").first()).toBeVisible();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name", { exact: true }).fill("Molasses");
+  await dialog.getByRole("group", { name: "Kind" }).getByRole("button", { name: "Rum base", exact: true }).click();
+  await dialog.getByRole("button", { name: "Save ingredient" }).click();
+  // The server's refusal is shown in the popup, which stays open.
+  await expect(dialog.getByText("Molasses is a built-in choice.").first()).toBeVisible();
 });
