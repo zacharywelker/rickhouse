@@ -314,3 +314,81 @@ test("a brand's Add details opens the company popup, returns the company, and Ca
   await expect(page.getByRole("dialog")).toHaveCount(1, { timeout: 20000 });
   await expect(dialog.getByRole("combobox", { name: /Company/ })).toContainText(typed);
 });
+
+async function addStore(page: Page, name: string) {
+  const dialog = page.getByRole("dialog");
+  await page.goto("/admin/stores");
+  await page.getByRole("button", { name: "Add store" }).first().click();
+  await expect(dialog.getByRole("heading", { name: "Add store" })).toBeVisible();
+  await dialog.getByLabel("Name", { exact: true }).fill(name);
+  await dialog.getByLabel("City").fill("Louisville");
+  await dialog.getByLabel("State").fill("KY");
+  await dialog.getByLabel("Website").fill("https://store.example.com");
+  await dialog.getByRole("button", { name: "Notes", exact: true }).click();
+  await dialog.getByLabel("Notes", { exact: true }).fill("store note");
+  await dialog.getByRole("button", { name: "Save store" }).click();
+  await expect(dialog).toBeHidden({ timeout: 20000 });
+}
+
+test("a store is added in its popup, and an unchanged edit keeps its place, website and notes", async ({ page }) => {
+  const suffix = stamp();
+  const name = `Store Alpha ${suffix}`;
+  const slug = `store-alpha-${suffix.toLowerCase()}`;
+  const dialog = page.getByRole("dialog");
+  await addStore(page, name);
+  await page.getByRole("button", { name: "Add store" }).first().click();
+  await expect(dialog.getByLabel("URL Slug")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  await page.goto(`/stores/${slug}`);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(dialog.getByRole("heading", { name: "Edit store" })).toBeVisible();
+  await expect(dialog.getByLabel("City")).toHaveValue("Louisville");
+  await expect(dialog.getByLabel("Website")).toHaveValue("https://store.example.com");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(dialog).toBeHidden({ timeout: 20000 });
+
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await dialog.getByRole("button", { name: "All fields" }).click();
+  await expect(dialog.getByLabel("URL Slug")).toHaveValue(slug);
+  await expect(dialog.getByLabel("City")).toHaveValue("Louisville");
+  await expect(dialog.getByLabel("Website")).toHaveValue("https://store.example.com");
+  await expect(dialog.getByLabel("Notes")).toHaveValue("store note");
+});
+
+test("turning Online on hides the place and still keeps the stored one", async ({ page }) => {
+  const suffix = stamp();
+  const name = `Store Beta ${suffix}`;
+  const dialog = page.getByRole("dialog");
+  await addStore(page, name);
+  await page.goto(`/stores/store-beta-${suffix.toLowerCase()}`);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await dialog.getByRole("button", { name: "Online", exact: true }).click();
+  await expect(dialog.getByLabel("City")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(dialog).toBeHidden({ timeout: 20000 });
+
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await dialog.getByRole("button", { name: "All fields" }).click();
+  await expect(dialog.getByLabel("Online Retailer")).toBeChecked();
+  await expect(dialog.getByLabel("City")).toHaveValue("Louisville");
+});
+
+test("a store's rename from the list stays on the list; from its page it follows", async ({ page }) => {
+  const suffix = stamp();
+  const name = `Store Gamma ${suffix}`;
+  const dialog = page.getByRole("dialog");
+  await addStore(page, name);
+  await page.getByRole("button", { name: `Edit ${name}` }).click();
+  await dialog.getByLabel("Name", { exact: true }).fill(`Store Delta ${suffix}`);
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(dialog).toBeHidden({ timeout: 20000 });
+  await expect(page).toHaveURL("/admin/stores");
+  await expect(page.getByRole("link", { name: `Store Delta ${suffix}` })).toBeVisible();
+
+  await page.goto(`/stores/store-delta-${suffix.toLowerCase()}`);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await dialog.getByLabel("Name", { exact: true }).fill(`Store Epsilon ${suffix}`);
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await page.waitForURL(`**/stores/store-epsilon-${suffix.toLowerCase()}`, { timeout: 20000 });
+});

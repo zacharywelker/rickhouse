@@ -228,11 +228,15 @@ test("deleting a brand in use is blocked and explains why", async ({ page }) => 
 test("edits an existing row and persists the change", async ({ page }) => {
   const city = `Louisville ${stamp()}`;
   await page.goto("/admin/stores");
+  const dialog = page.getByRole("dialog");
   await page.getByRole("button", { name: "Edit P.Club by Pursuit Spirits" }).click();
-  await page.getByLabel("City").fill(city);
-  await page.getByLabel("State").fill("ky");
-  await page.getByLabel("Country").fill("United States");
-  await page.getByRole("button", { name: "Save store" }).click();
+  // This seeded store is online, and the popup hides the place while Online is on.
+  const online = dialog.getByRole("button", { name: "Online", exact: true });
+  if ((await online.getAttribute("aria-pressed")) === "true") await online.click();
+  await dialog.getByLabel("City").fill(city);
+  await dialog.getByLabel("State").fill("ky");
+  await dialog.getByLabel("Country").fill("United States");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
 
   // Saved as one tidy place: the state spelled out, the US left off.
   const location = `${city}, Kentucky`;

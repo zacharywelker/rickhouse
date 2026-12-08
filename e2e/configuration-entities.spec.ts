@@ -100,22 +100,28 @@ test("Edit on an entity page saves in place", async ({ page }) => {
 });
 
 test("changing a store's slug moves the page to the new URL", async ({ page }) => {
-  const suffix = stamp();
+  // Letters only and capitalised: the store popup tidies a new name, and the slug is lower case.
+  const letters = stamp().replace(/[^a-z]/g, "").padEnd(5, "x");
+  const suffix = letters[0]!.toUpperCase() + letters.slice(1);
+  const lower = suffix.toLowerCase();
   const name = `Check Store ${suffix}`;
+  const dialog = page.getByRole("dialog");
   await page.goto("/admin/stores");
   await page.getByRole("button", { name: "Add store" }).first().click();
-  await page.getByLabel("Name", { exact: true }).fill(name);
-  await page.getByRole("button", { name: "Add store" }).last().click();
+  await dialog.getByLabel("Name", { exact: true }).fill(name);
+  await dialog.getByRole("button", { name: "Save store" }).click();
   const link = page.getByRole("link", { name, exact: true });
-  await expect(link).toHaveAttribute("href", `/stores/check-store-${suffix}`);
-  const oldPath = `/stores/check-store-${suffix}`;
+  await expect(link).toHaveAttribute("href", `/stores/check-store-${lower}`);
+  const oldPath = `/stores/check-store-${lower}`;
   await link.click();
   await expect(page).toHaveURL(oldPath);
 
+  // The slug is edited in the full form, which the popup links to.
   await page.getByRole("button", { name: "Edit", exact: true }).click();
-  await page.getByLabel("URL Slug").fill(`moved-slug-${suffix}`);
-  await page.getByRole("button", { name: "Save store" }).click();
-  const movedPath = `/stores/moved-slug-${suffix}`;
+  await dialog.getByRole("button", { name: "All fields" }).click();
+  await dialog.getByLabel("URL Slug").fill(`moved-slug-${lower}`);
+  await dialog.getByRole("button", { name: "Save store" }).click();
+  const movedPath = `/stores/moved-slug-${lower}`;
   await page.waitForURL(`**${movedPath}`, { timeout: 20000 });
   await expect(page).toHaveURL(movedPath);
   await expect(page.locator("h1")).toHaveText(name);
@@ -124,11 +130,12 @@ test("changing a store's slug moves the page to the new URL", async ({ page }) =
 
   await page.goto(movedPath);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
-  await page.getByLabel("URL Slug").fill("");
+  await dialog.getByRole("button", { name: "All fields" }).click();
+  await dialog.getByLabel("URL Slug").fill("");
   const newName = `Check Store Two ${suffix}`;
-  await page.getByLabel("Name", { exact: true }).fill(newName);
-  await page.getByRole("button", { name: "Save store" }).click();
-  storePath = `/stores/check-store-two-${suffix}`;
+  await dialog.getByLabel("Name", { exact: true }).fill(newName);
+  await dialog.getByRole("button", { name: "Save store" }).click();
+  storePath = `/stores/check-store-two-${lower}`;
   await page.waitForURL(`**${storePath}`, { timeout: 20000 });
   await expect(page).toHaveURL(storePath);
   await expect(page.locator("h1")).toHaveText(newName);
