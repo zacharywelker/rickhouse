@@ -122,7 +122,7 @@ test("creates a blended expression with ordered distilleries, then a bottle, the
   await expect(page).toHaveURL(/\/expressions\/\d+$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(name);
   await page.goto("/expressions");
-  await expect(page.getByRole("cell", { name, exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
 
   // --- the bottle ---
   await page.goto("/bottles/new");
@@ -207,7 +207,8 @@ test("recategorising does not silently wipe the hidden fields", async ({ page })
   await page.goto("/expressions");
 
   // Recategorise it as a Bourbon, which hides the rum section entirely.
-  await page.getByRole("row").filter({ hasText: name }).getByRole("link", { name: /Edit/ }).click();
+  await page.getByRole("link", { name, exact: true }).click();
+  await page.getByRole("link", { name: "Edit label" }).click();
   await expect(page.getByLabel("Esters (g/hLAA)")).toHaveValue("1500");
   await pick(page, "Category", "Bourbon");
   await expect(page.getByRole("heading", { name: "Rum detail" })).toBeHidden();
@@ -216,7 +217,8 @@ test("recategorising does not silently wipe the hidden fields", async ({ page })
   await page.goto("/expressions");
 
   // Switching back must find the esters still there.
-  await page.getByRole("row").filter({ hasText: name }).getByRole("link", { name: /Edit/ }).click();
+  await page.getByRole("link", { name, exact: true }).click();
+  await page.getByRole("link", { name: "Edit label" }).click();
   await pick(page, "Category", "Rum");
   await expect(page.getByLabel("Esters (g/hLAA)")).toHaveValue("1500");
   await expect(page.getByLabel("Marque")).toHaveValue("DOK");

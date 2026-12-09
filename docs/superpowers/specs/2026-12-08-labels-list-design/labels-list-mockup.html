@@ -1,0 +1,416 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Labels list (mockup v40, 347 labels)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap");
+:root{--paper:#FFF8E7;--ink:#14213D;--ink2:#47516B;--rule:rgba(20,33,61,.18);--edge:rgba(20,33,61,.35);--focus:#005fcc}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.4 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+h1,h2,.serif{font-family:"Source Serif 4",Georgia,serif}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.note{background:var(--ink);color:var(--paper);font-size:12px;padding:5px 32px}
+.nav{display:flex;align-items:center;gap:28px;padding:0 32px;height:48px;border-bottom:1px solid var(--rule)}
+.brand{display:flex;align-items:center;gap:9px;font:600 15px "Source Serif 4",serif;letter-spacing:.07em}
+.nav a{font-size:12px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--ink2);padding:16px 0;border-bottom:2px solid transparent;text-decoration:none}
+.nav a.cur{color:var(--ink);border-bottom-color:var(--ink);font-weight:600}
+.sp{flex:1}.nav .s{color:var(--ink2);font-size:13px}
+main{max-width:1200px;margin:0 auto;padding:20px 24px 56px}
+h1{font-size:34px;font-weight:600;letter-spacing:-.01em;margin:0;line-height:1.1}
+.quip{font:400 17px/1.3 "Source Serif 4",serif;color:var(--ink2);margin:4px 0 14px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.btn{display:inline-flex;align-items:center;justify-content:center;height:34px;padding:0 16px;border-radius:8px;border:1px solid var(--edge);background:transparent;font-weight:600;font-size:13px}
+.btn.pri{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.fwrap{position:relative;margin:0 0 10px}
+.tools{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center}
+.sbox{position:relative;width:260px}.sbox input{width:100%;border:1px solid var(--edge);border-radius:99px;background:transparent;padding:6px 12px 6px 34px;min-height:32px}
+.sbox svg{position:absolute;left:12px;top:9px}
+.seg{display:inline-flex;border:1px solid var(--edge);border-radius:99px;overflow:hidden;height:32px}
+.seg button{border:0;background:transparent;padding:0 13px;font-size:13px}
+.seg button.on{background:var(--ink);color:var(--paper);font-weight:600}
+.lbl{font-size:11px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--ink2)}
+.grp{display:inline-flex;align-items:center;gap:8px}
+.fcc{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 13px;border:1px solid var(--edge);border-radius:99px;font-size:13px;background:transparent;white-space:nowrap}
+.fcc .car{font-size:9px;opacity:.7}
+.fcc.on{background:var(--ink);color:var(--paper);font-weight:600;border-color:var(--ink)}
+.fcc[aria-expanded=true]{border-color:var(--ink);box-shadow:2px 2px 0 var(--rule)}
+.fold{background:none;border:0;padding:0;margin-right:12px;font-size:12.5px;text-decoration:underline;color:var(--ink);cursor:pointer}
+.gt{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+.gt:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.gc{font-size:11px;width:12px;color:var(--ink2)}
+.pop{position:absolute;z-index:20;background:var(--paper);border:1px solid var(--ink);border-radius:8px;box-shadow:2px 2px 0 var(--rule);min-width:250px;max-width:340px;padding:8px 0 4px}
+.pop h3{margin:0;padding:2px 14px 6px;font-size:11px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--ink2)}
+.pop .list{max-height:310px;overflow:auto}
+.pop label{display:flex;align-items:center;gap:9px;padding:5px 14px;cursor:pointer;font-size:13px}
+.pop label:hover{background:rgba(20,33,61,.06)}
+.pop label .n2{margin-left:auto;color:var(--ink2);font-size:12px}
+.pop input[type=checkbox]{accent-color:var(--ink);width:15px;height:15px;margin:0}
+.pop .ft{border-top:1px solid var(--rule);padding:7px 14px 4px;margin-top:4px;display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--ink2)}
+.pop .ft button{background:none;border:0;padding:0;text-decoration:underline;color:var(--ink);font-size:12.5px}
+.pop .bs{margin:0 14px 6px;width:calc(100% - 28px);border:1px solid var(--edge);border-radius:99px;background:transparent;padding:5px 11px;font-size:13px}
+.pop .why{font-size:12.5px;color:var(--ink2);padding:6px 14px 4px;border-top:1px solid var(--rule);margin-top:4px}
+.pop .why b{color:var(--ink);font-weight:600}.pop .why ul{margin:3px 0 4px 17px;padding:0}
+.pop .fam{padding:8px 14px 2px;font-size:10.5px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--ink2)}
+.pop .sep{border-top:1px solid var(--rule);margin:4px 0}
+.sw{display:inline-block;width:9px;height:9px;border:1px solid var(--ink);background:var(--c);flex:none}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 30px;gap:8px}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th{position:sticky;top:0;z-index:3;background:var(--paper);font-size:11px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--ink2);text-align:left;padding:8px 8px 6px;border-bottom:1px solid var(--ink);white-space:nowrap}
+th button{all:unset;cursor:pointer;display:inline-flex;gap:4px;align-items:center;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit}
+th button:focus-visible{outline:3px solid var(--focus)}
+th button.on{color:var(--ink)}th .ar{font-size:9px}th .dot{margin:0 6px;color:var(--ink2);font-weight:400}
+td{padding:3px 8px;border-bottom:1px solid var(--rule);vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.n{text-align:right}
+tr.gh td{padding:10px 8px 2px;border-bottom:2px solid var(--ink);scroll-margin-top:34px}
+tr.gh .g{font:600 17px "Source Serif 4",serif;display:inline-flex;align-items:center;gap:8px}
+tr.gh .g i{font:400 12px Inter;font-style:normal;color:var(--ink2)}
+tr.gh .ct{float:right;font-size:12px;color:var(--ink2);padding-top:4px}
+tr[data-i]{scroll-margin-top:36px}
+@keyframes hl{from{background:rgba(20,33,61,.16)}to{background:transparent}}
+tr.hl td{animation:hl 1.6s ease-out}
+@media (prefers-reduced-motion:reduce){tr.hl td{animation:none;background:rgba(20,33,61,.10)}}
+.nm{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.nm .bn{font-weight:400;color:var(--ink2)}
+.lc{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.fl{display:inline-flex;gap:5px;flex:none}
+.catc{font-size:13px}.catc .sw{margin-right:5px;vertical-align:-1px}
+.d1i{font-size:13px}.d1i span{color:var(--ink2)}
+.dim{color:var(--ink2)}
+.own{font-weight:400}
+tr.v td{padding:2px 8px;border-bottom:1px dotted var(--rule);font-size:13px;color:var(--ink2)}
+tr.v td.vn{border-left:2px solid var(--ink);padding-left:12px}
+tr.v td.vn b{color:var(--ink);font-weight:500}
+tr.v td.mt{color:var(--ink);font-size:13px}
+tr.vm td{padding:4px 8px 8px;font-size:12px}
+tr.vm td.vn{border-left:2px solid var(--ink);padding-left:12px}
+tr.vh td,tr.v td,tr.vm td{background:#F5EBD2}
+tr.v td{border-bottom-color:rgba(90,65,30,.22)}
+tr.vh td{padding:7px 8px 3px;border-bottom:0;font-size:10.5px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--ink2)}
+tr.vh td.vn{border-left:2px solid var(--ink);padding-left:12px}
+tr.vh .vt{display:flex;justify-content:space-between;align-items:baseline}
+tr.vh .vt a{letter-spacing:0;text-transform:none;font-weight:400;font-size:12px;color:var(--ink);text-decoration:underline;cursor:pointer}
+tr.v td{padding:3px 8px}
+tr.v td.d1i{color:var(--ink)}
+tr.v td.inh{color:var(--ink2)}tr.v td.ov{color:var(--ink);font-weight:500}
+.vth{display:inline-block;width:15px;height:20px;border:1px solid var(--ink);border-radius:2px;background:var(--c);vertical-align:-6px;margin-right:9px;box-shadow:1px 1px 0 var(--rule)}
+.vnote{color:var(--ink2);font-size:12px;margin-left:10px;font-weight:400}
+tr.vm a,tr.v a{color:var(--ink);text-decoration:underline;cursor:pointer}
+.az{display:flex;flex-direction:column;align-items:center;font-size:10px;gap:1px;padding-top:34px;position:sticky;top:8px;align-self:start;max-height:calc(100vh - 20px);overflow:hidden}
+.az a{color:var(--ink2);text-decoration:none;cursor:pointer;opacity:.4;line-height:1.35;padding:0 4px}
+.az a.has{opacity:1;font-weight:700;color:var(--ink)}
+.az a.has:hover{background:rgba(20,33,61,.1);border-radius:3px}
+.az .cap{font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2);margin-bottom:3px}
+.empty{padding:32px 8px;color:var(--ink2);text-align:center}
+.pill{border:1px solid var(--edge);border-radius:99px;background:transparent;font-size:11px;height:20px;padding:0 8px;display:inline-flex;align-items:center;gap:3px;white-space:nowrap;line-height:1}
+.pill:hover{background:rgba(20,33,61,.07)}
+.pill[aria-expanded=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.pill .ch{font-size:8px;display:inline-block;transition:transform .12s}
+.pill[aria-expanded=true] .ch{transform:rotate(180deg)}
+.pager{display:flex;justify-content:space-between;align-items:center;margin-top:14px;color:var(--ink2);font-size:13px;gap:12px;flex-wrap:wrap}
+.pg{display:flex;gap:5px;align-items:center}
+.pg button{min-width:32px;height:32px;border-radius:8px;border:1px solid var(--edge);background:none;padding:0 8px}
+.pg .cur{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.pg button[disabled]{opacity:.35;cursor:default}
+.pg .gap{padding:0 2px}
+.per select{border:1px solid var(--edge);border-radius:8px;background:transparent;padding:3px 8px;margin-left:6px}
+</style></head><body>
+<div class="note">Design mockup, not the app (#394). 347 generated labels so you can feel the real size; nothing is saved. Details per spirit and the Incomplete rules are proposals to correct.</div>
+<div class="nav"><div class="brand"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><defs><clipPath id="hc"><circle cx="12" cy="12" r="11.5"/></clipPath></defs><g clip-path="url(#hc)"><rect width="24" height="24" fill="#14213D"/><rect x="9.6" width="4.8" height="24" fill="#FC9350"/><g stroke="#FFF8E7" stroke-width=".9"><path d="M4.8 0v24M9.6 0v24M14.4 0v24M19.2 0v24"/></g></g></svg>RICKHOUSE</div><a href="#">Collection</a><a class="cur" href="#">Labels</a><a href="#">Journal</a><a href="#">Flights</a><a href="#">Numbers</a><span class="sp"></span><span class="s">⌘K</span><span style="font-size:13px;font-weight:500">Zach ▾</span></div>
+
+<main>
+ <div class="top"><div><h1>Labels</h1><div class="quip" id="quip"></div></div><button class="btn pri" type="button">New Label</button></div>
+ <div class="fwrap" id="fwrap">
+  <div class="tools">
+   <div class="sbox"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#47516B" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" placeholder="Search Brand or Label" aria-label="Search Brand or Label"></div>
+   <button class="fcc" id="fcat" type="button" aria-haspopup="dialog" aria-expanded="false"></button>
+   <button class="fcc" id="fbrand" type="button" aria-haspopup="dialog" aria-expanded="false"></button>
+   <button class="fcc" id="finc" type="button" aria-haspopup="dialog" aria-expanded="false"></button>
+   <span class="grp" style="margin-left:auto"><button class="fold" id="foldall" type="button" hidden>Collapse All</button><span class="lbl">Group</span><span class="seg" id="grp" role="group" aria-label="Group by"><button type="button" data-g="brand" class="on">Brand</button><button type="button" data-g="cat">Category</button><button type="button" data-g="none">None</button></span></span>
+  </div>
+  <div class="pop" id="pop" role="dialog" hidden></div>
+ </div>
+ <div class="wrap"><div id="tbl"></div><div class="az" id="az" aria-label="Jump"></div></div>
+ <div class="pager"><span class="per"><span id="foot"></span> · <label>Per Page<select id="per"><option>25</option><option selected>50</option><option>100</option><option>250</option></select></label></span><span class="pg" id="pg"></span></div>
+</main>
+
+<script>
+(function(){
+var C={"Bourbon":"#FC9350","Rye":"#1CAA3D","Tennessee whiskey":"#CA9A8E","American single malt":"#CA9A8E","Corn whiskey":"#CA9A8E",Scotch:"#F4633A","Irish whiskey":"#A6DD45","Canadian whiskey":"#5461C8","Japanese whiskey":"#BA0C2F","International whiskey":"#EAB8E4",Rum:"#9678D3","Rhum agricole":"#9678D3","Cachaça":"#9678D3","Spiced / flavored rum":"#9678D3",Tequila:"#50A684",Mezcal:"#50A684",Cognac:"#61007D",Armagnac:"#61007D",Calvados:"#61007D",Pisco:"#61007D","Apple brandy":"#61007D","Eau de vie":"#61007D",Gin:"#48D597",Vodka:"#56B7E6",Amaro:"#EF426F",Liqueur:"#E93CAC",Other:"#F7EA48"};
+var FAM=[["Whiskey",["Bourbon","Rye","Tennessee whiskey","American single malt","Corn whiskey","Scotch","Irish whiskey","Canadian whiskey","Japanese whiskey","International whiskey"]],["Rum",["Rum","Rhum agricole","Cachaça","Spiced / flavored rum"]],["Agave",["Tequila","Mezcal"]],["Brandy",["Cognac","Armagnac","Calvados","Pisco","Apple brandy","Eau de vie"]],["Gin",["Gin"]],["Vodka",["Vodka"]],["Amaro",["Amaro"]],["Liqueur",["Liqueur"]],["Other",["Other"]]];
+var GAPS=["photo","msrp","proof","age","mashbill","distillery","fact"],GLABEL={photo:"Photo",msrp:"MSRP",proof:"Proof",age:"Age",mashbill:"Mashbill",distillery:"Distillery",fact:"Key fact"};
+var WHISKEY={"Bourbon":1,"Rye":1,"Tennessee whiskey":1,"American single malt":1,"Corn whiskey":1,Scotch:1,"Irish whiskey":1,"Canadian whiskey":1,"Japanese whiskey":1,"International whiskey":1};
+var MASH={"Bourbon":1,"Rye":1,"Tennessee whiskey":1,"American single malt":1,"Corn whiskey":1,"Canadian whiskey":1,"Japanese whiskey":1,"International whiskey":1};
+var MAINING={"Canadian whiskey":1,"Japanese whiskey":1,"International whiskey":1};
+function gapName(g,l){return T(g==="fact"?(l.factName||"Key fact"):GLABEL[g])}
+function applies(g,l){
+ if(g==="fact")return l.factIdx>=0&&!(l.cat==="Vodka"&&/Citron|Vanilla|Peppar/.test(l.n));
+ if(g==="age")return !!WHISKEY[l.cat]||(!!l.aged&&/rum|Rhum|Cachaça/i.test(l.cat));
+ if(g==="mashbill")return !!MASH[l.cat];
+ if(g==="distillery"&&l.cat==="Tequila")return true;
+ return true}
+var VNOTES=["Rickhouse K","Rickhouse C","Rickhouse A","Small Batch","Barrel Select","Limited Release"];
+var FILLS=["Sealed","¾ Full","½ Full","¼ Full","Almost Gone"];
+function V(n,p,a,m,o){var bs=[];for(var i=0;i<o;i++){var h=0,sn=String(n);for(var q=0;q<sn.length;q++)h=(h*31+sn.charCodeAt(q)*(q+3))%100003;h=(h+i*977)%100003;bs.push({id:"#"+(20+h%900),fill:FILLS[(h>>3)%FILLS.length]})}
+ return {n:n,proof:p,age:a,msrp:m,own:o,bottles:bs,note:VNOTES[(String(n).charCodeAt(String(n).length-1)+String(n).length)%VNOTES.length]}}
+/* hand-built labels: ranges, single barrels, gaps. parts = the Details pieces in order; {age} is filled from the age. */
+var L=[
+ {b:"Blanton's",n:"Original Single Barrel",cat:"Bourbon",parts:["Single barrel","{age}"],factIdx:-1,d2:"Kentucky",proof:93,age:"NAS",msrp:64.99,own:4,gaps:[],v:[]},
+ {b:"Blanton's",n:"Straight From The Barrel",cat:"Bourbon",parts:["Cask strength","Single barrel","{age}"],factIdx:-1,d2:"Kentucky",proof:128.4,age:"NAS",msrp:99.99,own:0,gaps:["photo"],v:[V("2024",131.8,"NAS",99.99,0),V("2023",128.4,"NAS",99.99,0),V("2022",125.0,"NAS",99.99,0)]},
+ {b:"Booker's",n:"Bourbon",cat:"Bourbon",parts:["Cask strength","{age}"],factIdx:-1,d2:"Kentucky",proof:124.7,age:6,msrp:89.99,own:2,gaps:[],v:[V("2024-02",129.0,7,99.99,1),V("2024-01",126.8,6,99.99,0),V("2023-04",124.7,6,89.99,1),V("2023-03",123.2,6,89.99,0),V("2023-02",122.9,6,89.99,0),V("2023-01",122.1,6,89.99,0),V("2022-04",121.9,6,89.99,0),V("2022-03",121.6,6,89.99,0),V("2022-02",121.4,6,89.99,0)]},
+ {b:"Buffalo Trace",n:"Kentucky Straight Bourbon",cat:"Bourbon",parts:["{age}"],factIdx:-1,d2:"Kentucky",proof:90,age:"NAS",msrp:29.99,own:2,gaps:[],v:[V("2024",90,8,34.99,1),V("2023",90.4,"NAS",32.99,1),V("2022",90,"NAS",29.99,0)]},
+ {b:"Buffalo Trace",n:"Experimental Collection",cat:"Bourbon",parts:["{age}"],factIdx:-1,d2:"Kentucky",proof:null,age:null,msrp:null,own:0,gaps:["mashbill","age"],v:[V("EC-05",118.2,12,49.99,0),V("EC-04",104.0,9,49.99,0),V("EC-03",96.5,8,49.99,0),V("EC-02",90.0,6,49.99,0),V("EC-01",90.0,4,49.99,0)]},
+ {b:"Lagavulin",n:"16 Year",cat:"Scotch",parts:["Single malt","Peated","{age}"],factIdx:-1,d2:"Islay",proof:86,age:16,msrp:99.99,own:1,gaps:[],v:[]},
+ {b:"Plantation",n:"Original Dark",cat:"Rum",parts:["Molasses","Aged"],factIdx:0,factName:"Base",aged:true,d2:"Barbados",proof:80,age:null,msrp:24.99,own:1,gaps:[],v:[]},
+ {b:"Cointreau",n:"Orange Liqueur",cat:"Liqueur",parts:["Orange"],factIdx:0,factName:"Flavor",d2:"",proof:80,age:null,msrp:34.99,own:0,gaps:["distillery"],v:[]},
+ {b:"Averna",n:"Amaro Siciliano",cat:"Amaro",parts:["Medium-Bodied"],factIdx:0,factName:"Style",d2:"Sicily, Italy",proof:58,age:null,msrp:29.99,own:1,gaps:[],v:[]}
+];
+(function(){
+ var rnd=(function(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})(7);function r(n){return Math.floor(rnd()*n)}
+ function pick(a){return a[r(a.length)]}
+ function flag(p){return r(100)<p}
+ var BOURBON=["Buffalo Trace","Blanton's","Eagle Rare","Old Forester","Four Roses","Woodford Reserve","Maker's Mark","Knob Creek","Wild Turkey","Elijah Craig","Heaven Hill","Weller","Russell's Reserve","Jim Beam","Evan Williams","Larceny","Angel's Envy","Michter's","Basil Hayden","Henry McKenna","Stagg","Old Grand-Dad","1792","Barrell","Wilderness Trail","Smoke Wagon","Booker's"];
+ var BN=["Small Batch","Single Barrel","Cask Strength","Barrel Proof","10 Year","12 Year","Reserve","Private Selection","Bottled-in-Bond","Special Release","Double Oaked","Original"];
+ var US=["Kentucky","Kentucky","Indiana","Tennessee"];
+ var FLAV={Citron:"Citrus",Vanilla:"Vanilla",Peppar:"Pepper"};
+ var R=[
+  {w:12,names:BN,subs:[
+    {w:8,cat:"Bourbon",brands:BOURBON},{w:1.5,cat:"Rye",brands:["Rittenhouse","Sazerac","WhistlePig","High West","Pikesville","Knob Creek"]},{w:.8,cat:"Tennessee whiskey",brands:["Jack Daniel's","George Dickel","Uncle Nearest"]},{w:1,cat:"American single malt",brands:["Westland","Balcones","Stranahan's","McCarthy's"]},{w:.6,cat:"Corn whiskey",brands:["Mellow Corn","Dixie Dew","Ole Smoky"]}],
+    mk:function(c){var p=[];if(flag(15))p.push("Bottled-in-Bond");if(flag(18))p.push("Cask strength");if(flag(8))p.push("Single barrel");p.push("{age}");return {parts:p,factIdx:-1,aged:true,d2:c==="Tennessee whiskey"?"Tennessee":c==="American single malt"?pick(["Texas","Colorado","Oregon"]):pick(US),p:[90,125],m:[25,120],age:["NAS","NAS",4,6,8,10,12]}}},
+  {w:3,names:["12 Year","15 Year","18 Year","Cask Strength","Distillers Edition","Single Malt","Original"],subs:[
+    {w:6,cat:"Scotch",t:"Single malt",brands:["Laphroaig","Ardbeg","Macallan","Glenfiddich","Glenlivet","Talisker","Highland Park","Balvenie","Oban","Springbank","Bruichladdich","Dalmore"]},{w:1,cat:"Scotch",t:"Blended malt",brands:["Monkey Shoulder","Compass Box","Johnnie Walker Green"]},{w:2,cat:"Scotch",t:"Blended",brands:["Johnnie Walker","Chivas Regal","Dewar's","Famous Grouse"]},{w:.5,cat:"Scotch",t:"Single grain",brands:["Haig Club","Compass Box Hedonism"]}],
+    mk:function(c,n,s){var t=s.t,p=[t];if(t==="Single malt"&&flag(25))p.push("Peated");if(flag(18))p.push("Cask strength");p.push("{age}");return {parts:p,factIdx:-1,aged:true,d2:t==="Single malt"?pick(["Islay","Speyside","Highland","Campbeltown","Islands"]):"Scotland",p:[80,118],m:[35,400],age:["NAS",10,12,15,18,21]}}},
+  {w:1.5,names:["12 Year","Single Pot Still","Black Barrel","Original","Cask Strength"],subs:[
+    {w:2,cat:"Irish whiskey",t:"Single pot still",brands:["Redbreast","Green Spot","Midleton","Yellow Spot"]},{w:2,cat:"Irish whiskey",t:"Single malt",brands:["Teeling","Bushmills","Knappogue Castle"]},{w:2,cat:"Irish whiskey",t:"Blended",brands:["Jameson","Powers","Tullamore D.E.W."]},{w:.4,cat:"Irish whiskey",t:"Single grain",brands:["Teeling Grain","Method and Madness"]}],
+    mk:function(c,n,s){var p=[s.t];if(flag(15))p.push("Cask strength");p.push("{age}");return {parts:p,factIdx:-1,aged:true,d2:pick(["Ireland","Ireland","Northern Ireland"]),p:[80,118],m:[28,180],age:["NAS",10,12,15]}}},
+  {w:1,names:["Reserve","Small Batch","Rye","12 Year","Original"],subs:[{w:1,cat:"Canadian whiskey",brands:["Crown Royal","Canadian Club","Lot 40","Pike Creek","Alberta Premium","Collingwood","Forty Creek"]}],
+    mk:function(){var p=[pick(["Rye","Rye","Corn","Wheat"])];if(flag(30))p.push("Cask strength");if(flag(40))p.push("Single barrel");p.push("{age}");return {parts:p,factIdx:-1,aged:true,d2:"Canada",p:[80,110],m:[22,90],age:["NAS",8,12,18]}}},
+  {w:.8,names:["Harmony","12 Year","Toki","Reserve","Blend"],subs:[{w:1,cat:"Japanese whiskey",brands:["Yamazaki","Hibiki","Nikka","Hakushu","Suntory","Chichibu","Mars"]}],
+    mk:function(){var p=[pick(["Barley","Barley","Corn","Rye"])];if(flag(10))p.push("Cask strength");p.push("{age}");return {parts:p,factIdx:-1,aged:true,d2:"Japan",p:[86,110],m:[40,300],age:["NAS",12,18]}}},
+  {w:.8,names:["Single Malt","Cask Strength","Reserve","Select"],subs:[{w:1,cat:"International whiskey",brands:["Amrut","Kavalan","Penderyn","Mackmyra","Starward","Paul John"]}],
+    mk:function(){if(flag(9))return {parts:[pick(["Honey","Cinnamon","Apple"]),"{age}"],factIdx:0,factName:"Flavor",aged:true,d2:pick(["Canada","USA"]),p:[66,70],m:[16,30],age:["NAS"]};var p=[pick(["Barley","Barley","Corn"])];if(flag(12))p.push("Cask strength");p.push("{age}");return {parts:p,factIdx:-1,aged:true,d2:pick(["Taiwan","Wales","Sweden","India","Australia"]),p:[80,120],m:[40,160],age:["NAS",8,12]}}},
+  {w:3,names:["Reserva","Single Estate","White","Dark","Gold","Original"],subs:[
+    {w:5,cat:"Rum",brands:["Appleton Estate","Diplomatico","Foursquare","Hampden","Mount Gay","Smith & Cross","El Dorado","Zacapa","Banks","Plantation"]},{w:1,cat:"Rhum agricole",brands:["Clément","Rhum JM","Neisson"]},{w:1,cat:"Cachaça",brands:["Avuá","Leblon","Novo Fogo"]},{w:1.5,cat:"Spiced / flavored rum",brands:["Kraken","Captain Morgan","Sailor Jerry","Foursquare Spiced"]}],
+    mk:function(c){var fixed=(c==="Rhum agricole"||c==="Cachaça"),base=fixed?"Cane juice":pick(["Molasses","Molasses","Cane juice"]),aged=c!=="Spiced / flavored rum"&&flag(65),p=[base];
+     if(c==="Spiced / flavored rum")p.push(flag(60)?pick(["Vanilla, Cinnamon","Vanilla","Orange peel"]):"Spiced");
+     var age=[null];if(aged){age=[3,5,8,12];p.push("{age}")}
+     if(flag(10))p.push(pick(["Navy strength","Overproof"]));
+     return {parts:p,factIdx:fixed?-1:0,factName:"Base",aged:aged,d2:c==="Rhum agricole"?"Martinique":c==="Cachaça"?"Brazil":pick(["Barbados","Jamaica","Guyana","Guatemala","Trinidad","USA"]),p:[80,125],m:[22,90],age:age}}},
+  {w:3,names:["Blanco","Reposado","Añejo","Extra Añejo","Joven","Espadín"],subs:[
+    {w:7,cat:"Tequila",brands:["Espolòn","Fortaleza","Patrón","Casamigos","Don Julio","Siete Leguas","G4","Ocho","El Tesoro"]},{w:2.5,cat:"Mezcal",brands:["Del Maguey","Montelobos","Ilegal","Vago","Mezcal Vago","Banhez"]}],
+    mk:function(c){if(c==="Tequila"){var cl=pick(["Blanco","Reposado","Añejo","Extra Añejo","Cristalino"]);return {nm:cl,parts:[cl],factIdx:0,factName:"Class",d2:"",p:[76,100],m:[25,150],age:[null]}}
+     var p=[],pr=pick(["Artesanal","Ancestral",""]);if(pr)p.push(pr);var fi=p.length;p.push(pick(["Joven","Reposado","Añejo","Madurado en Vidrio"]));var mg=pick(["Espadín","Tobalá","Cuishe"]);p.push(mg);
+     return {nm:mg,parts:p,factIdx:fi,factName:"Class",d2:"Oaxaca",p:[80,110],m:[40,160],age:[null]}}},
+  {w:3,names:["VS","VSOP","XO","Napoléon","Hors d'Âge","Fine","Original"],subs:[
+    {w:4,cat:"Cognac",brands:["Hennessy","Rémy Martin","Courvoisier","Pierre Ferrand","Hine","Delamain","Pierre Huet"]},{w:1.2,cat:"Armagnac",brands:["Darroze","Delord","Castarède","Larressingle"]},{w:1,cat:"Calvados",brands:["Père Magloire","Boulard","Christian Drouin","Pierre Huet Calvados"]},{w:.8,cat:"Pisco",brands:["Barsol","Capel","Macchu Pisco"]},{w:.6,cat:"Apple brandy",brands:["Laird's","Copper & Kings"]},{w:.6,cat:"Eau de vie",brands:["St. George","Clear Creek","Massenez"]}],
+    mk:function(c){
+     if(c==="Cognac"){var dg=pick(["VS","VSOP","XO"]);return {nm:dg,parts:[dg],factIdx:0,factName:"Designation",d2:"France",p:[80,100],m:[40,250],age:[null]}}
+     if(c==="Armagnac"){var da=pick(["VS","VSOP","Napoléon","XO","Hors d'Âge","Millésime 1998"]);return {nm:da,parts:[da],factIdx:0,factName:"Designation",d2:"France",p:[80,100],m:[40,200],age:[null]}}
+     if(c==="Calvados"){var dc=pick(["Fine","VSOP","XO","Hors d'Âge"]);return {nm:dc,parts:[pick(["AOC Calvados","Pays d'Auge","Domfrontais"]),dc],factIdx:0,factName:"Appellation",d2:"France",p:[80,100],m:[35,120],age:[null]}}
+     if(c==="Pisco"){var pc=pick(["Puro","Acholado"]);return {nm:pc,parts:[pc],factIdx:0,factName:"Grapes",d2:pick(["Peru","Chile"]),p:[76,96],m:[22,50],age:[null]}}
+     if(c==="Apple brandy")return {nm:"Apple Brandy",parts:[],factIdx:-1,d2:"USA",p:[80,100],m:[28,60],age:[null]};
+     var fr=pick(["Pear","Raspberry","Cherry","Plum"]);return {nm:fr+" Eau de Vie",parts:[fr],factIdx:0,factName:"Fruit",d2:pick(["USA","France","Germany"]),p:[80,90],m:[30,80],age:[null]}}},
+  {w:2,names:["London Dry","Navy Strength","Old Tom","Original","Genever"],subs:[
+    {w:5,cat:"Gin",t:"Gin",brands:["Tanqueray","Hendrick's","Beefeater","Plymouth","Bombay Sapphire","The Botanist","St. George","Monkey 47","Fords"]},{w:.8,cat:"Gin",t:"Genever",brands:["Bols","Boomsma","Rutte"]}],
+    mk:function(c,n,s){var gen=s.t==="Genever",cls=gen?pick(["Jonge","Oude","Korenwijn"]):null,sty=gen?null:pick(["London Dry","London Dry","Old Tom","Plymouth","New Western"]),p=gen?["Genever",cls]:[sty];if(flag(8))p.push("Aged");return {nm:gen?cls+" Genever":sty,parts:p,factIdx:gen?1:0,factName:gen?"Class":"Style",d2:gen?"Netherlands":pick(["England","Scotland","USA"]),p:[80,114],m:[20,50],age:[null]}}},
+  {w:1.3,names:["Vodka","Original","Citron","Vanilla","Peppar"],subs:[{w:1,cat:"Vodka",brands:["Ketel One","Grey Goose","Tito's","Belvedere","Chopin","Absolut","Stolichnaya"]}],
+    mk:function(c,n){if(FLAV[n])return {parts:[FLAV[n]],factIdx:0,factName:"Flavor",d2:pick(["Sweden","France","Poland"]),p:[70,80],m:[18,35],age:[null]};return {parts:[pick(["Wheat","Rye","Potato","Corn"])],factIdx:0,factName:"Base",d2:pick(["Poland","Netherlands","France","USA"]),p:[80,80],m:[18,40],age:[null]}}},
+  {w:1.2,names:["Amaro","Bitter","Aperitivo","Classico"],subs:[{w:1,cat:"Amaro",brands:["Fernet-Branca","Montenegro","Nonino","Cynar","Campari","Aperol","Lucano","Ramazzotti"]}],
+    mk:function(){return {parts:[pick(["Fernet","Alpine","Citrus","Aperitivo","Medium-Bodied","Carciofo","Rabarbaro"])],factIdx:0,factName:"Style",d2:pick(["Italy","Italy","Sicily, Italy"]),p:[22,78],m:[20,45],age:[null]}}},
+  {w:2,names:["Original","Verte","Maraschino","Elderflower","Cream"],subs:[{w:1,cat:"Liqueur",brands:["Chartreuse","St-Germain","Luxardo","Benedictine","Grand Marnier","Kahlúa","Disaronno","Drambuie","Baileys"]}],
+    mk:function(){var fl=pick(["Herbal","Elderflower","Cherry","Coffee","Almond","Orange","Chocolate"]),cr=flag(12),p=[fl];if(cr)p.push("Cream");return {nm:fl+(cr?" Cream":" Liqueur"),parts:p,factIdx:0,factName:"Flavor",d2:pick(["France","Italy","USA","Ireland"]),p:[34,110],m:[22,70],age:[null]}}},
+  {w:.8,names:["Verte","Original","Clásico"],subs:[{w:1,cat:"Other",t:"Absinthe",brands:["Lucid","St. George Absinthe","Kübler"]},{w:.8,cat:"Other",t:"Akvavit",brands:["Aalborg","Linie","Krogstad"]},{w:.8,cat:"Other",t:"Shochu",brands:["Iichiko","Kuro Kirishima","Hakutake"]}],
+    mk:function(c,n,s){if(s.t==="Absinthe")return {parts:["Absinthe","Wormwood, Anise"],factIdx:1,factName:"Botanicals",d2:"Switzerland",p:[110,136],m:[40,70],age:[null]};if(s.t==="Akvavit")return {parts:["Akvavit","Caraway, Dill"],factIdx:1,factName:"Botanicals",d2:"Denmark",p:[80,84],m:[28,45],age:[null]};return {parts:["Shochu",pick(["Sweet potato","Barley","Rice"])],factIdx:1,factName:"Base",d2:"Japan",p:[50,50],m:[22,50],age:[null]}}}
+ ];
+ var pool=[];R.forEach(function(rc,i){for(var k=0;k<rc.w*2;k++)pool.push(i)});
+ var seen={};L.forEach(function(l){seen[l.b+"|"+l.n]=1});
+ function align(l){var n=l.n,y=n.match(/(\d+) Year/);
+  if(!WHISKEY[l.cat])return;
+  function ens(x){if(l.parts.indexOf(x)<0){var i=l.parts.indexOf("{age}");l.parts.splice(i<0?l.parts.length:i,0,x)}}
+  if(y)l.age=+y[1];
+  if(/Bottled-in-Bond/.test(n)){ens("Bottled-in-Bond");l.proof=100}
+  if(/Cask Strength|Barrel Proof/.test(n)){ens("Cask strength");l.proof=Math.max(l.proof,115)}
+  if(/Single Barrel/.test(n))ens("Single barrel")}
+ var guard=0;
+ while(L.length<347&&guard++<40000){
+  var rc=R[pick(pool)],sp=[];rc.subs.forEach(function(s){for(var k=0;k<s.w*2;k++)sp.push(s)});
+  var sub=pick(sp),b=pick(sub.brands),n0=pick(rc.names),m=rc.mk(sub.cat,n0,sub),n=m.nm||n0;
+  if(seen[b+"|"+n])continue;seen[b+"|"+n]=1;
+  var age=pick(m.age);
+  var proof=m.p[0]+Math.round((m.p[1]-m.p[0])*r(100)/100*2)/2;
+  var l={b:b,n:n,cat:sub.cat,parts:m.parts,factIdx:m.factIdx,factName:m.factName,aged:!!m.aged,d2:m.d2,proof:proof,age:age,msrp:m.m[0]+Math.round((m.m[1]-m.m[0])*r(100)/100)+.99,own:r(100)<20?1+r(3):0,gaps:[],v:[]};
+  align(l);
+  if(r(100)<24){var tries=r(100)<30?2:1;for(var t=0;t<tries;t++){var gp=pick(GAPS);if(applies(gp,l)&&l.gaps.indexOf(gp)<0)l.gaps.push(gp)}}
+  if(applies("fact",l)&&r(100)<14&&l.gaps.indexOf("fact")<0)l.gaps.push("fact");
+  if((sub.cat==="Bourbon"||sub.cat==="Rye"||sub.cat==="Scotch")&&r(100)<12){var cnt=2+r(5);for(var j=0;j<cnt;j++){l.v.push(V(String(2024-j),Math.round((l.proof+(/Bottled-in-Bond/.test(l.n)?0:(r(7)-3)))*2)/2,l.age,Math.round(l.msrp+(r(5)-2)*3)+.99,j===0&&l.own?1:0))}}
+  if(l.gaps.indexOf("proof")>=0&&!l.v.length)l.proof=null;
+  if(l.gaps.indexOf("msrp")>=0&&!l.v.length)l.msrp=null;
+  if(l.gaps.indexOf("distillery")>=0&&l.cat!=="Tequila")l.d2="";
+  if(l.gaps.indexOf("fact")>=0&&l.factIdx>=0)l.parts[l.factIdx]="";
+  if(l.gaps.indexOf("mashbill")>=0&&MAINING[l.cat])l.parts[0]="";
+  L.push(l)}
+})();
+var lastKeys=[];
+var S={fold:{},group:"brand",col:"b",dir:1,own:0,cats:{},brands:{},miss:false,mf:{},q:"",bq:"",open:{},openM:{},page:1,per:50,pop:null};
+var STD={proof:[0,10,20,30,40,50,60,70,80,90,100,110,120,130,140,150,160,170,180,190,200],msrp:[10,15,20,25,30,40,50,60,75,100,125,150,200,250,300,400,500]};
+function $(i){return document.getElementById(i)}
+var SMALL={a:1,an:1,and:1,as:1,at:1,but:1,by:1,de:1,del:1,en:1,for:1,in:1,of:1,on:1,or:1,the:1,to:1,vs:1};
+function capw(w){return w.charAt(0).toUpperCase()+w.slice(1)}
+/* Title Case: skip numbers, units, acronyms and words that already carry capitals (VSOP, Bottled-in-Bond, d'Auge) */
+function T(str){if(!str)return str;var first=true;
+ return String(str).split(" ").map(function(tok){
+  var keep=!tok||/\d/.test(tok)||tok==="yr"||tok==="·"||tok==="/"||tok==="–"||/^[^a-zA-Zà-ÿ]+$/.test(tok)||/[A-ZÀ-Þ]/.test(tok.slice(1))||/^[A-ZÀ-Þ]{2,}/.test(tok)||/^[dl]'/.test(tok);
+  var out=keep?tok:tok.split("-").map(function(p,i){var low=p.toLowerCase();return (SMALL[low]&&!(first&&i===0))?low:capw(p)}).join("-");
+  if(!/^[·\/–:]$/.test(tok))first=false;return out}).join(" ")}
+function vals(l,k){return l.v.length?l.v.map(function(x){return x[k]}):[l[k]]}
+function nums(a){return a.filter(function(x){return typeof x==="number"})}
+function fmtM(n){return "$"+n.toFixed(2)}
+function pdec(l){return nums(vals(l,"proof")).some(function(x){return x%1})}
+function fp(l,n){return pdec(l)?n.toFixed(1):String(n)}
+function rng(a,f){var n=nums(a);if(!n.length)return null;var lo=Math.min.apply(0,n),hi=Math.max.apply(0,n);return lo===hi?f(lo):f(lo)+"–"+f(hi)}
+function proofTxt(l){return rng(vals(l,"proof"),function(n){return fp(l,n)})}
+function msrpTxt(l){return rng(vals(l,"msrp"),fmtM)}
+function ageTxt(l){var a=vals(l,"age"),n=nums(a),nas=a.indexOf("NAS")>=0;if(!n.length)return nas?"NAS":null;var lo=Math.min.apply(0,n),hi=Math.max.apply(0,n);if(nas)return "NAS–"+hi+" yr";return lo===hi?lo+" yr":lo+"–"+hi+" yr"}
+function detail(l){var a=ageTxt(l),o=[];l.parts.forEach(function(p){if(p==="{age}"){if(a)o.push(a)}else if(p)o.push(p)});return T(o.join(" · "))}
+function famIdx(c){var n=0;for(var i=0;i<FAM.length;i++)for(var j=0;j<FAM[i][1].length;j++){if(FAM[i][1][j]===c)return n;n++}return 999}
+function sortCol(){return (S.group==="brand"&&S.col==="b")?"n":S.col}
+function key(l,c,dir){
+ if(c==="b")return (l.b+" "+l.n).toLowerCase();
+ if(c==="n")return (l.n+" "+l.b).toLowerCase();
+ if(c==="cat")return (l.cat+" "+l.b+l.n).toLowerCase();
+ if(c==="d")return detail(l).toLowerCase();
+ if(c==="own")return l.own;
+ var a=nums(vals(l,c));if(!a.length)return null;return dir===1?Math.min.apply(0,a):Math.max.apply(0,a)}
+function cmp(c,dir){return function(x,y){var a=key(x,c,dir),b=key(y,c,dir);if(a===null&&b===null)return (x.b+x.n).localeCompare(y.b+y.n);if(a===null)return 1;if(b===null)return -1;return (a<b?-1:a>b?1:0)*dir||(x.b+x.n).localeCompare(y.b+y.n)}}
+function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;")}
+function sb(c,label){var on=S.col===c||(S.group==="brand"&&c==="n"&&S.col==="b"),ar=on?(S.dir===1?"▲":"▼"):"↕";return '<button type="button" data-c="'+c+'" class="'+(on?"on":"")+'">'+label+' <span class="ar">'+ar+'</span></button>'}
+function th(c,label,num,w){var on=S.col===c;return '<th class="'+(num?"n":"")+'" style="width:'+w+'%"'+(on?' aria-sort="'+(S.dir===1?"ascending":"descending")+'"':"")+'>'+sb(c,label)+'</th>'}
+function own(n){return n?'<span class="own">×'+n+'</span>':""}
+var DASH='';
+function showBrand(){return S.group!=="brand"}
+function ncols(){return 5+(S.group!=="cat"?1:0)}
+function row(l,i){
+ var has=l.v.length>0,open=!!S.open[i],miss=S.miss&&l.gaps.length>0,openM=!!S.openM[i];
+ var name=(showBrand()?'<span class="bn">'+esc(l.b)+' · </span>':"")+esc(l.n);
+ var pills=(has?'<button class="pill" type="button" data-v="'+i+'" aria-expanded="'+open+'" aria-label="'+(open?"Hide":"Show")+" "+l.v.length+' vintages of '+esc(l.n)+'">'+l.v.length+' Vintages <span class="ch" aria-hidden="true">▾</span></button>':"")+
+  (miss?'<button class="pill" type="button" data-m="'+i+'" aria-expanded="'+openM+'" aria-label="'+(openM?"Hide":"Show")+" what is missing from "+esc(l.n)+'">Missing '+l.gaps.length+' <span class="ch" aria-hidden="true">▾</span></button>':"");
+ var h='<tr data-i="'+i+'"><td><div class="lc"><span class="nm" title="'+esc(l.b+" · "+l.n)+'">'+name+'</span><span class="fl">'+pills+'</span></div></td>'+
+  (S.group!=="cat"?'<td class="catc"><span class="sw" style="--c:'+C[l.cat]+'"></span>'+T(l.cat)+'</td>':"")+
+  '<td class="d1i" title="'+esc([detail(l),l.d2].filter(Boolean).join(" · "))+'">'+esc(detail(l))+(l.d2?(detail(l)?' <span>· ':'<span>')+esc(l.d2)+'</span>':"")+'</td>'+
+  '<td class="n">'+(proofTxt(l)||DASH)+'</td><td class="n">'+(msrpTxt(l)||DASH)+'</td><td class="n">'+own(l.own)+'</td></tr>';
+ var span=S.group!=="cat"?2:1;
+ if(has&&open){
+  h+='<tr class="vh"><td class="vn" colspan="'+ncols()+'"><span class="vt"><span>Vintages · '+l.v.length+'</span><a>Open Label Page ›</a></span></td></tr>';
+  l.v.slice(0,4).forEach(function(x){
+   var ip=x.proof===l.proof,im=x.msrp===l.msrp,dt=detail({parts:l.parts,age:x.age,v:[]});
+   h+='<tr class="v"><td class="vn" colspan="'+span+'"><span class="vth" style="--c:'+C[l.cat]+'"></span><b>'+esc(x.n)+'</b><span class="vnote">'+esc(x.note)+'</span></td><td class="d1i">'+esc(dt)+(l.d2?(dt?' <span>· ':'<span>')+esc(l.d2)+'</span>':"")+'</td><td class="n '+(ip?"inh":"ov")+'">'+fp(l,x.proof)+'</td><td class="n '+(im?"inh":"ov")+'">'+fmtM(x.msrp)+'</td><td></td></tr>'});
+  if(l.v.length>4)h+='<tr class="vm"><td class="vn" colspan="'+ncols()+'"><a>'+(l.v.length-4)+' More Vintages · Open the Label Page</a></td></tr>'}
+ if(miss&&openM)h+='<tr class="v"><td class="vn mt" colspan="'+ncols()+'"><b>Missing:</b> '+l.gaps.map(function(g){return gapName(g,l)}).join(", ")+' · <a>Add Them</a></td></tr>';
+ return h}
+function gh(name,cnt,sw,id,cont){var f=!!S.fold[id];return '<tr class="gh" id="g-'+esc(id)+'"><td colspan="8"><button class="gt" type="button" data-f="'+esc(id)+'" aria-expanded="'+!f+'" aria-label="'+(f?"Expand ":"Collapse ")+esc(T(name))+'"><span class="gc" aria-hidden="true">'+(f?"▸":"▾")+'</span><span class="g">'+(sw?'<span class="sw" style="--c:'+sw+';width:12px;height:12px"></span>':"")+esc(T(name))+(cont?' <i>continued</i>':"")+'</span></button><span class="ct">'+cnt+(cnt===1?" label":" labels")+'</span></td></tr>'}
+function pagerHtml(total){
+ var pc=Math.max(1,Math.ceil(total/S.per)),p=S.page,h='<button type="button" data-p="'+(p-1)+'" '+(p<=1?"disabled":"")+' aria-label="Previous page">‹</button>',last=0;
+ for(var i=1;i<=pc;i++){if(i===1||i===pc||Math.abs(i-p)<=1){if(last&&i-last>1)h+='<span class="gap">…</span>';h+='<button type="button" data-p="'+i+'" class="'+(i===p?"cur":"")+'" '+(i===p?'aria-current="page"':"")+'>'+i+'</button>';last=i}}
+ return h+'<button type="button" data-p="'+(p+1)+'" '+(p>=pc?"disabled":"")+' aria-label="Next page">›</button>'}
+function rail(seq){
+ var c=sortCol(),per=S.per,ABC="ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+ if(S.group==="cat")return {cap:"",html:""};
+ if(S.group==="brand"||c==="b"||c==="n"){
+  var first={};
+  seq.forEach(function(s,n){var t=S.group==="brand"?s.g:(c==="b"?L[s.i].b:L[s.i].n),ch=t.charAt(0).toUpperCase();if(!/[A-Z]/.test(ch))ch="#";if(!(ch in first))first[ch]={p:Math.floor(n/per)+1,i:s.i,g:s.g}});
+  var order=ABC.slice(),rev=S.group!=="brand"&&S.dir===-1;if(rev)order.reverse();
+  if(first["#"])rev?order.push("#"):order.unshift("#");
+  return {cap:S.group==="brand"?"Brand":(c==="b"?"Brand":"Label"),html:order.map(function(ch){var f=first[ch];return f?'<a class="has" data-p="'+f.p+'" data-i="'+f.i+'" data-g="'+esc(f.g||"")+'" title="Jump to '+ch+'">'+ch+'</a>':'<a>'+ch+'</a>'}).join("")}}
+ if(c==="proof"||c==="msrp"){
+  var ks=[];seq.forEach(function(s){var k=key(L[s.i],c,S.dir);if(k!==null)ks.push(k)});
+  if(!ks.length)return {cap:"",html:""};
+  var vmin=Math.min.apply(0,ks),vmax=Math.max.apply(0,ks),std=STD[c],lo=std[0],hi=std[std.length-1];
+  std.forEach(function(t){if(t<=vmin)lo=t});for(var q=std.length-1;q>=0;q--){if(std[q]>=vmax)hi=std[q]}
+  var ts=std.filter(function(t){return t>=lo&&t<=hi});if(S.dir===-1)ts.reverse();
+  var out=[];
+  ts.forEach(function(t){var idx=-1;for(var n=0;n<seq.length;n++){var k=key(L[seq[n].i],c,S.dir);if(k===null)continue;if(S.dir===1?k>=t:k<=t){idx=n;break}}
+   if(idx>=0)out.push('<a class="has" data-p="'+(Math.floor(idx/per)+1)+'" data-i="'+seq[idx].i+'" data-g="" title="Jump to '+(c==="msrp"?"$":"")+t+'">'+(c==="msrp"?"$":"")+t+'</a>')});
+  return {cap:c==="msrp"?"MSRP":"Proof",html:out.join("")}}
+ return {cap:"",html:""}}
+/* filter chips + popovers */
+function keysOf(o){return Object.keys(o).filter(function(k){return o[k]})}
+function chipTexts(){
+ var cs=keysOf(S.cats),bs=keysOf(S.brands),ms=keysOf(S.mf);
+ function set(id,label,on,extra){var b=$(id);b.className="fcc"+(on?" on":"");b.innerHTML=label+(extra?" · "+esc(extra):"")+' <span class="car" aria-hidden="true">▾</span>'}
+ set("fcat","Category",cs.length>0,cs.length===1?T(cs[0]):cs.length?String(cs.length):"");
+ set("fbrand","Brand",bs.length>0,bs.length===1?bs[0]:bs.length?String(bs.length):"");
+ set("finc","Incomplete",S.miss,S.miss?(ms.length?String(ms.length):"any"):"")}
+function counts(by){var o={};L.forEach(function(l){var k=by(l);if(Array.isArray(k))k.forEach(function(x){o[x]=(o[x]||0)+1});else o[k]=(o[k]||0)+1});return o}
+function popHtml(){
+ var k=S.pop;
+ if(k==="cat"){var n=counts(function(l){return l.cat});return '<h3>Category</h3><div class="list">'+FAM.map(function(f){var cs=f[1].filter(function(c){return n[c]});if(!cs.length)return "";return (f[1].length>1?'<div class="fam">'+f[0]+'</div>':"")+cs.map(function(c){return '<label><input type="checkbox" data-k="cat" value="'+esc(c)+'" '+(S.cats[c]?"checked":"")+'><span class="sw" style="--c:'+C[c]+'"></span>'+esc(T(c))+'<span class="n2">'+n[c]+'</span></label>'}).join("")}).join("")+'</div><div class="ft"><span>'+keysOf(S.cats).length+' selected</span><button type="button" data-clear="cat">Clear</button></div>'}
+ if(k==="brand"){return '<h3>Brand</h3><input class="bs" id="bq" placeholder="Find a Brand" aria-label="Find a Brand" value="'+esc(S.bq)+'"><div class="list" id="blist">'+brandList()+'</div><div class="ft"><span>'+keysOf(S.brands).length+' selected</span><button type="button" data-clear="brand">Clear</button></div>'}
+ if(k==="inc"){var gc=counts(function(l){return l.gaps}),any=L.filter(function(l){return l.gaps.length}).length;
+  return '<h3>Incomplete</h3><div class="list"><label><input type="checkbox" data-k="inc-any" '+(S.miss&&!keysOf(S.mf).length?"checked":"")+'>Any Missing Detail<span class="n2">'+any+'</span></label><div class="sep"></div>'+
+   GAPS.map(function(g){return '<label><input type="checkbox" data-k="mf" value="'+g+'" '+(S.mf[g]?"checked":"")+'>'+T(GLABEL[g])+'<span class="n2">'+(gc[g]||0)+'</span></label>'}).join("")+'</div>'+
+   '<div class="why"><b>A label is incomplete when it lacks</b><ul><li>Photo, MSRP, Proof / ABV</li><li>Distillery (unless a non-distiller producer)</li><li>Age or NAS (whiskey, where the form asks)</li><li>Mashbill (bourbon and rye, where offered)</li><li>The spirit\'s key fact: tequila class, brandy designation, gin and amaro style, liqueur flavor, vodka and rum base</li></ul>“Leave blank” in Housekeeping does not count.</div><div class="ft"><span></span><button type="button" data-clear="inc">Clear</button></div>'}
+ return ""}
+function brandList(){var n=counts(function(l){return l.b}),q=S.bq.trim().toLowerCase();
+ var names=Object.keys(n).sort(function(a,b){var sa=S.brands[a]?0:1,sb2=S.brands[b]?0:1;return sa-sb2||a.localeCompare(b)}).filter(function(b){return !q||b.toLowerCase().indexOf(q)>=0});
+ return names.length?names.map(function(b){return '<label><input type="checkbox" data-k="brand" value="'+esc(b)+'" '+(S.brands[b]?"checked":"")+'>'+esc(b)+'<span class="n2">'+n[b]+'</span></label>'}).join(""):'<div class="empty" style="padding:12px">No brand matches.</div>'}
+function openPop(k,btn){
+ S.pop=k;var p=$("pop");p.hidden=false;p.setAttribute("aria-label",k==="cat"?"Filter by category":k==="brand"?"Filter by brand":"Filter by what is missing");p.innerHTML=popHtml();
+ ["fcat","fbrand","finc"].forEach(function(id){$(id).setAttribute("aria-expanded",id===btn.id)});
+ var w=$("fwrap").getBoundingClientRect(),b=btn.getBoundingClientRect();p.style.left=Math.max(0,Math.min(b.left-w.left,w.width-300))+"px";p.style.top=(b.bottom-w.top+6)+"px";
+ var f=p.querySelector("input");if(f)f.focus()}
+function closePop(){S.pop=null;$("pop").hidden=true;["fcat","fbrand","finc"].forEach(function(id){$(id).setAttribute("aria-expanded","false")})}
+function render(){
+ var q=S.q.trim().toLowerCase(),idx=[],cs=keysOf(S.cats),bs=keysOf(S.brands),ms=keysOf(S.mf);
+ L.forEach(function(l,i){if(q&&(l.b+" "+l.n+" "+l.cat+" "+detail(l)).toLowerCase().indexOf(q)<0)return;
+  if(cs.length&&!S.cats[l.cat])return;if(bs.length&&!S.brands[l.b])return;
+  if(S.miss){if(!l.gaps.length)return;if(ms.length&&!ms.some(function(g){return l.gaps.indexOf(g)>=0}))return}idx.push(i)});
+ $("quip").textContent=L.length+" labels.";
+ chipTexts();
+ var c=sortCol(),cat=S.group!=="cat",W=cat?{l:24,c:16,d:32,p:10,s:14,o:5}:{l:24,c:0,d:46,p:10,s:14,o:5};
+ var firstTh=S.group==="brand"?'<th style="width:'+W.l+'%" aria-sort="'+((S.col==="b"||S.col==="n")?(S.dir===1?"ascending":"descending"):"none")+'">'+sb("n","Label")+'</th>':'<th style="width:'+W.l+'%">'+sb("b","Brand")+'<span class="dot">·</span>'+sb("n","Label")+'</th>';
+ var head='<tr>'+firstTh+(cat?th("cat","Category",0,W.c):"")+th("d","Details",0,W.d)+th("proof","Proof",1,W.p)+th("msrp","MSRP",1,W.s)+th("own","Own",1,W.o)+'</tr>';
+ lastKeys=[];$("foldall").hidden=true;
+ if(!idx.length){$("tbl").innerHTML='<div class="empty">Nothing matches. Loosen the search or a filter.</div>';$("az").innerHTML="";$("pg").innerHTML="";$("foot").textContent="0 labels";return}
+ function sorted(a){return a.sort(function(x,y){return cmp(c,S.dir)(L[x],L[y])})}
+ var seq=[],gtot={},flat=S.group==="none";
+ if(flat)seq=sorted(idx).map(function(i){return {i:i,g:null}});
+ else{var g={};idx.forEach(function(i){var k=S.group==="brand"?L[i].b:L[i].cat;(g[k]=g[k]||[]).push(i)});
+  Object.keys(g).sort(function(a,b){if(S.group==="cat"){return famIdx(a)-famIdx(b)}return a.localeCompare(b)}).forEach(function(k){gtot[k]=g[k].length;sorted(g[k]).forEach(function(i){seq.push({i:i,g:k})})})}
+ lastKeys=Object.keys(gtot);var fa=$("foldall");fa.hidden=flat||!lastKeys.length;fa.textContent=lastKeys.length&&lastKeys.every(function(k){return S.fold[k]})?"Expand All":"Collapse All";
+ var total=seq.length,pc=Math.max(1,Math.ceil(total/S.per));if(S.page>pc)S.page=pc;if(S.page<1)S.page=1;
+ var from=(S.page-1)*S.per,slice=seq.slice(from,from+S.per),body="",prev=from>0?seq[from-1].g:undefined;
+ slice.forEach(function(s,n){
+  if(!flat&&s.g!==(n===0?undefined:slice[n-1].g)){body+=gh(s.g,gtot[s.g],S.group==="cat"?C[s.g]:null,s.g,n===0&&prev===s.g)}
+  if(flat||!S.fold[s.g])body+=row(L[s.i],s.i)});
+ $("tbl").innerHTML='<table><thead>'+head+'</thead><tbody>'+body+'</tbody></table>';
+ var R=rail(seq);$("az").innerHTML=(R.cap?'<span class="cap">'+R.cap+'</span>':"")+R.html;
+ $("foot").textContent="Showing "+(from+1)+"–"+(from+slice.length)+" of "+total+" labels";
+ $("pg").innerHTML=pagerHtml(total)}
+function jump(d){if(d.g&&S.fold[d.g])delete S.fold[d.g];S.page=+d.p;render();var el=d.g?document.getElementById("g-"+d.g):null;var r=document.querySelector('tr[data-i="'+d.i+'"]');var t=el||r;if(t)t.scrollIntoView({block:"start"});if(r){r.classList.add("hl");setTimeout(function(){r.classList.remove("hl")},1700)}}
+$("tbl").addEventListener("click",function(e){var t=e.target.closest("button");if(!t)return;
+ if(t.dataset.f){var k=t.dataset.f;if(S.fold[k])delete S.fold[k];else S.fold[k]=true;render();[].forEach.call(document.querySelectorAll("button.gt"),function(b){if(b.dataset.f===k)b.focus()});return}
+ if(t.dataset.c){var c=t.dataset.c;if(S.col===c)S.dir=-S.dir;else{S.col=c;S.dir=(c==="b"||c==="n"||c==="d"||c==="cat")?1:-1}S.page=1;render();return}
+ if(t.dataset.v){var i=t.dataset.v;S.open[i]=!S.open[i];render();var nb=document.querySelector('[data-v="'+i+'"]');if(nb)nb.focus();return}
+ if(t.dataset.m){var j=t.dataset.m;S.openM[j]=!S.openM[j];render();var mb=document.querySelector('[data-m="'+j+'"]');if(mb)mb.focus()}});
+$("foldall").addEventListener("click",function(){var all=lastKeys.every(function(k){return S.fold[k]});if(all)S.fold={};else lastKeys.forEach(function(k){S.fold[k]=true});render();$("foldall").focus()});
+$("pg").addEventListener("click",function(e){var p=e.target.dataset&&e.target.dataset.p;if(!p)return;S.page=+p;render();window.scrollTo({top:0})});
+$("az").addEventListener("click",function(e){var d=e.target.dataset;if(!d||!d.p)return;jump(d)});
+[["fcat","cat"],["fbrand","brand"],["finc","inc"]].forEach(function(x){$(x[0]).addEventListener("click",function(){if(S.pop===x[1])closePop();else openPop(x[1],this)})});
+$("pop").addEventListener("change",function(e){var t=e.target,k=t.dataset.k;if(!k)return;
+ if(k==="cat")S.cats[t.value]=t.checked;
+ if(k==="brand")S.brands[t.value]=t.checked;
+ if(k==="inc-any"){if(t.checked){S.miss=true;S.mf={}}else{S.miss=false;S.mf={}}}
+ if(k==="mf"){S.mf[t.value]=t.checked;S.miss=keysOf(S.mf).length>0||S.miss;if(!keysOf(S.mf).length)S.miss=false}
+ S.page=1;render();
+ var keep=t.dataset.k+(t.value||"");var p=$("pop");var bq=$("bq")&&document.activeElement===$("bq");
+ p.innerHTML=popHtml();var again=[].find.call(p.querySelectorAll("input[type=checkbox]"),function(x){return (x.dataset.k+(x.value||""))===keep});if(again)again.focus()});
+$("pop").addEventListener("input",function(e){if(e.target.id==="bq"){S.bq=e.target.value;$("blist").innerHTML=brandList()}});
+$("pop").addEventListener("click",function(e){var c=e.target.dataset&&e.target.dataset.clear;if(!c)return;
+ if(c==="cat")S.cats={};if(c==="brand")S.brands={};if(c==="inc"){S.miss=false;S.mf={}}
+ S.page=1;render();$("pop").innerHTML=popHtml()});
+document.addEventListener("click",function(e){if(!S.pop)return;if(e.target.closest("#pop")||e.target.closest("#fcat")||e.target.closest("#fbrand")||e.target.closest("#finc"))return;closePop()});
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&S.pop){var id=S.pop==="cat"?"fcat":S.pop==="brand"?"fbrand":"finc";closePop();$(id).focus()}});
+function seg(id,attr,fn){$(id).addEventListener("click",function(e){var v=e.target.dataset[attr];if(v===undefined)return;fn(v);S.page=1;[].forEach.call($(id).children,function(b){b.classList.toggle("on",b.dataset[attr]===v)});render()})}
+seg("grp","g",function(v){S.group=v});
+$("per").addEventListener("change",function(){S.per=+this.value;S.page=1;render()});
+$("q").addEventListener("input",function(){S.q=this.value;S.page=1;render()});
+render();
+})();
+</script></body></html>

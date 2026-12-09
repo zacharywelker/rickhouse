@@ -1,0 +1,188 @@
+import { expect, test, type Page } from "@playwright/test";
+import postgres from "postgres";
+import { MEMBER, signIn } from "./support/auth";
+import { resetDatabase } from "./support/db";
+
+/**
+ * The Labels list (issue #394): grouping and folding, the jump rail, filters, Incomplete and the vintage panel.
+ * The member account starts empty after a reset, so its 120 labels are exactly what is seeded here.
+ */
+test.describe.configure({ timeout: 120_000 });
+
+test.beforeAll(async () => {
+  await resetDatabase();
+  const url = process.env.DATABASE_URL;
+  if (!url || !/\/rickhouse_[a-z0-9_]*(test|tourney|scratch|proto)[a-z0-9_]*$/.test(url)) throw new Error("labels-list.spec needs a scratch database");
+  const sql = postgres(url, { max: 1 });
+  try {
+    const [member] = await sql`select id from users where username = ${MEMBER.username}`;
+    const owner = member!.id;
+    await sql`insert into brands (owner_id, name, slug) select ${owner}, chr(64 + g) || 'x Brand', 'e2e-lists-' || g from generate_series(1, 12) g`;
+    // 12 brands x 10 labels: brands 1-6 bourbon, 7-9 Scotch, 10-12 tequila (every other one without its class, so it is incomplete).
+    await sql`
+      insert into expressions (owner_id, brand_id, category_id, name, slug, proof, msrp, age_years, photo_path, tequila_class)
+      select ${owner}, b.id,
+             (select id from categories where slug = case when b.n <= 6 then 'bourbon' when b.n <= 9 then 'single-malt-scotch' else 'tequila' end),
+             'Label ' || lpad(((b.n - 1) * 10 + l)::text, 3, '0'), 'e2e-lists-' || b.n || '-' || l,
+             80 + (((b.n - 1) * 10 + l) % 50), 20 + ((b.n - 1) * 10 + l), 4,
+             case when l = 7 then null else 'x.jpg' end,
+             case when b.n >= 10 and l % 2 = 0 then 'blanco' else null end
+        from (select id, row_number() over (order by name) n from brands where owner_id = ${owner}) b, generate_series(1, 10) l`;
+    const [vintageHeavy] = await sql`update expressions set name = 'Vintage Heavy' where owner_id = ${owner} and slug = 'e2e-lists-1-1' returning id`;
+    const heavy = vintageHeavy!.id;
+    await sql`insert into expression_releases (expression_id, name, position, notes) select ${heavy}, 'Batch ' || g, g, case when g = 1 then 'First run' else null end from generate_series(1, 9) g`;
+  } finally {
+    await sql.end();
+  }
+});
+
+test.beforeEach(async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, MEMBER.username);
+});
+
+const rows = (page: Page) => page.locator('tbody tr[id^="label-"]');
+const heading = (page: Page, name: string) => page.locator("tbody th button", { hasText: name });
+
+test("loads grouped by Brand at 50 a page", async ({ page }) => {
+  await page.goto("/expressions");
+  await expect(page.getByText("Showing 1–50 of 120 labels")).toBeVisible();
+  await expect(rows(page)).toHaveCount(50);
+  await expect(heading(page, "Ax Brand")).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("columnheader", { name: /^Label/ })).toBeVisible();
+  for (const h of ["Category", "Details", "Proof", "MSRP", "Own"]) await expect(page.getByRole("columnheader", { name: h })).toBeVisible();
+});
+
+test("a heading folds its group by click and by Enter; Collapse All flips to Expand All; folds survive page 2; a rail click unfolds", async ({ page }) => {
+  await page.goto("/expressions?size=25");
+  await heading(page, "Ax Brand").click();
+  await expect(heading(page, "Ax Brand")).toHaveAttribute("aria-expanded", "false");
+  await expect(rows(page)).toHaveCount(15);
+  await heading(page, "Ax Brand").focus();
+  await page.keyboard.press("Enter");
+  await expect(heading(page, "Ax Brand")).toHaveAttribute("aria-expanded", "true");
+
+  await page.getByRole("button", { name: "Collapse All" }).click();
+  await expect(rows(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Expand All" })).toBeVisible();
+
+  // Page 1 holds A, B and half of C; C continues on page 2 and stays folded there.
+  await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "2", exact: true }).click();
+  await expect(page.getByText("Showing 26–50 of 120 labels")).toBeVisible();
+  await expect(heading(page, "Cx Brand")).toContainText("continued");
+  await expect(heading(page, "Cx Brand")).toHaveAttribute("aria-expanded", "false");
+  // Only the groups folded on page 1 stay folded; D and E arrive open, so their 20 rows show and C's do not.
+  await expect(rows(page)).toHaveCount(20);
+
+  // A rail jump opens the group it lands in.
+  await heading(page, "Dx Brand").click();
+  await expect(heading(page, "Dx Brand")).toHaveAttribute("aria-expanded", "false");
+  await page.getByRole("navigation", { name: "Jump by Brand" }).getByRole("link", { name: "D", exact: true }).click();
+  await expect(heading(page, "Dx Brand")).toHaveAttribute("aria-expanded", "true");
+  await expect(rows(page).first()).toBeVisible();
+});
+
+test("the rail letter lands on a row of that brand", async ({ page }) => {
+  await page.goto("/expressions");
+  await page.getByRole("navigation", { name: "Jump by Brand" }).getByRole("link", { name: "E", exact: true }).click();
+  await expect(heading(page, "Ex Brand")).toBeInViewport();
+  await expect(page.locator("tbody tr.label-flash")).toHaveCount(1);
+});
+
+for (const dir of ["asc", "desc"] as const) {
+  test(`Proof sort (${dir}) shows ticks that land on the right value`, async ({ page }) => {
+    await page.goto(`/expressions?group=none&sort=proof${dir === "desc" ? "&dir=desc" : ""}&size=250`);
+    const rail = page.getByRole("navigation", { name: "Jump by Proof" });
+    await expect(rail).toBeVisible();
+    const ticks = rail.getByRole("link");
+    expect(await ticks.count()).toBeGreaterThan(2);
+    await ticks.nth(2).click();
+    const landed = page.locator("tbody tr.label-flash");
+    await expect(landed).toHaveCount(1);
+    const tick = Number((await ticks.nth(2).textContent())!);
+    const proofOf = async (locator: ReturnType<Page["locator"]>) => Number((await locator.locator("td").nth(3).textContent())!.split("–")[0]);
+    const value = await proofOf(landed);
+    if (dir === "asc") {
+      expect(value).toBeGreaterThanOrEqual(tick);
+      const before = landed.locator("xpath=preceding-sibling::tr[1]");
+      if (await before.count()) expect(await proofOf(before)).toBeLessThan(tick);
+    } else {
+      expect(value).toBeLessThanOrEqual(tick);
+      const before = landed.locator("xpath=preceding-sibling::tr[1]");
+      if (await before.count()) expect(await proofOf(before)).toBeGreaterThan(tick);
+    }
+  });
+}
+
+test("Details, Category and Own sorts show no rail", async ({ page }) => {
+  for (const sort of ["details", "category", "bottles"]) {
+    await page.goto(`/expressions?group=none&sort=${sort}`);
+    await expect(rows(page).first()).toBeVisible();
+    await expect(page.locator('nav[aria-label^="Jump by"]')).toHaveCount(0);
+  }
+  await page.goto("/expressions?group=category");
+  await expect(page.locator('nav[aria-label^="Jump by"]')).toHaveCount(0);
+});
+
+test("the Category chip filters, names the choice, closes on Esc with focus back, and clears", async ({ page }) => {
+  await page.goto("/expressions");
+  const chip = page.getByRole("button", { name: "Filter by category" });
+  await chip.click();
+  const dialog = page.getByRole("dialog", { name: "Category filter" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("checkbox", { name: /Tequila/ }).click();
+  await expect(page).toHaveURL(/category=\d+/);
+  await expect(chip).toContainText("Category · Tequila");
+  await expect(page.getByText("Showing 1–30 of 30 labels")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(chip).toBeFocused();
+  await chip.click();
+  await page.getByRole("dialog", { name: "Category filter" }).getByRole("button", { name: "Clear" }).click();
+  await expect(page).not.toHaveURL(/category=/);
+  await expect(page.getByText("Showing 1–50 of 120 labels")).toBeVisible();
+});
+
+test("Incomplete keeps the same columns and adds the Missing pill", async ({ page }) => {
+  await page.goto("/expressions");
+  const before = await page.getByRole("columnheader").allTextContents();
+  await expect(page.getByText(/^Missing \d/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Filter by incomplete" }).click();
+  await page.getByRole("dialog", { name: "Incomplete filter" }).getByRole("checkbox", { name: /Any Missing Detail/ }).click();
+  await expect(page).toHaveURL(/inc=any/);
+  await expect(page.getByRole("button", { name: "Filter by incomplete" })).toContainText("Incomplete · Any");
+  await page.keyboard.press("Escape");
+  expect(await page.getByRole("columnheader").allTextContents()).toEqual(before);
+  const pill = page.locator("tbody button", { hasText: /^Missing \d/ }).first();
+  await expect(pill).toHaveAttribute("aria-expanded", "false");
+  await pill.click();
+  await expect(pill).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByText(/^Missing: /)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Add Them" }).first()).toBeVisible();
+});
+
+test("9 Vintages opens the warm panel with four rows and 5 more", async ({ page }) => {
+  await page.goto("/expressions?q=Vintage+Heavy");
+  const pill = page.getByRole("button", { name: /9 Vintages/ });
+  await expect(pill).toHaveAttribute("aria-expanded", "false");
+  await pill.click();
+  await expect(page.getByText("Vintages · 9")).toBeVisible();
+  for (const n of [1, 2, 3, 4]) await expect(page.getByText(`Batch ${n}`, { exact: true })).toBeVisible();
+  await expect(page.getByText("Batch 5", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("5 More Vintages")).toBeVisible();
+  await expect(page.getByText("First run")).toBeVisible();
+  const background = await page.getByText("Vintages · 9").locator("xpath=..").evaluate((el) => getComputedStyle(el.parentElement!).backgroundColor);
+  expect(background).toBe("rgb(245, 235, 210)");
+});
+
+test("no dash, no Owned wording, and numbers are not clipped", async ({ page }) => {
+  await page.goto("/expressions?group=none&sort=proof&dir=desc");
+  const table = page.locator("table");
+  await expect(rows(page).first()).toBeVisible();
+  const text = (await table.textContent()) ?? "";
+  expect(text).not.toMatch(/—|–$/);
+  expect(text).not.toMatch(/owned/i);
+  await expect(page.getByRole("button", { name: /owned/i })).toHaveCount(0);
+  const clipped = await page.locator("tbody td.tabular-nums").evaluateAll((cells) => cells.filter((c) => c.scrollWidth > c.clientWidth).length);
+  expect(clipped).toBe(0);
+});

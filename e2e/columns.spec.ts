@@ -15,33 +15,16 @@ test.beforeEach(async ({ page }) => {
   await signIn(page);
 });
 
-test("the labels table shows six columns by default and can show any other field", async ({ page }) => {
+test("the labels list shows its six fixed columns and no column picker", async ({ page }) => {
   await page.goto("/expressions");
-  for (const name of [/Brand/, /Label/, /Category/, /Proof/, /MSRP/, /Bottles/]) {
+  for (const name of [/^Label/, /Category/, /Details/, /Proof/, /MSRP/, /Own/]) {
     await expect(page.getByRole("columnheader", { name })).toBeVisible();
   }
   await expect(page.getByRole("columnheader", { name: /UPC/ })).toHaveCount(0);
-
-  await page.getByRole("button", { name: /Columns/ }).click();
-  await page.getByRole("checkbox", { name: "Distilleries", exact: true }).click();
-  await page.getByRole("checkbox", { name: "MSRP", exact: true }).click();
-  await page.keyboard.press("Escape");
-
-  // The choice is part of the view, so it lives in the URL like sorting does.
-  await expect(page).toHaveURL(/cols=/);
-  await expect(page.getByRole("columnheader", { name: "Distilleries" })).toBeVisible();
-  await expect(page.getByRole("cell", { name: /Bardstown Bourbon Company/ })).toBeVisible();
-  await expect(page.getByRole("columnheader", { name: /MSRP/ })).toHaveCount(0);
-
-  await page.reload();
-  await expect(page.getByRole("columnheader", { name: "Distilleries" })).toBeVisible();
-
-  await page.getByRole("button", { name: /Columns/ }).click();
-  await expect(page.getByRole("checkbox", { name: "Label", exact: true })).toBeDisabled();
-  await page.getByRole("button", { name: "Defaults" }).click();
-  await page.keyboard.press("Escape");
-  await expect(page).not.toHaveURL(/cols=/);
-  await expect(page.getByRole("columnheader", { name: /MSRP/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Columns/ })).toHaveCount(0);
+  // Old bookmarks that carry a column choice still open the list.
+  await page.goto("/expressions?cols=brand,name,distilleries");
+  await expect(page.getByRole("columnheader", { name: "Details" })).toBeVisible();
 });
 
 test("the bulk editor and the labels table only ever see your own collection", async ({ browser }) => {
@@ -75,16 +58,16 @@ test("the bulk editor and the labels table only ever see your own collection", a
   await expect(member.getByRole("status")).toHaveCount(0, { timeout: 10_000 });
   await member.waitForTimeout(800);
 
-  await member.goto("/expressions?cols=brand,name,distilleries");
-  await expect(member.getByText("1 label", { exact: true })).toBeVisible();
-  await expect(member.getByRole("cell", { name: brand, exact: true })).toBeVisible();
-  await expect(member.getByRole("cell", { name: /Bardstown/ })).toHaveCount(0);
+  await member.goto("/expressions");
+  await expect(member.getByText("Showing 1–1 of 1 label")).toBeVisible();
+  await expect(member.locator("tbody th button", { hasText: brand })).toBeVisible();
+  await expect(member.getByText(/Bardstown/)).toHaveCount(0);
 
   const admin = await browser.newPage();
   await signIn(admin);
-  await admin.goto("/expressions?cols=brand,name");
-  await expect(admin.getByRole("cell", { name: "Pursuit Spirits" }).first()).toBeVisible();
-  await expect(admin.getByRole("cell", { name: brand })).toHaveCount(0);
+  await admin.goto("/expressions");
+  await expect(admin.locator("tbody th button", { hasText: "Pursuit Spirits" }).first()).toBeVisible();
+  await expect(admin.getByText(brand)).toHaveCount(0);
   await admin.goto("/bulk-editor");
   await expect(admin.getByRole("grid", { name: "Bulk editor" })).toBeVisible();
   await expect(admin.getByText(brand)).toHaveCount(0);
@@ -96,10 +79,7 @@ test("wide grids scroll inside themselves, not the page", async ({ page }) => {
   await noSidewaysPageScroll(page);
 
   await page.goto("/expressions");
-  await page.getByRole("button", { name: /Columns/ }).click();
-  await page.getByRole("button", { name: "Show all" }).click();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("columnheader", { name: "Finishes" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Details" })).toBeVisible();
   await noSidewaysPageScroll(page);
 });
 
