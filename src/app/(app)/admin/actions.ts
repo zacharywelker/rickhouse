@@ -78,6 +78,22 @@ export async function saveResourceAction(
   }
 }
 
+/**
+ * "Pin N places": the next batch of the account's rows that have a city and no pin. The page calls it again, carrying the ids that
+ * could not be found, until nothing is waiting, so a place that never resolves is not tried over and over.
+ */
+export async function pinMissingAction(
+  resource: string,
+  skipIds: number[],
+): Promise<{ ok: true; pinned: number; missed: number[]; remaining: number } | { ok: false; error: string }> {
+  const user = await requireSession();
+  if (!isPinnable(resource)) return { ok: false, error: "That cannot be pinned on a map." };
+  if (!getMapSettings().geocoding) return { ok: false, error: "Place lookups are switched off on this install." };
+  const skip = skipIds.filter((id) => Number.isSafeInteger(id) && id > 0).slice(0, 1000);
+  const { pinMissingBatch } = await import("@/lib/map/pin-missing");
+  return { ok: true, ...(await pinMissingBatch(resource, user.id, skip)) };
+}
+
 export async function saveEntityEditAction(
   resource: string,
   id: number,

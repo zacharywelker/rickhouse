@@ -2,6 +2,7 @@ import { requireSession } from "@/lib/auth";
 import { getPlacePoints, placeCounts } from "@/lib/map/points";
 import type { PinnableResource } from "@/lib/map/pinnable";
 import { getMapSettings } from "@/lib/map/settings";
+import { PinMissingButton } from "./pin-missing-button";
 import { PlaceMapLazy } from "./place-map-lazy";
 
 /**
@@ -19,6 +20,7 @@ export async function PlaceMapSection({ resource }: { resource: PinnableResource
       <p className="text-sm text-muted-foreground" data-testid="place-count">
         {counts.pinned} of {counts.total} have a location
       </p>
+      {counts.pinnable > 0 && settings.geocoding ? <PinMissingButton resource={resource} count={counts.pinnable} /> : null}
     </section>
   );
 }

@@ -168,3 +168,40 @@ test("when the map cannot start, the page says so in one line and still has its 
   await expect(page.getByRole("table")).toBeVisible();
   expect(await page.evaluate(() => window.__placeMap?.failed)).toBe(true);
 });
+
+test("Pin N places looks up the waiting places once each, pins the ones it can find, and updates the line", async ({ page }) => {
+  const suffix = stamp();
+  const db = sql();
+  try {
+    // Four stores with a city and no pin: three the stub knows and one it does not.
+    for (const [i, city] of ["Louisville", "Lexington", "Bardstown", "Nowhereville"].entries()) {
+      await db`INSERT INTO stores (owner_id, name, slug, city, state, country)
+               VALUES ((SELECT id FROM users WHERE username = 'admin'), ${`Batch Store ${suffix} ${i}`}, ${`batch-store-${suffix.toLowerCase()}-${i}`}, ${city}, 'Kentucky', 'USA')`;
+    }
+    const counts = async () =>
+      (await db<{ total: number; pinned: number; pinnable: number }[]>`
+        SELECT count(*) FILTER (WHERE NOT is_online)::int AS total,
+               count(*) FILTER (WHERE latitude IS NOT NULL)::int AS pinned,
+               count(*) FILTER (WHERE city IS NOT NULL AND latitude IS NULL AND NOT is_online)::int AS pinnable FROM stores`)[0]!;
+    const before = await counts();
+    expect(before.pinnable).toBeGreaterThanOrEqual(4);
+
+    await page.goto("/admin/stores");
+    const button = page.getByRole("button", { name: `Pin ${before.pinnable} places` });
+    await expect(button).toBeVisible();
+    const searchesBefore = stub.searches.length;
+    await button.click();
+    await expect(page.getByTestId("pin-progress")).toContainText(/Pinned \d+/, { timeout: 45000 });
+
+    // Each waiting place was looked up exactly once, and the three the stub knows now have pins.
+    expect(stub.searches.length - searchesBefore).toBe(before.pinnable);
+    const after = await counts();
+    expect(after.pinned).toBe(before.pinned + 3);
+    expect(after.pinnable).toBe(before.pinnable - 3);
+    await expect(page.getByTestId("place-count")).toHaveText(`${after.pinned} of ${after.total} have a location`, { timeout: 15000 });
+    // What is left are the places it could not find, offered again for a later press.
+    await expect(page.getByRole("button", { name: `Pin ${after.pinnable} ${after.pinnable === 1 ? "place" : "places"}` })).toBeVisible();
+  } finally {
+    await db.end();
+  }
+});
