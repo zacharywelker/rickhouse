@@ -1,4 +1,4 @@
-import type { FieldGroup } from "@/db/schema";
+import type { FieldGroup, IngredientKind } from "@/db/schema";
 import { ageFilled } from "@/lib/bottles/age";
 import { hiddenFields, type CategoryKind } from "@/lib/expressions/rules";
 
@@ -49,3 +49,47 @@ export function asksForPurchaseDetails(acquisition: string | null | undefined): 
 
 /** Bottle statuses left out of the Bottles tab entirely. */
 export const BOTTLE_STATUSES_LEFT_OUT = ["wishlist", "sampled"] as const;
+
+export type KeyFactInput = {
+  slug: string; parentSlug: string | null; fieldGroup: FieldGroup; tequilaClass: string | null; mezcalProduction: string | null;
+  brandyGrade: string | null; calvadosAppellation: string | null; ginStyle: string | null; amaroStyle: string | null; isAged: boolean | null; molassesOrCane: string | null;
+  ingredientKinds: ReadonlySet<IngredientKind>;
+};
+
+/**
+ * The one fact that identifies a spirit beyond its category (the Details column, spec 5.4): what a Class, Designation,
+ * Style, Flavor, Base or Botanicals pill would ask for. Whiskey, apple brandy and the like have none. Shared with issue #485.
+ */
+export function keyFactName(input: KeyFactInput): "Class" | "Designation" | "Appellation" | "Style" | "Flavor" | "Base" | "Botanicals" | null {
+  if (input.fieldGroup === "liqueur") return "Flavor";
+  switch (input.slug) {
+    case "tequila": case "mezcal": case "genever": return "Class";
+    case "cognac": case "armagnac": return "Designation";
+    case "calvados": return "Appellation";
+    case "gin": case "amaro": return "Style";
+    case "flavored-vodka": case "eau-de-vie": return "Flavor";
+    case "vodka": case "shochu": case "rum": case "spiced-rum": return "Base";
+    case "absinthe": case "akvavit": return "Botanicals";
+    default: return null;
+  }
+}
+
+export function labelLacksKeyFact(input: KeyFactInput): boolean {
+  const has = (...kinds: IngredientKind[]) => kinds.some((kind) => input.ingredientKinds.has(kind));
+  if (input.fieldGroup === "liqueur") return !has("flavor");
+  switch (input.slug) {
+    case "tequila": case "mezcal": return blank(input.tequilaClass);
+    case "genever": case "gin": return blank(input.ginStyle);
+    case "cognac": case "armagnac": return blank(input.brandyGrade);
+    case "calvados": return blank(input.calvadosAppellation);
+    case "amaro": return blank(input.amaroStyle);
+    case "flavored-vodka": return !has("flavor");
+    case "vodka": return !has("vodka_base", "flavor");
+    // Agricole and cachaça are Cane Juice by definition, so only the others can lack a base.
+    case "rum": case "spiced-rum": return blank(input.molassesOrCane) && !has("rum_base");
+    case "shochu": return !has("vodka_base");
+    case "eau-de-vie": return !has("distillate");
+    case "absinthe": case "akvavit": return !has("botanical");
+    default: return false;
+  }
+}

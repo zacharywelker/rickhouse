@@ -282,6 +282,28 @@
   --category-brandy: light-dark(#b87333, #cf8c4c);
   --category-wine: light-dark(#9a4161, #b85a7d);
   --category-other: light-dark(#6d6a63, #8f8b81);
+
+  /* The Labels list's per-category colours: the target palette in DESIGN.md 3.2. Namespaced --palette-* so the older
+     field-group colours above stay as they are until the token migration (issue #483). Dark mode is still undecided
+     in DESIGN.md, so both themes use the same value for now. */
+  --palette-bourbon: #fc9350;
+  --palette-rye: #1caa3d;
+  --palette-american-whiskey: #ca9a8e;
+  --palette-scotch: #f4633a;
+  --palette-irish-whiskey: #a6dd45;
+  --palette-canadian-whiskey: #5461c8;
+  --palette-japanese-whiskey: #ba0c2f;
+  --palette-international-whiskey: #eab8e4;
+  --palette-rum: #9678d3;
+  --palette-agave: #50a684;
+  --palette-brandy: #61007d;
+  --palette-gin: #48d597;
+  --palette-vodka: #56b7e6;
+  --palette-amaro: #ef426f;
+  --palette-liqueur: #e93cac;
+  --palette-other: #f7ea48;
+  /* The labels list's vintage panel (spec 5.14): ink on it clears 7:1, secondary text 4.5:1. */
+  --panel-warm: #F5EBD2;
 }
 
 @media (prefers-contrast: more) {
@@ -619,4 +641,14 @@
   letter-spacing: 0.09em;
   text-transform: uppercase;
   color: var(--muted-foreground);
+}
+
+/* The jump rail lands on a row and highlights it briefly; reduced motion keeps the colour and drops the fade (spec 5.17). */
+@keyframes label-flash {
+  from { background-color: color-mix(in srgb, var(--foreground) 14%, transparent); }
+  to { background-color: transparent; }
+}
+.label-flash { animation: label-flash 1.6s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .label-flash { animation: none; background-color: color-mix(in srgb, var(--foreground) 14%, transparent); }
 }
