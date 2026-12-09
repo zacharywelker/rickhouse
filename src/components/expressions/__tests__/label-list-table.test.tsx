@@ -123,3 +123,10 @@ describe("MSRP in the account's currency", () => {
     expect(html).not.toContain("$");
   });
 });
+
+describe("narrow screens", () => {
+  it("keeps the table wide enough for the Label column to stay readable, scrolling sideways in its wrapper", () => {
+    const html = render(make([row({})]));
+    expect(html).toMatch(/overflow-x-auto[^>]*><table class="[^"]*min-w-\[1000px\]/);
+  });
+});

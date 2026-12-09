@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { expressions } from "@/db/schema";
 import { expressionReleaseList } from "@/lib/releases-store";
 import { ageTextOf, detailsInputOf, labelAgeFact, loadLabels, vintageAge } from "./list-queries";
+import { resolveAgeText } from "./list-age";
 import { listDetails } from "./list-details";
 import { formatAgeRange, formatProofRange, mergeRange } from "./list-ranges";
 
@@ -22,7 +23,12 @@ export async function vintageRowsFor(ownerId: number, expressionId: number): Pro
   if (!label) return { rows: [], more: 0 };
   const releases = await expressionReleaseList(expressionId);
   const rows = releases.slice(0, VINTAGE_PANEL_LIMIT).map((release): VintageRow => {
-    const ageText = ageTextOf(label, formatAgeRange(labelAgeFact(label), [vintageAge(release)]) ?? (release.ageStatement?.trim() || null));
+    const own = vintageAge(release) !== null;
+    const ranged = formatAgeRange(labelAgeFact(label), [vintageAge(release)]);
+    // A vintage with an age of its own is read from its fields; a blank one inherits the label's.
+    const ageText = own
+      ? resolveAgeText({ group: label.r.fieldGroup, statement: release.ageStatement, years: release.ageYears, months: release.ageMonths, days: release.ageDays, source: release.ageYearsSource, ranged })
+      : ageTextOf(label, ranged);
     const input = { ...detailsInputOf(label, ageText), proof: release.proof ?? label.r.proof };
     const details = listDetails(input);
     return {

@@ -61,6 +61,8 @@ describe.skipIf(!url)("queryLabelList and labelFacets against a real database", 
     extra = await mkBrand("Zq Extras");
     for (const [name, category] of [["Sx1", "single-malt-scotch"], ["Sx2", "single-malt-scotch"], ["Sx3", "blended-scotch"], ["Sx4", "blended-scotch"]] as const) await mkLabel(extra, name, category);
     labels.liqueur = await mkLabel(extra, "Fruit Liq", "fruit-liqueur", { originCountry: "Italy" });
+    labels.months = await mkLabel(extra, "Months Rum", "rum", { isAged: true, ageMonths: 18 });
+    labels.derived = await mkLabel(extra, "Range Bourbon", "bourbon", { ageStatement: "6 to 8 years", ageYears: "6", ageYearsSource: "derived" });
     labels.gin = await mkLabel(extra, "Old Gin", "gin", { ginStyle: "London Dry", isAgedGin: true });
 
     // Named labels for the detail cases.
@@ -162,6 +164,12 @@ describe.skipIf(!url)("queryLabelList and labelFacets against a real database", 
     const p = await page({ brandIds: [extra], pageSize: 100 });
     expect(p.rows.find((r) => r.id === labels.liqueur)!.details.origin).toBe("Italy");
     expect(p.rows.find((r) => r.id === labels.gin)!.details.facts).toEqual(["London Dry", "Aged"]);
+  });
+
+  it("keeps an age recorded in months, and a statement's range over the years derived from it", async () => {
+    const p = await page({ brandIds: [extra], pageSize: 100 });
+    expect(p.rows.find((r) => r.id === labels.months)!.details.facts).toContain("18m");
+    expect(p.rows.find((r) => r.id === labels.derived)!.details.facts).toContain("6–8 Yrs");
   });
 
   it("groups by category in family order and sorts by category then details", async () => {

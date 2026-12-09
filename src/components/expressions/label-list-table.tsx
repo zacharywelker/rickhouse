@@ -267,7 +267,7 @@ export function LabelListTable({ page, state }: { page: LabelListPage; state: La
         </div>
       ) : null}
       <div className="relative w-full overflow-x-auto">
-        <table className="w-full table-fixed caption-bottom text-sm">
+        <table className="w-full min-w-[1000px] table-fixed caption-bottom text-sm">
           <colgroup>
             <col />
             {showCategory ? <col className="w-44" /> : null}
