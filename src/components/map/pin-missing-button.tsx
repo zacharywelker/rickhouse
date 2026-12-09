@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import * as React from "react";
 import { pinMissingAction } from "@/app/(app)/admin/actions";
 import { Button } from "@/components/ui/button";
+import { runPinning } from "@/lib/map/pin-run";
 import type { PinnableResource } from "@/lib/map/pinnable";
 
 /**
@@ -17,26 +18,11 @@ export function PinMissingButton({ resource, count }: { resource: PinnableResour
   });
 
   async function run() {
-    let skip: number[] = [];
-    let pinned = 0;
     setState({ running: true, pinned: 0, missed: 0, error: null, finished: false });
-    try {
-      for (;;) {
-        const result = await pinMissingAction(resource, skip);
-        if (!result.ok) {
-          setState({ running: false, pinned, missed: skip.length, error: result.error, finished: true });
-          return;
-        }
-        pinned += result.pinned;
-        skip = [...skip, ...result.missed];
-        setState({ running: true, pinned, missed: skip.length, error: null, finished: false });
-        // Every batch either pins or skips what it looked at, so this ends; an empty batch means nothing is waiting.
-        if (result.remaining === 0 || (result.pinned === 0 && result.missed.length === 0)) break;
-      }
-      setState({ running: false, pinned, missed: skip.length, error: null, finished: true });
-    } catch {
-      setState({ running: false, pinned, missed: skip.length, error: "Could not reach the server. Try again.", finished: true });
-    }
+    const result = await runPinning(count, (skip) => pinMissingAction(resource, skip), (progress) =>
+      setState({ running: true, ...progress, error: null, finished: false }),
+    );
+    setState({ running: false, pinned: result.pinned, missed: result.missed, error: result.error, finished: true });
     router.refresh();
   }
 

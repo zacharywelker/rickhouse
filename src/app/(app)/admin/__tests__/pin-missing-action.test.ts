@@ -34,11 +34,16 @@ describe("pinMissingAction", () => {
     expect(pinMissingBatch).not.toHaveBeenCalled();
   });
 
-  it("passes on only whole-number ids, and no more than a sensible number of them", async () => {
+  it("passes on only whole-number ids", async () => {
     await pinMissingAction("stores", [1, 2.5, -3, Number.NaN, 4, Number.MAX_SAFE_INTEGER + 10]);
     expect(pinMissingBatch).toHaveBeenCalledWith("stores", 42, [1, 4]);
-    pinMissingBatch.mockClear();
-    await pinMissingAction("stores", Array.from({ length: 5000 }, (_, i) => i + 1));
-    expect((pinMissingBatch.mock.calls[0]![2] as number[]).length).toBeLessThanOrEqual(1000);
+  });
+
+  it("refuses an oversized skip list instead of quietly cutting it, which would send the cut ids back to the geocoder", async () => {
+    const result = await pinMissingAction("stores", Array.from({ length: 1001 }, (_, i) => i + 1));
+    expect(result).toMatchObject({ ok: false });
+    expect(pinMissingBatch).not.toHaveBeenCalled();
+    await pinMissingAction("stores", Array.from({ length: 1000 }, (_, i) => i + 1));
+    expect((pinMissingBatch.mock.calls[0]![2] as number[]).length).toBe(1000);
   });
 });

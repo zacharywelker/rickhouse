@@ -89,7 +89,9 @@ export async function pinMissingAction(
   const user = await requireSession();
   if (!isPinnable(resource)) return { ok: false, error: "That cannot be pinned on a map." };
   if (!getMapSettings().geocoding) return { ok: false, error: "Place lookups are switched off on this install." };
-  const skip = skipIds.filter((id) => Number.isSafeInteger(id) && id > 0).slice(0, 1000);
+  // Refused, not cut: a truncated list would send the cut ids back to the geocoder on the next call.
+  if (skipIds.length > 1000) return { ok: false, error: "Too many places could not be found in one run. Fix their cities and try again." };
+  const skip = skipIds.filter((id) => Number.isSafeInteger(id) && id > 0);
   const { pinMissingBatch } = await import("@/lib/map/pin-missing");
   return { ok: true, ...(await pinMissingBatch(resource, user.id, skip)) };
 }
