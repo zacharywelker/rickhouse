@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { placeChange } from "../place-change";
+import { adoptionMovesPlace, placeChange } from "../place-change";
 
 const louisville = { city: "Louisville", state: "Kentucky", country: "USA" };
 
@@ -37,5 +37,19 @@ describe("placeChange", () => {
   it("clears and never looks up an online store, even with a stored place", () => {
     expect(placeChange(louisville, { ...louisville }, { online: true })).toEqual({ clear: true, lookup: false });
     expect(placeChange(null, louisville, { online: true })).toEqual({ clear: false, lookup: false });
+  });
+});
+
+describe("adoptionMovesPlace", () => {
+  it("is true when a housekeeping merge copies a city, state or country onto a row that can have a pin", () => {
+    expect(adoptionMovesPlace("stores", ["state"])).toBe(true);
+    expect(adoptionMovesPlace("companies", ["notes", "city"])).toBe(true);
+    expect(adoptionMovesPlace("distilleries", ["country"])).toBe(true);
+  });
+
+  it("is false for other fields, and for rows that never have a pin", () => {
+    expect(adoptionMovesPlace("stores", ["notes", "url"])).toBe(false);
+    expect(adoptionMovesPlace("stores", [])).toBe(false);
+    expect(adoptionMovesPlace("brands", ["city"])).toBe(false);
   });
 });

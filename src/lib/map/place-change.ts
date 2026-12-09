@@ -1,4 +1,5 @@
 import type { Location } from "@/lib/places";
+import { isPinnable } from "./pinnable";
 
 /** A place with a city: the only kind that is looked up. */
 export type PinRequest = Location & { city: string };
@@ -23,4 +24,12 @@ export function placeChange(
 /** The `pin` field of a successful save: the place to look up, or nothing. */
 export function pinFor(change: { lookup: boolean }, place: Location): { pin?: PinRequest } {
   return change.lookup && place.city !== null ? { pin: { ...place, city: place.city } } : {};
+}
+
+/**
+ * Whether a housekeeping merge that copies `fields` onto the surviving row changes its place, so the survivor's old pin (made for the
+ * place it had) no longer matches and must be cleared in the same update.
+ */
+export function adoptionMovesPlace(kind: string, fields: readonly string[]): boolean {
+  return isPinnable(kind) && fields.some((field) => field === "city" || field === "state" || field === "country");
 }
