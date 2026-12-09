@@ -39,6 +39,7 @@ const row = (label: string, field: MatrixRow["field"], cells: string, note?: str
 export const LABEL_MATRIX: ReadonlyArray<MatrixRow> = [
   row("Proof, ABV", "proof", "A A A A A A A A A"),
   row("Cask strength", "isCaskStrength", "A C N A N N N N A", "Off for agave and gin (owner, 2026-11-23)."),
+  row("Single barrel", "alwaysSingleBarrel", "A C A A C N N N A", "Every bottle of the label is a single barrel (owner, 2026-12-08). Conditional like the bottle's own: rum and gin only when aged."),
   row("Bottled in Bond", "isBottledInBond", "C N N N N N N N N"),
   row("Straight", "isStraight", "C N N N N N N N N"),
   row("Aged toggle", { gin: "isAgedGin", amaro: "isAged", liqueur: "isAged", rum: "isAged" }, "N A N N A N A A N"),

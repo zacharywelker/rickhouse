@@ -25,6 +25,15 @@ describe.skipIf(!url)("saving a distillery: how it is known is not a web field",
     }
   });
 
+  it("leaves a distillery's country blank when none is given, and keeps one that is", async () => {
+    const countryOf = async (id: number) => (await m.sql<{ country: string | null }>(`SELECT country FROM distilleries WHERE id = $1`, id))[0]!.country;
+    const bare = await save({ name: "No Country Works" });
+    expect(bare.ok).toBe(true);
+    if (bare.ok) expect(await countryOf(bare.id)).toBeNull();
+    const scottish = await save({ name: "Speyside Works", country: "scotland", region: "Speyside" });
+    if (scottish.ok) expect(await countryOf(scottish.id)).toBe("Scotland");
+  });
+
   it("makes a new distillery named when no disclosure is sent", async () => {
     const saved = await save({ name: "Plain Works", country: "USA" });
     expect(saved.ok).toBe(true);

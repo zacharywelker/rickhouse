@@ -95,7 +95,7 @@ export function DeriveAge({
  */
 export function BottleFields({
   values,
-  onChange,
+  onChange: rawOnChange,
   options,
   onOptionCreated,
   errors,
@@ -145,6 +145,14 @@ export function BottleFields({
   const [ageOpen, setAgeOpen] = React.useState(false);
   const statementLocked = values.ageYearsSource !== "derived" && ageFilled(values) && !statementOpen;
   const newLook = useNewLook();
+  // Picking a label that is always single barrel starts a new bottle with its own Single Barrel ticked.
+  const onChange = React.useCallback(
+    (name: string, value: FieldValue) => {
+      rawOnChange(name, value);
+      if (name === "expressionId" && !collapseLabelPicker) rawOnChange("isSingleBarrel", options.expressionId?.find((option) => option.value === Number(value))?.alwaysSingleBarrel === true);
+    },
+    [rawOnChange, options.expressionId, collapseLabelPicker],
+  );
   const unit = releaseUnit(fieldGroup, categoryKind);
   const unitTitle = unit[0]!.toUpperCase() + unit.slice(1);
   const effectiveTequilaClass = String(values.tequilaClass || inheritedTequilaClass || "");

@@ -145,7 +145,7 @@ export async function expressionLinks(expressionId: number): Promise<{
   return {
     distilleries: d.map(({ disclosure, nomNumber, country, ...row }) => ({
       ...row,
-      name: nomNumber && ["mx", "mexico", "méxico"].includes(country.trim().toLocaleLowerCase())
+      name: nomNumber && ["mx", "mexico", "méxico"].includes((country ?? "").trim().toLocaleLowerCase())
         ? `NOM-${nomNumber.replace(/^NOM-?/i, "")}: ${row.name}` : row.name,
       undisclosed: disclosure === "undisclosed",
     })),
@@ -307,6 +307,7 @@ export async function queryExpressions(filters: LabelFilters, ownerId: number): 
       ageMonths: expressions.ageMonths,
       ageDays: expressions.ageDays,
       isCaskStrength: expressions.isCaskStrength,
+      alwaysSingleBarrel: expressions.alwaysSingleBarrel,
       isStillProof: expressions.isStillProof,
       barrelFilledOn: expressions.barrelFilledOn,
       bottledOn: expressions.bottledOn,
@@ -488,6 +489,7 @@ export type ExpressionRow = {
   ageMonths: number | null;
   ageDays: number | null;
   isCaskStrength: boolean;
+  alwaysSingleBarrel: boolean;
   isStillProof: boolean;
   barrelFilledOn: string | null;
   bottledOn: string | null;
@@ -540,6 +542,7 @@ export async function expressionOptions(ownerId: number) {
       tequilaClass: expressions.tequilaClass,
       brandyGrade: expressions.brandyGrade,
       isAgedGin: expressions.isAgedGin,
+      alwaysSingleBarrel: expressions.alwaysSingleBarrel,
       isAged: expressions.isAged,
       isNas: expressions.isNas,
     })
@@ -555,6 +558,7 @@ export async function expressionOptions(ownerId: number) {
     tequilaClass: r.tequilaClass,
     brandyGrade: r.brandyGrade,
     isAgedGin: r.isAgedGin,
+    alwaysSingleBarrel: r.alwaysSingleBarrel,
     isAged: r.isAged,
     isNas: r.isNas,
   }));

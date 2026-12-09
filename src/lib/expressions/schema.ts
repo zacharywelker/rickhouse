@@ -82,6 +82,7 @@ export const expressionSchema = z
     // Strength and age
     proof: optionalDecimal(0, 200),
     isCaskStrength: checkbox,
+    alwaysSingleBarrel: checkbox,
     isStillProof: checkbox,
     ageYears: optionalDecimal(0, 100),
     ageYearsSource: z.enum(["entered", "derived"]).default("entered"),

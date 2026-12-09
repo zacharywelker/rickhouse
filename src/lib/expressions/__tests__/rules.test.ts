@@ -113,6 +113,18 @@ describe("Single Malt", () => {
 describe("hiddenFields", () => {
   const base = { group: "whiskey" as const, kind: "american" as const, values: {}, ginAged: false };
 
+  it("offers Always Single Barrel where a bottle can be single barrel: not vodka, amaro or liqueur, and rum or gin only when aged", () => {
+    const hides = (over: object) => hiddenFields({ ...base, ...over }).has("alwaysSingleBarrel");
+    expect(hides({})).toBe(false);
+    expect(hides({ group: "agave", kind: "tequila" })).toBe(false);
+    expect(hides({ group: "brandy", kind: "cognac" })).toBe(false);
+    for (const group of ["vodka", "amaro", "liqueur"]) expect(hides({ group, kind: null })).toBe(true);
+    expect(hides({ group: "rum", kind: "agricole", values: {} })).toBe(true);
+    expect(hides({ group: "rum", kind: "agricole", values: { isAged: true } })).toBe(false);
+    expect(hides({ group: "gin", kind: "gin", ginAged: false })).toBe(true);
+    expect(hides({ group: "gin", kind: "gin", ginAged: true })).toBe(false);
+  });
+
   it.each([
     { group: "agave", kind: "tequila", ginAged: false, hidden: true },
     { group: "agave", kind: "mezcal", ginAged: false, hidden: true },

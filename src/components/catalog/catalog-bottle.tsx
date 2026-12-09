@@ -215,7 +215,8 @@ export function CatalogBottle({
     // Photos added for a label that was dropped are not this label's; this label's own start the slot.
     setSlotPhotos(inheritedPhotos(label.photos));
     // A release chosen under a previously picked label is not this label's.
-    setBottleValues((prev) => ({ ...prev, releaseId: "" }));
+    // A label that is always single barrel starts the bottle with its own Single Barrel ticked.
+    setBottleValues((prev) => ({ ...prev, releaseId: "", isSingleBarrel: label.values.alwaysSingleBarrel === true }));
     setPhase({ kind: "existing", label, editing: false });
   };
 

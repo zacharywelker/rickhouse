@@ -39,6 +39,7 @@ export const labelFactsSchema = expressionSchema.pick({
   isNas: true,
   isStraight: true,
   isCaskStrength: true,
+  alwaysSingleBarrel: true,
   isBottledInBond: true,
   molassesOrCane: true,
   description: true,
@@ -112,6 +113,7 @@ export async function patchLabel(ownerId: number, id: number, patch: LabelPatch)
           isStraight: expressions.isStraight,
           isBottledInBond: expressions.isBottledInBond,
           isCaskStrength: expressions.isCaskStrength,
+          alwaysSingleBarrel: expressions.alwaysSingleBarrel,
         })
         .from(expressions)
         .where(and(eq(expressions.id, id), eq(expressions.ownerId, ownerId)))

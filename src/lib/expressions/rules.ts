@@ -108,6 +108,9 @@ export function hiddenFields(context: FormContext): Set<string> {
     hidden.add("isNas");
   }
   if (isAgaveKind(context.kind) || isGinKind(context.kind)) hidden.add("isCaskStrength");
+  // A label is always single barrel only where a bottle can be one: not vodka, amaro or liqueur, and rum or gin only when aged
+  // (the same rule as the bottle's own tick, src/lib/expressions/bottle-applicability.ts).
+  if (context.group === "vodka" || context.group === "amaro" || context.group === "liqueur" || (context.group === "rum" && context.values.isAged !== true) || (context.group === "gin" && !context.ginAged)) hidden.add("alwaysSingleBarrel");
   if (isFrenchBrandy(context.kind)) hidden.add("isNas");
   if (context.kind === "tequila") hidden.add("ageStatement");
   // Blanco and Reposado are under a year by law: months and days, never years.
