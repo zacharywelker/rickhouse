@@ -31,6 +31,8 @@ import {
   stores,
   tags,
 } from "@/db/schema";
+import { currentLocation } from "@/lib/map/current-place";
+import { pinFor, placeChange, type PinRequest } from "@/lib/map/place-change";
 import { HOME_COUNTRY, formatPlace, isScotchCountry, normalizeCountry, normalizeLocation, normalizePlace } from "@/lib/places";
 import { otherNamesText, parseOtherNames } from "@/lib/other-names";
 import { syncDistilleryNames } from "@/lib/other-names-store";
@@ -71,7 +73,7 @@ export function isResourceKey(value: string): value is ResourceKey {
 }
 
 export type SaveOutcome =
-  | { ok: true; id: number }
+  | { ok: true; id: number; /** The place to look up for a pin (the admin save action schedules it). */ pin?: PinRequest }
   | { ok: false; error: string; fieldErrors?: Record<string, string> };
 
 export type ResourceConfig = {
@@ -381,25 +383,29 @@ const companiesConfig: ResourceConfig = {
       ...(id !== null ? { excludeId: id } : {}),
     });
 
+    const place = normalizeLocation(input);
+    const change = placeChange(id === null ? null : await currentLocation("companies", id, ownerId), place);
     const values = {
       name: input.name,
       slug,
       parentId: input.parentId,
-      ...normalizeLocation(input),
+      ...place,
+      // A pin belongs to its place: a changed place clears it.
+      ...(change.clear ? { latitude: null, longitude: null } : {}),
       website: input.website,
       notes: input.notes,
     };
 
     if (id === null) {
       const [row] = await db.insert(companies).values({ ...values, ownerId }).returning({ id: companies.id });
-      return { ok: true, id: row!.id };
+      return { ok: true, id: row!.id, ...pinFor(change, place) };
     }
     const updated = await db
       .update(companies)
       .set(values)
       .where(and(eq(companies.id, id), eq(companies.ownerId, ownerId)))
       .returning({ id: companies.id });
-    return updated.length > 0 ? { ok: true, id } : { ok: false, error: "That no longer exists." };
+    return updated.length > 0 ? { ok: true, id, ...pinFor(change, place) } : { ok: false, error: "That no longer exists." };
   },
   remove: async (id, ownerId) => {
     await db.delete(companies).where(and(eq(companies.id, id), eq(companies.ownerId, ownerId)));
@@ -641,11 +647,15 @@ const distilleriesConfig: ResourceConfig = {
       ...(id !== null ? { excludeId: id } : {}),
     });
 
+    const place = normalizePlace(input);
+    const change = placeChange(id === null ? null : await currentLocation("distilleries", id, ownerId), place);
     const values = {
       name: input.name,
       slug,
       companyId: input.companyId,
-      ...normalizePlace(input),
+      ...place,
+      // A pin belongs to its place: a changed place clears it.
+      ...(change.clear ? { latitude: null, longitude: null } : {}),
       region: isScotchCountry(input.country) ? input.region : null,
       dspNumber: normalizeCountry(input.country) === HOME_COUNTRY ? input.dspNumber : null,
       nomNumber: normalizeCountry(input.country) === "Mexico" ? input.nomNumber : null,
@@ -676,7 +686,7 @@ const distilleriesConfig: ResourceConfig = {
         if (updated.length === 0) return { ok: false as const, error: "That no longer exists." };
       }
       if (otherNames) await syncDistilleryNames(tx, target, otherNames.names);
-      return { ok: true as const, id: target };
+      return { ok: true as const, id: target, ...pinFor(change, place) };
     });
   },
   remove: async (id, ownerId) => {
@@ -1075,17 +1085,19 @@ const cooperagesConfig: ResourceConfig = {
       fallbackFrom: input.name,
       ...(id !== null ? { excludeId: id } : {}),
     });
-    const values = { name: input.name, slug, ...normalizeLocation(input), notes: input.notes };
+    const place = normalizeLocation(input);
+    const change = placeChange(id === null ? null : await currentLocation("cooperages", id, ownerId), place);
+    const values = { name: input.name, slug, ...place, ...(change.clear ? { latitude: null, longitude: null } : {}), notes: input.notes };
     if (id === null) {
       const [row] = await db.insert(cooperages).values({ ...values, ownerId }).returning({ id: cooperages.id });
-      return { ok: true, id: row!.id };
+      return { ok: true, id: row!.id, ...pinFor(change, place) };
     }
     const updated = await db
       .update(cooperages)
       .set(values)
       .where(and(eq(cooperages.id, id), eq(cooperages.ownerId, ownerId)))
       .returning({ id: cooperages.id });
-    return updated.length > 0 ? { ok: true, id } : { ok: false, error: "That no longer exists." };
+    return updated.length > 0 ? { ok: true, id, ...pinFor(change, place) } : { ok: false, error: "That no longer exists." };
   },
   remove: async (id, ownerId) => {
     await db.delete(cooperages).where(and(eq(cooperages.id, id), eq(cooperages.ownerId, ownerId)));
@@ -1328,10 +1340,14 @@ const storesConfig: ResourceConfig = {
       ...(id !== null ? { excludeId: id } : {}),
     });
 
+    const place = normalizeLocation(input);
+    // An online store has no pin: placeChange clears any it had and never asks for a lookup.
+    const change = placeChange(id === null ? null : await currentLocation("stores", id, ownerId), place, { online: input.isOnline });
     const values = {
       name: input.name,
       slug,
-      ...normalizeLocation(input),
+      ...place,
+      ...(change.clear ? { latitude: null, longitude: null } : {}),
       isOnline: input.isOnline,
       url: input.url,
       notes: input.notes,
@@ -1339,14 +1355,14 @@ const storesConfig: ResourceConfig = {
 
     if (id === null) {
       const [row] = await db.insert(stores).values({ ...values, ownerId }).returning({ id: stores.id });
-      return { ok: true, id: row!.id };
+      return { ok: true, id: row!.id, ...pinFor(change, place) };
     }
     const updated = await db
       .update(stores)
       .set(values)
       .where(and(eq(stores.id, id), eq(stores.ownerId, ownerId)))
       .returning({ id: stores.id });
-    return updated.length > 0 ? { ok: true, id } : { ok: false, error: "That no longer exists." };
+    return updated.length > 0 ? { ok: true, id, ...pinFor(change, place) } : { ok: false, error: "That no longer exists." };
   },
   remove: async (id, ownerId) => {
     await db.delete(stores).where(and(eq(stores.id, id), eq(stores.ownerId, ownerId)));
