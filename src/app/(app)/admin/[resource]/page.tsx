@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ResourceView } from "@/components/admin/resource-view";
+import { PlaceMapSection } from "@/components/map/place-map-section";
 import { entityHref } from "@/lib/admin/entity-href";
 import { RESOURCES, isResourceKey } from "@/lib/admin/registry";
 import { parseAdminSort } from "@/lib/admin/sort";
 import { requireSession } from "@/lib/auth";
+import { isPinnable } from "@/lib/map/pinnable";
 import type { ColumnSpec } from "@/lib/admin/types";
 import { entityBottleCounts, isCountedResource } from "@/lib/entities/counts";
 
@@ -59,6 +61,7 @@ export default async function ResourcePage({
       sort={parseAdminSort(query, columns)}
       options={options}
       readOnly={resource === "categories" && user.role !== "admin"}
+      before={isPinnable(resource) ? <PlaceMapSection resource={resource} /> : null}
     />
   );
 }

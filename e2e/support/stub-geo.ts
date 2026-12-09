@@ -21,7 +21,15 @@ export async function startStubGeo(port: number) {
   const state = { tiles: 0 };
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? "/", `http://127.0.0.1:${port}`);
+    // The specs add a header to every request (a per-page client address), so the browser's tile fetch is preflighted.
     response.setHeader("Access-Control-Allow-Origin", "*");
+    response.setHeader("Access-Control-Allow-Headers", "*");
+    response.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+    if (request.method === "OPTIONS") {
+      response.statusCode = 204;
+      response.end();
+      return;
+    }
     if (url.pathname === "/search") {
       const city = (url.searchParams.get("city") ?? "").toLowerCase();
       searches.push(url.searchParams.get("city") ?? "");

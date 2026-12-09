@@ -45,8 +45,10 @@ async function addStore(page: Page, name: string, city: string) {
   await page.goto("/admin/stores");
   await page.getByRole("button", { name: "Add store" }).first().click();
   await dialog.getByLabel("Name", { exact: true }).fill(name);
-  await dialog.getByLabel("City").fill(city);
-  await dialog.getByLabel("State").fill("KY");
+  if (city !== "") {
+    await dialog.getByLabel("City").fill(city);
+    await dialog.getByLabel("State").fill("KY");
+  }
   await dialog.getByRole("button", { name: "Save store" }).click();
   await expect(dialog).toBeHidden({ timeout: 20000 });
 }
@@ -116,4 +118,53 @@ test("turning Online on clears a store's pin and asks for nothing", async ({ pag
   expect(await pinOf(name)).toEqual({ latitude: null, longitude: null });
   await page.waitForTimeout(2500);
   expect(stub.searches.length).toBe(before);
+});
+
+test("the list shows its map and count, and an entity page shows a small map only when it is pinned", async ({ page }) => {
+  const suffix = stamp();
+  const pinned = `Map Store ${suffix}`;
+  const plain = `Plain Store ${suffix}`;
+  await addStore(page, pinned, "Louisville");
+  await addStore(page, `Map Store Two ${suffix}`, "Frankfort");
+  await addStore(page, plain, "");
+  await expect.poll(async () => (await pinOf(pinned))?.latitude, { timeout: 20000 }).not.toBeNull();
+  await expect.poll(async () => (await pinOf(`Map Store Two ${suffix}`))?.latitude, { timeout: 20000 }).not.toBeNull();
+
+  const db = sql();
+  const [counts] = await db<{ total: number; pinned: number }[]>`
+    SELECT count(*) FILTER (WHERE NOT is_online)::int AS total, count(*) FILTER (WHERE latitude IS NOT NULL)::int AS pinned FROM stores`;
+  await db.end();
+
+  await page.goto("/admin/stores");
+  await expect(page.getByTestId("place-count")).toHaveText(`${counts!.pinned} of ${counts!.total} have a location`);
+  await expect(page.getByTestId("place-map")).toHaveAttribute("data-pin-count", String(counts!.pinned));
+
+  // The map reports itself: it started (and asked the tile host for tiles), or it said it could not and showed its one line.
+  await expect.poll(() => page.evaluate(() => window.__placeMap?.ready === true || window.__placeMap?.failed === true), { timeout: 20000 }).toBe(true);
+  const started = await page.evaluate(() => window.__placeMap?.ready === true);
+  test.info().annotations.push({ type: "map", description: started ? "WebGL map started" : "WebGL unavailable here: fallback line shown" });
+  if (started) await expect.poll(() => stub.tiles, { timeout: 10000 }).toBeGreaterThan(0);
+  else await expect(page.getByText("The map couldn’t start.")).toBeVisible();
+
+  await page.goto(`/stores/map-store-${suffix.toLowerCase()}`);
+  await expect(page.getByTestId("place-map")).toHaveAttribute("data-pin-count", "1");
+  await page.goto(`/stores/plain-store-${suffix.toLowerCase()}`);
+  await expect(page.locator("h1")).toHaveText(plain);
+  await expect(page.getByTestId("place-map")).toHaveCount(0);
+});
+
+test("when the map cannot start, the page says so in one line and still has its count and table", async ({ page }) => {
+  // No WebGL: MapLibre cannot create its context.
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+      if (kind === "webgl" || kind === "webgl2" || kind === "experimental-webgl") return null;
+      return (original as (...args: unknown[]) => unknown).call(this, kind, ...rest);
+    } as typeof original;
+  });
+  await page.goto("/admin/stores");
+  await expect(page.getByText("The map couldn’t start. The table below has everything.")).toBeVisible({ timeout: 20000 });
+  await expect(page.getByTestId("place-count")).toBeVisible();
+  await expect(page.getByRole("table")).toBeVisible();
+  expect(await page.evaluate(() => window.__placeMap?.failed)).toBe(true);
 });

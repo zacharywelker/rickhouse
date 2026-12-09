@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { EntityPage } from "@/components/entities/entity-page";
 import { EditEntityButton } from "@/components/entities/edit-entity-button";
+import { EntityPlaceMap } from "@/components/map/entity-place-map";
 import { requireSession } from "@/lib/auth";
 import { COUNT_FILTER_KEY } from "@/lib/entities/counts";
 import { getCooperage } from "@/lib/entities/queries";
+import { formatPlace } from "@/lib/places";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +32,8 @@ export default async function CooperagePage({
       actions={<EditEntityButton resource="cooperages" id={row.id} />}
       kind="Cooperage"
       name={row.name}
+      meta={[{ label: "Location", value: formatPlace(row) ?? "—" }]}
+      extra={<div className="mt-4"><EntityPlaceMap resource="cooperages" id={row.id} /></div>}
       notes={row.notes}
       preset={{ [COUNT_FILTER_KEY.cooperages]: [row.id] }}
       searchParams={query}

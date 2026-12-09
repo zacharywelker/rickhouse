@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { EntityPage } from "@/components/entities/entity-page";
 import { EditEntityButton } from "@/components/entities/edit-entity-button";
+import { EntityPlaceMap } from "@/components/map/entity-place-map";
 import { requireSession } from "@/lib/auth";
 import { COUNT_FILTER_KEY } from "@/lib/entities/counts";
 import { getDistillery } from "@/lib/entities/queries";
@@ -48,6 +49,7 @@ export default async function DistilleryPage({
         { label: "Owner", value: row.company ?? "—" },
       ]}
       alsoKnownAs={otherNames.map(nameWithYears)}
+      extra={<div className="mt-4"><EntityPlaceMap resource="distilleries" id={row.id} /></div>}
       notes={row.notes}
       preset={{ [COUNT_FILTER_KEY.distilleries]: [row.id] }}
       searchParams={query}

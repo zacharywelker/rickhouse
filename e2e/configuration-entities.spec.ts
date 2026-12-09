@@ -80,7 +80,8 @@ test("search narrows the list and treats special characters as text", async ({ p
   await search.fill(firstName.slice(0, 4).toLowerCase());
   await expect(rows).toHaveCount(1);
   await expect(links.first()).toHaveText(firstName);
-  await expect(page.getByText(/\d+ of \d+/).first()).toHaveText(`1 of ${total}`);
+  // Exact, so the map section's "N of M have a location" line is not mistaken for the search count.
+  await expect(page.getByText(/^\d+ of \d+$/)).toHaveText(`1 of ${total}`);
 
   await search.fill("");
   await expect(rows).toHaveCount(total);
