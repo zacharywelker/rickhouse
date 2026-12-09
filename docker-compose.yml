@@ -37,6 +37,12 @@ services:
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       PASSWORD_BREACH_CHECK: ${PASSWORD_BREACH_CHECK:-true}
       COLA_LOOKUP: ${COLA_LOOKUP:-true}
+      # Maps and place lookups. `-` (not `:-`) on the tile URL so "set but empty" (maps off) survives; see .env.example.
+      MAP_TILE_URL: ${MAP_TILE_URL-https://tile.openstreetmap.org/{z}/{x}/{y}.png}
+      MAP_ATTRIBUTION: ${MAP_ATTRIBUTION:-© OpenStreetMap contributors}
+      GEOCODING: ${GEOCODING:-true}
+      GEOCODER_URL: ${GEOCODER_URL:-https://nominatim.openstreetmap.org}
+      GEOCODER_USER_AGENT: ${GEOCODER_USER_AGENT:-Rickhouse (self-hosted)}
       TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
       TURNSTILE_SKIP_NETWORKS: ${TURNSTILE_SKIP_NETWORKS:-}

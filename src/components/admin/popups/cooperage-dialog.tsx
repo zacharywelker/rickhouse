@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { editFormData } from "@/lib/admin/popup-edit";
 import { tidyName, type Problem } from "@/lib/admin/popup-problems";
 import type { Option } from "@/lib/admin/types";
+import { PlaceFields, type PlaceValue } from "./place-fields";
 import { PopupRow as Row, PopupShell, type PopupEdit } from "./popup-shell";
 import { usePopupSave } from "./use-popup-save";
 
@@ -20,7 +21,7 @@ type Props = {
   edit?: PopupEdit | undefined;
 };
 
-/** Add or edit a cooperage: a name and notes. Its place arrives with the maps. */
+/** Add or edit a cooperage: a name, and under More where it is and notes. */
 export function CooperageDialog(props: Props) {
   return props.open ? <CooperageDialogBody {...props} /> : null;
 }
@@ -29,8 +30,11 @@ function CooperageDialogBody({ onOpenChange, initialName, onCreated, edit }: Pro
   const loaded = edit?.initial.values;
   const storedName = typeof loaded?.name === "string" ? loaded.name : null;
   const [name, setName] = React.useState(storedName ?? initialName);
-  const [notes, setNotes] = React.useState(typeof loaded?.notes === "string" ? loaded.notes : "");
+  const text = (key: string) => (typeof loaded?.[key] === "string" ? (loaded[key] as string) : "");
+  const [notes, setNotes] = React.useState(text("notes"));
   const [showNotes, setShowNotes] = React.useState(notes !== "");
+  const [place, setPlace] = React.useState<PlaceValue>({ city: text("city"), state: text("state"), country: text("country") });
+  const [showPlace, setShowPlace] = React.useState(place.city !== "" || place.state !== "" || place.country !== "");
   const [existing, setExisting] = React.useState<Option[]>([]);
   const { saving, serverError, clearError, save } = usePopupSave({ resource: "cooperages", edit, onCreated, onOpenChange });
   const mounted = React.useRef(true);
@@ -61,12 +65,14 @@ function CooperageDialogBody({ onOpenChange, initialName, onCreated, edit }: Pro
 
   function submit() {
     if (tidy === "" || saving) return;
+    const shownPlace = { city: place.city.trim(), state: place.state.trim(), country: place.country.trim() };
     if (edit) {
-      void save(editFormData(edit.initial.values, { name: tidy, notes: notes.trim() }));
+      void save(editFormData(edit.initial.values, { name: tidy, ...shownPlace, notes: notes.trim() }));
       return;
     }
     const form = new FormData();
     form.set("name", tidy);
+    for (const [key, value] of Object.entries(shownPlace)) if (value !== "") form.set(key, value);
     if (notes.trim() !== "") form.set("notes", notes.trim());
     void save(form);
   }
@@ -102,8 +108,13 @@ function CooperageDialogBody({ onOpenChange, initialName, onCreated, edit }: Pro
           onBlur={() => setName(tidyName(name, storedName))}
         />
       </Row>
-      <Row label="More">
-        {showNotes ? (
+      {showPlace ? (
+        <Row label="Place">
+          <PlaceFields value={place} onChange={(next) => { setPlace(next); clearError(); }} />
+        </Row>
+      ) : null}
+      {showNotes ? (
+        <Row label="Notes">
           <Textarea
             aria-label="Notes"
             value={notes}
@@ -112,12 +123,24 @@ function CooperageDialogBody({ onOpenChange, initialName, onCreated, edit }: Pro
               clearError();
             }}
           />
-        ) : (
-          <button type="button" onClick={() => setShowNotes(true)} className="text-sm underline underline-offset-2">
-            Notes
-          </button>
-        )}
-      </Row>
+        </Row>
+      ) : null}
+      {!showPlace || !showNotes ? (
+        <Row label="More">
+          <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1.5 text-sm">
+            {showPlace ? null : (
+              <button type="button" onClick={() => setShowPlace(true)} className="underline underline-offset-2">
+                Place
+              </button>
+            )}
+            {showNotes ? null : (
+              <button type="button" onClick={() => setShowNotes(true)} className="underline underline-offset-2">
+                Notes
+              </button>
+            )}
+          </div>
+        </Row>
+      ) : null}
     </PopupShell>
   );
 }

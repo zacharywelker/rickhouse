@@ -442,6 +442,13 @@
       "when": 1794054600000,
       "tag": "0062_bottle_photo_layout_vintage",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1794141000000,
+      "tag": "0063_place_coordinates",
+      "breakpoints": true
     }
   ]
 }

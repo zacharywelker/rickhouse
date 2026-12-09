@@ -227,6 +227,7 @@ export const finishSchema = z.object({
 export const cooperageSchema = z.object({
   name: requiredText(120),
   slug: optionalSlug,
+  ...placeFields,
   notes: optionalText(),
 });
 

@@ -17,6 +17,7 @@ import {
   index,
   integer,
   jsonb,
+  doublePrecision,
   numeric,
   pgTable,
   pgView,
@@ -80,9 +81,15 @@ export const companies = pgTable(
     state: text("state"),
     country: text("country"),
     website: text("website"),
+    /** Where it is, from a lookup of its place or a pasted link; the server manages these (a place change clears them). */
+    latitude: doublePrecision("latitude"),
+    longitude: doublePrecision("longitude"),
     notes: text("notes"),
   },
   (t) => [
+    check("companies_latitude_check", sql`${t.latitude} IS NULL OR ${t.latitude} BETWEEN -90 AND 90`),
+    check("companies_longitude_check", sql`${t.longitude} IS NULL OR ${t.longitude} BETWEEN -180 AND 180`),
+    check("companies_coordinates_pair_check", sql`(${t.latitude} IS NULL) = (${t.longitude} IS NULL)`),
     index("companies_parent_idx").on(t.parentId),
     index("companies_owner_idx").on(t.ownerId),
     unique("companies_owner_name_unique").on(t.ownerId, t.name),
@@ -147,9 +154,15 @@ export const distilleries = pgTable(
     isDefunct: boolean("is_defunct").notNull().default(false),
     /** How much the label told us; see DISTILLERY_DISCLOSURES. */
     disclosure: text("disclosure", { enum: DISTILLERY_DISCLOSURES }).notNull().default("named"),
+    /** Where it is, from a lookup of its place or a pasted link; the server manages these (a place change clears them). */
+    latitude: doublePrecision("latitude"),
+    longitude: doublePrecision("longitude"),
     notes: text("notes"),
   },
   (t) => [
+    check("distilleries_latitude_check", sql`${t.latitude} IS NULL OR ${t.latitude} BETWEEN -90 AND 90`),
+    check("distilleries_longitude_check", sql`${t.longitude} IS NULL OR ${t.longitude} BETWEEN -180 AND 180`),
+    check("distilleries_coordinates_pair_check", sql`(${t.latitude} IS NULL) = (${t.longitude} IS NULL)`),
     index("distilleries_company_idx").on(t.companyId),
     index("distilleries_owner_idx").on(t.ownerId),
     unique("distilleries_owner_name_unique").on(t.ownerId, t.name),
@@ -248,8 +261,17 @@ export const cooperages = pgTable("cooperages", {
     .references((): AnyPgColumn => users.id, { onDelete: "cascade" }),
   name: citext("name").notNull(),
   slug: text("slug").notNull(),
+  city: text("city"),
+  state: text("state"),
+  country: text("country"),
+  /** Where it is, from a lookup of its place or a pasted link; the server manages these (a place change clears them). */
+  latitude: doublePrecision("latitude"),
+  longitude: doublePrecision("longitude"),
   notes: text("notes"),
 }, (t) => [
+  check("cooperages_latitude_check", sql`${t.latitude} IS NULL OR ${t.latitude} BETWEEN -90 AND 90`),
+  check("cooperages_longitude_check", sql`${t.longitude} IS NULL OR ${t.longitude} BETWEEN -180 AND 180`),
+  check("cooperages_coordinates_pair_check", sql`(${t.latitude} IS NULL) = (${t.longitude} IS NULL)`),
   index("cooperages_owner_idx").on(t.ownerId),
   unique("cooperages_owner_name_unique").on(t.ownerId, t.name),
   unique("cooperages_owner_slug_unique").on(t.ownerId, t.slug),
@@ -285,9 +307,15 @@ export const stores = pgTable(
     country: text("country"),
     isOnline: boolean("is_online").notNull().default(false),
     url: text("url"),
+    /** Where it is, from a lookup of its place or a pasted link; the server manages these (a place change clears them). */
+    latitude: doublePrecision("latitude"),
+    longitude: doublePrecision("longitude"),
     notes: text("notes"),
   },
   (t) => [
+    check("stores_latitude_check", sql`${t.latitude} IS NULL OR ${t.latitude} BETWEEN -90 AND 90`),
+    check("stores_longitude_check", sql`${t.longitude} IS NULL OR ${t.longitude} BETWEEN -180 AND 180`),
+    check("stores_coordinates_pair_check", sql`(${t.latitude} IS NULL) = (${t.longitude} IS NULL)`),
     index("stores_owner_idx").on(t.ownerId),
     unique("stores_owner_name_place_unique").on(t.ownerId, t.name, t.city, t.state, t.country),
     unique("stores_owner_slug_unique").on(t.ownerId, t.slug),

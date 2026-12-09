@@ -1033,10 +1033,11 @@ const cooperagesConfig: ResourceConfig = {
   label: "Cooperages",
   singular: "Cooperage",
   description: "Makers of casks and barrels used to mature whisky.",
-  columns: [nameColumn, { key: "uses", label: "Labels", numeric: true, secondary: true }],
+  columns: [nameColumn, { key: "where", label: "Location" }, { key: "uses", label: "Labels", numeric: true, secondary: true }],
   fields: [
     { kind: "text", name: "name", label: "Name", required: true, span: "half" },
     slugField,
+    ...placeFields(),
     notesField,
   ],
   list: async (ownerId) => {
@@ -1045,6 +1046,9 @@ const cooperagesConfig: ResourceConfig = {
         id: cooperages.id,
         name: cooperages.name,
         slug: cooperages.slug,
+        city: cooperages.city,
+        state: cooperages.state,
+        country: cooperages.country,
         notes: cooperages.notes,
         uses: sql<number>`(select count(*)::int from ${expressions} where ${expressions.cooperageId} = ${cooperages.id})`,
       })
@@ -1053,8 +1057,8 @@ const cooperagesConfig: ResourceConfig = {
       .orderBy(asc(cooperages.name));
     return rows.map((r) => ({
       id: r.id,
-      cells: { name: r.name, uses: r.uses },
-      values: { name: r.name, slug: r.slug, notes: r.notes },
+      cells: { name: r.name, where: formatPlace(r), uses: r.uses },
+      values: { name: r.name, slug: r.slug, city: r.city, state: r.state, country: r.country, notes: r.notes },
     }));
   },
   optionsFor: async () => ({}),
@@ -1071,7 +1075,7 @@ const cooperagesConfig: ResourceConfig = {
       fallbackFrom: input.name,
       ...(id !== null ? { excludeId: id } : {}),
     });
-    const values = { name: input.name, slug, notes: input.notes };
+    const values = { name: input.name, slug, ...normalizeLocation(input), notes: input.notes };
     if (id === null) {
       const [row] = await db.insert(cooperages).values({ ...values, ownerId }).returning({ id: cooperages.id });
       return { ok: true, id: row!.id };
