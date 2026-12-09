@@ -4,6 +4,7 @@ import { expressions } from "@/db/schema";
 import { expressionReleaseList } from "@/lib/releases-store";
 import { ageTextOf, detailsInputOf, labelAgeFact, loadLabels, vintageAge } from "./list-queries";
 import { resolveAgeText } from "./list-age";
+import { piscoCountry, piscoStyle } from "./spirit-details";
 import { listDetails } from "./list-details";
 import { formatAgeRange, formatProofRange, mergeRange } from "./list-ranges";
 
@@ -29,7 +30,12 @@ export async function vintageRowsFor(ownerId: number, expressionId: number): Pro
     const ageText = own
       ? resolveAgeText({ group: label.r.fieldGroup, statement: release.ageStatement, years: release.ageYears, months: release.ageMonths, days: release.ageDays, source: release.ageYearsSource, ranged })
       : ageTextOf(label, ranged);
-    const input = { ...detailsInputOf(label, ageText), proof: release.proof ?? label.r.proof };
+    const proof = release.proof ?? label.r.proof;
+    const input = {
+      ...detailsInputOf(label, ageText), proof,
+      // A Chilean pisco's class follows the strength, which a vintage may set for itself.
+      piscoStyle: label.r.categorySlug === "pisco" ? piscoStyle(piscoCountry(label.places.countries), label.grapes, proof ? Number(proof) / 2 : null) : null,
+    };
     const details = listDetails(input);
     return {
       id: release.id, name: release.name, note: release.notes?.trim() ? release.notes : null,

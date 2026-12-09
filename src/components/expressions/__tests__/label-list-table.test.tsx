@@ -130,3 +130,10 @@ describe("narrow screens", () => {
     expect(html).toMatch(/overflow-x-auto[^>]*><table class="[^"]*min-w-\[1000px\]/);
   });
 });
+
+describe("vintage panel in dark mode", () => {
+  it("fixes its own ink, dim text, border and card colours, so the cream background never meets light dark-theme text", () => {
+    const html = renderToStaticMarkup(<VintagePanel id={1} total={1} categoryKey="bourbon" data={{ more: 0, rows: [] }} />);
+    for (const token of ["--foreground:#14213D", "--muted-foreground:#4C5566", "--border:#CBC9C2", "color-scheme:light"]) expect(html).toContain(token);
+  });
+});

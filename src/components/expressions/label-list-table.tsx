@@ -33,11 +33,20 @@ export function MissingLine({ id, gaps }: { id: number; gaps: GapKind[] }) {
   );
 }
 
+/**
+ * The panel is cream in both themes, so it carries its own text, border and card colours (the light theme's) instead of
+ * inheriting the dark theme's light text, which would sit unreadably on cream.
+ */
+const PANEL_STYLE = {
+  background: "var(--panel-warm)", colorScheme: "light",
+  "--foreground": "#14213D", "--muted-foreground": "#4C5566", "--border": "#CBC9C2", "--card": "#FFF8E7",
+} as React.CSSProperties;
+
 /** The warm panel a vintages pill opens: up to four vintages, each with its own Details line (spec 5.14). No bottle information. */
 export function VintagePanel({ id, total, data, categoryKey }: { id: number; total: number; data: VintageData | "loading"; categoryKey: PaletteKey }) {
   const money = useMoney();
   return (
-    <div className="rounded-sm border border-border p-3 text-foreground" style={{ background: "var(--panel-warm)" }}>
+    <div className="rounded-sm border border-border p-3 text-foreground" style={PANEL_STYLE}>
       <div className="mb-2 flex items-baseline justify-between text-xs font-medium uppercase tracking-wide">
         <span>{`Vintages · ${total}`}</span>
         <Link href={hrefFor(id)} className="normal-case underline underline-offset-2">

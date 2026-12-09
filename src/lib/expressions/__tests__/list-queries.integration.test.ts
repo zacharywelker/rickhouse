@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { inArray } from "drizzle-orm";
-import { bottles, brands, categories, expressionReleases, expressions, users } from "@/db/schema";
+import { bottles, brands, categories, distilleries, expressionDistilleries, expressionIngredients, expressionReleases, expressions, ingredients, users } from "@/db/schema";
 import { DEFAULT_LIST_STATE, type LabelListState } from "../list-types";
 
 vi.mock("server-only", () => ({}));
@@ -13,7 +13,7 @@ describe.skipIf(!url)("queryLabelList and labelFacets against a real database", 
   let owner: number;
   let other: number;
   const cat: Record<string, number> = {};
-  const mine = { brands: [] as number[], labels: [] as number[], bottles: [] as number[] };
+  const mine = { brands: [] as number[], labels: [] as number[], bottles: [] as number[], distilleries: [] as number[], ingredients: [] as number[] };
   let n = 0;
   const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   const B: Record<string, number> = {};
@@ -63,6 +63,24 @@ describe.skipIf(!url)("queryLabelList and labelFacets against a real database", 
     labels.liqueur = await mkLabel(extra, "Fruit Liq", "fruit-liqueur", { originCountry: "Italy" });
     labels.months = await mkLabel(extra, "Months Rum", "rum", { isAged: true, ageMonths: 18 });
     labels.derived = await mkLabel(extra, "Range Bourbon", "bourbon", { ageStatement: "6 to 8 years", ageYears: "6", ageYearsSource: "derived" });
+    // Origin comes from the linked distillery; pisco's class from its distillery's country, grapes and strength.
+    const dist = async (name: string, country: string, state: string | null) => {
+      const [d] = await db.insert(distilleries).values({ ownerId: owner, name: `Q ${name}`, slug: slug(`q-${name}-${++n}`), country, state }).returning();
+      mine.distilleries.push(d!.id);
+      return d!.id;
+    };
+    const grape = async (name: string) => {
+      const [g] = await db.insert(ingredients).values({ ownerId: owner, kind: "distillate", name: `Q ${name}`, family: "grape" }).returning();
+      mine.ingredients.push(g!.id);
+      return g!.id;
+    };
+    labels.kentucky = await mkLabel(extra, "Kentucky Bourbon", "bourbon");
+    await db.insert(expressionDistilleries).values({ expressionId: labels.kentucky, distilleryId: await dist("Kentucky Distillery", "USA", "Kentucky"), position: 0 });
+    labels.peru = await mkLabel(extra, "Peru Pisco", "pisco", { proof: "86" });
+    await db.insert(expressionDistilleries).values({ expressionId: labels.peru, distilleryId: await dist("Lima", "Peru", null), position: 0 });
+    await db.insert(expressionIngredients).values([{ expressionId: labels.peru, ingredientId: await grape("Quebranta"), position: 0 }, { expressionId: labels.peru, ingredientId: await grape("Torontel"), position: 1 }]);
+    labels.chile = await mkLabel(extra, "Chile Pisco", "pisco", { proof: "80" });
+    await db.insert(expressionDistilleries).values({ expressionId: labels.chile, distilleryId: await dist("Elqui", "Chile", null), position: 0 });
     labels.gin = await mkLabel(extra, "Old Gin", "gin", { ginStyle: "London Dry", isAgedGin: true });
 
     // Named labels for the detail cases.
@@ -91,6 +109,8 @@ describe.skipIf(!url)("queryLabelList and labelFacets against a real database", 
     if (!db) return;
     if (mine.bottles.length) await db.delete(bottles).where(inArray(bottles.id, mine.bottles));
     if (mine.labels.length) await db.delete(expressions).where(inArray(expressions.id, mine.labels));
+    if (mine.distilleries.length) await db.delete(distilleries).where(inArray(distilleries.id, mine.distilleries));
+    if (mine.ingredients.length) await db.delete(ingredients).where(inArray(ingredients.id, mine.ingredients));
     if (mine.brands.length) await db.delete(brands).where(inArray(brands.id, mine.brands));
   });
 
@@ -164,6 +184,15 @@ describe.skipIf(!url)("queryLabelList and labelFacets against a real database", 
     const p = await page({ brandIds: [extra], pageSize: 100 });
     expect(p.rows.find((r) => r.id === labels.liqueur)!.details.origin).toBe("Italy");
     expect(p.rows.find((r) => r.id === labels.gin)!.details.facts).toEqual(["London Dry", "Aged"]);
+  });
+
+  it("takes the origin from the linked distillery, and a pisco's class from its country, grapes and strength", async () => {
+    const p = await page({ brandIds: [extra], pageSize: 100 });
+    expect(p.rows.find((r) => r.id === labels.kentucky)!.details.origin).toBe("Kentucky");
+    expect(p.rows.find((r) => r.id === labels.peru)!.details).toEqual({ facts: ["Acholado"], origin: "Peru" });
+    expect(p.rows.find((r) => r.id === labels.chile)!.details).toEqual({ facts: ["Reservado"], origin: "Chile" });
+    // An explicit label origin (liqueur, amaro) still wins over a distillery.
+    expect(p.rows.find((r) => r.id === labels.liqueur)!.details.origin).toBe("Italy");
   });
 
   it("keeps an age recorded in months, and a statement's range over the years derived from it", async () => {

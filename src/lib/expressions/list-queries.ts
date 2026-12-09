@@ -2,11 +2,12 @@ import "server-only";
 import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
-import { bottles, brands, categories, expressionIngredients, expressionMashbills, expressionReleases, expressions, ingredients, mashbillGrains, type IngredientKind } from "@/db/schema";
+import { bottles, brands, categories, distilleries, expressionDistilleries, expressionIngredients, expressionMashbills, expressionReleases, expressions, ingredients, mashbillGrains, type IngredientKind } from "@/db/schema";
 import { labelGaps } from "./incomplete";
 import { labelClauses } from "./queries";
 import { categorySortRank, listCategory, type ListCategory } from "./list-category";
 import { resolveAgeText } from "./list-age";
+import { piscoCountry, piscoStyle } from "./spirit-details";
 import { listDetails, mainGrain, type DetailsInput } from "./list-details";
 import { buildLetterRail, buildValueRail, railBucket, railCaption } from "./list-rail";
 import { formatAgeRange, formatProofRange, mergeRange, rangeSortValue, type AgeFact } from "./list-ranges";
@@ -58,17 +59,20 @@ export async function loadLabels(clauses: SQL[], ownerId: number) {
     .where(and(...clauses));
 
   const ids = rows.map((r) => r.id);
-  const [releases, owned, links, grains] = ids.length === 0 ? [[], [], [], []] : await Promise.all([
+  const [releases, owned, links, grains, places] = ids.length === 0 ? [[], [], [], [], []] : await Promise.all([
     db.select({ expressionId: expressionReleases.expressionId, proof: expressionReleases.proof, msrp: expressionReleases.msrp, ageYears: expressionReleases.ageYears, ageMonths: expressionReleases.ageMonths, ageDays: expressionReleases.ageDays, ageStatement: expressionReleases.ageStatement })
       .from(expressionReleases).where(inArray(expressionReleases.expressionId, ids)),
     db.select({ expressionId: bottles.expressionId, count: sql<number>`count(*)::int`, singleBarrel: sql<boolean>`bool_or(${bottles.isSingleBarrel})` })
       .from(bottles).where(and(eq(bottles.ownerId, ownerId), inArray(bottles.expressionId, ids))).groupBy(bottles.expressionId),
-    db.select({ expressionId: expressionIngredients.expressionId, kind: ingredients.kind, name: ingredients.name })
+    db.select({ expressionId: expressionIngredients.expressionId, kind: ingredients.kind, name: ingredients.name, family: ingredients.family })
       .from(expressionIngredients).innerJoin(ingredients, eq(expressionIngredients.ingredientId, ingredients.id))
       .where(inArray(expressionIngredients.expressionId, ids)).orderBy(asc(expressionIngredients.position)),
     db.select({ expressionId: expressionMashbills.expressionId, mashbillId: expressionMashbills.mashbillId, position: expressionMashbills.position, grain: mashbillGrains.grain, percent: mashbillGrains.percent })
       .from(expressionMashbills).innerJoin(mashbillGrains, eq(mashbillGrains.mashbillId, expressionMashbills.mashbillId))
       .where(inArray(expressionMashbills.expressionId, ids)).orderBy(asc(expressionMashbills.position), asc(mashbillGrains.position)),
+    db.select({ expressionId: expressionDistilleries.expressionId, state: distilleries.state, region: distilleries.region, country: distilleries.country })
+      .from(expressionDistilleries).innerJoin(distilleries, eq(expressionDistilleries.distilleryId, distilleries.id))
+      .where(inArray(expressionDistilleries.expressionId, ids)).orderBy(asc(expressionDistilleries.position)),
   ]);
 
   const releasesOf = new Map<number, typeof releases>();
@@ -76,6 +80,15 @@ export async function loadLabels(clauses: SQL[], ownerId: number) {
   const ownedOf = new Map(owned.map((o) => [o.expressionId, o]));
   const ingredientsOf = new Map<number, Array<{ kind: IngredientKind; name: string }>>();
   for (const l of links) ingredientsOf.set(l.expressionId, [...(ingredientsOf.get(l.expressionId) ?? []), { kind: l.kind as IngredientKind, name: l.name }]);
+  const grapesOf = new Map<number, number>();
+  for (const l of links) if (l.kind === "distillate" && l.family === "grape") grapesOf.set(l.expressionId, (grapesOf.get(l.expressionId) ?? 0) + 1);
+  // Where a label is made, from its distilleries in link order (the label's own fields, where its form has them, win in detailsInputOf).
+  const placesOf = new Map<number, { states: string[]; regions: string[]; countries: string[] }>();
+  const distinct = (list: string[], value: string | null) => (value && value.trim() !== "" && !list.includes(value) ? [...list, value] : list);
+  for (const d of places) {
+    const have = placesOf.get(d.expressionId) ?? { states: [], regions: [], countries: [] };
+    placesOf.set(d.expressionId, { states: distinct(have.states, d.state), regions: distinct(have.regions, d.region), countries: distinct(have.countries, d.country) });
+  }
   const grainsOf = new Map<number, Array<{ grain: string; percent: number }>>();
   const firstBill = new Map<number, number>();
   for (const g of grains) {
@@ -89,6 +102,8 @@ export async function loadLabels(clauses: SQL[], ownerId: number) {
     owned: ownedOf.get(r.id),
     ingredients: ingredientsOf.get(r.id) ?? [],
     grains: grainsOf.get(r.id) ?? [],
+    grapes: grapesOf.get(r.id) ?? 0,
+    places: placesOf.get(r.id) ?? { states: [], regions: [], countries: [] },
   }));
 }
 export type LoadedLabel = Awaited<ReturnType<typeof loadLabels>>[number];
@@ -107,7 +122,9 @@ export function detailsInputOf(l: LoadedLabel, ageText: string | null): DetailsI
     isBottledInBond: r.isBottledInBond, isCaskStrength: r.isCaskStrength, singleBarrel: l.owned?.singleBarrel ?? false, peatStatus: r.peatStatus,
     isNas: r.isNas, ageText, isAged: r.fieldGroup === "gin" ? r.isAgedGin : r.isAged, tequilaClass: r.tequilaClass, mezcalProduction: r.mezcalProduction,
     brandyGrade: r.brandyGrade, brandyVintageYear: r.brandyVintageYear, calvadosAppellation: r.calvadosAppellation, ginStyle: r.ginStyle,
-    amaroStyle: r.amaroStyle, molassesOrCane: r.molassesOrCane, scotchRegions: r.regions, originCountry: r.originCountry, originRegion: r.originRegion,
+    amaroStyle: r.amaroStyle, molassesOrCane: r.molassesOrCane, scotchRegions: r.regions && r.regions.length > 0 ? r.regions : l.places.regions.length > 0 ? l.places.regions : null,
+    originCountry: r.originCountry ?? (l.places.countries.join(", ") || null), originRegion: r.originRegion ?? ((l.places.states.length > 0 ? l.places.states : l.places.regions).join(", ") || null),
+    piscoStyle: r.categorySlug === "pisco" ? piscoStyle(piscoCountry(l.places.countries), l.grapes, r.proof ? Number(r.proof) / 2 : null) : null,
     ingredients: l.ingredients, mainGrain: mainGrain(l.grains), subtypeName: subtypeFor(r.categorySlug, r.categoryName, r.parentSlug),
   };
 }

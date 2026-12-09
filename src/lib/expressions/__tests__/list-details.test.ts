@@ -6,7 +6,7 @@ const base: DetailsInput = {
   isBottledInBond: false, isCaskStrength: false, singleBarrel: false, peatStatus: null,
   isNas: false, ageText: null, isAged: null, tequilaClass: null, mezcalProduction: null, brandyGrade: null, brandyVintageYear: null,
   calvadosAppellation: null, ginStyle: null, amaroStyle: null, molassesOrCane: null,
-  scotchRegions: null, originCountry: null, originRegion: null, ingredients: [], mainGrain: null, subtypeName: null,
+  scotchRegions: null, originCountry: null, originRegion: null, ingredients: [], mainGrain: null, subtypeName: null, piscoStyle: null,
 };
 const d = (over: Partial<DetailsInput>) => listDetails({ ...base, ...over });
 
@@ -109,6 +109,7 @@ describe("Brandy", () => {
       .toEqual({ facts: ["Pear"], origin: "Switzerland" });
     expect(d({ ...brandy, slug: "apple", ingredients: [{ kind: "distillate", name: "apple" }] }).facts).toEqual([]);
     expect(d({ ...brandy, slug: "pisco" }).facts).toEqual([]);
+    expect(d({ ...brandy, slug: "pisco", piscoStyle: "Acholado", originCountry: "Peru" })).toEqual({ facts: ["Acholado"], origin: "Peru" });
   });
 });
 

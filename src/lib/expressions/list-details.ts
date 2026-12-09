@@ -12,6 +12,8 @@ export type DetailsInput = {
   calvadosAppellation: string | null; ginStyle: string | null; amaroStyle: string | null; molassesOrCane: string | null;
   scotchRegions: string[] | null; originCountry: string | null; originRegion: string | null;
   ingredients: ReadonlyArray<{ kind: IngredientKind; name: string }>; mainGrain: string | null; subtypeName: string | null;
+  /** Puro, Acholado or the Chilean class, worked out by the caller from country, grapes and ABV (piscoStyle). */
+  piscoStyle: string | null;
 };
 export type ListDetails = { facts: string[]; origin: string | null };
 
@@ -83,7 +85,8 @@ function otherFacts(i: DetailsInput): { facts: Array<string | null>; origin: str
     }
     case "calvados":
       return { facts: [CALVADOS_APPELLATION_LABELS[i.calvadosAppellation as keyof typeof CALVADOS_APPELLATION_LABELS] ?? null, i.brandyGrade], origin: i.originRegion ?? country };
-    case "pisco": case "apple": return { facts: [], origin: country };
+    case "pisco": return { facts: [i.piscoStyle], origin: country };
+    case "apple": return { facts: [], origin: country };
     case "eau-de-vie": return { facts: names(i, "distillate"), origin: country };
     case "gin": case "genever": return { facts: [i.ginStyle, i.slug === "gin" && i.isAged ? "Aged" : null], origin: country };
     case "vodka": return { facts: names(i, "vodka_base"), origin: country };
