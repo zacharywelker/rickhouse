@@ -3,11 +3,14 @@
 import type { Route } from "next";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { mapDbError } from "@/lib/db-errors";
 import { AdminRuleError } from "@/lib/admin/errors";
 import { movedTo } from "@/lib/admin/edit-redirect";
 import { inferFinishType } from "@/lib/admin/finish-type";
+import { isPinnable } from "@/lib/map/pinnable";
+import { getMapSettings } from "@/lib/map/settings";
 import { normalizeCountry } from "@/lib/places";
 import { REFERENCE_OPTION_LOADERS, RESOURCES, isResourceKey } from "@/lib/admin/registry";
 import { quickCreateSchema } from "@/lib/admin/schemas";
@@ -55,6 +58,15 @@ export async function saveResourceAction(
     }
     revalidatePath(`/admin/${key}`);
     revalidatePath("/");
+    // A new or changed place with a city gets a pin, looked up after the response so the save is never slowed or failed by it.
+    if (outcome.pin && isPinnable(key) && getMapSettings().geocoding) {
+      const { id: rowId, pin } = outcome;
+      after(async () => {
+        // Imported here, not at the top: it reaches the database, and most actions never need it.
+        const { pinRow } = await import("@/lib/map/pin");
+        await pinRow(key, rowId, user.id, pin);
+      });
+    }
     return {
       ok: true,
       message: id === null ? `${config.singular} created.` : `${config.singular} saved.`,
