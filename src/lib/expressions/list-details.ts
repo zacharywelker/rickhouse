@@ -58,6 +58,8 @@ function rumBase(i: DetailsInput): string | null {
 
 function otherFacts(i: DetailsInput): { facts: Array<string | null>; origin: string | null } {
   const country = i.originCountry;
+  // Every liqueur subcategory (fruit, anise, nut, herbal, chocolate, coffee, cream) lists its flavors; only the cream liqueur adds Cream.
+  if (i.fieldGroup === "liqueur") return { facts: [...names(i, "flavor"), ...(i.slug === "cream-liqueur" ? ["Cream"] : [])], origin: country };
   switch (i.slug) {
     case "rum": case "agricole": case "cachaca": {
       const tier = strengthTier("rum", i.proof);
@@ -87,8 +89,6 @@ function otherFacts(i: DetailsInput): { facts: Array<string | null>; origin: str
     case "vodka": return { facts: names(i, "vodka_base"), origin: country };
     case "flavored-vodka": return { facts: names(i, "flavor").map((f) => (f.toLowerCase() === "citron" ? "Citrus" : f)), origin: country };
     case "amaro": return { facts: [i.amaroStyle], origin: i.originRegion ?? country };
-    case "liqueur": return { facts: names(i, "flavor"), origin: country };
-    case "cream-liqueur": return { facts: [...names(i, "flavor"), "Cream"], origin: country };
     case "absinthe": case "akvavit": return { facts: names(i, "botanical"), origin: country };
     case "shochu": return { facts: names(i, "vodka_base"), origin: i.originRegion ?? country };
     default: return { facts: [], origin: null };

@@ -46,10 +46,15 @@ describe("formatProofRange", () => {
 });
 
 describe("formatMsrpRange", () => {
-  it("shows dollars with cents, as a range when the values differ", () => {
-    expect(formatMsrpRange({ min: 64.99, max: 64.99 })).toBe("$64.99");
-    expect(formatMsrpRange({ min: 89.99, max: 99.99 })).toBe("$89.99–$99.99");
-    expect(formatMsrpRange({ min: null, max: null })).toBeNull();
+  const usd = (n: number) => `$${n.toFixed(2)}`;
+  it("is a single value, or a range when the values differ, or nothing", () => {
+    expect(formatMsrpRange({ min: 64.99, max: 64.99 }, usd)).toBe("$64.99");
+    expect(formatMsrpRange({ min: 89.99, max: 99.99 }, usd)).toBe("$89.99–$99.99");
+    expect(formatMsrpRange({ min: null, max: null }, usd)).toBeNull();
+  });
+
+  it("uses whatever formatter the account's currency supplies", () => {
+    expect(formatMsrpRange({ min: 5000, max: 6500 }, (n) => `¥${n}`)).toBe("¥5000–¥6500");
   });
 });
 

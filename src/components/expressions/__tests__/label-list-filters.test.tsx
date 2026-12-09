@@ -8,9 +8,9 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), usePa
 
 import { BrandChecklist, CategoryChecklist, IncompleteChecklist, LabelListFilters } from "../label-list-filters";
 
-const scotch = { id: 1, category: listCategory({ name: "Scotch", slug: "scotch", parentSlug: null, parentName: null }), count: 12 };
-const bourbon = { id: 2, category: listCategory({ name: "Bourbon", slug: "bourbon", parentSlug: "american-whiskey", parentName: "American Whiskey" }), count: 30 };
-const rum = { id: 3, category: listCategory({ name: "Rum", slug: "rum", parentSlug: null, parentName: null }), count: 5 };
+const scotch = { id: 1, ids: [1], category: listCategory({ name: "Scotch", slug: "scotch", parentSlug: null, parentName: null }), count: 12 };
+const bourbon = { id: 2, ids: [2], category: listCategory({ name: "Bourbon", slug: "bourbon", parentSlug: "american-whiskey", parentName: "American Whiskey" }), count: 30 };
+const rum = { id: 3, ids: [3], category: listCategory({ name: "Rum", slug: "rum", parentSlug: null, parentName: null }), count: 5 };
 const gapCounts = { photo: 4, msrp: 3, proof: 2, age: 1, mashbill: 6, distillery: 7, fact: 8 };
 const render = (over = {}) =>
   renderToStaticMarkup(<LabelListFilters state={{ ...DEFAULT_LIST_STATE, ...over }} categories={[scotch, bourbon, rum]} brands={[{ id: 9, name: "Zq", count: 3 }]} gapCounts={gapCounts} gapAny={20} total={47} />);
@@ -61,5 +61,15 @@ describe("Category and Brand lists", () => {
   it("puts selected brands first", () => {
     const html = renderToStaticMarkup(<BrandChecklist brands={[{ id: 1, name: "Alpha", count: 1 }, { id: 2, name: "Beta", count: 2 }]} selected={[2]} onToggle={() => {}} />);
     expect(html.indexOf("Beta")).toBeLessThan(html.indexOf("Alpha"));
+  });
+});
+
+describe("a broad category covering several subtypes", () => {
+  const broad = { id: 10, ids: [10, 11], category: listCategory({ name: "Single Malt Scotch Whisky", slug: "single-malt-scotch", parentSlug: "scotch", parentName: "Scotch Whisky" }), count: 7 };
+  const checked = (selected: number[]) => renderToStaticMarkup(<CategoryChecklist categories={[broad]} selected={selected} onToggle={() => {}} />).match(/aria-checked="(true|false)"/)![1];
+  it("is one entry, ticked only when every subtype is selected", () => {
+    expect(renderToStaticMarkup(<CategoryChecklist categories={[broad]} selected={[]} onToggle={() => {}} />).match(/Scotch Whisky/g)).toHaveLength(1);
+    expect(checked([10])).toBe("false");
+    expect(checked([10, 11])).toBe("true");
   });
 });

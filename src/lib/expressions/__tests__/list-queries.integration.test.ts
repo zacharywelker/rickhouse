@@ -19,6 +19,7 @@ describe.skipIf(!url)("queryLabelList and labelFacets against a real database", 
   const B: Record<string, number> = {};
   const labels: Record<string, number> = {};
   let aardvark = 0;
+  let extra = 0;
 
   const mkBrand = async (name: string, ownerId = owner) => {
     const [row] = await db.insert(brands).values({ ownerId, name, slug: slug(`${name}-${ownerId}-${++n}`) }).returning();
@@ -55,6 +56,12 @@ describe.skipIf(!url)("queryLabelList and labelFacets against a real database", 
     for (let i = 0; i < 30; i++) await mkLabel(B.a!, `A${String(i).padStart(2, "0")}`, i % 2 === 0 ? "bourbon" : "rye", { proof: String(80 + i) });
     for (let i = 0; i < 20; i++) await mkLabel(B.b!, `B${String(i).padStart(2, "0")}`, "single-malt-scotch", { proof: String(90 + i) });
     for (let i = 0; i < 10; i++) await mkLabel(B.c!, `C${String(i).padStart(2, "0")}`, "tequila", { tequilaClass: i % 2 === 0 ? "blanco" : null });
+
+    // Two Scotch subtypes, a fruit liqueur and an aged gin, in a brand of their own (not part of the default state's brands).
+    extra = await mkBrand("Zq Extras");
+    for (const [name, category] of [["Sx1", "single-malt-scotch"], ["Sx2", "single-malt-scotch"], ["Sx3", "blended-scotch"], ["Sx4", "blended-scotch"]] as const) await mkLabel(extra, name, category);
+    labels.liqueur = await mkLabel(extra, "Fruit Liq", "fruit-liqueur", { originCountry: "Italy" });
+    labels.gin = await mkLabel(extra, "Old Gin", "gin", { ginStyle: "London Dry", isAgedGin: true });
 
     // Named labels for the detail cases.
     labels.ranged = await mkLabel(B.a!, "Aa Ranged", "bourbon", { proof: "100", msrp: "50", ageYears: "6" });
@@ -121,7 +128,7 @@ describe.skipIf(!url)("queryLabelList and labelFacets against a real database", 
     const p = await page({ brandIds: [B.a!], pageSize: 100 });
     const ranged = p.rows.find((r) => r.id === labels.ranged)!;
     expect(ranged.proofText).toBe("100–129");
-    expect(ranged.msrpText).toBe("$50.00–$99.99");
+    expect(ranged.msrp).toEqual({ min: 50, max: 99.99 });
     expect(ranged.vintageCount).toBe(3);
     expect(p.rows.find((r) => r.id === labels.noProof)!.proofText).toBeNull();
   });
@@ -134,6 +141,27 @@ describe.skipIf(!url)("queryLabelList and labelFacets against a real database", 
     expect(p.rows.find((r) => r.id === labels.ranged)!.details.facts).not.toContain("Single Barrel");
     const byBottles = await page({ group: "none", sort: "bottles", desc: true, brandIds: [B.a!] });
     expect(byBottles.rows[0]!.id).toBe(labels.picked);
+  });
+
+  it("groups every Scotch subtype under one Scotch Whisky heading and lists it once as a filter", async () => {
+    const p = await page({ group: "category", brandIds: [extra], pageSize: 100 });
+    const scotch = p.groups.filter((g) => g.name === "Scotch Whisky");
+    expect(scotch).toHaveLength(1);
+    expect(scotch[0]!.total).toBe(4);
+    expect(new Set(p.groups.map((g) => g.key)).size).toBe(p.groups.length);
+    const facets = await q.labelFacets(owner);
+    const entries = facets.categories.filter((c) => c.category.name === "Scotch Whisky");
+    expect(entries).toHaveLength(1);
+    expect(entries[0]!.ids).toHaveLength(2);
+    expect(entries[0]!.count).toBeGreaterThanOrEqual(24);
+    // Filtering by that entry's ids finds both subtypes.
+    expect((await page({ categoryIds: entries[0]!.ids, brandIds: [extra] })).total).toBe(4);
+  });
+
+  it("shows flavor and origin for a fruit liqueur, and Aged for an aged gin", async () => {
+    const p = await page({ brandIds: [extra], pageSize: 100 });
+    expect(p.rows.find((r) => r.id === labels.liqueur)!.details.origin).toBe("Italy");
+    expect(p.rows.find((r) => r.id === labels.gin)!.details.facts).toEqual(["London Dry", "Aged"]);
   });
 
   it("groups by category in family order and sorts by category then details", async () => {

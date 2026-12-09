@@ -61,12 +61,13 @@ export type KeyFactInput = {
  * Style, Flavor, Base or Botanicals pill would ask for. Whiskey, apple brandy and the like have none. Shared with issue #485.
  */
 export function keyFactName(input: KeyFactInput): "Class" | "Designation" | "Appellation" | "Style" | "Flavor" | "Base" | "Botanicals" | null {
+  if (input.fieldGroup === "liqueur") return "Flavor";
   switch (input.slug) {
     case "tequila": case "mezcal": case "genever": return "Class";
     case "cognac": case "armagnac": return "Designation";
     case "calvados": return "Appellation";
     case "gin": case "amaro": return "Style";
-    case "liqueur": case "cream-liqueur": case "flavored-vodka": case "eau-de-vie": return "Flavor";
+    case "flavored-vodka": case "eau-de-vie": return "Flavor";
     case "vodka": case "shochu": case "rum": case "spiced-rum": return "Base";
     case "absinthe": case "akvavit": return "Botanicals";
     default: return null;
@@ -75,13 +76,14 @@ export function keyFactName(input: KeyFactInput): "Class" | "Designation" | "App
 
 export function labelLacksKeyFact(input: KeyFactInput): boolean {
   const has = (...kinds: IngredientKind[]) => kinds.some((kind) => input.ingredientKinds.has(kind));
+  if (input.fieldGroup === "liqueur") return !has("flavor");
   switch (input.slug) {
     case "tequila": case "mezcal": return blank(input.tequilaClass);
     case "genever": case "gin": return blank(input.ginStyle);
     case "cognac": case "armagnac": return blank(input.brandyGrade);
     case "calvados": return blank(input.calvadosAppellation);
     case "amaro": return blank(input.amaroStyle);
-    case "liqueur": case "cream-liqueur": case "flavored-vodka": return !has("flavor");
+    case "flavored-vodka": return !has("flavor");
     case "vodka": return !has("vodka_base", "flavor");
     // Agricole and cachaça are Cane Juice by definition, so only the others can lack a base.
     case "rum": case "spiced-rum": return blank(input.molassesOrCane) && !has("rum_base");

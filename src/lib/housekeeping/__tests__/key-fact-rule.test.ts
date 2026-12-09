@@ -42,6 +42,12 @@ describe("key fact per spirit", () => {
     expect(labelLacksKeyFact(liqueur)).toBe(true);
     expect(labelLacksKeyFact({ ...liqueur, ingredientKinds: new Set(["flavor"]) })).toBe(false);
   });
+  it("every liqueur subcategory needs a flavor", () => {
+    const coffee = k({ slug: "coffee-liqueur", parentSlug: "liqueur", fieldGroup: "liqueur" });
+    expect(keyFactName(coffee)).toBe("Flavor");
+    expect(labelLacksKeyFact(coffee)).toBe(true);
+    expect(labelLacksKeyFact({ ...coffee, ingredientKinds: new Set(["flavor"]) })).toBe(false);
+  });
   it("vodka needs a base or a flavor", () => {
     const vodka = k({ slug: "vodka", parentSlug: null, fieldGroup: "vodka" });
     expect(keyFactName(vodka)).toBe("Base");

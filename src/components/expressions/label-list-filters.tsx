@@ -17,7 +17,7 @@ export const GAP_LABELS: Record<GapKind, string> = {
 };
 const GROUP_LABELS: Record<ListGroup, string> = { brand: "Brand", category: "Category", none: "None" };
 
-type CategoryFacet = { id: number; category: ListCategory; count: number };
+type CategoryFacet = { id: number; ids: number[]; category: ListCategory; count: number };
 type BrandFacet = { id: number; name: string; count: number };
 
 /** The URL is the state, like the bottle grid: every change writes a new query string. Anything but a page change goes back to page one. */
@@ -51,7 +51,7 @@ function CheckRow({ checked, onToggle, children }: { checked: boolean; onToggle:
 
 const Count = ({ n }: { n: number }) => <span className="ml-auto pl-2 text-xs tabular-nums text-muted-foreground">{n}</span>;
 
-export function CategoryChecklist({ categories, selected, onToggle }: { categories: CategoryFacet[]; selected: number[]; onToggle: (id: number) => void }) {
+export function CategoryChecklist({ categories, selected, onToggle }: { categories: CategoryFacet[]; selected: number[]; onToggle: (ids: number[]) => void }) {
   return (
     <div className="max-h-72 overflow-y-auto p-1">
       {FAMILY_ORDER.map((family) => {
@@ -61,7 +61,7 @@ export function CategoryChecklist({ categories, selected, onToggle }: { categori
           <div key={family} role="group" aria-label={family}>
             <p className="px-2 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">{family}</p>
             {items.map((c) => (
-              <CheckRow key={c.id} checked={selected.includes(c.id)} onToggle={() => onToggle(c.id)}>
+              <CheckRow key={c.category.slug} checked={c.ids.every((id) => selected.includes(id))} onToggle={() => onToggle(c.ids)}>
                 <span aria-hidden className="size-2.5 shrink-0" style={{ background: paletteVar(c.category.paletteKey) }} />
                 <span className="min-w-0 flex-1 truncate">{c.category.name}</span>
                 <Count n={c.count} />
@@ -161,8 +161,9 @@ export function LabelListFilters({
     setPrevQ(state.q);
     setSearch(state.q ?? "");
   }
-  const toggle = (key: "brandIds" | "categoryIds", id: number) => apply({ [key]: state[key].includes(id) ? state[key].filter((v) => v !== id) : [...state[key], id] });
-  const categoryNames = categories.filter((c) => state.categoryIds.includes(c.id)).map((c) => c.category.name);
+  const toggle = (key: "brandIds", id: number) => apply({ [key]: state[key].includes(id) ? state[key].filter((v) => v !== id) : [...state[key], id] });
+  const categoryNames = categories.filter((c) => c.ids.some((id) => state.categoryIds.includes(id))).map((c) => c.category.name);
+  const toggleCategory = (ids: number[]) => apply({ categoryIds: ids.every((id) => state.categoryIds.includes(id)) ? state.categoryIds.filter((v) => !ids.includes(v)) : [...new Set([...state.categoryIds, ...ids])] });
   const brandNames = brands.filter((b) => state.brandIds.includes(b.id)).map((b) => b.name);
   const incompleteNames = Array.isArray(state.incomplete) ? state.incomplete.map((k) => GAP_LABELS[k]) : [];
   const filtering = state.q !== null || state.brandIds.length > 0 || state.categoryIds.length > 0 || state.incomplete !== null;
@@ -190,7 +191,7 @@ export function LabelListFilters({
 
       <div role="group" aria-label="Filters" className="flex flex-wrap items-center gap-2">
         <Chip text={chipText("Category", categoryNames)} onClear={() => apply({ categoryIds: [] })}>
-          <CategoryChecklist categories={categories} selected={state.categoryIds} onToggle={(id) => toggle("categoryIds", id)} />
+          <CategoryChecklist categories={categories} selected={state.categoryIds} onToggle={toggleCategory} />
         </Chip>
         <Chip text={chipText("Brand", brandNames)} onClear={() => apply({ brandIds: [] })}>
           <BrandChecklist brands={brands} selected={state.brandIds} onToggle={(id) => toggle("brandIds", id)} />

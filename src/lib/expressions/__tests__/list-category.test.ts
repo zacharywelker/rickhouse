@@ -62,6 +62,12 @@ describe("listCategory", () => {
     expect(result.paletteKey).toBe(key);
   });
 
+  it("gives every Scotch and Irish subtype the broad category's identity, so they group and filter together", () => {
+    expect(listCategory({ name: "Single Malt Scotch Whisky", slug: "single-malt-scotch", parentSlug: "scotch", parentName: "Scotch Whisky" }).slug).toBe("scotch");
+    expect(listCategory({ name: "Blended Irish Whiskey", slug: "blended-irish-whiskey", parentSlug: "irish-whiskey", parentName: "Irish Whiskey" }).slug).toBe("irish-whiskey");
+    expect(listCategory({ name: "Bourbon", slug: "bourbon", parentSlug: "american-whiskey", parentName: "American Whiskey" }).slug).toBe("bourbon");
+  });
+
   it("keeps the stored spelling of a category (Whisky, Tennessee) instead of renaming it", () => {
     expect(listCategory({ name: "Canadian Whisky", slug: "canadian-whisky", parentSlug: "whiskey", parentName: "Whiskey" }).name).toBe("Canadian Whisky");
     expect(listCategory({ name: "Tennessee", slug: "tennessee", parentSlug: "american-whiskey", parentName: "American Whiskey" }).name).toBe("Tennessee");

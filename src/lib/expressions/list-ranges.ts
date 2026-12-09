@@ -21,8 +21,9 @@ export function formatProofRange(r: NumRange): string | null {
   return formatRange(r, (n) => (decimal ? n.toFixed(1) : String(n)));
 }
 
-export function formatMsrpRange(r: NumRange): string | null {
-  return formatRange(r, (n) => `$${n.toFixed(2)}`);
+/** `format` is the account's money formatter (currency symbol and decimals), supplied by the caller. */
+export function formatMsrpRange(r: NumRange, format: (n: number) => string): string | null {
+  return formatRange(r, format);
 }
 
 /** The top of the range when descending and the bottom when ascending, so "strongest first" puts a wide range near the top. */

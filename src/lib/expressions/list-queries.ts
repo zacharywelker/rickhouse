@@ -8,7 +8,7 @@ import { labelClauses } from "./queries";
 import { categorySortRank, listCategory, type ListCategory } from "./list-category";
 import { listDetails, mainGrain, type DetailsInput } from "./list-details";
 import { buildLetterRail, buildValueRail, railBucket, railCaption } from "./list-rail";
-import { formatAgeRange, formatMsrpRange, formatProofRange, mergeRange, rangeSortValue, type AgeFact } from "./list-ranges";
+import { formatAgeRange, formatProofRange, mergeRange, rangeSortValue, type AgeFact } from "./list-ranges";
 import { GAP_KINDS, type GapKind, type LabelListGroup, type LabelListPage, type LabelListRow, type LabelListState, type RailItem } from "./list-types";
 
 /**
@@ -43,7 +43,7 @@ export async function loadLabels(clauses: SQL[], ownerId: number) {
     .select({
       id: expressions.id, name: expressions.name, brand: brands.name, brandId: expressions.brandId,
       categoryName: categories.name, categorySlug: categories.slug, fieldGroup: categories.fieldGroup, parentSlug: parent.slug, parentName: parent.name,
-      proof: expressions.proof, msrp: expressions.msrp, ageYears: expressions.ageYears, ageStatement: expressions.ageStatement, isNas: expressions.isNas, isAged: expressions.isAged,
+      proof: expressions.proof, msrp: expressions.msrp, ageYears: expressions.ageYears, ageStatement: expressions.ageStatement, isNas: expressions.isNas, isAged: expressions.isAged, isAgedGin: expressions.isAgedGin,
       isBottledInBond: expressions.isBottledInBond, isCaskStrength: expressions.isCaskStrength, peatStatus: expressions.peatStatus,
       tequilaClass: expressions.tequilaClass, mezcalProduction: expressions.mezcalProduction, brandyGrade: expressions.brandyGrade,
       brandyVintageYear: expressions.brandyVintageYear, calvadosAppellation: expressions.calvadosAppellation, ginStyle: expressions.ginStyle,
@@ -104,7 +104,7 @@ export function detailsInputOf(l: LoadedLabel, ageText: string | null): DetailsI
   return {
     slug: r.categorySlug, parentSlug: r.parentSlug, fieldGroup: r.fieldGroup, proof: r.proof,
     isBottledInBond: r.isBottledInBond, isCaskStrength: r.isCaskStrength, singleBarrel: l.owned?.singleBarrel ?? false, peatStatus: r.peatStatus,
-    isNas: r.isNas, ageText, isAged: r.isAged, tequilaClass: r.tequilaClass, mezcalProduction: r.mezcalProduction,
+    isNas: r.isNas, ageText, isAged: r.fieldGroup === "gin" ? r.isAgedGin : r.isAged, tequilaClass: r.tequilaClass, mezcalProduction: r.mezcalProduction,
     brandyGrade: r.brandyGrade, brandyVintageYear: r.brandyVintageYear, calvadosAppellation: r.calvadosAppellation, ginStyle: r.ginStyle,
     amaroStyle: r.amaroStyle, molassesOrCane: r.molassesOrCane, scotchRegions: r.regions, originCountry: r.originCountry, originRegion: r.originRegion,
     ingredients: l.ingredients, mainGrain: mainGrain(l.grains), subtypeName: subtypeFor(r.categorySlug, r.categoryName, r.parentSlug),
@@ -140,7 +140,7 @@ export async function queryLabelList(state: LabelListState, ownerId: number): Pr
     const groupKey = state.group === "brand" ? `brand:${r.brandId}` : state.group === "category" ? `category:${category.slug}` : null;
     return {
       id: r.id, groupKey, brand: r.brand, brandId: r.brandId, name: r.name, category, details: listDetails(input),
-      proofText: formatProofRange(proof), msrpText: formatMsrpRange(msrp), bottleCount: l.owned?.count ?? 0, vintageCount: vintages.length,
+      proofText: formatProofRange(proof), msrp, bottleCount: l.owned?.count ?? 0, vintageCount: vintages.length,
       gaps: gaps.get(r.id) ?? [], rank: categorySortRank(category),
       proofKey: { asc: rangeSortValue(proof, false), desc: rangeSortValue(proof, true) }, msrpKey: { asc: rangeSortValue(msrp, false), desc: rangeSortValue(msrp, true) },
     };
@@ -219,7 +219,8 @@ function buildRail(state: LabelListState, items: Item[]): RailItem[] {
 
 /** Unfiltered counts for the Category and Brand lists (spec 5.12), so a chip's list does not shrink as filters apply. */
 export async function labelFacets(ownerId: number): Promise<{
-  categories: Array<{ id: number; category: ListCategory; count: number }>;
+  /** One entry per displayed category; a broad one (Scotch Whisky) carries the ids of all its subtypes, so one checkbox filters them all. */
+  categories: Array<{ id: number; ids: number[]; category: ListCategory; count: number }>;
   brands: Array<{ id: number; name: string; count: number }>;
 }> {
   const parent = alias(categories, "parent_category");
@@ -231,8 +232,17 @@ export async function labelFacets(ownerId: number): Promise<{
       .from(expressions).innerJoin(brands, eq(expressions.brandId, brands.id)).where(eq(expressions.ownerId, ownerId)).groupBy(brands.id),
   ]);
   return {
-    categories: byCategory
+    categories: [...byCategory
       .map((c) => ({ id: c.id, category: listCategory({ name: c.name, slug: c.slug, parentSlug: c.parentSlug, parentName: c.parentName }), count: c.count }))
+      .reduce((merged, c) => {
+        const have = merged.get(c.category.slug);
+        if (have) {
+          have.ids.push(c.id);
+          have.count += c.count;
+        } else merged.set(c.category.slug, { id: c.id, ids: [c.id], category: c.category, count: c.count });
+        return merged;
+      }, new Map<string, { id: number; ids: number[]; category: ListCategory; count: number }>())
+      .values()]
       .sort((a, b) => categorySortRank(a.category) - categorySortRank(b.category) || a.category.name.localeCompare(b.category.name)),
     brands: byBrand.sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" })),
   };

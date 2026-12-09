@@ -56,10 +56,10 @@ describe("buildValueRail", () => {
     expect(rail[0]!.label).toBe("130");
     expect(Number(rail.at(-1)!.label)).toBeLessThan(Number(rail[0]!.label));
   });
-  it("uses the fixed ladder for MSRP, labelled in dollars", () => {
+  it("uses the fixed ladder for MSRP (the symbol is added where it is shown)", () => {
     expect(MSRP_TICKS).toEqual([10, 15, 20, 25, 30, 40, 50, 60, 75, 100, 125, 150, 200, 250, 300, 400, 500]);
     const rail = buildValueRail("msrp", 12, 80, at([12, 22, 45, 80]), 50, false);
-    expect(rail.map((r) => r.label)).toEqual(["$15", "$20", "$25", "$30", "$40", "$50", "$60", "$75"].filter((l) => at([12, 22, 45, 80])(Number(l.slice(1))) !== null));
+    expect(rail.map((r) => r.label)).toEqual(["15", "20", "25", "30", "40", "50", "60", "75"].filter((l) => at([12, 22, 45, 80])(Number(l)) !== null));
   });
 });
 

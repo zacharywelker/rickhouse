@@ -122,6 +122,12 @@ describe("Gin, vodka, amaro, liqueur, others", () => {
     expect(d({ slug: "vodka", parentSlug: null, fieldGroup: "vodka", ingredients: [{ kind: "vodka_base", name: "potato" }] }).facts).toEqual(["Potato"]);
     expect(d({ slug: "flavored-vodka", parentSlug: "vodka", fieldGroup: "vodka", ingredients: [{ kind: "flavor", name: "Citron" }] }).facts).toEqual(["Citrus"]);
   });
+  it("every liqueur subcategory lists its flavor and origin, and Cream only for the cream liqueur", () => {
+    for (const slug of ["fruit-liqueur", "anise-liqueur", "nut-liqueur", "herbal-liqueur", "chocolate-liqueur", "coffee-liqueur"]) {
+      expect(d({ slug, parentSlug: "liqueur", fieldGroup: "liqueur", ingredients: [{ kind: "flavor", name: "cherry" }], originCountry: "Italy" }), slug)
+        .toEqual({ facts: ["Cherry"], origin: "Italy" });
+    }
+  });
   it("amaro style, origin region else country", () => {
     expect(d({ slug: "amaro", parentSlug: null, fieldGroup: "amaro", amaroStyle: "Alpine", originCountry: "Italy", originRegion: "Piedmont" }))
       .toEqual({ facts: ["Alpine"], origin: "Piedmont" });

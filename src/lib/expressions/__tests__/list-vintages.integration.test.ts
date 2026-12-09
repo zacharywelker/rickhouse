@@ -68,7 +68,7 @@ describe.skipIf(!url)("vintageRowsFor against a real database", () => {
     expect(rows[1]!.note).toBeNull();
     expect(rows[0]!.proofText).toBe("121.4");
     expect(rows[1]!.proofText).toBe("100");
-    expect(rows[1]!.msrpText).toBe("$50.00");
+    expect(rows[1]!.msrp).toBe(50);
   });
 
   it("marks overrides only where the vintage sets its own value", async () => {

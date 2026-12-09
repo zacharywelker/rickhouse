@@ -45,7 +45,7 @@ export function buildValueRail(
   const items: RailItem[] = [];
   for (const tick of ticks) {
     const hit = offsets(tick);
-    if (hit) items.push({ label: kind === "msrp" ? `$${tick}` : String(tick), page: pageOf(hit.before, pageSize), rowId: hit.rowId, groupKey: null });
+    if (hit) items.push({ label: String(tick), page: pageOf(hit.before, pageSize), rowId: hit.rowId, groupKey: null });
   }
   return items;
 }

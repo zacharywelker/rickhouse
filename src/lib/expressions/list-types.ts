@@ -70,7 +70,7 @@ export type RailItem = { label: string; page: number; rowId: number | null; grou
 
 export type LabelListRow = {
   id: number; groupKey: string | null; brand: string; brandId: number; name: string; category: ListCategory; details: ListDetails;
-  proofText: string | null; msrpText: string | null; bottleCount: number; vintageCount: number; gaps: GapKind[];
+  proofText: string | null; msrp: { min: number | null; max: number | null }; bottleCount: number; vintageCount: number; gaps: GapKind[];
 };
 export type LabelListGroup = { key: string; name: string; paletteKey: PaletteKey | null; total: number; continued: boolean };
 export type LabelListPage = {

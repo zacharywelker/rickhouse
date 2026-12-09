@@ -79,8 +79,10 @@ const BROAD_ROOTS = new Set(["scotch", "irish-whiskey"]);
 export function listCategory(c: { name: string; slug: string; parentSlug: string | null; parentName: string | null }): ListCategory {
   const root = c.parentSlug ?? c.slug;
   const paletteKey = SLUG_KEY[c.slug] ?? ROOT_KEY[root] ?? "other";
-  const name = c.parentSlug && BROAD_ROOTS.has(c.parentSlug) ? (c.parentName ?? c.name) : c.name;
-  return { slug: c.slug, name, paletteKey, family: FAMILY_OF_KEY[paletteKey] };
+  // A subtype of a broad category shows as, and groups and filters as, the broad category itself.
+  const broad = c.parentSlug !== null && BROAD_ROOTS.has(c.parentSlug);
+  const name = broad ? (c.parentName ?? c.name) : c.name;
+  return { slug: broad ? c.parentSlug! : c.slug, name, paletteKey, family: FAMILY_OF_KEY[paletteKey] };
 }
 
 /** The order Category grouping and the filter list use inside a family. */

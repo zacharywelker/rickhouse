@@ -8,11 +8,12 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), usePa
 vi.mock("@/app/(app)/expressions/vintage-actions", () => ({ loadVintagesAction: async () => ({ rows: [], more: 0 }) }));
 
 import { LabelListTable, MissingLine, VintagePanel } from "../label-list-table";
+import { CurrencyProvider } from "@/components/currency-context";
 
 const bourbon = listCategory({ name: "Bourbon", slug: "bourbon", parentSlug: "american-whiskey", parentName: "American Whiskey" });
 const row = (over: Partial<LabelListRow>): LabelListRow => ({
   id: 1, groupKey: "brand:1", brand: "Zq Alpha", brandId: 1, name: "Small Batch", category: bourbon,
-  details: { facts: ["Cask Strength", "6 Yr"], origin: "Kentucky" }, proofText: "121.4–129.0", msrpText: "$49.99", bottleCount: 0, vintageCount: 0, gaps: [], ...over,
+  details: { facts: ["Cask Strength", "6 Yr"], origin: "Kentucky" }, proofText: "121.4–129.0", msrp: { min: 49.99, max: 49.99 }, bottleCount: 0, vintageCount: 0, gaps: [], ...over,
 });
 const make = (rows: LabelListRow[], groups: LabelListPage["groups"] = [{ key: "brand:1", name: "Zq Alpha", paletteKey: null, total: 12, continued: false }]): LabelListPage => ({
   rows, groups, total: rows.length, pageCount: 1, page: 1, rail: { caption: null, items: [] },
@@ -26,8 +27,8 @@ describe("LabelListTable headers", () => {
     for (const h of ["Label", "Category", "Details", "Proof", "MSRP", "Own"]) expect(html).toContain(`>${h}<`);
     expect(html).not.toContain("Brand · Label");
   });
-  it("reads Brand · Label when not grouped by brand, and drops Category when grouped by it", () => {
-    expect(render(make([row({ groupKey: null })], []), { group: "none" })).toContain("Brand · Label");
+  it("shows Brand and Label when not grouped by brand, and drops Category when grouped by it", () => {
+    expect(render(make([row({ groupKey: null })], []), { group: "none" })).toMatch(/>Brand<[\s\S]*>Label</);
     expect(render(make([row({ groupKey: "category:bourbon" })]), { group: "category" })).not.toContain(">Category<");
   });
   it("marks the sorted header with aria-sort", () => {
@@ -48,7 +49,7 @@ describe("LabelListTable body", () => {
     expect(render(make([row({ groupKey: null })], []), { group: "none" })).not.toContain("Collapse All");
   });
   it("shows a vintages pill, Own as ×N or empty, and never a dash", () => {
-    const html = render(make([row({ vintageCount: 9, bottleCount: 2 }), row({ id: 2, name: "Other", bottleCount: 0, proofText: null, msrpText: null, details: { facts: [], origin: null } })]));
+    const html = render(make([row({ vintageCount: 9, bottleCount: 2 }), row({ id: 2, name: "Other", bottleCount: 0, proofText: null, msrp: { min: null, max: null }, details: { facts: [], origin: null } })]));
     expect(html).toMatch(/aria-expanded="false"[^>]*>(?:(?!<\/button>).)*9 Vintages/);
     expect(html).toContain("×2");
     expect(html).not.toMatch(/—|&mdash;/);
@@ -81,7 +82,7 @@ describe("Missing pill", () => {
 
 describe("VintagePanel", () => {
   const panel = renderToStaticMarkup(
-    <VintagePanel id={4} total={6} data={{ more: 2, rows: [{ id: 1, name: "Batch 1", note: "First run", detailsText: "Cask Strength · 7 Yr", originText: null, proofText: "121.4", msrpText: "$89.99", hasPhoto: false, photoThumbPath: null, overrides: { proof: true, msrp: false } }] }} categoryKey="bourbon" />,
+    <VintagePanel id={4} total={6} data={{ more: 2, rows: [{ id: 1, name: "Batch 1", note: "First run", detailsText: "Cask Strength · 7 Yr", originText: null, proofText: "121.4", msrp: 89.99, hasPhoto: false, photoThumbPath: null, overrides: { proof: true, msrp: false } }] }} categoryKey="bourbon" />,
   );
   it("has a header, each vintage's Details line, and a footer for the rest", () => {
     expect(panel).toContain("Vintages · 6");
@@ -93,5 +94,32 @@ describe("VintagePanel", () => {
   it("shows an overridden value in ink and an inherited one dimmer", () => {
     expect(panel).toMatch(/text-foreground[^>]*>121\.4</);
     expect(panel).toMatch(/text-muted-foreground[^>]*>\$89\.99</);
+  });
+});
+
+describe("Brand and Label sorts outside Brand grouping", () => {
+  it("offers Brand and Label as separate sort links, Label sorting by name", () => {
+    const html = render(make([row({ groupKey: null })], []), { group: "none", sort: "brand" });
+    expect(html).toMatch(/<a [^>]*>Brand</);
+    expect(html).toMatch(/<a [^>]*href="[^"]*sort=name[^"]*"[^>]*>Label</);
+    expect(html).not.toContain("Brand · Label");
+  });
+  it("marks only the active one, and Label's link reverses when it is active", () => {
+    const html = render(make([row({ groupKey: null })], []), { group: "none", sort: "name" });
+    expect(html).toMatch(/href="[^"]*sort=name[^"]*dir=desc[^"]*"[^>]*>Label</);
+    expect(html.match(/aria-sort="ascending"/g)).toHaveLength(1);
+  });
+});
+
+describe("MSRP in the account's currency", () => {
+  it("formats the list and the vintage panel with the account currency, not dollars", () => {
+    const html = renderToStaticMarkup(
+      <CurrencyProvider currency="EUR">
+        <LabelListTable page={make([row({ msrp: { min: 49.99, max: 59.99 } })])} state={DEFAULT_LIST_STATE} />
+        <VintagePanel id={1} total={1} categoryKey="bourbon" data={{ more: 0, rows: [{ id: 1, name: "B", note: null, detailsText: "", originText: null, proofText: null, msrp: 70, hasPhoto: false, photoThumbPath: null, overrides: { proof: false, msrp: true } }] }} />
+      </CurrencyProvider>,
+    );
+    expect(html).toContain("€");
+    expect(html).not.toContain("$");
   });
 });

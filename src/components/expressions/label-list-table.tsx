@@ -7,6 +7,8 @@ import type { Route } from "next";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsUpDown } from "lucide-react";
 import { loadVintagesAction } from "@/app/(app)/expressions/vintage-actions";
 import { cn } from "@/lib/utils";
+import { useMoney } from "@/components/currency-context";
+import { formatMsrpRange } from "@/lib/expressions/list-ranges";
 import { paletteVar, type PaletteKey } from "@/lib/expressions/list-category";
 import { foldAll, foldToggleLabel, toggleFold, unfoldFor, type FoldState } from "@/lib/expressions/list-model";
 import { serialiseListState, type GapKind, type LabelListPage, type LabelListRow, type LabelListState, type ListSort } from "@/lib/expressions/list-types";
@@ -33,6 +35,7 @@ export function MissingLine({ id, gaps }: { id: number; gaps: GapKind[] }) {
 
 /** The warm panel a vintages pill opens: up to four vintages, each with its own Details line (spec 5.14). No bottle information. */
 export function VintagePanel({ id, total, data, categoryKey }: { id: number; total: number; data: VintageData | "loading"; categoryKey: PaletteKey }) {
+  const money = useMoney();
   return (
     <div className="rounded-sm border border-border p-3 text-foreground" style={{ background: "var(--panel-warm)" }}>
       <div className="mb-2 flex items-baseline justify-between text-xs font-medium uppercase tracking-wide">
@@ -60,8 +63,8 @@ export function VintagePanel({ id, total, data, categoryKey }: { id: number; tot
                 ) : null}
                 <span className="block tabular-nums">
                   {v.proofText ? <span className={v.overrides.proof ? "text-foreground" : "text-muted-foreground"}>{v.proofText}</span> : null}
-                  {v.proofText && v.msrpText ? <span className="text-muted-foreground"> · </span> : null}
-                  {v.msrpText ? <span className={v.overrides.msrp ? "text-foreground" : "text-muted-foreground"}>{v.msrpText}</span> : null}
+                  {v.proofText && v.msrp !== null ? <span className="text-muted-foreground"> · </span> : null}
+                  {v.msrp !== null ? <span className={v.overrides.msrp ? "text-foreground" : "text-muted-foreground"}>{money(String(v.msrp))}</span> : null}
                 </span>
               </span>
             </li>
@@ -92,17 +95,29 @@ function sortHref(state: LabelListState, sort: ListSort, active: boolean): Route
 
 function Th({ label, sort, align, state }: { label: string; sort: ListSort; align?: "right"; state: LabelListState }) {
   const active = sort === "brand" ? state.sort === "brand" || state.sort === "name" : state.sort === sort;
-  const shown = label === "Label" && state.group !== "brand" ? "Brand · Label" : label;
+  // Outside Brand grouping the first column holds both, so Brand and Label are separate sorts (spec 5.2).
+  const split = label === "Label" && state.group !== "brand";
+  const link = (text: string, target: ListSort, on: boolean) => (
+    <Link key={text} href={sortHref(state, target, on)} className={cn("-mx-1 inline-flex items-center gap-1 px-1 py-0.5 hover:text-foreground", on && "text-foreground")}>
+      {text}
+      {on ? state.desc ? <ArrowDown aria-hidden className="size-3" /> : <ArrowUp aria-hidden className="size-3" /> : <ChevronsUpDown aria-hidden className="size-3 opacity-40" />}
+    </Link>
+  );
   return (
     <th
       scope="col"
       aria-sort={active ? (state.desc ? "descending" : "ascending") : undefined}
       className={cn("h-9 whitespace-nowrap px-3 text-xs font-medium uppercase tracking-wide text-muted-foreground", align === "right" ? "text-right" : "text-left")}
     >
-      <Link href={sortHref(state, sort, active)} className={cn("-mx-1 inline-flex items-center gap-1 px-1 py-0.5 hover:text-foreground", active && "text-foreground")}>
-        {shown}
-        {active ? state.desc ? <ArrowDown aria-hidden className="size-3" /> : <ArrowUp aria-hidden className="size-3" /> : <ChevronsUpDown aria-hidden className="size-3 opacity-40" />}
-      </Link>
+      {split ? (
+        <span className="inline-flex items-center gap-2">
+          {link("Brand", "brand", state.sort === "brand")}
+          <span aria-hidden>·</span>
+          {link("Label", "name", state.sort === "name")}
+        </span>
+      ) : (
+        link(label, sort, active)
+      )}
     </th>
   );
 }
@@ -119,6 +134,7 @@ function Details({ row }: { row: LabelListRow }) {
 }
 
 export function LabelListTable({ page, state }: { page: LabelListPage; state: LabelListState }) {
+  const money = useMoney();
   const [folds, setFolds] = React.useState<FoldState>({});
   const [openVintages, setOpenVintages] = React.useState<Record<number, true>>({});
   const [openMissing, setOpenMissing] = React.useState<Record<number, true>>({});
@@ -221,7 +237,7 @@ export function LabelListTable({ page, state }: { page: LabelListPage; state: La
         ) : null}
         <td className="px-3 py-1.5 align-middle"><Details row={row} /></td>
         <td className="px-3 py-1.5 text-right align-middle tabular-nums">{row.proofText}</td>
-        <td className="px-3 py-1.5 text-right align-middle tabular-nums">{row.msrpText}</td>
+        <td className="px-3 py-1.5 text-right align-middle tabular-nums">{formatMsrpRange(row.msrp, (n) => money(String(n)))}</td>
         <td className="px-3 py-1.5 text-right align-middle tabular-nums">{row.bottleCount > 0 ? `×${row.bottleCount}` : null}</td>
       </tr>,
     );
