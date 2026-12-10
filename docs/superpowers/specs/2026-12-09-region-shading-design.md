@@ -62,7 +62,7 @@ Fill opacity and outline weight, the exact tolerance within 0.02 to 0.05 degrees
 5. Unmatched places are listed in a line under the count, not marked row by row in the table.
 6. An entity page with only a state or country shows its region.
 7. The filter is in the page like the search box, not in the URL.
-8. This slice stacks on #500 (it needs 4a-1's map and section); retarget it to `main` once #500 merges.
+8. This slice builds on 4a-1's map and section. PR #500 merged on 2026-12-10, so the branch is based on `main` and its PR targets `main`.
 
 ## Answers to the builder check (read from the code or decided, 2026-12-09)
 
@@ -73,6 +73,6 @@ Fill opacity and outline weight, the exact tolerance within 0.02 to 0.05 degrees
 - **The data file.** It does not exist yet; building and committing it is part of this slice. The plan's first task downloads the Natural Earth zip with `curl` from `naciscdn.org` into its own empty directory (the network allows it; only fetching and running an npm package was refused), unzips it, runs the build script and commits the output.
 - **"City" with no pin.** A row with a city is always the City class, whether or not its lookup found a point. "N of M have a location" counts pins and shaded regions; the precision filter counts how exact the typed place is. They measure different things and can differ; that is accepted, and the "Pin N places" button already covers the city rows with no pin.
 - **What the "Couldn't match" line lists.** Rows with no city whose state is not found in their country, or whose country is unknown and has no state ("Narnia"). Rows with a city and no pin are not listed (that is the button's job).
-- **Branch.** PR #500 is still open, so this slice stays stacked on it (branch `claude/configuration-region-shading`, which already contains #500's latest fixes).
+- **Branch.** PR #500 merged on 2026-12-10; this slice's branch (`claude/configuration-region-shading`) is based on `main`.
 
 Two further calls from these answers (flag any you disagree with): a state with no country is recognised by looking it up across all countries, preferring the United States when several have it, and not rewriting the stored country; and overlapping regions such as the United Kingdom and Scotland are both drawn with separate counts.

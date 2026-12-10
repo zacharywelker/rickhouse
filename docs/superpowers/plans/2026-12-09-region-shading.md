@@ -17,7 +17,7 @@
 - A row is shaded only if it has no city and has a state or a country (precision State only or Country only); an online store and a row with no place are never shaded; a distillery whose only place is "USA" counts as No place.
 - Everything shown on the page comes from the server per request, owner-scoped; the file is never sent whole to the browser.
 - The map still fails soft; the table, the count line and the filter must work with the map unable to start.
-- Host rules as in 4a-1: gated `tsc` with `NODE_OPTIONS=--max-old-space-size=2500`, `kill` the dev server in its own call first; scratch DB via `/tmp/cfg393/env-t2.sh` (recreate if gone: it exports `GEOCODER_URL`/`MAP_TILE_URL` pointing at the stub on 127.0.0.1:1971); restore mutated files from a saved copy, never `git checkout`. This branch stacks on PR #500: merge `main` first if #500 has merged.
+- Host rules as in 4a-1: gated `tsc` with `NODE_OPTIONS=--max-old-space-size=2500`, `kill` the dev server in its own call first; scratch DB via `/tmp/cfg393/env-t2.sh` (recreate if gone: it exports `GEOCODER_URL`/`MAP_TILE_URL` pointing at the stub on 127.0.0.1:1971); restore mutated files from a saved copy, never `git checkout`. This branch is based on `main` (PR #500, which this builds on, merged on 2026-12-10).
 
 ## Review Focus
 
