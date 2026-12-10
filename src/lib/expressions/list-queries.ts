@@ -45,7 +45,7 @@ export async function loadLabels(clauses: SQL[], ownerId: number) {
     .select({
       id: expressions.id, name: expressions.name, brand: brands.name, brandId: expressions.brandId,
       categoryName: categories.name, categorySlug: categories.slug, fieldGroup: categories.fieldGroup, parentSlug: parent.slug, parentName: parent.name,
-      proof: expressions.proof, msrp: expressions.msrp, ageYears: expressions.ageYears, ageMonths: expressions.ageMonths, ageDays: expressions.ageDays, ageYearsSource: expressions.ageYearsSource, ageStatement: expressions.ageStatement, isNas: expressions.isNas, isAged: expressions.isAged, isAgedGin: expressions.isAgedGin,
+      proof: expressions.proof, msrp: expressions.msrp, ageYears: expressions.ageYears, ageMonths: expressions.ageMonths, ageDays: expressions.ageDays, ageYearsSource: expressions.ageYearsSource, ageStatement: expressions.ageStatement, isNas: expressions.isNas, isAged: expressions.isAged, isAgedGin: expressions.isAgedGin, alwaysSingleBarrel: expressions.alwaysSingleBarrel,
       isBottledInBond: expressions.isBottledInBond, isCaskStrength: expressions.isCaskStrength, peatStatus: expressions.peatStatus,
       tequilaClass: expressions.tequilaClass, mezcalProduction: expressions.mezcalProduction, brandyGrade: expressions.brandyGrade,
       brandyVintageYear: expressions.brandyVintageYear, calvadosAppellation: expressions.calvadosAppellation, ginStyle: expressions.ginStyle,
@@ -119,7 +119,7 @@ export function detailsInputOf(l: LoadedLabel, ageText: string | null): DetailsI
   const { r } = l;
   return {
     slug: r.categorySlug, parentSlug: r.parentSlug, fieldGroup: r.fieldGroup, proof: r.proof,
-    isBottledInBond: r.isBottledInBond, isCaskStrength: r.isCaskStrength, singleBarrel: l.owned?.singleBarrel ?? false, peatStatus: r.peatStatus,
+    isBottledInBond: r.isBottledInBond, isCaskStrength: r.isCaskStrength, singleBarrel: r.alwaysSingleBarrel || (l.owned?.singleBarrel ?? false), peatStatus: r.peatStatus,
     isNas: r.isNas, ageText, isAged: r.fieldGroup === "gin" ? r.isAgedGin : r.isAged, tequilaClass: r.tequilaClass, mezcalProduction: r.mezcalProduction,
     brandyGrade: r.brandyGrade, brandyVintageYear: r.brandyVintageYear, calvadosAppellation: r.calvadosAppellation, ginStyle: r.ginStyle,
     amaroStyle: r.amaroStyle, molassesOrCane: r.molassesOrCane, scotchRegions: r.regions && r.regions.length > 0 ? r.regions : l.places.regions.length > 0 ? l.places.regions : null,

@@ -1,4 +1,4 @@
--- Undoes drizzle/0063_place_coordinates.sql. Not run by the migrator; run by hand after a backup.
+-- Undoes drizzle/0064_place_coordinates.sql. Not run by the migrator; run by hand after a backup.
 -- Drops the coordinates from the four tables and the place from cooperages (the checks go with their columns). Pins and a cooperage's
 -- place are lost; nothing else refers to them.
 ALTER TABLE stores DROP COLUMN latitude, DROP COLUMN longitude;

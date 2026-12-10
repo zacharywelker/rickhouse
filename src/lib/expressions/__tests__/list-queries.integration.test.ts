@@ -91,6 +91,7 @@ describe.skipIf(!url)("queryLabelList and labelFacets against a real database", 
       { expressionId: labels.ranged, name: "Batch 3", position: 2 },
     ]);
     labels.noProof = await mkLabel(B.a!, "Aa NoProof", "bourbon");
+    labels.alwaysSingle = await mkLabel(B.a!, "Aa Always Single", "bourbon", { alwaysSingleBarrel: true, proof: "110" });
     labels.statementOnly = await mkLabel(B.a!, "Aa Statement", "bourbon", { ageStatement: "aged 12 years", proof: "90" });
     labels.picked = await mkLabel(B.a!, "Aa Picked", "bourbon", { proof: "95" });
     labels.theirs = await mkLabel(await mkBrand("Zq Other", other), "Theirs", "bourbon", {}, other);
@@ -116,11 +117,11 @@ describe.skipIf(!url)("queryLabelList and labelFacets against a real database", 
 
   it("orders brand A–Z then label name, 50 to a page, with each group's filtered total", async () => {
     const p = await page({});
-    expect(p.total).toBe(64);
+    expect(p.total).toBe(65);
     expect(p.rows).toHaveLength(50);
     expect(p.rows[0]!.name).toBe("A00");
     expect(p.rows.map((r) => r.brand).slice(0, 3)).toEqual(["Zq Alpha", "Zq Alpha", "Zq Alpha"]);
-    expect(p.groups.map((g) => [g.name, g.total, g.continued])).toEqual([["Zq Alpha", 34, false], ["Zq Bravo", 20, false]]);
+    expect(p.groups.map((g) => [g.name, g.total, g.continued])).toEqual([["Zq Alpha", 35, false], ["Zq Bravo", 20, false]]);
     expect(p.rows.every((r) => r.groupKey === `brand:${r.brandId}`)).toBe(true);
     expect(p.pageCount).toBe(2);
   });
@@ -234,6 +235,11 @@ describe.skipIf(!url)("queryLabelList and labelFacets against a real database", 
     expect(none).toMatchObject({ rows: [], total: 0, pageCount: 1, page: 1 });
   });
 
+  it("shows Single Barrel for a label that is always single barrel, with no bottle needed", async () => {
+    const p = await page({ brandIds: [B.a!], pageSize: 100 });
+    expect(p.rows.find((r) => r.id === labels.alwaysSingle)!.details.facts).toContain("Single Barrel");
+  });
+
   it("shows an age statement in Details when the label has no age in years", async () => {
     const p = await page({ brandIds: [B.a!], pageSize: 100 });
     expect(p.rows.find((r) => r.id === labels.statementOnly)!.details.facts).toContain("Aged 12 Years");
@@ -262,7 +268,7 @@ describe.skipIf(!url)("queryLabelList and labelFacets against a real database", 
     expect(all.rows.some((r) => r.id === labels.theirs)).toBe(false);
     const facets = await q.labelFacets(owner);
     const brandsByName = Object.fromEntries(facets.brands.map((b) => [b.name, b.count]));
-    expect(brandsByName["Zq Alpha"]).toBe(34);
+    expect(brandsByName["Zq Alpha"]).toBe(35);
     expect(brandsByName["Zq Other"]).toBeUndefined();
     const bourbon = facets.categories.find((c) => c.category.slug === "bourbon")!;
     expect(bourbon.count).toBeGreaterThanOrEqual(18);

@@ -66,7 +66,7 @@ export default async function NewBottlePage({
       ) : (
         <BottleForm
           bottleId={null}
-          initialValues={source ? source.bottle as unknown as Record<string, string | number | boolean | null> : preselected === null ? null : { expressionId: preselected }}
+          initialValues={source ? source.bottle as unknown as Record<string, string | number | boolean | null> : preselected === null ? null : { expressionId: preselected, isSingleBarrel: expressions.find((option) => option.value === preselected)?.alwaysSingleBarrel === true }}
           duplicateSourceId={source ? duplicateId : null}
           tagOptions={tagOptions}
           initialTagIds={sourceTags.map((row) => row.tagId)}

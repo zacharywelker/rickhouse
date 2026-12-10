@@ -29,3 +29,13 @@ describe("writableLabelFacts follows the matrix for cask strength and NAS", () =
     expect(can("whiskey", "american", "isStillProof")).toBe(false);
   });
 });
+
+describe("Always Single Barrel is writable only where a bottle can be single barrel", () => {
+  it("is not writable for vodka, amaro or liqueur", () => {
+    for (const [group, kind] of [["vodka", "vodka"], ["amaro", "amaro"], ["liqueur", "liqueur"]] as const) expect(writableLabelFacts(group, kind).has("alwaysSingleBarrel"), group).toBe(false);
+  });
+  it("is writable for whiskey and agave", () => {
+    expect(writableLabelFacts("whiskey", "american").has("alwaysSingleBarrel")).toBe(true);
+    expect(writableLabelFacts("agave", "tequila").has("alwaysSingleBarrel")).toBe(true);
+  });
+});
