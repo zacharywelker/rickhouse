@@ -82,6 +82,18 @@ describe.skipIf(!url)("a pin belongs to its place: a place change clears it", ()
     expect(await coords("stores", created.id)).toEqual({ latitude: null, longitude: null });
   });
 
+  it("a store switched back from Online asks for a lookup again, though its place text did not change", async () => {
+    const name = `Back ${Math.random().toString(36).slice(2, 8)}`;
+    const place = { name, city: "Louisville", state: "KY", country: "USA" };
+    const created = await registry.RESOURCES.stores.save(place, null, owner);
+    if (!created.ok) throw new Error("setup");
+    await pin("stores", created.id);
+    await registry.RESOURCES.stores.save({ ...place, isOnline: "on" }, created.id, owner);
+    expect(await coords("stores", created.id)).toEqual({ latitude: null, longitude: null });
+    const back = await registry.RESOURCES.stores.save(place, created.id, owner);
+    expect(back.ok && back.pin).toMatchObject({ city: "Louisville", state: "Kentucky" });
+  });
+
   it("undisclosed.ts clears a pin when it rewrites a same-name distillery's place", async () => {
     const { db } = await import("@/db");
     const { undisclosedDistilleryId } = await import("@/lib/expressions/undisclosed");
