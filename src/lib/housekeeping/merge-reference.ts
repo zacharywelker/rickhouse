@@ -29,6 +29,7 @@ import { allowedAdoptions, planAdoption, type Adoptable } from "./adoption";
 import { clearDismissalsFor } from "./dismissals";
 import type { DuplicateKind } from "./duplicate-kinds";
 import { describeMashbill, mashbillTitle, recipeKey } from "@/lib/mashbills";
+import { adoptionMovesPlace } from "@/lib/map/place-change";
 import { swapIdInFilterQuery } from "./group-filter";
 import { MergeError } from "@/lib/expressions/merge";
 import { mergeLabelPair, previewLabelMerge } from "./label-merge";
@@ -367,7 +368,12 @@ export async function mergeReference(
     if (taking.length > 0) {
       await tx
         .update(table)
-        .set(Object.fromEntries(taking.map((offer) => [offer.field, offer.value])) as never)
+        .set({
+          ...Object.fromEntries(taking.map((offer) => [offer.field, offer.value])),
+          // A pin belongs to its place text: a merge that copies a city, state or country onto the survivor leaves its old pin pointing at
+          // the place it had, so the pin is cleared (the "Pin N places" button can fill it again).
+          ...(adoptionMovesPlace(kind, taking.map((offer) => offer.field)) ? { latitude: null, longitude: null } : {}),
+        } as never)
         .where(and(eq(table.id, survivorId), eq(table.ownerId, ownerId)));
     }
 

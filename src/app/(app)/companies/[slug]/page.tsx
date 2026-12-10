@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { EntityChip, EntityPage } from "@/components/entities/entity-page";
 import { EditEntityButton } from "@/components/entities/edit-entity-button";
+import { EntityPlaceMap } from "@/components/map/entity-place-map";
 import { entityHref } from "@/lib/admin/entity-href";
 import { requireSession } from "@/lib/auth";
 import { COUNT_FILTER_KEY } from "@/lib/entities/counts";
@@ -41,6 +42,7 @@ export default async function CompanyPage({
       }
       extra={
         <>
+          <div className="mt-4"><EntityPlaceMap resource="companies" id={row.id} /></div>
           {row.brands.length > 0 ? (
             <div className="mt-4">
               <p className="text-xs uppercase tracking-wide text-muted-foreground">Brands</p>

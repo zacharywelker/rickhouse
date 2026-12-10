@@ -46,7 +46,8 @@ export async function undisclosedDistilleryId(
   if (sameName) {
     await executor
       .update(distilleries)
-      .set({ disclosure: "undisclosed", city: place.city, state: place.state, country: place.country })
+      // The place is rewritten, so any pin it had no longer matches it.
+      .set({ disclosure: "undisclosed", city: place.city, state: place.state, country: place.country, latitude: null, longitude: null })
       .where(eq(distilleries.id, sameName.id));
     return sameName.id;
   }

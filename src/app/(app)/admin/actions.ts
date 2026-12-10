@@ -3,11 +3,14 @@
 import type { Route } from "next";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { mapDbError } from "@/lib/db-errors";
 import { AdminRuleError } from "@/lib/admin/errors";
 import { movedTo } from "@/lib/admin/edit-redirect";
 import { inferFinishType } from "@/lib/admin/finish-type";
+import { isPinnable } from "@/lib/map/pinnable";
+import { getMapSettings } from "@/lib/map/settings";
 import { normalizeCountry } from "@/lib/places";
 import { REFERENCE_OPTION_LOADERS, RESOURCES, isResourceKey } from "@/lib/admin/registry";
 import { quickCreateSchema } from "@/lib/admin/schemas";
@@ -55,6 +58,15 @@ export async function saveResourceAction(
     }
     revalidatePath(`/admin/${key}`);
     revalidatePath("/");
+    // A new or changed place with a city gets a pin, looked up after the response so the save is never slowed or failed by it.
+    if (outcome.pin && isPinnable(key) && getMapSettings().geocoding) {
+      const { id: rowId, pin } = outcome;
+      after(async () => {
+        // Imported here, not at the top: it reaches the database, and most actions never need it.
+        const { pinRow } = await import("@/lib/map/pin");
+        await pinRow(key, rowId, user.id, pin);
+      });
+    }
     return {
       ok: true,
       message: id === null ? `${config.singular} created.` : `${config.singular} saved.`,
@@ -64,6 +76,24 @@ export async function saveResourceAction(
     if (error instanceof AdminRuleError) return { ok: false, error: error.message };
     return mapDbError(error, { singular: config.singular });
   }
+}
+
+/**
+ * "Pin N places": the next batch of the account's rows that have a city and no pin. The page calls it again, carrying the ids that
+ * could not be found, until nothing is waiting, so a place that never resolves is not tried over and over.
+ */
+export async function pinMissingAction(
+  resource: string,
+  skipIds: number[],
+): Promise<{ ok: true; pinned: number; missed: number[]; remaining: number } | { ok: false; error: string }> {
+  const user = await requireSession();
+  if (!isPinnable(resource)) return { ok: false, error: "That cannot be pinned on a map." };
+  if (!getMapSettings().geocoding) return { ok: false, error: "Place lookups are switched off on this install." };
+  // Refused, not cut: a truncated list would send the cut ids back to the geocoder on the next call.
+  if (skipIds.length > 1000) return { ok: false, error: "Too many places could not be found in one run. Fix their cities and try again." };
+  const skip = skipIds.filter((id) => Number.isSafeInteger(id) && id > 0);
+  const { pinMissingBatch } = await import("@/lib/map/pin-missing");
+  return { ok: true, ...(await pinMissingBatch(resource, user.id, skip)) };
 }
 
 export async function saveEntityEditAction(

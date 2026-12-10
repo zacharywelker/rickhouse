@@ -114,7 +114,8 @@ describe.skipIf(!url)("company and cooperage lookups against a real database", (
   });
 
   it("returns the owner's cooperage", async () => {
-    expect(await getCooperage(cooperage.slug, owner)).toEqual({ ...cooperage, notes: "Cooperage notes" });
+    // A cooperage has a place now (city, state, country); this one has none.
+    expect(await getCooperage(cooperage.slug, owner)).toEqual({ ...cooperage, city: null, state: null, country: null, notes: "Cooperage notes" });
   });
 
   it("does not return another account's cooperage", async () => {

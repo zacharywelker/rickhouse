@@ -10,12 +10,19 @@ const fields: Record<DuplicateKind, string[]> = {
   finishes: ["finishType", "notes"],
   ingredients: ["family"],
   mashbills: ["style"],
-  cooperages: ["notes"],
+  cooperages: ["city", "state", "country", "notes"],
   stores: ["city", "state", "country", "url", "notes"],
   tags: ["color"],
 };
 
 describe("planAdoption", () => {
+  it("offers a removed cooperage's place when the survivor has none", () => {
+    expect(planAdoption("cooperages", { notes: "kept" }, { city: "Louisville", state: "Kentucky", country: "USA", notes: "other" })).toEqual([
+      { field: "city", label: "City", value: "Louisville" },
+      { field: "state", label: "State", value: "Kentucky" },
+      { field: "country", label: "Country", value: "USA" },
+    ]);
+  });
   it("offers a removed distillery's city when the survivor has none", () => {
     expect(planAdoption("distilleries", {}, { city: "Bardstown" })).toEqual([
       { field: "city", label: "City", value: "Bardstown" },

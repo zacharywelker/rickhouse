@@ -221,6 +221,18 @@ describe.skipIf(!url)("merging reference rows against a real database", () => {
       expect(moved(summary, "labels")).toBe(1);
     });
 
+    it("lets the surviving cooperage take the removed one's place, and clears a pin the place no longer matches", async () => {
+      const aName = name("Cooper");
+      const bName = name("Cooper");
+      const [survivor] = await db.insert(cooperages).values({ ownerId: owner, name: aName, slug: slug(aName), latitude: 1, longitude: 2 }).returning();
+      const [removed] = await db.insert(cooperages).values({ ownerId: owner, name: bName, slug: slug(bName), city: "Louisville", state: "Kentucky", country: "USA" }).returning();
+      mine.cooperages.push(survivor!.id, removed!.id);
+      const summary = await m.mergeReference(owner, "cooperages", survivor!.id, removed!.id, ["city", "state", "country"]);
+      expect(summary.adopted.sort()).toEqual(["city", "country", "state"]);
+      const [after] = await db.select().from(cooperages).where(eq(cooperages.id, survivor!.id));
+      expect(after).toMatchObject({ city: "Louisville", state: "Kentucky", country: "USA", latitude: null, longitude: null });
+    });
+
     it("moves bottles to the surviving store and follows smart groups", async () => {
       const survivor = await store();
       const removed = await store();
@@ -359,6 +371,31 @@ describe.skipIf(!url)("merging reference rows against a real database", () => {
       expect(moved(summary, "other names")).toBe(2);
       expect(moved(summary, "smart groups")).toBe(1);
       expect(summary.adopted).toEqual(["city"]);
+    });
+
+    it("clears the survivor's pin when the merge copies a place onto it, and keeps it when only other facts move", async () => {
+      // A pin belongs to its place text: Springfield without a state was pinned wherever the geocoder chose; adopting a state changes the place.
+      const pinned = (value: string) =>
+        db.insert(stores).values({ ownerId: owner, name: value, slug: slug(value), city: "Springfield", latitude: 39.8, longitude: -89.6 }).returning();
+      const placeSurvivorName = name("Springfield Shop");
+      const [placeSurvivor] = await pinned(placeSurvivorName);
+      mine.stores.push(placeSurvivor!.id);
+      const placeRemovedName = name("Springfield Shop Copy");
+      const [placeRemoved] = await db.insert(stores).values({ ownerId: owner, name: placeRemovedName, slug: slug(placeRemovedName), city: "Springfield", state: "Illinois", notes: "x" }).returning();
+      mine.stores.push(placeRemoved!.id);
+      await m.mergeReference(owner, "stores", placeSurvivor!.id, placeRemoved!.id, ["state"]);
+      const [moved] = await db.select().from(stores).where(eq(stores.id, placeSurvivor!.id));
+      expect(moved).toMatchObject({ state: "Illinois", latitude: null, longitude: null });
+
+      const notesSurvivorName = name("Pinned Shop");
+      const [notesSurvivor] = await pinned(notesSurvivorName);
+      mine.stores.push(notesSurvivor!.id);
+      const notesRemovedName = name("Pinned Shop Copy");
+      const [notesRemoved] = await db.insert(stores).values({ ownerId: owner, name: notesRemovedName, slug: slug(notesRemovedName), city: "Springfield", notes: "kept" }).returning();
+      mine.stores.push(notesRemoved!.id);
+      await m.mergeReference(owner, "stores", notesSurvivor!.id, notesRemoved!.id, ["notes"]);
+      const [kept] = await db.select().from(stores).where(eq(stores.id, notesSurvivor!.id));
+      expect(kept).toMatchObject({ notes: "kept", latitude: 39.8, longitude: -89.6 });
     });
 
     it("does not list the removed name twice when the survivor already has it as another name", async () => {

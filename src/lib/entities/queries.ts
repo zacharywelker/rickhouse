@@ -102,7 +102,7 @@ export async function getCompany(slug: string, ownerId: number) {
 
 export async function getCooperage(slug: string, ownerId: number) {
   const [row] = await db
-    .select({ id: cooperages.id, name: cooperages.name, slug: cooperages.slug, notes: cooperages.notes })
+    .select({ id: cooperages.id, name: cooperages.name, slug: cooperages.slug, city: cooperages.city, state: cooperages.state, country: cooperages.country, notes: cooperages.notes })
     .from(cooperages)
     .where(and(eq(cooperages.ownerId, ownerId), eq(cooperages.slug, slug)))
     .limit(1);

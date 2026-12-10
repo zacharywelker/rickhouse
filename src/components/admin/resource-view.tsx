@@ -39,6 +39,8 @@ type Props = {
   options: Record<string, Option[]>;
   /** Shown but not editable: categories, for anyone but an admin. */
   readOnly?: boolean;
+  /** Shown between the heading and the table: a map above the lists that have places. */
+  before?: React.ReactNode;
 };
 
 function Cell({ value }: { value: CellValue }) {
@@ -92,6 +94,7 @@ export function ResourceView({
   sort,
   options,
   readOnly = false,
+  before,
 }: Props) {
   const [query, setQuery] = React.useState("");
   const sorted = React.useMemo(() => sortAdminRows(rows, sort), [rows, sort]);
@@ -132,6 +135,8 @@ export function ResourceView({
           </Button>
         )}
       </div>
+
+      {before}
 
       {rows.length === 0 ? (
         <div className="border border-dashed border-border p-10 text-center">
