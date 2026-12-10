@@ -205,3 +205,23 @@ test("Pin N places looks up the waiting places once each, pins the ones it can f
     await db.end();
   }
 });
+
+test("a store switched to Online and back gets its pin again without its place being retyped", async ({ page }) => {
+  const name = `Back Pin ${stamp()}`;
+  const dialog = page.getByRole("dialog");
+  await addStore(page, name, "Bardstown");
+  await expect.poll(async () => (await pinOf(name))?.latitude, { timeout: 20000 }).toBeCloseTo(37.8092, 3);
+
+  const toggleOnline = async () => {
+    await page.goto("/admin/stores");
+    await page.getByRole("button", { name: `Edit ${name}` }).click();
+    await dialog.getByRole("button", { name: "Online", exact: true }).click();
+    await dialog.getByRole("button", { name: "Save changes" }).click();
+    await expect(dialog).toBeHidden({ timeout: 20000 });
+  };
+  await toggleOnline();
+  expect(await pinOf(name)).toEqual({ latitude: null, longitude: null });
+  // Back to a physical store: the place text is exactly what it was, and the pin comes back by itself.
+  await toggleOnline();
+  await expect.poll(async () => (await pinOf(name))?.latitude, { timeout: 20000 }).toBeCloseTo(37.8092, 3);
+});

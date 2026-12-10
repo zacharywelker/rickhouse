@@ -34,6 +34,17 @@ describe("placeChange", () => {
     expect(placeChange(stateOnly, { ...stateOnly })).toEqual({ clear: false, lookup: false });
   });
 
+  it("looks the place up again when a store that was online becomes a physical store, though its text is unchanged", () => {
+    expect(placeChange({ ...louisville, isOnline: true }, { ...louisville })).toEqual({ clear: false, lookup: true });
+  });
+
+  it("asks for nothing when a store that was online becomes physical with no city", () => {
+    expect(placeChange({ city: null, state: "Kentucky", country: "USA", isOnline: true }, { city: null, state: "Kentucky", country: "USA" })).toEqual({
+      clear: false,
+      lookup: false,
+    });
+  });
+
   it("clears and never looks up an online store, even with a stored place", () => {
     expect(placeChange(louisville, { ...louisville }, { online: true })).toEqual({ clear: true, lookup: false });
     expect(placeChange(null, louisville, { online: true })).toEqual({ clear: false, lookup: false });
