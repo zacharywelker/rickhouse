@@ -24,9 +24,11 @@ export async function pinRow(
     const point = await (deps.geocode ?? geocodePlace)(place);
     if (!point) return false;
     const t = TABLES[resource];
+    // An online store has no pin: a store switched to Online since the lookup was asked for must not get one back.
+    const notOnline = resource === "stores" ? sql`AND NOT ${stores.isOnline}` : sql``;
     const rows = (await db.execute(sql`
       UPDATE ${t} SET latitude = ${point.lat}, longitude = ${point.lng}
-      WHERE ${t.id} = ${id} AND ${t.ownerId} = ${ownerId} AND ${t.latitude} IS NULL
+      WHERE ${t.id} = ${id} AND ${t.ownerId} = ${ownerId} AND ${t.latitude} IS NULL ${notOnline}
         AND ${t.city} IS NOT DISTINCT FROM ${place.city}
         AND ${t.state} IS NOT DISTINCT FROM ${place.state}
         AND ${t.country} IS NOT DISTINCT FROM ${place.country}

@@ -41,7 +41,12 @@ export const ADOPTABLE: Record<DuplicateKind, readonly { field: string; label: s
   ],
   ingredients: [{ field: "family", label: "Family" }],
   mashbills: [{ field: "style", label: "Style" }],
-  cooperages: [{ field: "notes", label: "Notes" }],
+  cooperages: [
+    { field: "city", label: "City" },
+    { field: "state", label: "State" },
+    { field: "country", label: "Country" },
+    { field: "notes", label: "Notes" },
+  ],
   stores: [
     { field: "city", label: "City" },
     { field: "state", label: "State" },
