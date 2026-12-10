@@ -20,7 +20,7 @@ type Scope = {
   key: string;
   label: string;
   regions: Region[];
-  states: Map<string, { region: Region; rank: number }>;
+  states: Map<string, { region: Region; rank: number; regionKey: string }>;
   wholeHit?: RegionHit;
 };
 
@@ -43,9 +43,10 @@ function fold(value: string): string {
     .trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-function indexScope(key: string, label: string, regions: Region[]): Scope {
+function indexScope(key: string, label: string, regions: Region[], keys: Map<Region, string>): Scope {
   const states: Scope["states"] = new Map();
   for (const region of regions) {
+    const regionKey = keys.get(region)!;
     const shortCode = region.code.includes("-") ? region.code.slice(region.code.indexOf("-") + 1) : "";
     const spellings = [region.code, shortCode, region.postal, region.name, region.nameEn, ...region.alt];
     for (const [index, spelling] of spellings.entries()) {
@@ -53,7 +54,7 @@ function indexScope(key: string, label: string, regions: Region[]): Scope {
       // All alternate names have the same priority. Keep the first row on ties.
       const rank = Math.min(index, 5);
       const previous = states.get(state);
-      if (state && (!previous || rank < previous.rank)) states.set(state, { region, rank });
+      if (state && (!previous || rank < previous.rank)) states.set(state, { region, rank, regionKey });
     }
   }
   return { key, label, regions, states };
@@ -68,8 +69,16 @@ export function parseRegionData(buffer: Buffer): RegionData {
   const nationsByName: RegionData["nationsByName"] = new Map();
   const countriesByState: RegionData["countriesByState"] = new Map();
 
+  const regionKeys = new Map<Region, string>();
+  const codeOccurrences = new Map<string, number>();
   for (const country of file.countries) {
-    const scope = indexScope(`country:${country.code}`, country.name, country.regions);
+    for (const region of country.regions) {
+      // Natural Earth reuses some ISO codes for different subdivisions, such as IE-D for Fingal and Dublin.
+      const occurrence = (codeOccurrences.get(region.code) ?? 0) + 1;
+      codeOccurrences.set(region.code, occurrence);
+      regionKeys.set(region, occurrence === 1 ? `region:${region.code}` : `region:${region.code}:${occurrence}`);
+    }
+    const scope = indexScope(`country:${country.code}`, country.name, country.regions, regionKeys);
     countriesByName.set(fold(country.name), scope);
     countriesByCode.set(country.code, scope);
     for (const state of scope.states.keys()) {
@@ -83,7 +92,7 @@ export function parseRegionData(buffer: Buffer): RegionData {
   if (uk) {
     for (const nation of nations) {
       const councils = uk.regions.filter((region) => region.nation === nation);
-      if (councils.length > 0) nationsByName.set(fold(nation), indexScope(`nation:${nation}`, nation, councils));
+      if (councils.length > 0) nationsByName.set(fold(nation), indexScope(`nation:${nation}`, nation, councils, regionKeys));
     }
   }
 
@@ -106,11 +115,12 @@ function wholeScope(scope: Scope): Match {
 }
 
 function matchState(scope: Scope, state: string): Match {
-  const region = scope.states.get(fold(state))?.region;
-  if (!region) return { ok: false, reason: "unknown-state", detail: state };
+  const indexed = scope.states.get(fold(state));
+  if (!indexed) return { ok: false, reason: "unknown-state", detail: state };
+  const { region, regionKey } = indexed;
   return {
     ok: true,
-    hit: { key: `region:${region.code}`, label: region.nameEn || region.name, polygons: region.polygons },
+    hit: { key: regionKey, label: region.nameEn || region.name, polygons: region.polygons },
   };
 }
 
