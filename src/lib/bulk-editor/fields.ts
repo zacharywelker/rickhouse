@@ -3,6 +3,7 @@ import { BOTTLE_SECTIONS, BOTTLE_STATE_SECTION } from "@/lib/expressions/bottle-
 import { bottleFieldNotUsed } from "@/lib/expressions/bottle-applicability";
 import { LABEL_COLUMN_GROUPS } from "@/lib/expressions/columns";
 import { EXPRESSION_SECTIONS, fieldVisible, sectionVisible, type FormSection } from "@/lib/expressions/fields";
+import { alwaysSingleBarrelApplies } from "@/lib/expressions/rules";
 import { writableLabelFacts } from "@/lib/expressions/writable-facts";
 import { initialFieldValues } from "@/lib/forms/values";
 import { formatDate } from "@/lib/utils";
@@ -97,6 +98,7 @@ function labelFactApplies(spec: FieldSpec, section: FormSection | undefined, row
   if (!writableLabelFacts(label.fieldGroup, kind).has(spec.name)) return false;
   const values = label as unknown as Record<string, unknown>;
   if (section && !sectionVisible(section, label.fieldGroup, values)) return false;
+  if (spec.name === "alwaysSingleBarrel" && !alwaysSingleBarrelApplies(label.fieldGroup, { rumAged: values.isAged === true, ginAged: values.isAgedGin === true })) return false;
   return fieldVisible(spec, values);
 }
 

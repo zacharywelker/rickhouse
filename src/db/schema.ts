@@ -138,7 +138,7 @@ export const distilleries = pgTable(
     companyId: integer("company_id").references(() => companies.id, { onDelete: "set null" }),
     city: text("city"),
     state: text("state"),
-    country: text("country").notNull().default("USA"),
+    country: text("country"),
     /** Scotch region (Speyside, Islay…), copied onto a label's regions when the distillery is linked. */
     region: text("region"),
     dspNumber: text("dsp_number"),
@@ -319,6 +319,8 @@ export const expressions = pgTable(
     proof: pct("proof"),
     abv: pct("abv").generatedAlwaysAs(sql`(proof / 2.0)`),
     isCaskStrength: boolean("is_cask_strength").notNull().default(false),
+    /** Every bottle of this label is a single barrel (Russell's Reserve Single Barrel); a bottle still has its own tick. */
+    alwaysSingleBarrel: boolean("always_single_barrel").notNull().default(false),
     isBottledInBond: boolean("is_bottled_in_bond").notNull().default(false),
     /** An unaged tequila bottled undiluted from the still. Navy Strength and Overproof are worked out from the proof. */
     isStillProof: boolean("is_still_proof").notNull().default(false),

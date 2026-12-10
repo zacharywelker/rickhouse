@@ -59,7 +59,7 @@ function DistilleryDialogBody({ onOpenChange, initialName, defaultCountry, kind,
   const [companies, setCompanies] = React.useState<Option[]>([]);
   const [city, setCity] = React.useState(text("city"));
   const [state, setState] = React.useState(text("state"));
-  const [country, setCountry] = React.useState(edit ? text("country") || "USA" : (defaultCountry ?? "USA"));
+  const [country, setCountry] = React.useState(edit ? text("country") : (defaultCountry ?? ""));
   // One value per kind of identifier, so changing the country after typing never files a DSP number as a NOM.
   const [identifiers, setIdentifiers] = React.useState<Record<"dsp" | "nom" | "region", string>>({
     dsp: text("dspNumber"),
@@ -100,14 +100,15 @@ function DistilleryDialogBody({ onOpenChange, initialName, defaultCountry, kind,
 
   const storedName = typeof loaded?.name === "string" ? loaded.name : null;
   const tidy = tidyName(name, storedName);
-  const place = normalizeCountry(country);
-  const chip = placeIdentifier(place);
+  // A blank country stays blank: nothing is assumed, and no identifier (DSP, NOM, region) is offered until there is one.
+  const place = country.trim() === "" ? "" : normalizeCountry(country);
+  const chip = place === "" ? null : placeIdentifier(place);
   const identifier = chip === null ? "" : identifiers[chip];
   const setIdentifier = (value: string) => {
     if (chip !== null) setIdentifiers((prev) => ({ ...prev, [chip]: value }));
   };
   const expected = kind ? countryForKind(kind) : null;
-  const countryFits = expected === null || place === normalizeCountry(expected) || (expected === "Scotland" && isScotchCountry(place));
+  const countryFits = expected === null || place === "" || place === normalizeCountry(expected) || (expected === "Scotland" && isScotchCountry(place));
   const duplicate = tidy === "" ? undefined : existing.find((option) => option.value !== edit?.id && distilleryNameOf(option.label).toLowerCase() === tidy.toLowerCase());
 
   const problems: Problem[] = [];
@@ -249,7 +250,7 @@ function DistilleryDialogBody({ onOpenChange, initialName, defaultCountry, kind,
             onBlur={() => setState(normalizeState(state, place))}
             width="w-24"
           />
-          <PlaceInput label="Country" value={country} onChange={setCountry} onBlur={() => setCountry(normalizeCountry(country))} width="w-24" />
+          <PlaceInput label="Country" value={country} onChange={setCountry} onBlur={() => setCountry(country.trim() === "" ? "" : normalizeCountry(country))} width="w-24" />
           {chip === "region" ? (
             <select
               aria-label="Region"

@@ -163,9 +163,14 @@ describe("POST /api/v1/lookups/distilleries with details", () => {
     expect(distilleriesSave).not.toHaveBeenCalled();
   });
 
+  it("takes details with no country: the country stays blank and nothing is assumed", async () => {
+    await post("distilleries", { name: "Bowmore", city: "Islay" });
+    expect(distilleriesSave).toHaveBeenCalledTimes(1);
+    expect(distilleriesSave.mock.calls[0]![0]).not.toHaveProperty("country", "USA");
+  });
+
   it.each([
     ["a region that isn't Scotch", { ...details, region: "Atlantis" }],
-    ["no country", { name: "Bowmore", region: "Islay" }],
     ["a field the phone may not set", { ...details, slug: "x" }],
     ["an unknown field", { ...details, owner: 1 }],
   ])("refuses %s with a 422", async (_n, body) => {

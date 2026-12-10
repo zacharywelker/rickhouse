@@ -142,6 +142,8 @@ export default async function LabelPage({
     { kind: "bottled-in-bond", ownerId: e.id, active: kind === "american" && e.isBottledInBond },
     { kind: "cask-strength", ownerId: e.id, active: !["vodka", "amaro", "liqueur"].includes(group) && caskStrength, detail: e.proof ? `${formatNumeric(e.proof)}°` : undefined },
     { kind: "straight", ownerId: e.id, active: kind === "american" && e.isStraight },
+    // Always single barrel, like the bottle's own stamp: only where a bottle can be one (not vodka, amaro, liqueur; rum and gin when aged).
+    { kind: "single-barrel", ownerId: e.id, active: e.alwaysSingleBarrel && !["vodka", "amaro", "liqueur"].includes(group) && (group !== "rum" || e.isAged) && (group !== "gin" || e.isAgedGin) },
     { kind: "nas", ownerId: e.id, active: e.isNas && (group === "whiskey" || (group === "gin" && e.isAgedGin) || ((group === "amaro" || group === "liqueur" || group === "rum") && e.isAged)) },
   ];
 
