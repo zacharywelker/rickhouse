@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CATEGORY_TREE } from "@/lib/categories/tree";
-import { BARREL_TYPE_SUGGESTIONS, barrelTypeKind, categoryKinds, hiddenFields, peatKindFor, proofAfterBondToggle, withBondProof, isSingleMaltCategory, isUnaged, looksAged, parseRegions, showsFinishes, nameRuleColumns, nameSays, proofSpread, spreadLabel, strengthTier, withNameRules, type FormContext, type NameContext } from "../rules";
+import { alwaysSingleBarrelApplies, BARREL_TYPE_SUGGESTIONS, barrelTypeKind, categoryKinds, hiddenFields, peatKindFor, proofAfterBondToggle, withBondProof, isSingleMaltCategory, isUnaged, looksAged, parseRegions, showsFinishes, nameRuleColumns, nameSays, proofSpread, spreadLabel, strengthTier, withNameRules, type FormContext, type NameContext } from "../rules";
 import { writableFields } from "../fields";
 import { expressionSchema } from "../schema";
 
@@ -107,6 +107,22 @@ describe("Single Malt", () => {
     expect(isSingleMaltCategory("single-malt-scotch")).toBe(true);
     expect(isSingleMaltCategory("blended-malt-scotch")).toBe(true);
     expect(isSingleMaltCategory("blended-scotch")).toBe(false);
+  });
+});
+
+describe("alwaysSingleBarrelApplies: shared by the form, the Bulk editor and the patch", () => {
+  const none = { rumAged: false, ginAged: false };
+  it("is off for vodka, amaro and liqueur, whatever their toggles say", () => {
+    for (const group of ["vodka", "amaro", "liqueur"] as const) expect(alwaysSingleBarrelApplies(group, { rumAged: true, ginAged: true })).toBe(false);
+  });
+  it("needs rum or gin to be aged, each by its own flag", () => {
+    expect(alwaysSingleBarrelApplies("rum", none)).toBe(false);
+    expect(alwaysSingleBarrelApplies("rum", { rumAged: true, ginAged: false })).toBe(true);
+    expect(alwaysSingleBarrelApplies("gin", { rumAged: true, ginAged: false })).toBe(false);
+    expect(alwaysSingleBarrelApplies("gin", { rumAged: false, ginAged: true })).toBe(true);
+  });
+  it("is on for whiskey, agave, brandy and other", () => {
+    for (const group of ["whiskey", "agave", "brandy", "other"] as const) expect(alwaysSingleBarrelApplies(group, none)).toBe(true);
   });
 });
 

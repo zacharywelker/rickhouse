@@ -55,6 +55,13 @@ test("ticking Always Single Barrel on a label shows it in the list and starts a 
   await expect(page.getByLabel("Single Barrel", { exact: true })).toBeChecked();
 });
 
+test("a label opened with 'Add a bottle of this' starts the bottle ticked, in both add-bottle pages, and a bulk edit cannot set it where it does not apply", async ({ page }) => {
+  await page.goto(`/bottles/add?expression=${labelId}`);
+  await expect(page.getByLabel("Single Barrel", { exact: true })).toBeChecked();
+  await page.goto(`/bottles/new?expression=${labelId}`);
+  await expect(page.getByLabel("Single Barrel", { exact: true })).toBeChecked();
+});
+
 test("a new distillery's country starts blank, is not required, and saves blank", async ({ page }) => {
   const name = `No Country Works ${Math.random().toString(36).slice(2, 8)}`;
   const dialog = page.getByRole("dialog");

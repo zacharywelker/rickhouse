@@ -36,6 +36,8 @@ export function writableLabelFacts(fieldGroup: FieldGroup | "other", kind: Categ
   // the web form hides them and the phone and the sheet must not write them either.
   if (isAgaveKind(kind) || isGinKind(kind)) allowed.delete("isCaskStrength");
   if (isFrenchBrandy(kind)) allowed.delete("isNas");
+  // Always single barrel is not offered for vodka, amaro or liqueur (rum and gin only when aged, which the sheet and the patch check with the label's own flags).
+  if (fieldGroup === "vodka" || fieldGroup === "amaro" || fieldGroup === "liqueur") allowed.delete("alwaysSingleBarrel");
   // Regions belong to Scotch (the web form only shows them there); anything sent for another kind is ignored.
   if (kind !== "scotch") allowed.delete("regions");
   // Still proof is off the forms (retired) but the phone still sends it for agave until it is updated: keep taking it.

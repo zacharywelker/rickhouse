@@ -95,6 +95,17 @@ export function peatKindFor(context: { kind: CategoryKind | null; slug?: string 
     context.kind === "international" || context.slug === "american-single-malt";
 }
 
+/**
+ * Whether a label can be always single barrel: where a bottle can be single barrel (not vodka, amaro or liqueur), and rum or gin
+ * only when aged (the same rule as the bottle's own tick, bottle-applicability.ts). The form, the Bulk editor and the patch all use it.
+ */
+export function alwaysSingleBarrelApplies(group: FieldGroup | "other", aged: { rumAged: boolean; ginAged: boolean }): boolean {
+  if (group === "vodka" || group === "amaro" || group === "liqueur") return false;
+  if (group === "rum") return aged.rumAged;
+  if (group === "gin") return aged.ginAged;
+  return true;
+}
+
 /** Label fields the form leaves out for this category and choices. */
 export function hiddenFields(context: FormContext): Set<string> {
   const hidden = new Set<string>();
@@ -108,9 +119,7 @@ export function hiddenFields(context: FormContext): Set<string> {
     hidden.add("isNas");
   }
   if (isAgaveKind(context.kind) || isGinKind(context.kind)) hidden.add("isCaskStrength");
-  // A label is always single barrel only where a bottle can be one: not vodka, amaro or liqueur, and rum or gin only when aged
-  // (the same rule as the bottle's own tick, src/lib/expressions/bottle-applicability.ts).
-  if (context.group === "vodka" || context.group === "amaro" || context.group === "liqueur" || (context.group === "rum" && context.values.isAged !== true) || (context.group === "gin" && !context.ginAged)) hidden.add("alwaysSingleBarrel");
+  if (!alwaysSingleBarrelApplies(context.group, { rumAged: context.values.isAged === true, ginAged: context.ginAged })) hidden.add("alwaysSingleBarrel");
   if (isFrenchBrandy(context.kind)) hidden.add("isNas");
   if (context.kind === "tequila") hidden.add("ageStatement");
   // Blanco and Reposado are under a year by law: months and days, never years.

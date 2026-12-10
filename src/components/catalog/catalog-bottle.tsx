@@ -266,7 +266,8 @@ export function CatalogBottle({
 
   // --- The bottle -------------------------------------------------------------
   const [bottleOptionsState, setBottleOptions] = React.useState(bottleOptions);
-  const [bottleValues, setBottleValues] = React.useState(() => initialFieldValues(BOTTLE_FIELDS, null));
+  // A label that is always single barrel, chosen before the page opens, starts the bottle with its own Single Barrel ticked.
+  const [bottleValues, setBottleValues] = React.useState<ReturnType<typeof initialFieldValues>>(() => ({ ...initialFieldValues(BOTTLE_FIELDS, null), ...(initialLabel?.values.alwaysSingleBarrel === true ? { isSingleBarrel: true } : {}) }));
   const [life, setLife] = React.useState(SEALED);
   const [labelPhotoFile, setLabelPhotoFile] = React.useState<File | null>(null);
   const [labelPhotoLink, setLabelPhotoLink] = React.useState("");

@@ -8,7 +8,7 @@ import { deleteStoredPhotos, syncExpressionReleases, type StoredPhoto } from "@/
 import type { OtherName } from "@/lib/other-names";
 import { findOrCreateBrand } from "./brand";
 import { categoryFieldGroups, categoryKindsById } from "./queries";
-import { nameContextFor, nameRuleColumns, withBondProof } from "./rules";
+import { alwaysSingleBarrelApplies, nameContextFor, nameRuleColumns, withBondProof } from "./rules";
 import { FinishPairsInvalid } from "./finish-pairs";
 import { replaceIngredients, replaceLinks, writableValues, type Links } from "./save";
 import type { IngredientChoice } from "./spirit-details";
@@ -114,6 +114,8 @@ export async function patchLabel(ownerId: number, id: number, patch: LabelPatch)
           isBottledInBond: expressions.isBottledInBond,
           isCaskStrength: expressions.isCaskStrength,
           alwaysSingleBarrel: expressions.alwaysSingleBarrel,
+          isAged: expressions.isAged,
+          isAgedGin: expressions.isAgedGin,
         })
         .from(expressions)
         .where(and(eq(expressions.id, id), eq(expressions.ownerId, ownerId)))
@@ -202,6 +204,8 @@ export async function patchLabel(ownerId: number, id: number, patch: LabelPatch)
         const aging = [columns.ageYears, columns.ageMonths, columns.ageDays, columns.ageStatement];
         if (aging.some((value) => value !== undefined && value !== null && value !== "") || columns.isNas === true) columns.isAged = true;
       }
+      // Always single barrel only where a bottle can be one: not for vodka, amaro or liqueur, and for rum or gin only when aged (counting what this patch sets).
+      if (columns.alwaysSingleBarrel !== undefined && !alwaysSingleBarrelApplies(category?.fieldGroup ?? "other", { rumAged: (columns.isAged ?? current.isAged) === true, ginAged: (columns.isAgedGin ?? current.isAgedGin) === true })) delete columns.alwaysSingleBarrel;
       const set = { ...columns, ...(brandId !== current.brandId ? { brandId } : {}) } as Partial<typeof expressions.$inferInsert>;
       if (Object.keys(set).length > 0) {
         await tx.update(expressions).set(set).where(and(eq(expressions.id, id), eq(expressions.ownerId, ownerId)));
