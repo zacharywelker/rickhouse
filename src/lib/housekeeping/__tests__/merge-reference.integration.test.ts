@@ -221,6 +221,18 @@ describe.skipIf(!url)("merging reference rows against a real database", () => {
       expect(moved(summary, "labels")).toBe(1);
     });
 
+    it("lets the surviving cooperage take the removed one's place, and clears a pin the place no longer matches", async () => {
+      const aName = name("Cooper");
+      const bName = name("Cooper");
+      const [survivor] = await db.insert(cooperages).values({ ownerId: owner, name: aName, slug: slug(aName), latitude: 1, longitude: 2 }).returning();
+      const [removed] = await db.insert(cooperages).values({ ownerId: owner, name: bName, slug: slug(bName), city: "Louisville", state: "Kentucky", country: "USA" }).returning();
+      mine.cooperages.push(survivor!.id, removed!.id);
+      const summary = await m.mergeReference(owner, "cooperages", survivor!.id, removed!.id, ["city", "state", "country"]);
+      expect(summary.adopted.sort()).toEqual(["city", "country", "state"]);
+      const [after] = await db.select().from(cooperages).where(eq(cooperages.id, survivor!.id));
+      expect(after).toMatchObject({ city: "Louisville", state: "Kentucky", country: "USA", latitude: null, longitude: null });
+    });
+
     it("moves bottles to the surviving store and follows smart groups", async () => {
       const survivor = await store();
       const removed = await store();

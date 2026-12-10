@@ -63,6 +63,13 @@ describe.skipIf(!url)("pinRow: one conditional write", () => {
     expect(await coords(id)).toEqual({ latitude: null, longitude: null });
   });
 
+  it("stores nothing for a store that has been switched to Online since the lookup was asked for", async () => {
+    const id = await mkStore();
+    await m.sql(`UPDATE stores SET is_online = true WHERE id = $1`, id);
+    expect(await pinRow("stores", id, owner, louisville, found)).toBe(false);
+    expect(await coords(id)).toEqual({ latitude: null, longitude: null });
+  });
+
   it("stores nothing when the geocoder finds nothing or fails", async () => {
     const id = await mkStore();
     expect(await pinRow("stores", id, owner, louisville, { geocode: async () => null })).toBe(false);
