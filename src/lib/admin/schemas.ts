@@ -102,7 +102,7 @@ export const distillerySchema = z.object({
   slug: optionalSlug,
   companyId: optionalRef,
   ...placeFields,
-  country: requiredText(80),
+  country: optionalText(80),
   region: blankIfAbsent(z.enum(["", ...SCOTCH_REGIONS]).transform((v) => (v === "" ? null : v))),
   dspNumber: optionalText(40),
   nomNumber: optionalText(40),

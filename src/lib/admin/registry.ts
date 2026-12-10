@@ -33,7 +33,7 @@ import {
 } from "@/db/schema";
 import { currentLocation } from "@/lib/map/current-place";
 import { pinFor, placeChange, type PinRequest } from "@/lib/map/place-change";
-import { HOME_COUNTRY, formatPlace, isScotchCountry, normalizeCountry, normalizeLocation, normalizePlace } from "@/lib/places";
+import { HOME_COUNTRY, formatPlace, isScotchCountry, normalizeCountry, normalizeLocation } from "@/lib/places";
 import { otherNamesText, parseOtherNames } from "@/lib/other-names";
 import { syncDistilleryNames } from "@/lib/other-names-store";
 import { resolveSlug } from "@/lib/slug";
@@ -543,7 +543,7 @@ const distilleriesConfig: ResourceConfig = {
     { kind: "reference", name: "companyId", label: "Company", resource: "companies", span: "half" },
     { kind: "number", name: "founded", label: "Founded", min: 1600, max: 2200, step: 1, span: "half" },
     { kind: "checkbox", name: "isDefunct", label: "Defunct", help: "This distillery has permanently stopped distilling. Keep it available for historical labels.", span: "half" },
-    ...placeFields({ countryRequired: true }),
+    ...placeFields(),
     {
       kind: "select",
       name: "region",
@@ -647,7 +647,7 @@ const distilleriesConfig: ResourceConfig = {
       ...(id !== null ? { excludeId: id } : {}),
     });
 
-    const place = normalizePlace(input);
+    const place = normalizeLocation(input);
     const change = placeChange(id === null ? null : await currentLocation("distilleries", id, ownerId), place);
     const values = {
       name: input.name,
@@ -656,9 +656,11 @@ const distilleriesConfig: ResourceConfig = {
       ...place,
       // A pin belongs to its place: a changed place clears it.
       ...(change.clear ? { latitude: null, longitude: null } : {}),
-      region: isScotchCountry(input.country) ? input.region : null,
-      dspNumber: normalizeCountry(input.country) === HOME_COUNTRY ? input.dspNumber : null,
-      nomNumber: normalizeCountry(input.country) === "Mexico" ? input.nomNumber : null,
+      // A distillery's country is optional: left blank it stays blank, and the Scotch region, DSP and NOM numbers (which belong to a
+      // country) are kept only when one is given.
+      region: input.country !== null && isScotchCountry(input.country) ? input.region : null,
+      dspNumber: input.country !== null && normalizeCountry(input.country) === HOME_COUNTRY ? input.dspNumber : null,
+      nomNumber: input.country !== null && normalizeCountry(input.country) === "Mexico" ? input.nomNumber : null,
       founded: input.founded,
       isDefunct: input.isDefunct,
       // How a distillery is known (named or undisclosed) is no longer a field on the web form. It is set only when
@@ -724,7 +726,7 @@ async function distilleryOptions(ownerId: number): Promise<Option[]> {
       value: r.value,
       label: normalizeCountry(r.country) === "Mexico" && r.nomNumber
         ? `NOM-${r.nomNumber.replace(/^NOM-?/i, "")}: ${r.label}` : r.label,
-      country: r.country,
+      ...(r.country ? { country: r.country } : {}),
       ...(hint ? { hint } : {}),
       ...(r.disclosure === "undisclosed" ? { undisclosed: true } : {}),
       ...(r.region ? { region: r.region } : {}),

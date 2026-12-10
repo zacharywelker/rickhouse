@@ -447,7 +447,14 @@
       "idx": 63,
       "version": "7",
       "when": 1794141000000,
-      "tag": "0063_place_coordinates",
+      "tag": "0063_label_single_barrel_optional_country",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1794227400000,
+      "tag": "0064_place_coordinates",
       "breakpoints": true
     }
   ]

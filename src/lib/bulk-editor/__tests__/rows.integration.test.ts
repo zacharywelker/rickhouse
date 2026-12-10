@@ -290,6 +290,18 @@ describe.skipIf(!url)("bulk editor rows against a real database", () => {
       expect(Number(after.proof)).toBe(95);
     });
 
+    it("saves Always Single Barrel where a bottle can be single barrel, and drops it for an unaged rum unless the same patch ages it", async () => {
+      const flag = async (id: number) => (await one<{ f: boolean }>(`SELECT always_single_barrel AS f FROM expressions WHERE id = $1`, id)).f;
+      const whiskey = await fx.mkLabel(owner, cat.whiskey, "Always Single Whiskey");
+      expect(await rows.patchLabelRow(owner, whiskey, { alwaysSingleBarrel: true })).toMatchObject({ ok: true });
+      expect(await flag(whiskey)).toBe(true);
+      const rum = await fx.mkLabel(owner, cat.rum, "Always Single Rum");
+      expect(await rows.patchLabelRow(owner, rum, { alwaysSingleBarrel: true })).toMatchObject({ ok: true });
+      expect(await flag(rum)).toBe(false);
+      expect(await rows.patchLabelRow(owner, rum, { alwaysSingleBarrel: true, isAged: true })).toMatchObject({ ok: true });
+      expect(await flag(rum)).toBe(true);
+    });
+
     it("renames a label to fix a misspelling, and moves it to another brand by name", async () => {
       const label = await fx.mkLabel(owner, cat.whiskey, "Mispelled");
       expect(await rows.patchLabelRow(owner, label, { name: "Misspelled" })).toMatchObject({ ok: true });

@@ -11,7 +11,7 @@ export const SHEET_LAYOUT: Readonly<Record<string, ReadonlyArray<SheetRowSpec>>>
   // One panel, in the mockup's order: identity, strength and per-spirit fields together.
   label: [
     { label: "Name", items: ["brandId", "name", "categoryId", "slug"] },
-    { label: "Strength", items: ["proof", "isCaskStrength", "isBottledInBond", "@tier", "isStraight"] },
+    { label: "Strength", items: ["proof", "isCaskStrength", "alwaysSingleBarrel", "isBottledInBond", "@tier", "isStraight"] },
     { label: "Size and price", items: ["sizeMl", "msrp", "upc"] },
     // "|" starts a second group: the row is one line when it fits, and breaks there (never inside a group) when it does not.
     { label: "Age", items: ["calvadosAppellation", "tequilaClass", "brandyGrade", "brandyVintageYear", "isAgedGin", "isAged", "ageYears", "|", "ageStatement", "isNas", "@inferred", "barrelFilledOn", "bottledOn", "@dates"] },

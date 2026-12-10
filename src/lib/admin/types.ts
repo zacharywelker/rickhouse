@@ -23,6 +23,8 @@ export type Option = {
   tequilaClass?: string | null;
   brandyGrade?: string | null;
   isAgedGin?: boolean;
+  /** A label that is always single barrel: a new bottle of it starts with its own Single Barrel ticked. */
+  alwaysSingleBarrel?: boolean;
   isAged?: boolean;
   isNas?: boolean;
   /** Set on self-referencing resources, so the form can exclude descendants. */

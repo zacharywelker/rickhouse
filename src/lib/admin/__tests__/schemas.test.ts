@@ -177,8 +177,10 @@ describe("distillerySchema", () => {
     expect(distillerySchema.safeParse({ ...base, founded: "2014" }).success).toBe(true);
   });
 
-  it("requires a country, since the column is NOT NULL", () => {
-    expect(distillerySchema.safeParse({ ...base, country: "" }).success).toBe(false);
+  it("does not require a country: a blank one stays blank", () => {
+    const parsed = distillerySchema.safeParse({ ...base, country: "" });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data.country).toBeNull();
   });
 });
 

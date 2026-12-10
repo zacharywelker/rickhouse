@@ -215,7 +215,8 @@ export function CatalogBottle({
     // Photos added for a label that was dropped are not this label's; this label's own start the slot.
     setSlotPhotos(inheritedPhotos(label.photos));
     // A release chosen under a previously picked label is not this label's.
-    setBottleValues((prev) => ({ ...prev, releaseId: "" }));
+    // A label that is always single barrel starts the bottle with its own Single Barrel ticked.
+    setBottleValues((prev) => ({ ...prev, releaseId: "", isSingleBarrel: label.values.alwaysSingleBarrel === true }));
     setPhase({ kind: "existing", label, editing: false });
   };
 
@@ -265,7 +266,8 @@ export function CatalogBottle({
 
   // --- The bottle -------------------------------------------------------------
   const [bottleOptionsState, setBottleOptions] = React.useState(bottleOptions);
-  const [bottleValues, setBottleValues] = React.useState(() => initialFieldValues(BOTTLE_FIELDS, null));
+  // A label that is always single barrel, chosen before the page opens, starts the bottle with its own Single Barrel ticked.
+  const [bottleValues, setBottleValues] = React.useState<ReturnType<typeof initialFieldValues>>(() => ({ ...initialFieldValues(BOTTLE_FIELDS, null), ...(initialLabel?.values.alwaysSingleBarrel === true ? { isSingleBarrel: true } : {}) }));
   const [life, setLife] = React.useState(SEALED);
   const [labelPhotoFile, setLabelPhotoFile] = React.useState<File | null>(null);
   const [labelPhotoLink, setLabelPhotoLink] = React.useState("");
