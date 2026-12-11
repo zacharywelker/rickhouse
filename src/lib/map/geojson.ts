@@ -1,3 +1,5 @@
+import type { RegionShape } from "./place-regions";
+
 /** One place on a map. `href` is the page a click on it opens. */
 export type PlacePoint = { id: number; name: string; href: string; lat: number; lng: number };
 
@@ -15,13 +17,61 @@ export function toGeoJSON(points: readonly PlacePoint[]) {
   };
 }
 
-/** The box around the places, south-west then north-east; null for none. */
-export function toBounds(points: readonly PlacePoint[]): Bounds | null {
-  if (points.length === 0) return null;
-  const lngs = points.map((point) => point.lng);
-  const lats = points.map((point) => point.lat);
-  return [
-    [Math.min(...lngs), Math.min(...lats)],
-    [Math.max(...lngs), Math.max(...lats)],
-  ];
+type RegionGeometry = Pick<RegionShape, "key" | "polygons">;
+
+// A country's fill sits under its nations, and nations sit under their subdivisions.
+function regionOrder(key: string): number {
+  if (key.startsWith("country:")) return 0;
+  if (key.startsWith("nation:")) return 1;
+  return 2;
+}
+
+export function toRegionGeoJSON(regions: readonly RegionGeometry[]) {
+  return {
+    type: "FeatureCollection" as const,
+    features: regions.map(({ key, polygons }) => ({
+      type: "Feature" as const,
+      geometry: { type: "MultiPolygon" as const, coordinates: polygons.map((ring) => [ring]) },
+      properties: { key, order: regionOrder(key) },
+    })).sort((a, b) => a.properties.order - b.properties.order),
+  };
+}
+
+/** The box around every pin and outer ring, south-west then north-east. */
+export function toBounds(points: readonly PlacePoint[], regions: readonly RegionGeometry[] = []): Bounds | null {
+  const longitudes = regions.length > 0 ? new Set<number>() : null;
+  let west = Infinity;
+  let south = Infinity;
+  let east = -Infinity;
+  let north = -Infinity;
+  function extend(lng: number, lat: number) {
+    longitudes?.add(lng);
+    west = Math.min(west, lng);
+    south = Math.min(south, lat);
+    east = Math.max(east, lng);
+    north = Math.max(north, lat);
+  }
+  for (const { lng, lat } of points) extend(lng, lat);
+  for (const { polygons } of regions) {
+    for (const ring of polygons) {
+      for (const vertex of ring) extend(vertex[0]!, vertex[1]!);
+    }
+  }
+  if (west === Infinity) return null;
+
+  // If crossing the antimeridian gives a tighter fit, cut at the widest empty longitude gap.
+  if (longitudes && east - west > 180) {
+    const sorted = [...longitudes].sort((a, b) => a - b);
+    let largestGap = west + 360 - east;
+    for (let index = 1; index < sorted.length; index++) {
+      const before = sorted[index - 1]!;
+      const after = sorted[index]!;
+      if (after - before > largestGap) {
+        largestGap = after - before;
+        west = after;
+        east = before + 360;
+      }
+    }
+  }
+  return [[west, south], [east, north]];
 }

@@ -1,15 +1,26 @@
 import { requireSession } from "@/lib/auth";
 import { getPlacePoint } from "@/lib/map/points";
+import { getPlaceRegion } from "@/lib/map/place-regions";
 import type { PinnableResource } from "@/lib/map/pinnable";
 import { getMapSettings } from "@/lib/map/settings";
 import { PlaceMapLazy } from "./place-map-lazy";
 
-/** A small map of one place on its entity page; nothing when maps are off or the row has no pin. */
+/** A small map of an entity’s pin or matched region. */
 export async function EntityPlaceMap({ resource, id }: { resource: PinnableResource; id: number }) {
   const settings = getMapSettings();
   if (settings.tileUrl === null) return null;
   const user = await requireSession();
   const point = await getPlacePoint(resource, id, user.id);
-  if (!point) return null;
-  return <PlaceMapLazy points={[point]} tileUrl={settings.tileUrl} attribution={settings.attribution} single height={220} />;
+  const region = point ? null : await getPlaceRegion(resource, id, user.id);
+  if (!point && !region) return null;
+  return (
+    <PlaceMapLazy
+      points={point ? [point] : []}
+      regions={region ? [region] : undefined}
+      tileUrl={settings.tileUrl}
+      attribution={settings.attribution}
+      single
+      height={220}
+    />
+  );
 }

@@ -27,7 +27,7 @@ describe.skipIf(!url)("place points and counts", () => {
     await store(owner, "Pinned Two", "Lexington", false, 38.04, -84.5);
     await store(owner, "Missing Pin", "Frankfort", false, null, null);
     await store(owner, "No City", null, false, null, null);
-    await store(owner, "Web Shop", null, true, null, null);
+    await store(owner, "Web Shop", null, true, 38.2, -85.8);
     await store(other, "Someone Elses", "Bardstown", false, 37.8, -85.4);
   });
   afterAll(async () => {
@@ -51,8 +51,8 @@ describe.skipIf(!url)("place points and counts", () => {
     expect(await points.getPlacePoint("stores", pinned!.id, other)).toBeNull();
   });
 
-  it("counts rows, leaving online stores out of the total and the pinnable", async () => {
-    expect(await points.placeCounts("stores", owner)).toEqual({ total: 4, pinned: 2, pinnable: 1 });
-    expect(await points.placeCounts("stores", other)).toEqual({ total: 1, pinned: 1, pinnable: 0 });
+  it("counts rows, leaving online stores out of all map counts", async () => {
+    expect(await points.placeCounts("stores", owner)).toEqual({ total: 4, pinned: 2, pinnable: 1, shaded: 1 });
+    expect(await points.placeCounts("stores", other)).toEqual({ total: 1, pinned: 1, pinnable: 0, shaded: 0 });
   });
 });
