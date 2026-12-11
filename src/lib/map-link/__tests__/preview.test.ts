@@ -15,6 +15,20 @@ describe("map import proposal", () => {
     expect(placeFromAddress(`299 Sands St, Brooklyn, NY ${zip}, United States`)).toEqual(place);
   });
 
+  it("keeps an unambiguous city and state when the US address omits the street", () => {
+    const imported = placeFromAddress("Brooklyn, NY 11205, United States");
+    expect(imported).toEqual(place);
+    expect(proposeMapImport({ ...blank, city: "Albany" }, { ...details, place: imported }, {})).toMatchObject({
+      conflicts: ["city"], pin: null,
+    });
+    expect(placeFromAddress("NY 11205, United States")).toEqual({ city: null, state: "New York", country: "USA" });
+  });
+
+  it("keeps an explicit recognized country when the rest of the address is uncertain", () => {
+    expect(placeFromAddress("44 King St, Toronto, Ontario, Canada")).toEqual({ city: null, state: null, country: "Canada" });
+    expect(placeFromAddress("44 King St, Toronto")).toEqual({ city: null, state: null, country: null });
+  });
+
   it("leaves uncertain addresses empty", () => {
     expect(placeFromAddress("299 Sands St")).toEqual({ city: null, state: null, country: null });
     expect(placeFromAddress("299 Sands St, Brooklyn, United States")).toEqual({ city: null, state: null, country: "USA" });

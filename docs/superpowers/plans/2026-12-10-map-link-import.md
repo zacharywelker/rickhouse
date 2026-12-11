@@ -4,7 +4,7 @@
 
 **Goal** · A pasted maps link suggests the name, place, and pin in the store, cooperage, distillery, and company popups.
 
-**Architecture** · Pure parsers interpret URLs and a bounded Apple HTML response. A server resolver handles approved redirects and optional reverse geocoding. The popup reviews the result inline, and the existing authenticated save writes an accepted import pin with the record.
+**Architecture** · Pure parsers interpret URLs and a bounded Apple HTML response. A server resolver handles approved redirects and optional reverse geocoding. The popup sends the link as form data to keep it out of development action logs and shows the result inline for review. The existing authenticated save writes an accepted import pin with the record.
 
 **Tech stack** · Next.js server actions, TypeScript, the installed `node-html-parser`, Node crypto, Undici, Vitest, and Playwright.
 
@@ -56,7 +56,7 @@
 
 **Files** · Add `src/lib/map-link/address.ts`, `merge.ts`, `preview-token.ts`, and corresponding tests under `src/lib/map-link/__tests__/`. Update `src/lib/geocode.ts` and `src/app/(app)/admin/actions.ts`. Extend the existing geocoder tests.
 
-**Interface** · `proposeMapImport(current, details, { online }): ImportProposal` is pure and returns the suggested values, filled fields, conflict fields, and accepted pin. `previewMapLinkAction(resource, id, input, current)` returns an error or the resolved proposal and optional signed token. Reuse `Location` and `PinnableResource`.
+**Interface** · `proposeMapImport(current, details, { online }): ImportProposal` is pure and returns the suggested values, filled fields, conflict fields, and accepted pin. `previewMapLinkAction(resource, id, linkForm, current)` returns an error or the resolved proposal and optional signed token. Reuse `Location` and `PinnableResource`.
 
 - [x] Write tests for both supplied US address strings, structured reverse lookup, disabled geocoding, and shared forward/reverse spacing. Cover conflict normalization, filled-only-when-blank behavior, setter-safe late responses, and an online store. Test token expiry, changed content, owner/resource/target mismatch, and final place mismatch.
 - [x] Run the new tests and observe the expected failures.
@@ -77,7 +77,7 @@
 
 **Files** · Add `src/components/admin/popups/map-link-import.tsx` and `use-map-link-import.ts`. Update the four dialogs in that directory. Reuse `place-fields.tsx` and `src/components/map/place-map-lazy.tsx`. Add `e2e/configuration-map-link-import.spec.ts`.
 
-- [ ] Write Playwright coverage against controlled provider and geocoder responses. Exercise import on add and edit, a picker’s prefilled name, typing before a result arrives, conflicts, removing a pin, changing place fields, manual fallback, Online, and saving after viewing the pin. Confirm that the fetched link is absent from record fields and raw URLs are absent from the persisted result.
-- [ ] Run the spec and observe the missing import control.
-- [ ] Put the field first in each popup. Keep the request and imported state within the mounted popup. Recompute the merge from the live fields when the response returns. If the normalized place no longer matches the signed preview, keep the field edits and offer to import again before accepting a pin. Keep Save on the existing paths. Reuse the read-only map for the optional pin preview and announce changes without moving focus away from an active field.
-- [ ] Run the spec, the relevant configuration and pin browser specs, targeted integration tests, `npx vitest run src scripts`, TypeScript, and lint. Mutation-check late edits and removing the pin. Commit `feat: import maps links in configuration popups (#393)`.
+- [x] Write Playwright coverage against controlled provider and geocoder responses. Exercise import on add and edit, a picker’s prefilled name, typing before a result arrives, conflicts, removing a pin, changing place fields, manual fallback, Online, and saving after viewing the pin. Confirm that the fetched link is absent from record fields and raw URLs are absent from the persisted result.
+- [x] Run the spec and observe the missing import control.
+- [x] Put the field first in each popup. Keep the request and imported state within the mounted popup. Recompute the merge from the live fields when the response returns. If the normalized place no longer matches the signed preview, keep the field edits and offer to import again before accepting a pin. Keep Save on the existing paths. Reuse the read-only map for the optional pin preview and announce changes without moving focus away from an active field.
+- [x] Run the spec, the relevant configuration and pin browser specs, targeted integration tests, `npx vitest run src scripts`, TypeScript, and lint. Mutation-check late edits and removing the pin. Commit `feat: import maps links in configuration popups (#393)`.

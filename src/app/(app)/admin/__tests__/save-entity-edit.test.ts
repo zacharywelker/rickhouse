@@ -6,6 +6,8 @@ import { IDLE_RESULT, type AdminRow } from "@/lib/admin/types";
 const list = vi.fn();
 const save = vi.fn();
 let currentUser = { id: 42, role: "user" };
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/map/current-place", () => ({ currentLocation: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ requireSession: async () => currentUser }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn((url: string) => { throw new Error("REDIRECT:" + url); }) }));
@@ -61,7 +63,7 @@ describe("saveEntityEditAction", () => {
     expect(await saveEntityEditAction("stores", 5, IDLE_RESULT, form)).toEqual({
       ok: true, message: "Item saved.", createdId: 5,
     });
-    expect(save).toHaveBeenCalledExactlyOnceWith({ name: "Test" }, 5, 42);
+    expect(save).toHaveBeenCalledExactlyOnceWith({ name: "Test" }, 5, 42, undefined);
     expect(list.mock.calls).toEqual([[42], [42]]);
     expect(redirect).not.toHaveBeenCalled();
   });

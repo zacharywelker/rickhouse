@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { MapLinkImport } from "./map-link-import";
+import { useMapLinkImport } from "./use-map-link-import";
 import {
   createdOptionAction,
   referenceOptionsAction,
@@ -99,6 +101,17 @@ function DistilleryDialogBody({ onOpenChange, initialName, defaultCountry, kind,
   }, []);
 
   const storedName = typeof loaded?.name === "string" ? loaded.name : null;
+  const clearError = () => setServerError(null);
+  const mapImport = useMapLinkImport({
+    resource: "distilleries", id: edit?.id ?? null, current: { name, city, state, country },
+    clearSaveError: clearError,
+    onApply: (next) => {
+      setName(next.name);
+      setCity(next.city);
+      setState(next.state);
+      setCountry(next.country);
+    },
+  });
   const tidy = tidyName(name, storedName);
   // A blank country stays blank: nothing is assumed, and no identifier (DSP, NOM, region) is offered until there is one.
   const place = country.trim() === "" ? "" : normalizeCountry(country);
@@ -123,7 +136,6 @@ function DistilleryDialogBody({ onOpenChange, initialName, defaultCountry, kind,
   if (!countryFits) problems.push({ text: `This spirit is usually made in ${expected}. Check the country.`, blocking: false });
   if (serverError) problems.push({ text: serverError, blocking: false, notice: true });
 
-  const clearError = () => setServerError(null);
   const toggleMore = (key: MoreKey) => setMore((prev) => new Set(prev).add(key));
 
   async function save() {
@@ -149,7 +161,7 @@ function DistilleryDialogBody({ onOpenChange, initialName, defaultCountry, kind,
           },
           ["disclosure"],
         );
-        const result = await (edit.follow ? saveEntityEditAction : saveResourceAction)("distilleries", edit.id, IDLE_RESULT, form);
+        const result = await (edit.follow ? saveEntityEditAction : saveResourceAction)("distilleries", edit.id, IDLE_RESULT, mapImport.addPreview(form));
         if (!mounted.current) return;
         if (!result.ok) setServerError(result.error);
         else {
@@ -172,7 +184,7 @@ function DistilleryDialogBody({ onOpenChange, initialName, defaultCountry, kind,
       if (defunct) form.set("isDefunct", "on");
       if (otherNames.trim() !== "") form.set("otherNames", otherNames);
       if (notes.trim() !== "") form.set("notes", notes.trim());
-      const result = await saveResourceAction("distilleries", null, IDLE_RESULT, form);
+      const result = await saveResourceAction("distilleries", null, IDLE_RESULT, mapImport.addPreview(form));
       if (!mounted.current) return;
       if (!result.ok) {
         setServerError(result.error);
@@ -204,6 +216,7 @@ function DistilleryDialogBody({ onOpenChange, initialName, defaultCountry, kind,
       problems={problems}
       saveLabel={edit ? "Save changes" : "Save distillery"}
       saving={saving}
+      saveDisabled={mapImport.pending}
       onSave={() => void save()}
       footerLeft={
         edit ? (
@@ -213,6 +226,7 @@ function DistilleryDialogBody({ onOpenChange, initialName, defaultCountry, kind,
         ) : null
       }
     >
+      <MapLinkImport control={mapImport} saving={saving} />
       <Row label="Name" htmlFor="distillery-name">
         <Input
           id="distillery-name"
@@ -242,15 +256,15 @@ function DistilleryDialogBody({ onOpenChange, initialName, defaultCountry, kind,
       </Row>
       <Row label="Place">
         <div className="flex flex-wrap items-center gap-2">
-          <PlaceInput label="City" value={city} onChange={setCity} width="w-32" />
+          <PlaceInput label="City" value={city} onChange={(value) => { mapImport.placeChanged({ city: value, state, country }); setCity(value); }} width="w-32" />
           <PlaceInput
             label="State"
             value={state}
-            onChange={setState}
+            onChange={(value) => { mapImport.placeChanged({ city, state: value, country }); setState(value); }}
             onBlur={() => setState(normalizeState(state, place))}
             width="w-24"
           />
-          <PlaceInput label="Country" value={country} onChange={setCountry} onBlur={() => setCountry(country.trim() === "" ? "" : normalizeCountry(country))} width="w-24" />
+          <PlaceInput label="Country" value={country} onChange={(value) => { mapImport.placeChanged({ city, state, country: value }); setCountry(value); }} onBlur={() => setCountry(country.trim() === "" ? "" : normalizeCountry(country))} width="w-24" />
           {chip === "region" ? (
             <select
               aria-label="Region"

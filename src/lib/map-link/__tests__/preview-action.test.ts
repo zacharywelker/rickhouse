@@ -12,7 +12,8 @@ vi.mock("@/lib/env", () => ({ env: () => ({ SESSION_SECRET: "test-only-secret-fo
 
 const fields = { name: "", city: "", state: "", country: "" };
 const pin = { latitude: 40.7, longitude: -73.98, approximate: false };
-const input = "https://maps.apple.com/place?name=Place";
+const input = new FormData();
+input.set("mapsLink", "https://maps.apple.com/place?name=Place");
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.session.mockResolvedValue({ id: 7 });

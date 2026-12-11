@@ -46,11 +46,13 @@ const mapImportInput = z.object({
 });
 
 export async function previewMapLinkAction(
-  resource: string, id: number | null, input: string, current: ImportFields, online = false,
-): Promise<{ ok: true; details: ImportDetails; preview: { token: string; place: Location } | null } |
+  resource: string, id: number | null, linkForm: FormData, current: ImportFields, online = false,
+): Promise<{ ok: true; details: ImportDetails; preview: { token: string; place: Location; map: { tileUrl: string | null; attribution: string } } | null } |
   { ok: false; error: string }> {
   const user = await requireSession();
   if (!isPinnable(resource)) return { ok: false, error: "This form cannot import a maps link." };
+  // Use a form body for the pasted link so Next's dev action logger does not print it as a string argument.
+  const input = linkForm instanceof FormData ? linkForm.get("mapsLink") : null;
   const snapshot = mapImportInput.safeParse(current);
   if (!snapshot.success || typeof input !== "string" || input.length > 4096) {
     return { ok: false, error: "Check the maps link and try again." };
@@ -67,11 +69,12 @@ export async function previewMapLinkAction(
   const details = { name, place: location ?? normalizeLocation({}), pin: isOnline ? null : pin };
   const proposal = proposeMapImport(snapshot.data, details, { online: isOnline });
   const place = normalizeLocation(proposal.values);
+  const { tileUrl, attribution } = getMapSettings();
   return {
     ok: true, details,
     preview: proposal.pin ? {
       token: issueImportPreview({ ownerId: user.id, resource, id, place, pin: proposal.pin }, env().SESSION_SECRET),
-      place,
+      place, map: { tileUrl, attribution },
     } : null,
   };
 }

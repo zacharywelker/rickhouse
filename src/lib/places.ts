@@ -151,6 +151,11 @@ const COUNTRY_BY_KEY: ReadonlyMap<string, string> = new Map(
   ),
 );
 
+/** Recognizes a supported country spelling without guessing a country for an unknown value. */
+export function recognizedCountry(value: string): string | null {
+  return COUNTRY_BY_KEY.get(countryKey(value)) ?? null;
+}
+
 const hasText = (value: string | null | undefined): value is string => (value ?? "").trim() !== "";
 
 const squash = (value: string | null | undefined): string => (value ?? "").trim().replace(/\s+/g, " ");
@@ -163,7 +168,7 @@ const squash = (value: string | null | undefined): string => (value ?? "").trim(
 export function normalizeCountry(input: string | null | undefined): string {
   const value = squash(input);
   if (value === "") return HOME_COUNTRY;
-  const known = COUNTRY_BY_KEY.get(countryKey(value));
+  const known = recognizedCountry(value);
   if (known) return known;
   const oneCase = value === value.toLowerCase() || (value === value.toUpperCase() && value.length > 3);
   if (!oneCase) return value;

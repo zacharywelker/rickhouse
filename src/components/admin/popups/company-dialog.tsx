@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { MapLinkImport } from "./map-link-import";
+import { useMapLinkImport } from "./use-map-link-import";
 import { referenceOptionsAction, resourceFormSpecAction } from "@/app/(app)/admin/actions";
 import { ReferenceCombobox } from "@/components/admin/reference-combobox";
 import { Input } from "@/components/ui/input";
@@ -73,6 +75,16 @@ function CompanyDialogBody({ onOpenChange, initialName, onCreated, edit }: Props
     };
   }, []);
 
+  const mapImport = useMapLinkImport({
+    resource: "companies", id: edit?.id ?? null, current: { name, ...place },
+    clearSaveError: clearError,
+    onApply: (next, filled) => {
+      const { name: nextName, ...nextPlace } = next;
+      setName(nextName);
+      setPlace(nextPlace);
+      if (filled.some((field) => field !== "name")) setMore((current) => new Set([...current, "place"]));
+    },
+  });
   const tidy = tidyName(name, storedName);
   const duplicate = tidy === "" ? undefined : existing.find((option) => option.value !== edit?.id && option.label.toLowerCase() === tidy.toLowerCase());
 
@@ -99,12 +111,12 @@ function CompanyDialogBody({ onOpenChange, initialName, onCreated, edit }: Props
       notes: notes.trim(),
     };
     if (edit) {
-      void save(editFormData(edit.initial.values, shown));
+      void save(mapImport.addPreview(editFormData(edit.initial.values, shown)));
       return;
     }
     const form = new FormData();
     for (const [key, value] of Object.entries(shown)) if (value !== null && value !== "") form.set(key, value);
-    void save(form);
+    void save(mapImport.addPreview(form));
   }
 
   const links = (["place", "website", "notes"] as const).filter((key) => !more.has(key));
@@ -119,6 +131,7 @@ function CompanyDialogBody({ onOpenChange, initialName, onCreated, edit }: Props
       problems={problems}
       saveLabel={edit ? "Save changes" : "Save company"}
       saving={saving}
+      saveDisabled={mapImport.pending}
       onSave={submit}
       footerLeft={
         edit ? (
@@ -128,6 +141,7 @@ function CompanyDialogBody({ onOpenChange, initialName, onCreated, edit }: Props
         ) : null
       }
     >
+      <MapLinkImport control={mapImport} saving={saving} />
       <Row label="Name" htmlFor={`${id}-name`}>
         <Input
           id={`${id}-name`}
@@ -161,7 +175,7 @@ function CompanyDialogBody({ onOpenChange, initialName, onCreated, edit }: Props
       </Row>
       {more.has("place") ? (
         <Row label="Place">
-          <PlaceFields value={place} onChange={setPlace} />
+          <PlaceFields value={place} onChange={(next) => { mapImport.placeChanged(next); setPlace(next); }} />
         </Row>
       ) : null}
       {more.has("website") ? (

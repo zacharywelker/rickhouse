@@ -4,6 +4,8 @@ import type { AdminRow } from "@/lib/admin/types";
 const list = vi.fn();
 const optionsFor = vi.fn();
 let currentUser = { id: 42, role: "user" };
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/map/current-place", () => ({ currentLocation: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ requireSession: async () => currentUser }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/admin/registry", () => ({

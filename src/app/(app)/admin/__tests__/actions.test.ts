@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AdminRuleError } from "@/lib/admin/errors";
 
 const remove = vi.fn();
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/map/current-place", () => ({ currentLocation: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ requireSession: async () => ({ id: 1, role: "user" }) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/admin/registry", () => ({

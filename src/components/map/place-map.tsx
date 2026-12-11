@@ -30,13 +30,15 @@ type Props = {
   /** One place on an entity page: no clustering, no clicking through. */
   single?: boolean;
   height?: number;
+  reportStatus?: boolean;
+  fallback?: string;
 };
 
 /**
  * A map of places: raster tiles from the tile host, clustered pins, a count on each cluster. Loaded only in the browser. If it cannot
  * start (no WebGL, a script error) it says so in one line and nothing else on the page changes.
  */
-export default function PlaceMap({ points, tileUrl, attribution, single = false, height = 360 }: Props) {
+export default function PlaceMap({ points, tileUrl, attribution, single = false, height = 360, reportStatus = true, fallback = "The map couldn’t start. The table below has everything." }: Props) {
   const container = React.useRef<HTMLDivElement>(null);
   const router = useRouter();
   // The latest `push`, kept in a ref so the map is not rebuilt whenever the router object changes.
@@ -50,7 +52,10 @@ export default function PlaceMap({ points, tileUrl, attribution, single = false,
     const element = container.current;
     if (!element) return;
     const status = { ready: false, pins: points.length, failed: false };
-    window.__placeMap = status;
+    if (reportStatus) window.__placeMap = status;
+    const clearStatus = () => {
+      if (window.__placeMap === status) delete window.__placeMap;
+    };
     const markers = new Map<number, Marker>();
     let map: MapLibreMap | null = null;
     const fail = () => {
@@ -73,9 +78,7 @@ export default function PlaceMap({ points, tileUrl, attribution, single = false,
       });
     } catch {
       fail();
-      return () => {
-        delete window.__placeMap;
-      };
+      return clearStatus;
     }
 
     const instance = map;
@@ -146,9 +149,9 @@ export default function PlaceMap({ points, tileUrl, attribution, single = false,
     return () => {
       for (const marker of markers.values()) marker.remove();
       instance.remove();
-      delete window.__placeMap;
+      clearStatus();
     };
-  }, [points, tileUrl, attribution, single]);
+  }, [points, tileUrl, attribution, single, reportStatus]);
 
   return (
     <div>
@@ -159,7 +162,7 @@ export default function PlaceMap({ points, tileUrl, attribution, single = false,
         style={{ height, display: failed ? "none" : "block" }}
         className="w-full border border-border bg-muted"
       />
-      {failed ? <p className="text-sm text-muted-foreground">The map couldn’t start. The table below has everything.</p> : null}
+      {failed ? <p className="text-sm text-muted-foreground">{fallback}</p> : null}
     </div>
   );
 }
