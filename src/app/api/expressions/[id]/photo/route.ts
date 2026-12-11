@@ -67,7 +67,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     await claim?.done();
 
     revalidatePath(`/expressions/${expressionId}`);
-    return NextResponse.json({ ok: true, message: "Label photo added.", photoThumb: stored.thumbPath, photoId: added.id });
+    return NextResponse.json({ ok: true, message: "Label photo added.", photoThumb: stored.thumbPath, photoIsCutout: stored.isCutout, photoId: added.id });
   } catch (error: unknown) {
     await claim?.release();
     if (error instanceof ImageError) return NextResponse.json({ ok: false, error: error.message });

@@ -38,7 +38,7 @@ const BTN_PRIMARY = cn(BTN, FILLED_CONTROL);
 const BTN_DANGER = cn(BTN, "border-destructive bg-transparent text-destructive");
 /** The mock's `.confirm` (line 93): a red-tinted bar with the question and its two buttons. */
 const CONFIRM = "my-1.5 flex flex-wrap items-center gap-2.5 rounded-[8px] border border-destructive bg-destructive/10 px-3 py-1.5 text-[13px]";
-const PANEL = "rounded-[8px] border border-section-rule bg-background shadow-[3px_3px_0_color-mix(in_srgb,var(--foreground)_18%,transparent)] px-[18px] pt-2.5 pb-3.5";
+const PANEL = "rounded-[8px] border border-section-rule bg-background shadow-[3px_3px_0_var(--shadow-offset)] px-[18px] pt-2.5 pb-3.5";
 
 /** What a click on "Pour another" or "Edit tasting" waits on while the writing area holds work the person might want to keep. */
 type Pending = { kind: "edit"; target: EditTarget } | { kind: "pour"; target: PourTarget };

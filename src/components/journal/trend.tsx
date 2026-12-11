@@ -41,7 +41,7 @@ export function Trend({ pours, selectedId, variant, onSelect }: { pours: TrendPo
               <title>{label}</title>
               <circle data-testid="trend-focus" cx={x(p)} cy={y(p.rating)} r={9} fill="none" strokeWidth={2.5} className="stroke-[var(--ring)] opacity-0 group-focus-visible:opacity-100" />
               <circle cx={x(p)} cy={y(p.rating)} r={11} fill="transparent" />
-              <circle cx={x(p)} cy={y(p.rating)} r={4.6} fill={ratingColor(p.rating)} stroke="currentColor" strokeWidth={1} className="transition-[r] group-hover:[r:6.5px] group-focus-visible:[r:6.5px]" />
+              <circle cx={x(p)} cy={y(p.rating)} r={4.6} style={{ fill: ratingColor(p.rating) }} stroke="currentColor" strokeWidth={1} className="transition-[r] group-hover:[r:6.5px] group-focus-visible:[r:6.5px]" />
             </g>
           );
         })}
@@ -66,7 +66,7 @@ export function FirstPour({ label, date, rating, compare }: { label: string; dat
       <div className="mb-1 text-[11px] font-semibold tracking-[0.09em] text-muted-foreground uppercase">Your first pour</div>
       <svg viewBox="0 0 430 64" role="img" aria-label="Your first pour is on the left. Future pours will appear to the right." className="h-auto w-full max-w-[430px] overflow-visible text-foreground">
         <line x1={40} x2={352} y1={Y} y2={Y} stroke="currentColor" strokeDasharray="4 5" opacity={0.35} />
-        <circle cx={40} cy={Y} r={8} fill={rating === null ? "currentColor" : ratingColor(rating)} stroke="currentColor" strokeWidth={2} />
+        <circle cx={40} cy={Y} r={8} style={{ fill: rating === null ? "currentColor" : ratingColor(rating) }} stroke="currentColor" strokeWidth={2} />
         {[1, 2, 3].map((i) => (
           <circle key={i} cx={40 + i * 104} cy={Y} r={7} fill="none" stroke="currentColor" strokeWidth={1.4} strokeDasharray="3 3" opacity={0.7 - i * 0.14} />
         ))}
