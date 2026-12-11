@@ -1,0 +1,63 @@
+{
+  "place": "Kings County Distillery",
+  "fixtures": [
+    {
+      "id": "apple-address-bar",
+      "url": "https://maps.apple.com/place?place-id=I76D0BF99A3A8AA3F&address=299+Sands+St%2C+Brooklyn%2C+NY+11205%2C+United+States&coordinate=40.699625%2C-73.980238&name=Kings+County+Distillery&_provider=9902",
+      "expected": {
+        "name": "Kings County Distillery",
+        "latitude": 40.699625,
+        "longitude": -73.980238,
+        "postalCode": "11205"
+      }
+    },
+    {
+      "id": "apple-share",
+      "url": "https://maps.apple/p/e4dknLTCH8-4Ib",
+      "response": {
+        "status": 301,
+        "location": "https://maps.apple.com/place?place-id=I76D0BF99A3A8AA3F&_provider=9902",
+        "landingFixture": "2026-12-10-map-link-import-apple-share.html"
+      },
+      "expected": {
+        "name": "Kings County Distillery",
+        "latitude": 40.6996254,
+        "longitude": -73.9802384,
+        "postalCode": "11205"
+      }
+    },
+    {
+      "id": "google-full",
+      "url": "https://www.google.com/maps/place/Kings+County+Distillery/@40.7666432,-73.994756,15z/data=!4m6!3m5!1s0x89c25bc93dbaed6d:0x7d07d30994fab67e!8m2!3d40.6996011!4d-73.9802022!16s%2Fg%2F1vd727c3?entry=ttu&g_ep=EgoyMDI2MTIwOC4wIKXMDSoASAFQAw%3D%3D",
+      "expected": {
+        "name": "Kings County Distillery",
+        "latitude": 40.6996011,
+        "longitude": -73.9802022
+      }
+    },
+    {
+      "id": "google-short",
+      "url": "https://maps.app.goo.gl/cmDMfNVMUZPLSB277",
+      "response": {
+        "status": 302,
+        "location": "https://www.google.com/maps/place/Kings+County+Distillery/@40.6996051,-73.9827825,17z/data=!3m1!4b1!4m6!3m5!1s0x89c25bc93dbaed6d:0x7d07d30994fab67e!8m2!3d40.6996011!4d-73.9802022!16s%2Fg%2F1vd727c3!18m1!1e1"
+      },
+      "expected": {
+        "name": "Kings County Distillery",
+        "latitude": 40.6996011,
+        "longitude": -73.9802022
+      }
+    },
+    {
+      "id": "bing-full",
+      "url": "https://www.bing.com/maps/search?style=r&ss=id.local_ypid%3A%22YN9F999761B03A85DF%22&q=Kings+County+Distillery%2C+299+Sands+St%2C+Brooklyn%2C+NY+11201%2C+United+States&st=Kings+County+Distillery&sfa=299+Sands+St%2C+Brooklyn%2C+NY+11201%2C+United+States&FORM=QBMV&cp=40.699600%7E-73.980232&lvl=16",
+      "expected": {
+        "name": "Kings County Distillery",
+        "latitude": 40.6996,
+        "longitude": -73.980232,
+        "postalCode": "11201",
+        "approximate": true
+      }
+    }
+  ]
+}

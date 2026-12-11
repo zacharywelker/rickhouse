@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const pinMissingBatch = vi.fn();
 let geocoding = true;
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/map/current-place", () => ({ currentLocation: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ requireSession: async () => ({ id: 42, role: "user" }) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));

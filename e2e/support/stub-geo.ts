@@ -16,7 +16,7 @@ const CITIES: Record<string, [string, string]> = {
  * GEOCODER_URL=http://127.0.0.1:<port> and MAP_TILE_URL=http://127.0.0.1:<port>/tiles/{z}/{x}/{y}.png (see the scratch env script).
  * `searches` is the city of every lookup, in order; `tiles` counts tile requests.
  */
-export async function startStubGeo(port: number) {
+export async function startStubGeo(port: number, options: { reverse?: (url: URL) => unknown | Promise<unknown> } = {}) {
   const searches: string[] = [];
   const state = { tiles: 0 };
   const server = createServer((request, response) => {
@@ -36,6 +36,17 @@ export async function startStubGeo(port: number) {
       const hit = CITIES[city];
       response.setHeader("Content-Type", "application/json");
       response.end(JSON.stringify(hit ? [{ lat: hit[0], lon: hit[1] }] : []));
+      return;
+    }
+    if (url.pathname === "/reverse" && options.reverse) {
+      const reverse = options.reverse;
+      void Promise.resolve().then(() => reverse(url)).then((result) => {
+        response.setHeader("Content-Type", "application/json");
+        response.end(JSON.stringify(result));
+      }, () => {
+        response.statusCode = 500;
+        response.end();
+      });
       return;
     }
     if (url.pathname.startsWith("/tiles/")) {

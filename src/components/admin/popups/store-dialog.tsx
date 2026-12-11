@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { MapLinkImport } from "./map-link-import";
+import { useMapLinkImport } from "./use-map-link-import";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { editFormData } from "@/lib/admin/popup-edit";
@@ -43,6 +45,15 @@ function StoreDialogBody({ onOpenChange, initialName, onCreated, edit }: Props) 
   const [showNotes, setShowNotes] = React.useState(notes !== "");
   const { saving, serverError, clearError, save } = usePopupSave({ resource: "stores", edit, onCreated, onOpenChange });
 
+  const mapImport = useMapLinkImport({
+    resource: "stores", id: edit?.id ?? null, current: { name, ...place }, online,
+    clearSaveError: clearError,
+    onApply: (next) => {
+      const { name: nextName, ...nextPlace } = next;
+      setName(nextName);
+      setPlace(nextPlace);
+    },
+  });
   const tidy = tidyName(name, storedName);
 
   const problems: Problem[] = [];
@@ -63,7 +74,7 @@ function StoreDialogBody({ onOpenChange, initialName, onCreated, edit }: Props) 
       notes: notes.trim(),
     };
     if (edit) {
-      void save(editFormData(edit.initial.values, shown));
+      void save(mapImport.addPreview(editFormData(edit.initial.values, shown)));
       return;
     }
     const form = new FormData();
@@ -71,7 +82,7 @@ function StoreDialogBody({ onOpenChange, initialName, onCreated, edit }: Props) 
       if (value === true) form.set(key, "on");
       else if (typeof value === "string" && value !== "") form.set(key, value);
     }
-    void save(form);
+    void save(mapImport.addPreview(form));
   }
 
   return (
@@ -83,6 +94,7 @@ function StoreDialogBody({ onOpenChange, initialName, onCreated, edit }: Props) 
       problems={problems}
       saveLabel={edit ? "Save changes" : "Save store"}
       saving={saving}
+      saveDisabled={mapImport.pending}
       onSave={submit}
       footerLeft={
         edit ? (
@@ -92,6 +104,7 @@ function StoreDialogBody({ onOpenChange, initialName, onCreated, edit }: Props) 
         ) : null
       }
     >
+      <MapLinkImport control={mapImport} saving={saving} />
       <Row label="Name" htmlFor={`${id}-name`}>
         <Input
           id={`${id}-name`}
@@ -107,9 +120,9 @@ function StoreDialogBody({ onOpenChange, initialName, onCreated, edit }: Props) 
       <Row label="Where">
         <div className="flex flex-col gap-2">
           <div>
-            <PopupChip label="Online" on={online} onToggle={() => { setOnline(!online); clearError(); }} />
+            <PopupChip label="Online" on={online} onToggle={() => { if (!online) mapImport.removePin(); setOnline(!online); clearError(); }} />
           </div>
-          {online ? null : <PlaceFields value={place} onChange={(next) => { setPlace(next); clearError(); }} />}
+          {online ? null : <PlaceFields value={place} onChange={(next) => { mapImport.placeChanged(next); setPlace(next); clearError(); }} />}
         </div>
       </Row>
       <Row label="Website">

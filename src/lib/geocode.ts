@@ -1,3 +1,4 @@
+import { normalizeLocation, type Location } from "@/lib/places";
 import { getMapSettings, type MapSettings } from "@/lib/map/settings";
 import type { PinRequest } from "@/lib/map/place-change";
 
@@ -23,44 +24,65 @@ export function resetGeocoderThrottle(): void {
   lastRequestAt = null;
 }
 
-/**
- * Where a city is, from Nominatim's structured search; null for anything else. Never throws, never sends a request when lookups are
- * off, identifies itself only with the generic user agent from the settings, and waits its turn so requests are spaced.
- */
+type Point = { latitude: number; longitude: number };
+
 export function geocodePlace(place: PinRequest, options: GeocodeOptions = {}): Promise<{ lat: number; lng: number } | null> {
-  const settings = options.settings ?? getMapSettings();
-  if (!settings.geocoding) return Promise.resolve(null);
-  const run = chain.then(() => lookUp(place, settings, options));
-  chain = run.catch(() => undefined);
-  return run.catch(() => null);
+  const params = new URLSearchParams({ format: "jsonv2", limit: "1", city: place.city });
+  if (place.state) params.set("state", place.state);
+  if (place.country) params.set("country", place.country);
+  return queueLookup("/search", params, options, (results) => {
+    const first = Array.isArray(results) ? (results[0] as { lat?: unknown; lon?: unknown } | undefined) : undefined;
+    const lat = Number(first?.lat);
+    const lng = Number(first?.lon);
+    return validPoint(lat, lng) ? { lat, lng } : null;
+  });
 }
 
-async function lookUp(place: PinRequest, settings: MapSettings, options: GeocodeOptions): Promise<{ lat: number; lng: number } | null> {
-  const now = options.now ?? Date.now;
-  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-  const wait = lastRequestAt === null ? 0 : Math.max(0, MIN_GAP_MS - (now() - lastRequestAt));
-  if (wait > 0) await sleep(wait);
-  lastRequestAt = now();
+export function reverseGeocodePlace(point: Point, options: GeocodeOptions = {}): Promise<Location | null> {
+  if (!validPoint(point.latitude, point.longitude)) return Promise.resolve(null);
+  const params = new URLSearchParams({ format: "jsonv2", lat: String(point.latitude), lon: String(point.longitude) });
+  return queueLookup("/reverse", params, options, (result) => {
+    if (!result || typeof result !== "object" || !("address" in result) ||
+      !result.address || typeof result.address !== "object") return null;
+    const address = result.address as Record<string, unknown>;
+    const text = (key: string) => typeof address[key] === "string" ? address[key] : null;
+    const place = normalizeLocation({
+      city: text("city") ?? text("town") ?? text("village") ?? text("municipality"),
+      state: text("state"),
+      country: text("country_code")?.toLowerCase() === "us" ? "USA" : text("country"),
+    });
+    return place.city || place.state || place.country ? place : null;
+  });
+}
 
-  try {
-    const url = new URL("/search", settings.geocoderUrl);
-    url.searchParams.set("format", "jsonv2");
-    url.searchParams.set("limit", "1");
-    url.searchParams.set("city", place.city);
-    if (place.state) url.searchParams.set("state", place.state);
-    if (place.country) url.searchParams.set("country", place.country);
+function validPoint(lat: number, lng: number): boolean {
+  return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+}
+
+/** Forward and reverse use the same queue, timeout, and privacy settings. */
+function queueLookup<T>(
+  path: "/search" | "/reverse",
+  params: URLSearchParams,
+  options: GeocodeOptions,
+  read: (value: unknown) => T | null,
+): Promise<T | null> {
+  const settings = options.settings ?? getMapSettings();
+  if (!settings.geocoding) return Promise.resolve(null);
+  const run = chain.then(async () => {
+    const now = options.now ?? Date.now;
+    const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+    const wait = lastRequestAt === null ? 0 : Math.max(0, MIN_GAP_MS - (now() - lastRequestAt));
+    if (wait > 0) await sleep(wait);
+    lastRequestAt = now();
+
+    const url = new URL(path, settings.geocoderUrl);
+    url.search = params.toString();
     const response = await (options.fetchImpl ?? fetch)(url, {
       headers: { "User-Agent": settings.userAgent, Accept: "application/json" },
       signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     });
-    if (!response.ok) return null;
-    const results: unknown = await response.json();
-    const first = Array.isArray(results) ? (results[0] as { lat?: unknown; lon?: unknown } | undefined) : undefined;
-    const lat = Number(first?.lat);
-    const lng = Number(first?.lon);
-    const valid = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
-    return valid ? { lat, lng } : null;
-  } catch {
-    return null;
-  }
+    return response.ok ? read(await response.json()) : null;
+  }).catch(() => null);
+  chain = run;
+  return run;
 }

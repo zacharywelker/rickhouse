@@ -8,6 +8,8 @@ const scheduled: Array<() => unknown> = [];
 let geocoding = true;
 const user = { id: 42, role: "user" };
 
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/map/current-place", () => ({ currentLocation: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ requireSession: async () => user }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));

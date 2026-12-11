@@ -34,6 +34,7 @@ export function PopupShell({
   problems,
   saveLabel,
   saving = false,
+  saveDisabled = false,
   onSave,
   footerLeft,
   children,
@@ -45,12 +46,13 @@ export function PopupShell({
   problems: readonly Problem[];
   saveLabel: string;
   saving?: boolean;
+  saveDisabled?: boolean;
   onSave: () => void;
   /** Sits at the start of the footer, before the warnings. */
   footerLeft?: React.ReactNode;
   children: React.ReactNode;
 }) {
-  const blocked = hasBlocking(problems);
+  const canSave = !saving && !saveDisabled && !hasBlocking(problems);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -65,7 +67,7 @@ export function PopupShell({
           if (event.key !== "Enter" || target.tagName !== "INPUT" || event.defaultPrevented) return;
           // Enter that confirms an IME candidate, or a held key, is not a request to save.
           if (event.nativeEvent.isComposing || event.repeat) return;
-          if (!blocked && !saving) {
+          if (canSave) {
             event.preventDefault();
             onSave();
           }
@@ -101,7 +103,7 @@ export function PopupShell({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="button" onClick={onSave} disabled={blocked || saving}>
+            <Button type="button" onClick={onSave} disabled={!canSave}>
               {saving ? <Loader2 className="size-4 animate-spin" /> : null}
               {saveLabel}
             </Button>

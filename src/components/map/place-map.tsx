@@ -35,13 +35,24 @@ type Props = {
   /** One place on an entity page: no clustering, no clicking through. */
   single?: boolean;
   height?: number;
+  reportStatus?: boolean;
+  fallback?: string;
 };
 
 /**
  * A map of places: raster tiles from the tile host, clustered pins, a count on each cluster. Loaded only in the browser. If it cannot
  * start (no WebGL, a script error) it says so in one line and nothing else on the page changes.
  */
-export default function PlaceMap({ points, regions = NO_REGIONS, tileUrl, attribution, single = false, height = 360 }: Props) {
+export default function PlaceMap({
+  points,
+  regions = NO_REGIONS,
+  tileUrl,
+  attribution,
+  single = false,
+  height = 360,
+  reportStatus = true,
+  fallback = "The map couldn’t start. The table below has everything.",
+}: Props) {
   const container = React.useRef<HTMLDivElement>(null);
   const router = useRouter();
   // The latest `push`, kept in a ref so the map is not rebuilt whenever the router object changes.
@@ -66,7 +77,7 @@ export default function PlaceMap({ points, regions = NO_REGIONS, tileUrl, attrib
       if (!single && regions.some((region) => region.key === key)) setSelectedKey(key);
     };
     const status = { ready: false, pins: points.length, regions: regions.length, failed: false, openRegion };
-    window.__placeMap = status;
+    if (reportStatus) window.__placeMap = status;
     const clearStatus = () => {
       if (window.__placeMap === status) delete window.__placeMap;
     };
@@ -225,7 +236,7 @@ export default function PlaceMap({ points, regions = NO_REGIONS, tileUrl, attrib
       instance.remove();
       clearStatus();
     };
-  }, [points, regions, tileUrl, attribution, single]);
+  }, [points, regions, tileUrl, attribution, single, reportStatus]);
 
   return (
     <div>
@@ -237,7 +248,7 @@ export default function PlaceMap({ points, regions = NO_REGIONS, tileUrl, attrib
         style={{ height, display: failed ? "none" : "block" }}
         className="w-full border border-border bg-muted"
       />
-      {failed ? <p className="text-sm text-muted-foreground">The map couldn’t start. The table below has everything.</p> : null}
+      {failed ? <p className="text-sm text-muted-foreground">{fallback}</p> : null}
       {selected && !failed ? <RegionCard region={selected} onClose={closeCard} /> : null}
     </div>
   );

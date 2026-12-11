@@ -1,6 +1,7 @@
 "use server";
 
 import type { Route } from "next";
+import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
@@ -11,7 +12,14 @@ import { movedTo } from "@/lib/admin/edit-redirect";
 import { inferFinishType } from "@/lib/admin/finish-type";
 import { isPinnable } from "@/lib/map/pinnable";
 import { getMapSettings } from "@/lib/map/settings";
-import { normalizeCountry } from "@/lib/places";
+import { normalizeCountry, normalizeLocation, type Location } from "@/lib/places";
+import { currentLocation } from "@/lib/map/current-place";
+import { reverseGeocodePlace } from "@/lib/geocode";
+import { env } from "@/lib/env";
+import { placeFromAddress } from "@/lib/map-link/address";
+import { proposeMapImport, type ImportFields, type ImportDetails } from "@/lib/map-link/merge";
+import { issueImportPreview, readImportPreview } from "@/lib/map-link/preview-token";
+import { resolveMapLink } from "@/lib/map-link/resolve";
 import { REFERENCE_OPTION_LOADERS, RESOURCES, isResourceKey } from "@/lib/admin/registry";
 import { quickCreateSchema } from "@/lib/admin/schemas";
 import {
@@ -33,6 +41,44 @@ function unknownResource(key: string): ActionResult {
   return { ok: false, error: "That is not something this app manages." };
 }
 
+const mapImportInput = z.object({
+  name: z.string().max(300), city: z.string().max(300), state: z.string().max(300), country: z.string().max(300),
+});
+
+export async function previewMapLinkAction(
+  resource: string, id: number | null, linkForm: FormData, current: ImportFields, online = false,
+): Promise<{ ok: true; details: ImportDetails; preview: { token: string; place: Location; map: { tileUrl: string | null; attribution: string } } | null } |
+  { ok: false; error: string }> {
+  const user = await requireSession();
+  if (!isPinnable(resource)) return { ok: false, error: "This form cannot import a maps link." };
+  // Use a form body for the pasted link so Next's dev action logger does not print it as a string argument.
+  const input = linkForm instanceof FormData ? linkForm.get("mapsLink") : null;
+  const snapshot = mapImportInput.safeParse(current);
+  if (!snapshot.success || typeof input !== "string" || input.length > 4096) {
+    return { ok: false, error: "Check the maps link and try again." };
+  }
+  if (id !== null && (!Number.isSafeInteger(id) || id < 1 || !await currentLocation(resource, id, user.id))) {
+    return { ok: false, error: "That item could not be found." };
+  }
+
+  const result = await resolveMapLink(input);
+  if (!result.ok) return { ok: false, error: result.message };
+  const isOnline = resource === "stores" && online === true;
+  const { name, address, pin } = result.details;
+  const location = isOnline ? null : address ? placeFromAddress(address) : pin ? await reverseGeocodePlace(pin) : null;
+  const details = { name, place: location ?? normalizeLocation({}), pin: isOnline ? null : pin };
+  const proposal = proposeMapImport(snapshot.data, details, { online: isOnline });
+  const place = normalizeLocation(proposal.values);
+  const { tileUrl, attribution } = getMapSettings();
+  return {
+    ok: true, details,
+    preview: proposal.pin ? {
+      token: issueImportPreview({ ownerId: user.id, resource, id, place, pin: proposal.pin }, env().SESSION_SECRET),
+      place, map: { tileUrl, attribution },
+    } : null,
+  };
+}
+
 /**
  * One action behind every taxonomy form. The resource key is checked against
  * the registry before anything touches the database, so a tampered form
@@ -52,7 +98,15 @@ export async function saveResourceAction(
   const raw = Object.fromEntries(formData.entries());
 
   try {
-    const outcome = await config.save(raw, id, user.id);
+    const submittedPreview = raw.mapImportPreview;
+    delete raw.mapImportPreview;
+    const imported = typeof submittedPreview === "string" && isPinnable(key)
+      ? readImportPreview(submittedPreview, { ownerId: user.id, resource: key, id }, env().SESSION_SECRET)
+      : null;
+    if (submittedPreview !== undefined && !imported) {
+      return { ok: false, error: "Import this link again or remove its pin before saving." };
+    }
+    const outcome = await config.save(raw, id, user.id, imported ?? undefined);
     if (!outcome.ok) {
       return { ok: false, error: outcome.error, ...(outcome.fieldErrors ? { fieldErrors: outcome.fieldErrors } : {}) };
     }
