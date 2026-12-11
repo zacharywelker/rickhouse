@@ -43,6 +43,7 @@ COPY --from=builder /app/public ./public
 # Bundled migrate/seed runners plus the SQL they apply.
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/drizzle ./drizzle
+COPY --from=builder /app/geodata ./geodata
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh && mkdir -p /data/uploads /data/backups
 

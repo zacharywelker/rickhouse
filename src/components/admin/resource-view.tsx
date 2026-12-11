@@ -21,7 +21,10 @@ import { deleteResourceAction } from "@/app/(app)/admin/actions";
 import { filterAdminRows } from "@/lib/admin/search";
 import { adminSortQuery, sortAdminRows, type AdminSort } from "@/lib/admin/sort";
 import type { AdminRow, CellValue, ColumnSpec, FieldSpec, Option } from "@/lib/admin/types";
+import { isPinnable } from "@/lib/map/pinnable";
+import { placePrecision, type Precision } from "@/lib/map/precision";
 import { EntityDialog, hasPopup } from "./entity-dialog";
+import { PlaceFilter } from "./place-filter";
 import { ResourceForm } from "./resource-form";
 
 /** The data sheet's table head (as the Add bottle sheet's "Distilled by" table): small caps over an ink rule, no box. */
@@ -98,8 +101,28 @@ export function ResourceView({
 }: Props) {
   const [query, setQuery] = React.useState("");
   const sorted = React.useMemo(() => sortAdminRows(rows, sort), [rows, sort]);
-  const shown = React.useMemo(() => filterAdminRows(sorted, columns, query), [sorted, columns, query]);
-  const filtering = query.trim() !== "";
+  const [precision, setPrecision] = React.useState<Precision | "all">("all");
+  const places = React.useMemo(() => {
+    if (!isPinnable(resourceKey)) return null;
+
+    const counts = { all: sorted.length, city: 0, state: 0, country: 0, none: 0 };
+    const byPrecision: Record<Precision, AdminRow[]> = { city: [], state: [], country: [], none: [] };
+    for (const row of sorted) {
+      const { city, state, country, isOnline } = row.values;
+      const kind = placePrecision({
+        city: typeof city === "string" ? city : null,
+        state: typeof state === "string" ? state : null,
+        country: typeof country === "string" ? country : null,
+      }, { resource: resourceKey, online: isOnline === true });
+      counts[kind]++;
+      byPrecision[kind].push(row);
+    }
+    return { counts, byPrecision };
+  }, [resourceKey, sorted]);
+  const selected = places && precision !== "all" ? places.byPrecision[precision] : sorted;
+  const shown = React.useMemo(() => filterAdminRows(selected, columns, query), [selected, columns, query]);
+  const searching = query.trim() !== "";
+  const filtering = searching || (places !== null && precision !== "all");
   // `null` means the create form; a row means edit. `undefined` means closed.
   const [editing, setEditing] = React.useState<AdminRow | null | undefined>(undefined);
   const [deleting, setDeleting] = React.useState<AdminRow | null>(null);
@@ -165,9 +188,12 @@ export function ResourceView({
               {filtering ? `${shown.length} of ${rows.length}` : `${rows.length} ${label.toLowerCase()}`}
             </p>
           </div>
+          {places ? <PlaceFilter value={precision} counts={places.counts} onChange={setPrecision} /> : null}
           {filtering && shown.length === 0 ? (
             <p className="border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-              No {label.toLowerCase()} match &ldquo;{query.trim()}&rdquo;.
+              {searching
+                ? <>No {label.toLowerCase()} match &ldquo;{query.trim()}&rdquo;.</>
+                : <>No {label.toLowerCase()} in this place filter.</>}
             </p>
           ) : null}
         <div>
