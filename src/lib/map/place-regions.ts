@@ -66,16 +66,26 @@ export function groupRegions(rows: PlaceRow[], resource: PinnableResource, data:
 }
 
 /** Only unpinned rows without a city can contribute a shaded region or an unmatched place. */
-export async function getPlaceRegions(resource: PinnableResource, ownerId: number): Promise<PlaceRegions> {
+async function queryRegionRows(resource: PinnableResource, ownerId: number, id?: number): Promise<PlaceRow[]> {
   const table = PINNABLE_TABLES[resource];
   const online = resource === "stores" ? sql`, ${stores.isOnline} AS "isOnline"` : sql.empty();
-  const rows = (await db.execute(sql`
+  const oneRow = id === undefined ? sql.empty() : sql`AND ${table.id} = ${id}`;
+  return (await db.execute(sql`
     SELECT ${table.id} AS id, ${table.name}::text AS name, ${table.slug} AS slug,
            ${table.city} AS city, ${table.state} AS state, ${table.country} AS country${online}
     FROM ${table}
-    WHERE ${table.ownerId} = ${ownerId} AND ${table.latitude} IS NULL AND NOT (${hasPlaceCity(table.city)})
+    WHERE ${table.ownerId} = ${ownerId} AND ${table.latitude} IS NULL AND NOT (${hasPlaceCity(table.city)}) ${oneRow}
     ORDER BY ${table.name}, ${table.id}
   `)) as unknown as PlaceRow[];
+}
 
+export async function getPlaceRegions(resource: PinnableResource, ownerId: number): Promise<PlaceRegions> {
+  const rows = await queryRegionRows(resource, ownerId);
   return rows.length ? groupRegions(rows, resource, getRegionData()) : { regions: [], unmatched: [], shadedRows: 0 };
+}
+
+
+export async function getPlaceRegion(resource: PinnableResource, id: number, ownerId: number): Promise<RegionShape | null> {
+  const rows = await queryRegionRows(resource, ownerId, id);
+  return rows.length ? groupRegions(rows, resource, getRegionData()).regions[0] ?? null : null;
 }

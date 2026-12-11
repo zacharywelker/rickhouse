@@ -5,12 +5,14 @@ import { Map as MapLibreMap, Marker, setWorkerUrl, type GeoJSONSource } from "ma
 import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import * as React from "react";
-import { toBounds, toGeoJSON, type PlacePoint } from "@/lib/map/geojson";
+import { toBounds, toGeoJSON, toRegionGeoJSON, type PlacePoint } from "@/lib/map/geojson";
+import type { RegionShape } from "@/lib/map/place-regions";
+import { RegionCard } from "./region-card";
 
 declare global {
   interface Window {
     /** What the map reports about itself, for tests: canvas pins cannot be clicked by selector. */
-    __placeMap?: { ready: boolean; pins: number; failed: boolean };
+    __placeMap?: { ready: boolean; pins: number; regions: number; failed: boolean; openRegion: (key: string) => void };
   }
 }
 
@@ -21,9 +23,12 @@ setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url)
 // MapLibre paints with literal colours (it cannot read CSS variables): these are today's ink and ivory.
 const INK = "#14213D";
 const IVORY = "#FFF8E7";
+const RUST = "#b0410f";
+const NO_REGIONS: RegionShape[] = [];
 
 type Props = {
   points: PlacePoint[];
+  regions?: RegionShape[];
   /** With `{z}`, `{x}` and `{y}`. */
   tileUrl: string;
   attribution: string;
@@ -36,7 +41,7 @@ type Props = {
  * A map of places: raster tiles from the tile host, clustered pins, a count on each cluster. Loaded only in the browser. If it cannot
  * start (no WebGL, a script error) it says so in one line and nothing else on the page changes.
  */
-export default function PlaceMap({ points, tileUrl, attribution, single = false, height = 360 }: Props) {
+export default function PlaceMap({ points, regions = NO_REGIONS, tileUrl, attribution, single = false, height = 360 }: Props) {
   const container = React.useRef<HTMLDivElement>(null);
   const router = useRouter();
   // The latest `push`, kept in a ref so the map is not rebuilt whenever the router object changes.
@@ -45,13 +50,28 @@ export default function PlaceMap({ points, tileUrl, attribution, single = false,
     push.current = router.push;
   });
   const [failed, setFailed] = React.useState(false);
+  const [selectedKey, setSelectedKey] = React.useState<string | null>(null);
+  const regionButtons = React.useRef(new Map<string, HTMLButtonElement>());
+  const selected = regions.find(({ key }) => key === selectedKey);
+  const closeCard = React.useCallback(() => {
+    setSelectedKey(null);
+    if (selectedKey) regionButtons.current.get(selectedKey)?.focus();
+  }, [selectedKey]);
 
   React.useEffect(() => {
     const element = container.current;
     if (!element) return;
-    const status = { ready: false, pins: points.length, failed: false };
+    const buttons = regionButtons.current;
+    const openRegion = (key: string) => {
+      if (!single && regions.some((region) => region.key === key)) setSelectedKey(key);
+    };
+    const status = { ready: false, pins: points.length, regions: regions.length, failed: false, openRegion };
     window.__placeMap = status;
+    const clearStatus = () => {
+      if (window.__placeMap === status) delete window.__placeMap;
+    };
     const markers = new Map<number, Marker>();
+    const regionMarkers: Marker[] = [];
     let map: MapLibreMap | null = null;
     const fail = () => {
       status.failed = true;
@@ -59,7 +79,7 @@ export default function PlaceMap({ points, tileUrl, attribution, single = false,
     };
 
     try {
-      const bounds = toBounds(points);
+      const bounds = toBounds(points, regions);
       const first = points[0];
       map = new MapLibreMap({
         container: element,
@@ -69,17 +89,48 @@ export default function PlaceMap({ points, tileUrl, attribution, single = false,
           layers: [{ id: "tiles", type: "raster", source: "tiles" }],
         },
         ...(single && first ? { center: [first.lng, first.lat] as [number, number], zoom: 11 } : {}),
-        ...(!single && bounds ? { bounds, fitBoundsOptions: { padding: 48, maxZoom: 12 } } : {}),
+        ...((!single || !first) && bounds ? { bounds, fitBoundsOptions: { padding: 48, maxZoom: 12 } } : {}),
       });
     } catch {
       fail();
-      return () => {
-        delete window.__placeMap;
-      };
+      return clearStatus;
     }
 
     const instance = map;
     instance.on("load", () => {
+      if (regions.length > 0) {
+        instance.addSource("regions", { type: "geojson", data: toRegionGeoJSON(regions) });
+        instance.addLayer({
+          id: "region-fill",
+          type: "fill",
+          source: "regions",
+          layout: { "fill-sort-key": ["get", "order"] },
+          paint: { "fill-color": RUST, "fill-opacity": 0.35 },
+        });
+        instance.addLayer({
+          id: "region-outline",
+          type: "line",
+          source: "regions",
+          layout: { "line-sort-key": ["get", "order"] },
+          paint: { "line-color": RUST, "line-width": 1 },
+        });
+        for (const region of regions) {
+          const label = single ? document.createElement("span") : document.createElement("button");
+          label.textContent = String(region.count);
+          label.className = "grid size-6 place-items-center rounded-full border text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2";
+          label.style.cssText = `background:${RUST};color:${IVORY};border-color:${IVORY}`;
+          if (label instanceof HTMLButtonElement) {
+            label.type = "button";
+            label.setAttribute("aria-label", `${region.label}, ${region.count} ${region.count === 1 ? "record" : "records"}`);
+            label.addEventListener("click", () => openRegion(region.key));
+            buttons.set(region.key, label);
+          } else {
+            label.setAttribute("aria-hidden", "true");
+            label.style.pointerEvents = "none";
+          }
+          regionMarkers.push(new Marker({ element: label }).setLngLat(region.labelPoint).addTo(instance));
+        }
+      }
       instance.addSource("places", { type: "geojson", data: toGeoJSON(points), cluster: !single, clusterRadius: 50, clusterMaxZoom: 14 });
       instance.addLayer({
         id: "clusters",
@@ -112,7 +163,16 @@ export default function PlaceMap({ points, tileUrl, attribution, single = false,
           const href = event.features?.[0]?.properties?.href;
           if (typeof href === "string") push.current(href as Route);
         });
-        for (const layer of ["clusters", "pins"]) {
+        if (regions.length > 0) {
+          instance.on("click", "region-fill", (event) => {
+            // Pins already handle their own clicks above the region fill.
+            if (instance.queryRenderedFeatures(event.point, { layers: ["clusters", "pins"] }).length > 0) return;
+            const key = event.features?.[0]?.properties?.key;
+            if (typeof key === "string") openRegion(key);
+          });
+        }
+        const clickableLayers = regions.length > 0 ? ["clusters", "pins", "region-fill"] : ["clusters", "pins"];
+        for (const layer of clickableLayers) {
           instance.on("mouseenter", layer, () => (instance.getCanvas().style.cursor = "pointer"));
           instance.on("mouseleave", layer, () => (instance.getCanvas().style.cursor = ""));
         }
@@ -145,10 +205,12 @@ export default function PlaceMap({ points, tileUrl, attribution, single = false,
 
     return () => {
       for (const marker of markers.values()) marker.remove();
+      for (const marker of regionMarkers) marker.remove();
+      buttons.clear();
       instance.remove();
-      delete window.__placeMap;
+      clearStatus();
     };
-  }, [points, tileUrl, attribution, single]);
+  }, [points, regions, tileUrl, attribution, single]);
 
   return (
     <div>
@@ -156,10 +218,12 @@ export default function PlaceMap({ points, tileUrl, attribution, single = false,
         ref={container}
         data-testid="place-map"
         data-pin-count={points.length}
+        data-region-count={regions.length}
         style={{ height, display: failed ? "none" : "block" }}
         className="w-full border border-border bg-muted"
       />
       {failed ? <p className="text-sm text-muted-foreground">The map couldn’t start. The table below has everything.</p> : null}
+      {selected && !failed ? <RegionCard region={selected} onClose={closeCard} /> : null}
     </div>
   );
 }

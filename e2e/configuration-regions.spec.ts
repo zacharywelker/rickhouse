@@ -94,3 +94,89 @@ test("filters stores by place precision and searches within that class", async (
   await all.click();
   await expect(rows).toHaveCount(counts.all);
 });
+
+test("draws Kentucky, Ontario, and Scotland and opens only Kentucky's records", async ({ page }, testInfo) => {
+  const db = postgres(process.env.DATABASE_URL ?? "", { max: 1 });
+  let total: number;
+  try {
+    await db`
+      INSERT INTO stores (owner_id, name, slug, state, country)
+      SELECT users.id, v.* FROM users CROSS JOIN (VALUES
+        ('Second Kentucky', 'second-kentucky', 'Kentucky', 'USA'),
+        ('Ontario Shop', 'ontario-shop', 'ontario', null),
+        ('Speyside Shop', 'speyside-shop', 'Speyside', 'Scotland')
+      ) AS v(name, slug, state, country)
+      WHERE users.username = ${ADMIN.username}
+    `;
+    await db`UPDATE stores SET latitude = 38.2527, longitude = -85.7585 WHERE slug = 'precision-city'
+      AND owner_id = (SELECT id FROM users WHERE username = ${ADMIN.username})`;
+    const [counts] = await db<{ total: number }[]>`
+      SELECT count(*)::int AS total FROM stores
+      WHERE NOT is_online AND owner_id = (SELECT id FROM users WHERE username = ${ADMIN.username})
+    `;
+    total = counts!.total;
+  } finally {
+    await db.end();
+  }
+
+  await signIn(page);
+  await page.goto("/admin/stores");
+
+  const map = page.getByTestId("place-map");
+  await expect(map).toHaveAttribute("data-region-count", "3", { timeout: 15000 });
+  await expect(map).toHaveAttribute("data-pin-count", "1");
+  await expect.poll(() => page.evaluate(() => window.__placeMap?.regions)).toBe(3);
+  await expect(page.getByTestId("place-count")).toHaveText(`5 of ${total} have a location`);
+  await expect(page.getByRole("region", { name: "Map", exact: true }).getByRole("link", { name: "Speyside Shop" })).toHaveAttribute("href", "/stores/speyside-shop");
+  await expect.poll(() => page.evaluate(() => window.__placeMap?.ready), { timeout: 20000 }).toBe(true);
+  await map.screenshot({ path: testInfo.outputPath("region-shading.png") });
+
+  await page.evaluate(() => window.__placeMap?.openRegion("region:US-KY"));
+  const card = page.getByRole("region", { name: "Kentucky" });
+  await expect(card).toContainText("2 records");
+  const links = card.getByRole("link");
+  await expect(links).toHaveText(["Precision State", "Second Kentucky"]);
+  await expect(links.first()).toHaveAttribute("href", "/stores/precision-state");
+  await expect(links.last()).toHaveAttribute("href", "/stores/second-kentucky");
+  await expect(card.getByRole("button", { name: "Close" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+
+  // The count is a keyboard-accessible way to select the same region as the fill.
+  const kentucky = map.getByRole("button", { name: "Kentucky, 2 records" });
+  await kentucky.click();
+  await expect(card).toBeVisible();
+  await card.getByRole("button", { name: "Close" }).click();
+  await expect(kentucky).toBeFocused();
+
+  await page.goto("/stores/precision-state");
+  await expect(map).toHaveAttribute("data-region-count", "1");
+  await expect(map).toHaveAttribute("data-pin-count", "0");
+  await expect.poll(() => page.evaluate(() => window.__placeMap?.ready), { timeout: 20000 }).toBe(true);
+  await map.screenshot({ path: testInfo.outputPath("kentucky-shading.png") });
+  await page.goto("/stores/precision-country");
+  await expect(map).toHaveAttribute("data-region-count", "1");
+  await expect.poll(() => page.evaluate(() => window.__placeMap?.ready), { timeout: 20000 }).toBe(true);
+  await map.screenshot({ path: testInfo.outputPath("scotland-shading.png") });
+  await page.goto("/stores/precision-empty");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Precision Empty");
+  await expect(map).toHaveCount(0);
+});
+
+test("keeps the filter, location count, and unmatched links when WebGL is unavailable", async ({ page }) => {
+  await signIn(page);
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+      if (["webgl", "webgl2", "experimental-webgl"].includes(kind)) return null;
+      return (getContext as (...args: unknown[]) => unknown).call(this, kind, ...rest);
+    } as typeof getContext;
+  });
+  await page.goto("/admin/stores");
+  await expect(page.getByText("The map couldn’t start. The table below has everything.")).toBeVisible({ timeout: 20000 });
+  await expect(page.getByTestId("place-count")).toHaveText(/^5 of \d+ have a location$/);
+  await expect(page.getByRole("region", { name: "Map", exact: true }).getByRole("link", { name: "Speyside Shop" })).toHaveAttribute("href", "/stores/speyside-shop");
+  await page.getByRole("group", { name: "Place precision" }).getByRole("button", { name: /State only/ }).click();
+  await expect(page.getByRole("table").getByText("Ontario Shop")).toBeVisible();
+  await expect(page.getByRole("table").getByText("Precision City")).toHaveCount(0);
+});

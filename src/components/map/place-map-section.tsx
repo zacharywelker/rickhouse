@@ -23,7 +23,7 @@ export async function PlaceMapSection({ resource }: { resource: PinnableResource
   return (
     <section aria-label="Map" className="flex flex-col gap-2">
       {points.length > 0 || regions.length > 0 ? (
-        <PlaceMapLazy points={points} tileUrl={settings.tileUrl} attribution={settings.attribution} />
+        <PlaceMapLazy points={points} regions={regions} tileUrl={settings.tileUrl} attribution={settings.attribution} />
       ) : null}
       <p className="text-sm text-muted-foreground" data-testid="place-count">
         {counts.pinned + counts.shaded} of {counts.total} have a location
