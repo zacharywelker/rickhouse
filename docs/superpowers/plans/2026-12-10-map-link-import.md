@@ -47,10 +47,10 @@
 
 **Interface** · `resolveMapLink(input: string, deps?): Promise<{ ok: true; provider: MapProvider; details: MapLinkDetails } | { ok: false; message: string }>`. A test dependency supplies a single HTTP response at a time. Production supplies the guarded Undici transport.
 
-- [ ] Write tests for no request when a full URL already contains details, the Google 302, the Apple 301 followed by its HTML, failure copy for an unreadable Apple page, and a bounded redirect loop, timeout, and oversized body. Assert that disallowed destinations are rejected before any transport call and that approved destinations still use the connection-time guard.
-- [ ] Run the resolver tests and observe the expected failure.
-- [ ] Extract the existing guarded DNS transport without changing the photo importer’s scheme support or error copy. Validate approved hosts and the provider route on every hop, reject user information and non-default ports, and use at most four redirects, a five-second total deadline, and a 1 MiB Apple HTML ceiling. Configure these last two limits in the resolver and cover the boundaries with injected responses. Ignore bodies on redirects, send only the required headers, and require HTML for the Apple document.
-- [ ] Run the resolver and remote-image tests. Mutation-check the per-hop check, then commit `feat: resolve approved map provider links (#393)`.
+- [x] Write tests for no request when a full URL already contains details, the Google 302, the Apple 301 followed by its HTML, failure copy for an unreadable Apple page, and a bounded redirect loop, timeout, and oversized body. Assert that disallowed destinations are rejected before any transport call and that approved destinations still use the connection-time guard.
+- [x] Run the resolver tests and observe the expected failure.
+- [x] Extract the existing guarded DNS transport without changing the photo importer’s scheme support or error copy. Validate approved hosts and the provider route on every hop, reject user information and non-default ports, and use at most four redirects, a five-second total deadline, and a 1 MiB Apple HTML ceiling. Configure these last two limits in the resolver and cover the boundaries with injected responses. Ignore bodies on redirects, send only the required headers, and require HTML for the Apple document.
+- [x] Run the resolver and remote-image tests. Mutation-check the per-hop check, then commit `feat: resolve approved map provider links (#393)`.
 
 ## Task 3 · Prepare a place proposal and a signed preview
 
