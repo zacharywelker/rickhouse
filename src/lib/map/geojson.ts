@@ -39,11 +39,13 @@ export function toRegionGeoJSON(regions: readonly RegionGeometry[]) {
 
 /** The box around every pin and outer ring, south-west then north-east. */
 export function toBounds(points: readonly PlacePoint[], regions: readonly RegionGeometry[] = []): Bounds | null {
+  const longitudes = regions.length > 0 ? new Set<number>() : null;
   let west = Infinity;
   let south = Infinity;
   let east = -Infinity;
   let north = -Infinity;
   function extend(lng: number, lat: number) {
+    longitudes?.add(lng);
     west = Math.min(west, lng);
     south = Math.min(south, lat);
     east = Math.max(east, lng);
@@ -55,5 +57,21 @@ export function toBounds(points: readonly PlacePoint[], regions: readonly Region
       for (const vertex of ring) extend(vertex[0]!, vertex[1]!);
     }
   }
-  return west === Infinity ? null : [[west, south], [east, north]];
+  if (west === Infinity) return null;
+
+  // If crossing the antimeridian gives a tighter fit, cut at the widest empty longitude gap.
+  if (longitudes && east - west > 180) {
+    const sorted = [...longitudes].sort((a, b) => a - b);
+    let largestGap = west + 360 - east;
+    for (let index = 1; index < sorted.length; index++) {
+      const before = sorted[index - 1]!;
+      const after = sorted[index]!;
+      if (after - before > largestGap) {
+        largestGap = after - before;
+        west = after;
+        east = before + 360;
+      }
+    }
+  }
+  return [[west, south], [east, north]];
 }

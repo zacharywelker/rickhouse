@@ -1,12 +1,11 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
-import { companies, cooperages, distilleries, stores } from "@/db/schema";
+import { stores } from "@/db/schema";
 import type { geocodePlace } from "@/lib/geocode";
 import { pinRow } from "./pin";
 import type { PinnableResource } from "./pinnable";
-
-const TABLES = { stores, cooperages, distilleries, companies } as const;
+import { hasPlaceCity, PINNABLE_TABLES } from "./place-regions";
 
 /** Rows looked up per call. Each lookup waits its turn (about 1.1 s), so a call stays well inside a request's time. */
 const PIN_BATCH = 10;
@@ -24,12 +23,12 @@ export async function pinMissingBatch(
   skipIds: readonly number[],
   deps: { geocode?: typeof geocodePlace } = {},
 ): Promise<{ pinned: number; missed: number[]; remaining: number }> {
-  const t = TABLES[resource];
+  const t = PINNABLE_TABLES[resource];
   const notOnline = resource === "stores" ? sql`NOT ${stores.isOnline}` : sql`TRUE`;
   const without = (ids: readonly number[]) =>
     ids.length > 0 ? sql`AND ${t.id} NOT IN (${sql.join(ids.map((id) => sql`${id}`), sql`, `)})` : sql``;
   const waiting = (ids: readonly number[]) => sql`
-    FROM ${t} WHERE ${t.ownerId} = ${ownerId} AND ${t.city} IS NOT NULL AND ${t.latitude} IS NULL AND ${notOnline} ${without(ids)}`;
+    FROM ${t} WHERE ${t.ownerId} = ${ownerId} AND ${hasPlaceCity(t.city)} AND ${t.latitude} IS NULL AND ${notOnline} ${without(ids)}`;
 
   const rows = (await db.execute(
     sql`SELECT ${t.id} AS id, ${t.city} AS city, ${t.state} AS state, ${t.country} AS country ${waiting(skipIds)} ORDER BY ${t.id} LIMIT ${PIN_BATCH}`,

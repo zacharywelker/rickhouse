@@ -72,6 +72,7 @@ describe.skipIf(!url)("pinMissingBatch: pins the rows that have a city and no pi
   it("leaves alone online stores, rows with no city, rows already pinned and other accounts' rows", async () => {
     const online = await store(owner, "Webtown", { online: true });
     const noCity = await store(owner, null);
+    const blankCity = await store(owner, " \t ");
     const done = await store(owner, "Donetown", { pinned: true });
     const theirs = await store(other, "Theirtown");
     looked.length = 0;
@@ -79,7 +80,7 @@ describe.skipIf(!url)("pinMissingBatch: pins the rows that have a city and no pi
     const result = await pinMissingBatch("stores", owner, [lost], { geocode: async (place) => (looked.push(place.city), { lat: 1, lng: 2 }) });
     expect(result).toMatchObject({ pinned: 0, missed: [] });
     expect(looked).toEqual([]);
-    expect(await pinnedIds([online, noCity, theirs])).toEqual([]);
+    expect(await pinnedIds([online, noCity, blankCity, theirs])).toEqual([]);
     expect(await pinnedIds([done])).toEqual([done]);
   });
 

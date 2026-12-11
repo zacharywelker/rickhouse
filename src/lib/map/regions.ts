@@ -92,7 +92,11 @@ export function parseRegionData(buffer: Buffer): RegionData {
   if (uk) {
     for (const nation of nations) {
       const councils = uk.regions.filter((region) => region.nation === nation);
-      if (councils.length > 0) nationsByName.set(fold(nation), indexScope(`nation:${nation}`, nation, councils, regionKeys));
+      if (councils.length === 0) continue;
+      const name = fold(nation);
+      nationsByName.set(name, indexScope(`nation:${nation}`, nation, councils, regionKeys));
+      const candidates = countriesByState.get(name) ?? [];
+      if (!candidates.includes(uk)) countriesByState.set(name, [...candidates, uk]);
     }
   }
 
@@ -114,8 +118,12 @@ function wholeScope(scope: Scope): Match {
   return { ok: true, hit: scope.wholeHit };
 }
 
-function matchState(scope: Scope, state: string): Match {
-  const indexed = scope.states.get(fold(state));
+function matchState(scope: Scope, state: string, data: RegionData): Match {
+  const name = fold(state);
+  const nation = scope === data.countriesByCode.get(UK_CODE) ? data.nationsByName.get(name) : undefined;
+  if (nation) return wholeScope(nation);
+
+  const indexed = scope.states.get(name);
   if (!indexed) return { ok: false, reason: "unknown-state", detail: state };
   const { region, regionKey } = indexed;
   return {
@@ -136,15 +144,13 @@ export function matchPlace(place: Place, data: RegionData): Match {
     if (!scope) return { ok: false, reason: "unknown-country", detail: country };
     if (!state) return wholeScope(scope);
 
-    const nation = data.nationsByName.get(fold(state));
-    if (scope === data.countriesByCode.get(UK_CODE) && nation) return wholeScope(nation);
-    return matchState(scope, state);
+    return matchState(scope, state, data);
   }
 
   const candidates = data.countriesByState.get(fold(state)) ?? [];
   const home = data.countriesByCode.get(HOME_COUNTRY);
   const scope = candidates.length === 1 ? candidates[0] : candidates.find((candidate) => candidate === home);
-  if (scope) return matchState(scope, state);
+  if (scope) return matchState(scope, state, data);
   if (candidates.length === 0) return { ok: false, reason: "unknown-state", detail: state };
 
   const names = candidates.map((candidate) => candidate.label).sort();

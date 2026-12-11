@@ -19,6 +19,15 @@ describe("matching with shipped Natural Earth data", () => {
     expect(match(state, country)).toMatchObject({ ok: true, hit: { key } });
   });
 
+  it.each(["England", "Scotland", "Wales", "Northern Ireland"])("infers the UK from %s in the state field", (nation) => {
+    expect(match(nation, null)).toMatchObject({ ok: true, hit: { key: `nation:${nation}` } });
+  });
+
+  it("matches the whole United Kingdom and a council in Scotland", () => {
+    expect(match(null, "United Kingdom")).toMatchObject({ ok: true, hit: { key: "country:GBR" } });
+    expect(match("Moray", "Scotland")).toMatchObject({ ok: true, hit: { key: "region:GB-MRY" } });
+  });
+
   it.each([
     ["Kentucky", "Canada"],
     ["Speyside", "Scotland"],

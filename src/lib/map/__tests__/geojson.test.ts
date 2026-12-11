@@ -49,6 +49,19 @@ describe("region geometries", () => {
     expect(features[1]?.geometry).toEqual({ type: "MultiPolygon", coordinates: [[ring], [island]] });
   });
 
+  it("fits a region and pin across the antimeridian without zooming out to the whole world", () => {
+    const fiji = {
+      key: "country:FJI",
+      polygons: [
+        [[177, -18], [179, -17], [179, -18], [177, -18]],
+        [[-179, -17], [-175, -16], [-175, -17], [-179, -17]],
+      ],
+    };
+    const pin = { id: 3, name: "Nearby", href: "/stores/nearby", lng: -174, lat: -15 };
+
+    expect(toBounds([pin], [fiji])).toEqual([[177, -18], [186, -15]]);
+  });
+
   it("fits all region vertices and pins, including region-only maps", () => {
     expect(toBounds([], [scotland])).toEqual([[-8, 55], [-2, 59]]);
     expect(toBounds(points, [scotland])).toEqual([[-85.76, 38.04], [-2, 59]]);

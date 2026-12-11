@@ -114,7 +114,18 @@ export default function PlaceMap({ points, regions = NO_REGIONS, tileUrl, attrib
           layout: { "line-sort-key": ["get", "order"] },
           paint: { "line-color": RUST, "line-width": 1 },
         });
+        const markerGroups = new Map<string, HTMLElement>();
         for (const region of regions) {
+          // A country, nation, and subdivision can share the same label point.
+          const anchor = region.labelPoint.join(",");
+          let group = markerGroups.get(anchor);
+          if (!group) {
+            group = document.createElement("div");
+            group.className = "pointer-events-none flex items-center gap-1";
+            markerGroups.set(anchor, group);
+            regionMarkers.push(new Marker({ element: group }).setLngLat(region.labelPoint).addTo(instance));
+          }
+
           const label = single ? document.createElement("span") : document.createElement("button");
           label.textContent = String(region.count);
           label.className = "grid size-6 place-items-center rounded-full border text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2";
@@ -122,13 +133,17 @@ export default function PlaceMap({ points, regions = NO_REGIONS, tileUrl, attrib
           if (label instanceof HTMLButtonElement) {
             label.type = "button";
             label.setAttribute("aria-label", `${region.label}, ${region.count} ${region.count === 1 ? "record" : "records"}`);
-            label.addEventListener("click", () => openRegion(region.key));
+            label.classList.add("pointer-events-auto");
+            label.addEventListener("click", (event) => {
+              event.stopPropagation();
+              openRegion(region.key);
+            });
             buttons.set(region.key, label);
           } else {
             label.setAttribute("aria-hidden", "true");
             label.style.pointerEvents = "none";
           }
-          regionMarkers.push(new Marker({ element: label }).setLngLat(region.labelPoint).addTo(instance));
+          group.append(label);
         }
       }
       instance.addSource("places", { type: "geojson", data: toGeoJSON(points), cluster: !single, clusterRadius: 50, clusterMaxZoom: 14 });

@@ -180,3 +180,82 @@ test("keeps the filter, location count, and unmatched links when WebGL is unavai
   await expect(page.getByRole("table").getByText("Ontario Shop")).toBeVisible();
   await expect(page.getByRole("table").getByText("Precision City")).toHaveCount(0);
 });
+
+test("a distillery with only the old USA default has no place or map", async ({ page }) => {
+  const db = postgres(process.env.DATABASE_URL ?? "", { max: 1 });
+  try {
+    await db`
+      INSERT INTO distilleries (owner_id, name, slug, country)
+      SELECT id, 'Legacy Default Distillery', 'legacy-default-distillery', 'USA'
+      FROM users WHERE username = ${ADMIN.username}
+    `;
+  } finally {
+    await db.end();
+  }
+
+  await signIn(page);
+  await page.goto("/admin/distilleries");
+  const filter = page.getByRole("group", { name: "Place precision" });
+  const row = page.getByRole("table").getByRole("row", { name: /Legacy Default Distillery/ });
+  await filter.getByRole("button", { name: /Country only/ }).click();
+  await expect(row).toHaveCount(0);
+  await filter.getByRole("button", { name: /No place/ }).click();
+  await expect(row).toBeVisible();
+  await page.goto("/distilleries/legacy-default-distillery");
+  await expect(page.getByRole("heading", { name: "Legacy Default Distillery" })).toBeVisible();
+  await expect(page.getByTestId("place-map")).toHaveCount(0);
+});
+
+test("keeps the UK, Scotland, and Highland count buttons separately clickable", async ({ page }) => {
+  const db = postgres(process.env.DATABASE_URL ?? "", { max: 1 });
+  try {
+    await db`
+      INSERT INTO stores (owner_id, name, slug, state, country)
+      SELECT users.id, v.* FROM users CROSS JOIN (VALUES
+        ('Across Britain', 'across-britain', null, 'United Kingdom'),
+        ('Highland Shop', 'highland-shop', 'Highland', 'Scotland')
+      ) AS v(name, slug, state, country)
+      WHERE users.username = ${ADMIN.username}
+    `;
+    // The three coincident markers are centred here in the shipped geometry.
+    await db`UPDATE stores SET latitude = 57.585, longitude = -5.07525
+      WHERE slug = 'precision-city' AND owner_id = (SELECT id FROM users WHERE username = ${ADMIN.username})`;
+  } finally {
+    await db.end();
+  }
+
+  await signIn(page);
+  await page.goto("/admin/stores");
+  const map = page.getByTestId("place-map");
+  await expect.poll(() => page.evaluate(() => window.__placeMap?.ready), { timeout: 20000 }).toBe(true);
+
+  const cases = [
+    { region: "United Kingdom", record: "Across Britain" },
+    { region: "Scotland", record: "Precision Country" },
+    { region: "Highland", record: "Highland Shop" },
+  ];
+  const markers = cases.map(({ region }) => map.getByRole("button", { name: `${region}, 1 record`, exact: true }));
+  for (const marker of markers) await expect(marker).toBeVisible();
+  const boxes = (await Promise.all(markers.map((marker) => marker.boundingBox()))).map((box) => box!);
+  const overlaps = (a: typeof boxes[number], b: typeof boxes[number]) =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  expect(boxes.some((box, index) => boxes.slice(index + 1).some((next) => overlaps(box, next)))).toBe(false);
+
+  const viewport = map.locator(".maplibregl-canvas-container");
+  await viewport.evaluate((element) => {
+    element.setAttribute("data-observed-map-clicks", "0");
+    element.addEventListener("click", () => {
+      const count = Number(element.getAttribute("data-observed-map-clicks"));
+      element.setAttribute("data-observed-map-clicks", String(count + 1));
+    });
+  });
+  for (const [index, { region, record }] of cases.entries()) {
+    await markers[index]!.click();
+    const card = page.getByRole("region", { name: region, exact: true });
+    await expect(card.getByRole("link")).toHaveText(record);
+    await page.keyboard.press("Escape");
+    await expect(card).toBeHidden();
+    await expect(page).toHaveURL("/admin/stores");
+  }
+  await expect(viewport).toHaveAttribute("data-observed-map-clicks", "0");
+});
