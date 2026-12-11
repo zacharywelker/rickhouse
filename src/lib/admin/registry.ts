@@ -33,7 +33,9 @@ import {
 } from "@/db/schema";
 import { currentLocation } from "@/lib/map/current-place";
 import { pinFor, placeChange, type PinRequest } from "@/lib/map/place-change";
-import { HOME_COUNTRY, formatPlace, isScotchCountry, normalizeCountry, normalizeLocation } from "@/lib/places";
+import { sameImportPlace } from "@/lib/map-link/merge";
+import type { VerifiedImportPreview } from "@/lib/map-link/preview-token";
+import { HOME_COUNTRY, formatPlace, isScotchCountry, normalizeCountry, normalizeLocation, type Location } from "@/lib/places";
 import { otherNamesText, parseOtherNames } from "@/lib/other-names";
 import { syncDistilleryNames } from "@/lib/other-names-store";
 import { resolveSlug } from "@/lib/slug";
@@ -90,9 +92,17 @@ export type ResourceConfig = {
   list: (ownerId: number) => Promise<AdminRow[]>;
   /** Options for every `reference` field on this resource, keyed by field name. */
   optionsFor: (ownerId: number) => Promise<Record<string, Option[]>>;
-  save: (raw: Record<string, unknown>, id: number | null, ownerId: number) => Promise<SaveOutcome>;
+  save: (raw: Record<string, unknown>, id: number | null, ownerId: number, imported?: VerifiedImportPreview) => Promise<SaveOutcome>;
   remove: (id: number, ownerId: number) => Promise<void>;
 };
+
+function importedCoordinates(imported: VerifiedImportPreview | undefined, place: Location, online = false) {
+  if (!imported || online) return undefined;
+  if (!sameImportPlace(imported.place, place)) {
+    throw new AdminRuleError("The place changed. Import the link again or remove its pin.");
+  }
+  return { latitude: imported.pin.latitude, longitude: imported.pin.longitude };
+}
 
 // ------------------------------------------------------------
 // Shared helpers
@@ -358,7 +368,7 @@ const companiesConfig: ResourceConfig = {
     }));
   },
   optionsFor: async (ownerId) => ({ parentId: await companyOptions(ownerId) }),
-  save: async (raw, id, ownerId) => {
+  save: async (raw, id, ownerId, imported) => {
     const parsed = companySchema.safeParse(raw);
     if (!parsed.success) return invalid(parsed.error);
     const input = parsed.data;
@@ -384,6 +394,7 @@ const companiesConfig: ResourceConfig = {
     });
 
     const place = normalizeLocation(input);
+    const coordinates = importedCoordinates(imported, place);
     const change = placeChange(id === null ? null : await currentLocation("companies", id, ownerId), place);
     const values = {
       name: input.name,
@@ -391,21 +402,21 @@ const companiesConfig: ResourceConfig = {
       parentId: input.parentId,
       ...place,
       // A pin belongs to its place: a changed place clears it.
-      ...(change.clear ? { latitude: null, longitude: null } : {}),
+      ...(coordinates ?? (change.clear ? { latitude: null, longitude: null } : {})),
       website: input.website,
       notes: input.notes,
     };
 
     if (id === null) {
       const [row] = await db.insert(companies).values({ ...values, ownerId }).returning({ id: companies.id });
-      return { ok: true, id: row!.id, ...pinFor(change, place) };
+      return { ok: true, id: row!.id, ...(coordinates ? {} : pinFor(change, place)) };
     }
     const updated = await db
       .update(companies)
       .set(values)
       .where(and(eq(companies.id, id), eq(companies.ownerId, ownerId)))
       .returning({ id: companies.id });
-    return updated.length > 0 ? { ok: true, id, ...pinFor(change, place) } : { ok: false, error: "That no longer exists." };
+    return updated.length > 0 ? { ok: true, id, ...(coordinates ? {} : pinFor(change, place)) } : { ok: false, error: "That no longer exists." };
   },
   remove: async (id, ownerId) => {
     await db.delete(companies).where(and(eq(companies.id, id), eq(companies.ownerId, ownerId)));
@@ -632,7 +643,7 @@ const distilleriesConfig: ResourceConfig = {
     }));
   },
   optionsFor: async (ownerId) => ({ companyId: await companyOptions(ownerId) }),
-  save: async (raw, id, ownerId) => {
+  save: async (raw, id, ownerId, imported) => {
     const parsed = distillerySchema.safeParse(raw);
     if (!parsed.success) return invalid(parsed.error);
     const input = parsed.data;
@@ -648,6 +659,7 @@ const distilleriesConfig: ResourceConfig = {
     });
 
     const place = normalizeLocation(input);
+    const coordinates = importedCoordinates(imported, place);
     const change = placeChange(id === null ? null : await currentLocation("distilleries", id, ownerId), place);
     const values = {
       name: input.name,
@@ -655,7 +667,7 @@ const distilleriesConfig: ResourceConfig = {
       companyId: input.companyId,
       ...place,
       // A pin belongs to its place: a changed place clears it.
-      ...(change.clear ? { latitude: null, longitude: null } : {}),
+      ...(coordinates ?? (change.clear ? { latitude: null, longitude: null } : {})),
       // A distillery's country is optional: left blank it stays blank, and the Scotch region, DSP and NOM numbers (which belong to a
       // country) are kept only when one is given.
       region: input.country !== null && isScotchCountry(input.country) ? input.region : null,
@@ -688,7 +700,7 @@ const distilleriesConfig: ResourceConfig = {
         if (updated.length === 0) return { ok: false as const, error: "That no longer exists." };
       }
       if (otherNames) await syncDistilleryNames(tx, target, otherNames.names);
-      return { ok: true as const, id: target, ...pinFor(change, place) };
+      return { ok: true as const, id: target, ...(coordinates ? {} : pinFor(change, place)) };
     });
   },
   remove: async (id, ownerId) => {
@@ -1074,7 +1086,7 @@ const cooperagesConfig: ResourceConfig = {
     }));
   },
   optionsFor: async () => ({}),
-  save: async (raw, id, ownerId) => {
+  save: async (raw, id, ownerId, imported) => {
     const parsed = cooperageSchema.safeParse(raw);
     if (!parsed.success) return invalid(parsed.error);
     const input = parsed.data;
@@ -1088,18 +1100,19 @@ const cooperagesConfig: ResourceConfig = {
       ...(id !== null ? { excludeId: id } : {}),
     });
     const place = normalizeLocation(input);
+    const coordinates = importedCoordinates(imported, place);
     const change = placeChange(id === null ? null : await currentLocation("cooperages", id, ownerId), place);
-    const values = { name: input.name, slug, ...place, ...(change.clear ? { latitude: null, longitude: null } : {}), notes: input.notes };
+    const values = { name: input.name, slug, ...place, ...(coordinates ?? (change.clear ? { latitude: null, longitude: null } : {})), notes: input.notes };
     if (id === null) {
       const [row] = await db.insert(cooperages).values({ ...values, ownerId }).returning({ id: cooperages.id });
-      return { ok: true, id: row!.id, ...pinFor(change, place) };
+      return { ok: true, id: row!.id, ...(coordinates ? {} : pinFor(change, place)) };
     }
     const updated = await db
       .update(cooperages)
       .set(values)
       .where(and(eq(cooperages.id, id), eq(cooperages.ownerId, ownerId)))
       .returning({ id: cooperages.id });
-    return updated.length > 0 ? { ok: true, id, ...pinFor(change, place) } : { ok: false, error: "That no longer exists." };
+    return updated.length > 0 ? { ok: true, id, ...(coordinates ? {} : pinFor(change, place)) } : { ok: false, error: "That no longer exists." };
   },
   remove: async (id, ownerId) => {
     await db.delete(cooperages).where(and(eq(cooperages.id, id), eq(cooperages.ownerId, ownerId)));
@@ -1327,7 +1340,7 @@ const storesConfig: ResourceConfig = {
     }));
   },
   optionsFor: async () => ({}),
-  save: async (raw, id, ownerId) => {
+  save: async (raw, id, ownerId, imported) => {
     const parsed = storeSchema.safeParse(raw);
     if (!parsed.success) return invalid(parsed.error);
     const input = parsed.data;
@@ -1343,13 +1356,14 @@ const storesConfig: ResourceConfig = {
     });
 
     const place = normalizeLocation(input);
+    const coordinates = importedCoordinates(imported, place, input.isOnline);
     // An online store has no pin: placeChange clears any it had and never asks for a lookup.
     const change = placeChange(id === null ? null : await currentLocation("stores", id, ownerId), place, { online: input.isOnline });
     const values = {
       name: input.name,
       slug,
       ...place,
-      ...(change.clear ? { latitude: null, longitude: null } : {}),
+      ...(coordinates ?? (change.clear ? { latitude: null, longitude: null } : {})),
       isOnline: input.isOnline,
       url: input.url,
       notes: input.notes,
@@ -1357,14 +1371,14 @@ const storesConfig: ResourceConfig = {
 
     if (id === null) {
       const [row] = await db.insert(stores).values({ ...values, ownerId }).returning({ id: stores.id });
-      return { ok: true, id: row!.id, ...pinFor(change, place) };
+      return { ok: true, id: row!.id, ...(coordinates ? {} : pinFor(change, place)) };
     }
     const updated = await db
       .update(stores)
       .set(values)
       .where(and(eq(stores.id, id), eq(stores.ownerId, ownerId)))
       .returning({ id: stores.id });
-    return updated.length > 0 ? { ok: true, id, ...pinFor(change, place) } : { ok: false, error: "That no longer exists." };
+    return updated.length > 0 ? { ok: true, id, ...(coordinates ? {} : pinFor(change, place)) } : { ok: false, error: "That no longer exists." };
   },
   remove: async (id, ownerId) => {
     await db.delete(stores).where(and(eq(stores.id, id), eq(stores.ownerId, ownerId)));

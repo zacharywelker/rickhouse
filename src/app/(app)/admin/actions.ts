@@ -18,7 +18,7 @@ import { reverseGeocodePlace } from "@/lib/geocode";
 import { env } from "@/lib/env";
 import { placeFromAddress } from "@/lib/map-link/address";
 import { proposeMapImport, type ImportFields, type ImportDetails } from "@/lib/map-link/merge";
-import { issueImportPreview } from "@/lib/map-link/preview-token";
+import { issueImportPreview, readImportPreview } from "@/lib/map-link/preview-token";
 import { resolveMapLink } from "@/lib/map-link/resolve";
 import { REFERENCE_OPTION_LOADERS, RESOURCES, isResourceKey } from "@/lib/admin/registry";
 import { quickCreateSchema } from "@/lib/admin/schemas";
@@ -95,7 +95,15 @@ export async function saveResourceAction(
   const raw = Object.fromEntries(formData.entries());
 
   try {
-    const outcome = await config.save(raw, id, user.id);
+    const submittedPreview = raw.mapImportPreview;
+    delete raw.mapImportPreview;
+    const imported = typeof submittedPreview === "string" && isPinnable(key)
+      ? readImportPreview(submittedPreview, { ownerId: user.id, resource: key, id }, env().SESSION_SECRET)
+      : null;
+    if (submittedPreview !== undefined && !imported) {
+      return { ok: false, error: "Import this link again or remove its pin before saving." };
+    }
+    const outcome = await config.save(raw, id, user.id, imported ?? undefined);
     if (!outcome.ok) {
       return { ok: false, error: outcome.error, ...(outcome.fieldErrors ? { fieldErrors: outcome.fieldErrors } : {}) };
     }

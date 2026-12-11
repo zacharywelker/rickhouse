@@ -68,10 +68,10 @@
 
 **Files** · Update `src/app/(app)/admin/actions.ts`, `src/lib/admin/registry.ts`, and `src/lib/map/pin.ts` if its existing stale-job condition needs adjustment. Add `src/lib/admin/__tests__/map-link-save.integration.test.ts`.
 
-- [ ] Write PostgreSQL integration tests for add and edit on the four resources, a legitimate import replacing an existing pin, import without a city, an online store, an invalid or stale preview, and an earlier geocode completing after an import.
-- [ ] Run the integration tests against scratch Postgres and observe the expected failures.
-- [ ] Validate the import token on the authenticated save path and compare its normalized place after the resource’s usual validation. Pass verified coordinates as a typed server argument to the applicable registry save. Write coordinates with the rest of the record using its existing insert, update, or transaction. Suppress automatic geocoding for an accepted pin, and preserve the current geocoding path for other saves. Return an actionable popup error if the submitted preview is invalid or expired.
-- [ ] Rerun the suite with the existing pin-clearing coverage and mutation-check the old lookup race. Commit `feat: save imported map pins with their place (#393)`.
+- [x] Write PostgreSQL integration tests for add and edit on the four resources, a legitimate import replacing an existing pin, import without a city, an online store, an invalid or stale preview, and an earlier geocode completing after an import.
+- [x] Run the integration tests against scratch Postgres and observe the expected failures.
+- [x] Validate the import token on the authenticated save path and compare its normalized place after the resource’s usual validation. Pass verified coordinates as a typed server argument to the applicable registry save. Write coordinates with the rest of the record using its existing insert, update, or transaction. Suppress automatic geocoding for an accepted pin, and preserve the current geocoding path for other saves. Return an actionable popup error if the submitted preview is invalid or expired.
+- [x] Rerun the suite with the existing pin-clearing coverage and mutation-check the old lookup race. Commit `feat: save imported map pins with their place (#393)`.
 
 ## Task 5 · Add inline import to the four popups
 
