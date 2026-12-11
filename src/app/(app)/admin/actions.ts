@@ -1,6 +1,7 @@
 "use server";
 
 import type { Route } from "next";
+import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
@@ -11,7 +12,14 @@ import { movedTo } from "@/lib/admin/edit-redirect";
 import { inferFinishType } from "@/lib/admin/finish-type";
 import { isPinnable } from "@/lib/map/pinnable";
 import { getMapSettings } from "@/lib/map/settings";
-import { normalizeCountry } from "@/lib/places";
+import { normalizeCountry, normalizeLocation, type Location } from "@/lib/places";
+import { currentLocation } from "@/lib/map/current-place";
+import { reverseGeocodePlace } from "@/lib/geocode";
+import { env } from "@/lib/env";
+import { placeFromAddress } from "@/lib/map-link/address";
+import { proposeMapImport, type ImportFields, type ImportDetails } from "@/lib/map-link/merge";
+import { issueImportPreview } from "@/lib/map-link/preview-token";
+import { resolveMapLink } from "@/lib/map-link/resolve";
 import { REFERENCE_OPTION_LOADERS, RESOURCES, isResourceKey } from "@/lib/admin/registry";
 import { quickCreateSchema } from "@/lib/admin/schemas";
 import {
@@ -31,6 +39,41 @@ const SHARED_ONLY_ADMIN_EDITS = "Categories are shared by everyone here, so only
 function unknownResource(key: string): ActionResult {
   console.warn("[rickhouse] rejected admin action for unknown resource", key);
   return { ok: false, error: "That is not something this app manages." };
+}
+
+const mapImportInput = z.object({
+  name: z.string().max(300), city: z.string().max(300), state: z.string().max(300), country: z.string().max(300),
+});
+
+export async function previewMapLinkAction(
+  resource: string, id: number | null, input: string, current: ImportFields, online = false,
+): Promise<{ ok: true; details: ImportDetails; preview: { token: string; place: Location } | null } |
+  { ok: false; error: string }> {
+  const user = await requireSession();
+  if (!isPinnable(resource)) return { ok: false, error: "This form cannot import a maps link." };
+  const snapshot = mapImportInput.safeParse(current);
+  if (!snapshot.success || typeof input !== "string" || input.length > 4096) {
+    return { ok: false, error: "Check the maps link and try again." };
+  }
+  if (id !== null && (!Number.isSafeInteger(id) || id < 1 || !await currentLocation(resource, id, user.id))) {
+    return { ok: false, error: "That item could not be found." };
+  }
+
+  const result = await resolveMapLink(input);
+  if (!result.ok) return { ok: false, error: result.message };
+  const isOnline = resource === "stores" && online === true;
+  const { name, address, pin } = result.details;
+  const location = isOnline ? null : address ? placeFromAddress(address) : pin ? await reverseGeocodePlace(pin) : null;
+  const details = { name, place: location ?? normalizeLocation({}), pin: isOnline ? null : pin };
+  const proposal = proposeMapImport(snapshot.data, details, { online: isOnline });
+  const place = normalizeLocation(proposal.values);
+  return {
+    ok: true, details,
+    preview: proposal.pin ? {
+      token: issueImportPreview({ ownerId: user.id, resource, id, place, pin: proposal.pin }, env().SESSION_SECRET),
+      place,
+    } : null,
+  };
 }
 
 /**

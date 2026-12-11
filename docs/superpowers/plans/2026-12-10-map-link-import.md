@@ -58,11 +58,11 @@
 
 **Interface** · `proposeMapImport(current, details, { online }): ImportProposal` is pure and returns the suggested values, filled fields, conflict fields, and accepted pin. `previewMapLinkAction(resource, id, input, current)` returns an error or the resolved proposal and optional signed token. Reuse `Location` and `PinnableResource`.
 
-- [ ] Write tests for both supplied US address strings, structured reverse lookup, disabled geocoding, and shared forward/reverse spacing. Cover conflict normalization, filled-only-when-blank behavior, setter-safe late responses, and an online store. Test token expiry, changed content, owner/resource/target mismatch, and final place mismatch.
-- [ ] Run the new tests and observe the expected failures.
-- [ ] Map provider address text conservatively to place fields. Reverse a valid pin only when the provider supplied no address. Send only coordinates to the configured reverse endpoint. Normalize using the existing place helpers and leave uncertain fields blank.
-- [ ] Authenticate the preview action and check edit ownership before requesting providers. Sign only the validated coordinates, normalized final place, owner, target, and expiry. Use the server session secret and a separate purpose for import preview tokens. Keep the raw URL out of the token and persistence.
-- [ ] Verify the relevant tests and mutation-check ownership and expiry. Commit `feat: preview a maps-link import (#393)`.
+- [x] Write tests for both supplied US address strings, structured reverse lookup, disabled geocoding, and shared forward/reverse spacing. Cover conflict normalization, filled-only-when-blank behavior, setter-safe late responses, and an online store. Test token expiry, changed content, owner/resource/target mismatch, and final place mismatch.
+- [x] Run the new tests and observe the expected failures.
+- [x] Map provider address text conservatively to place fields. Reverse a valid pin only when the provider supplied no address. Send only coordinates to the configured reverse endpoint. Normalize using the existing place helpers and leave uncertain fields blank.
+- [x] Authenticate the preview action and check edit ownership before requesting providers. Sign only the validated coordinates, normalized final place, owner, target, and expiry. Use the server session secret and a separate purpose for import preview tokens. Keep the raw URL out of the token and persistence.
+- [x] Verify the relevant tests and mutation-check ownership and expiry. Commit `feat: preview a maps-link import (#393)`.
 
 ## Task 4 · Save the accepted pin with the record
 
