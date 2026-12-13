@@ -90,7 +90,7 @@ export function LabelSearch({ onPick, autoFocus = false }: { onPick: (label: Pic
         className="min-h-8 w-full rounded-full border border-foreground/35 bg-transparent py-1.5 pr-3 pl-[34px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
       />
       {showing ? (
-        <div className="absolute inset-x-0 top-[38px] z-10 max-h-[380px] overflow-auto rounded-[8px] border border-foreground bg-background pt-1.5 pb-0.5 shadow-[2px_2px_0_color-mix(in_srgb,var(--foreground)_18%,transparent)]">
+        <div className="absolute inset-x-0 top-[38px] z-10 max-h-[380px] overflow-auto rounded-[8px] border border-foreground bg-background pt-1.5 pb-0.5 shadow-[2px_2px_0_var(--shadow-offset)]">
           <div id={listId} role="listbox" aria-label="Labels" aria-busy={!ready} className={ready ? undefined : "opacity-50"}>
             {results.map((label, index) => (
               <div

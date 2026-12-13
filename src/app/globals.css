@@ -204,11 +204,12 @@
   /* Separate surface for the Bulk editor’s column headers. */
   --header: light-dark(#E8E3D6, #2B3140);
 
-  /* Journal: the raised panel uses the mock's paper; Palette D uses RGB interpolation. */
-  --panel-raised: light-dark(#fff8e7, #211f1a);
-  --rating-0: rgb(110, 18, 24);
-  --rating-1: rgb(146, 33, 33);
-  --rating-2: rgb(181, 48, 42);
+  /* Journal rating surfaces, offset shadow and theme-aware RGB stops. */
+  --panel-raised: light-dark(#FFF8E7, var(--card));
+  --shadow-offset: light-dark(color-mix(in srgb, var(--foreground) 18%, transparent), rgb(0 0 0 / 0.55));
+  --rating-0: light-dark(#6E1218, #DA2430);
+  --rating-1: light-dark(#922121, #D33B3B);
+  --rating-2: light-dark(#B5302A, #D2453F);
   --rating-3: rgb(203, 75, 42);
   --rating-4: rgb(224, 102, 42);
   --rating-5: rgb(231, 140, 47);
@@ -320,6 +321,16 @@
 }
 :root[data-theme="dark"] {
   color-scheme: only dark;
+}
+
+/* Apply to the photo and its paper mat as a unit. */
+:root[data-theme="dark"] .photo-on-paper {
+  filter: brightness(0.96);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .photo-on-paper {
+    filter: brightness(0.96);
+  }
 }
 
 /*

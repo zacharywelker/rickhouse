@@ -30,9 +30,7 @@ On web, define theme-dependent roles as `light-dark()` pairs in `:root` and map 
 | Primary ink foreground | `--primary-foreground` | `#FFF8E7` | `#0E1629` |
 | Filled controls | `--control` | `#14213D` | `#35425C` |
 | Filled control label | `--control-foreground` | `#FFF8E7` | `#FFF8E7` |
-| Journal rating track and input | `--panel-raised` | `#FFF8E7` | `#211F1A` |
-
-The planned Journal treatment uses `#1C2434` for the dark rating track and input.
+| Journal rating track and input | `--panel-raised` | `#FFF8E7` | `--card` (`#1C2434`) |
 
 The web light ground, card, muted colors, structural rules and sheet header shipped in [PR #486](https://github.com/zacharywelker/rickhouse/pull/486) and [PR #488](https://github.com/zacharywelker/rickhouse/pull/488). iOS currently uses paper `#FFF8E7`, ink `#14213D`, muted text `#5B6478` and error text `#BA0C2F`.
 
@@ -126,7 +124,7 @@ The web `--radius-sm` value is 4 px and `--radius-md`, `--radius-lg` and `--radi
 
 ## 20. Shadows
 
-Borders, spacing and type provide the default hierarchy. The shipped web theme defines `--shadow-sm` (0 1 px 2 px at 8%), `--shadow-md` (0 4 px 12 px at 10%), and `--shadow-lg` (0 10 px 30 px at 12%) using RGB 23/23/23. The Journal uses a hard offset at 18% foreground in light. Its approved dark counterpart uses black at 55% opacity via a planned `--shadow-offset` token.
+Borders, spacing and type provide the default hierarchy. The shipped web theme defines `--shadow-sm` (0 1 px 2 px at 8%), `--shadow-md` (0 4 px 12 px at 10%), and `--shadow-lg` (0 10 px 30 px at 12%) using RGB 23/23/23. The Journal uses `--shadow-offset` for hard shadows. In light mode the color is foreground at 18% opacity. In dark mode it is black at 55%.
 
 ## 21. Focus states
 
@@ -154,7 +152,7 @@ Pair status color with a visible mark or label and an accessible name. The fill 
 
 Numbers uses `--viz-surface`, `--viz-grid`, `--viz-accent` and `--viz-accent-soft`, plus category colors where the series represents spirits and semantic series slots otherwise. Link comparisons back to the data and give charts direct labels or a readable table.
 
-The shipped Journal uses the [rating color table](../src/lib/journal/rating.ts). It colors the meter, history bar and trend points, with the numeric rating visible. The light anchors at 0, 2, 4, 6, 8 and 10 are `#6E1218`, `#B5302A`, `#E0662A`, `#EDB233`, `#B4D44A` and `#7FE38D`. The approved dark values at stops 0, 1 and 2 are `#DA2430`, `#D33B3B` and `#D2453F`. Stops 3 through 10 keep their values. [Journal in dark](superpowers/specs/2026-12-07-dark-mode-design.md#8-the-journal-in-dark)
+The Journal uses the web CSS rating stops for the meter, history bar and trend points. Fractional ratings mix adjacent stops in sRGB. The numeric rating remains visible. The light anchors at 0, 2, 4, 6, 8 and 10 are `#6E1218`, `#B5302A`, `#E0662A`, `#EDB233`, `#B4D44A` and `#7FE38D`. The dark values at stops 0, 1 and 2 are `#DA2430`, `#D33B3B` and `#D2453F`. Stops 3 through 10 keep their values. [Journal in dark](superpowers/specs/2026-12-07-dark-mode-design.md#8-the-journal-in-dark)
 
 ## 43. Dark mode and Increase Contrast
 
@@ -166,7 +164,7 @@ Web applies these contrast overrides with `prefers-contrast: more`. The planned 
 | Muted text | `#222E47` | `#ECE6D8` |
 | Hairline and control edge | `#7E848E` | `#7A7C7E` |
 
-The approved dark treatment sets photos on white or paper mats to `brightness(0.96)` in both contrast settings. Category frames and cutouts keep their original brightness. Validate the treatment on actual photos. [Dark-mode photo decision](superpowers/specs/2026-12-07-dark-mode-design.md#4-photos-on-a-white-mat)
+Web dark mode applies `brightness(0.96)` to paper-mounted photos on bottle details and saved previews in Housekeeping, in both contrast settings. Category frames and cutouts keep their original brightness. [Dark-mode photo decision](superpowers/specs/2026-12-07-dark-mode-design.md#4-photos-on-a-white-mat)
 
 ## 44. Accessibility contrast
 

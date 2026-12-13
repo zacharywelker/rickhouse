@@ -93,8 +93,7 @@ On the web, Increase Contrast follows the system's contrast preference.
 Web control edges reach 3:1 against the card in both default themes.
 Structural hairlines can stay quieter. Data-sheet cells use the card fill,
 including editable cells. The column header uses its own surface token.
-The planned dark photo treatment dims photos on white or paper mats by 4%.
-Cutouts and category-framed photos keep their original brightness. [Token values](docs/DESIGN-TOKENS.md#43-dark-mode-and-increase-contrast) ·
+Web dark mode dims paper-mounted photos by 4%, including with Increase Contrast. [Token values](docs/DESIGN-TOKENS.md#43-dark-mode-and-increase-contrast) ·
 [Dark-mode design](docs/superpowers/specs/2026-12-07-dark-mode-design.md)
 
 ## 3.2 Category palette
@@ -142,10 +141,9 @@ The Journal's rating meter, the small rating bar in the history and the trend do
 - **Where:** only on the meter's segments, the rating bar's fill and the trend dots. Never on text; the number is always printed beside it.
 - **Scale ("Ember to leaf"):** stops 0 `#6E1218`, 2 `#B5302A`, 4 `#E0662A`, 6 `#EDB233`, 8 `#B4D44A`, 10 `#7FE38D`, interpolated in RGB.
 - **Why this scale:** its lightness rises steadily from 0 to 10, so 0 and 10 stay clearly different under red-green color blindness (a traffic-light scale scores 7 on that measure; this one scores 47) and every step is distinct to normal vision. The owner chose it on 2026-12-04.
-- **Approved dark variant:** stops 0, 1 and 2 lighten to `#DA2430`,
+- **Web dark variant:** stops 0, 1 and 2 lighten to `#DA2430`,
   `#D33B3B` and `#D2453F` so they reach 3:1 on the dark card. The visible
-  numeric rating distinguishes the low values. The web ships the same scale
-  in both themes today.
+  numeric rating distinguishes the low values.
 
 ---
 

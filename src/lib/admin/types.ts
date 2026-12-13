@@ -156,8 +156,8 @@ export type AdminRow = {
 };
 
 export type ActionResult =
-  /** `photoThumb` and `imageId` are set by the photo routes, so a caller can show what was saved and take it back. */
-  | { ok: true; message: string; createdId?: number; bottleId?: number; photoThumb?: string; imageId?: number; labelCopyThumb?: string }
+  /** Photo routes describe the saved photo so callers can display it and undo the upload. */
+  | { ok: true; message: string; createdId?: number; bottleId?: number; photoThumb?: string; photoIsCutout?: boolean; imageId?: number; labelCopyThumb?: string }
   | { ok: false; error: string; fieldErrors?: Record<string, string>; needsChoice?: "opened_cleared" };
 
 export type QuickCreateResult = { ok: true; option: Option } | { ok: false; error: string };

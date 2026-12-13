@@ -9,7 +9,7 @@ import { FlavorWheelDialog } from "./flavor-wheel-dialog";
 import { ROW, ROW_LABEL } from "./notes-row";
 import { RingIcon } from "./wheel-ring";
 
-const MENU = "absolute top-[29px] left-0 z-10 w-[330px] border border-foreground bg-background py-[3px] shadow-[2px_2px_0_color-mix(in_srgb,var(--foreground)_18%,transparent)]";
+const MENU = "absolute top-[29px] left-0 z-10 w-[330px] border border-foreground bg-background py-[3px] shadow-[2px_2px_0_var(--shadow-offset)]";
 const CAPSULE = "inline-flex h-[26px] items-center rounded-full border border-foreground bg-foreground px-[11px] text-[13px] leading-none font-semibold text-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 /**

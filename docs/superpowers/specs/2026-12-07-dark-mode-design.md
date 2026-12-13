@@ -1,6 +1,6 @@
 # Dark mode: design
 
-Status: palette and rules decided with the owner on 2026-12-07. The web palette, field edges and Increase Contrast are implemented. The photo and Journal treatments and iOS work are pending. Contrast figures are calculated from the hex values (WCAG relative luminance), not measured on a screen.
+Status: palette and rules decided with the owner on 2026-12-07. The web palette, field edges, Increase Contrast, paper photo treatment and Journal changes are implemented. iOS work is pending. Contrast figures are calculated from the hex values (WCAG relative luminance), not measured on a screen.
 Fills in `DESIGN.md` section 3.1 (where dark was "undecided") and the "Dark mode is out of scope" line of `2026-10-08-web-redesign-design.md`. Interactive comparison the owner used: the "Dark Palettes" mockup (private artifact, 2026-12-07).
 
 ## 1. The palette ("B", a deeper navy)
@@ -60,7 +60,7 @@ A bottle photo shown on a white or paper mat glows against a dark ground (white 
 
 Only photos on a white or paper mat. Cutouts and photos in a category-colored frame are left alone. Applies in dark mode only. These are the owner's judgment from a mockup with stand-in photos; check them on real photos on a real display.
 
-Web places to check (found by search, not audited): `src/components/photos/photo-slot.tsx`, `src/components/bottles/bottle-gallery.tsx`, `src/components/expressions/expression-form.tsx`, `src/components/bulk-editor/rail-panel.tsx`.
+On web, paper-mounted photos on bottle details and saved photo previews in Housekeeping use the treatment. The Collection, Bulk editor and Add Bottle use category or theme surfaces. Bottle, label and vintage hero photos sit in wells with a category tint.
 
 ## 5. Apple's guidelines (`developer.apple.com/design/human-interface-guidelines/dark-mode`, read 2026-12-07)
 
@@ -78,9 +78,9 @@ Web places to check (found by search, not audited): `src/components/photos/photo
 
 **Phase 1, web.** Three PRs, in this order: (1) field and control edges (step 3), which also fixes light mode today; (2) the tokens, status colors, destructive fill, Increase Contrast and the contrast test (steps 1, 2, 6 and 8); (3) photo softening and the Journal changes (step 4 and section 8). Steps:
 1. `globals.css`: replace the dark half of each `light-dark()` pair with the values above, replace the `--header` dark value (it exists, with the old brown `#302d26`), and add a `@media (prefers-contrast: more)` block for section 3.
-2. Replace the old dark status colors (`--destructive`, `--success`, `--warning`, `--info`) with the vivid set, and re-derive the dark chart tokens (`--viz-grid`, `--viz-accent`, `--viz-accent-soft`) from the new ground. `--viz-series-*` and the category colors are not changed, but need a contrast check on the new ground (the category swatches already clear 3:1 against it). Then the Journal's three dark-mode changes in section 8 (the raised panel, the offset shadow and the rating scale's low stops). Add a `--destructive-fill` token, `light-dark(#b42318, #CA3A2F)`, with a white (light) or ivory (dark) label, and use it for the filled `destructive` Button variant instead of reusing the status text color.
+2. Replace the old dark status colors (`--destructive`, `--success`, `--warning`, `--info`) with the vivid set, and re-derive the dark chart tokens (`--viz-grid`, `--viz-accent`, `--viz-accent-soft`) from the new ground. `--viz-series-*` and the category colors are not changed, but need a contrast check on the new ground (the category swatches already clear 3:1 against it). Add a `--destructive-fill` token, `light-dark(#b42318, #CA3A2F)`, with a white (light) or ivory (dark) label, and use it for the filled `destructive` Button variant instead of reusing the status text color.
 3. Field and control edges (section 7): the stronger `--input`, and point the outline button and the chips and toggles at it.
-4. Photo softening (section 4) as one class applied to photos on a mat.
+4. Photo softening (section 4) as one class applied to photos on a mat. Apply the Journal changes in section 8 in the same PR.
 5. The theme script and toggle stay as they are. `color-scheme` and the `data-theme` stamp already drive the pairs.
 6. `DESIGN.md` section 3.1: write the dark palette, the Increase Contrast table and the iOS note. The "Appearance: System / Light / Dark" line is in the web account menu and stays as it is.
 7. Verify in a browser, both themes, desktop and phone, with and without Increase Contrast. Pages: Collection, Bulk editor (header row, locked cells, an editable cell), Numbers (charts), a bottle page with a white-mat photo, a popup, the Journal (the rating meter and the raised panel), and a form with a focused and an invalid field. Also open a delete dialog and check its confirm button.
@@ -116,7 +116,7 @@ Which controls, from a search of `src` on 2026-12-07 (to verify in the build):
 The Journal (#489) is built mostly from `--foreground` and `--background` (`border-foreground` 32 times, `bg-foreground/10` for the selected row, and so on), so its panels, pill search, chips, selects and buttons turn ivory-on-navy with no change. Three things do not adapt. Decided with the owner on 2026-12-07 from the "Journal in Dark" mockup:
 
 1. **Raised panel.** `--panel-raised` has the old warm-brown dark value `#211f1a` (1.09:1 against the new ground). It becomes the dark card color `#1C2434`. There is no separate raised color. It is used in only two places, the track behind the rating meter and the box for typing a rating (`globals.css`); the big Journal panels use `bg-background`. So the change is hard to see on screen. It is a one-line token change that keeps the old brown off the navy.
-2. **Offset shadow.** The Journal's hard offset shadows use `color-mix(in srgb, var(--foreground) 18%, transparent)` in 8 places, which is a faint light edge in dark. Add a `--shadow-offset` token: unchanged in light, `rgba(0, 0, 0, 0.55)` in dark, and use it in those places.
+2. **Offset shadow.** Journal panels, menus and photo frames use `--shadow-offset`. The token resolves to foreground at 18% opacity in light and black at 55% in dark.
 3. **Rating scale, low stops (`DESIGN.md` section 3.4).** Against the dark card, stops 0 to 2 are 1.3, 1.8 and 2.5:1, under the 3:1 a meaningful graphic needs. In dark only, lighten them:
 
 | Stop | Light and dark today | Dark, new | On dark card | On dark ground |
@@ -127,7 +127,7 @@ The Journal (#489) is built mostly from `--foreground` and `--background` (`bord
 
 Stops 3 to 10 stay as they are (stop 3, `#CB4B2A`, is 3.39:1 on the card). Light mode is unchanged. The cost, accepted by the owner: stops 0 to 3 become near-identical reds in dark, so the low end loses its steps; the number is always printed beside the color and the meter keeps its outline. `DESIGN.md` section 3.4 says there is one scale for everyone (meaning no color-blind setting); add that the three lowest stops have a lighter dark variant. The outline option (an ivory outline on filled bars, segments and dots, scale unchanged) was shown and not chosen.
 
-Implementation: the stops are a table in `src/lib/journal/rating.ts` (its test pins stop 0 as `rgb(110,18,24)`), and the meter, the rating bar and the trend dots set the color inline from it. The `--rating-0` to `--rating-10` custom properties in `globals.css` exist, but as far as a search showed nothing reads them, so adding `light-dark()` pairs there would change nothing. The build needs a way to pick the dark values by theme: the simplest is to make those three components read `var(--rating-N)` (interpolating between stops with `color-mix`) and give `--rating-0` to `--rating-2` `light-dark()` pairs, then update the test. Check the result in the browser, since the meter animates between colors. On iOS, the same three values as Color Set variants if the Journal's rating color exists there.
+The web meter, rating bars and trend dots read the CSS rating stops and mix fractional values in sRGB. The three low stops have light and dark values, and the contrast suite checks them on the dark page and card. On iOS, use the same three values as Color Set variants if the Journal's rating color exists there.
 
 ## 9. Open items
 

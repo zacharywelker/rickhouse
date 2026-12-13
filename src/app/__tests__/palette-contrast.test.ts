@@ -90,3 +90,8 @@ it("keeps dark chart series and category swatches distinct from their surfaces",
     expectContrast(token, "card", "dark", 3);
   }
 });
+
+it.each([0, 1, 2])("keeps the dark Journal rating stop %s visible on the card and page", (stop) => {
+  expectContrast(`rating-${stop}`, "card", "dark", 3);
+  expectContrast(`rating-${stop}`, "background", "dark", 3);
+});

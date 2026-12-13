@@ -91,7 +91,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       });
     }
 
-    let last: { thumb: string; imageId: number } | null = null;
+    let last: { photoThumb: string; photoIsCutout: boolean; imageId: number } | null = null;
     let labelCopyThumb: string | undefined;
     for (const { store, release } of sources) {
       const stored = await store();
@@ -106,7 +106,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         sortOrder: order,
       }).returning({ id: bottleImages.id });
       if (row) {
-        last = { thumb: stored.thumbPath, imageId: row.id };
+        last = { photoThumb: stored.thumbPath, photoIsCutout: stored.isCutout, imageId: row.id };
         imageIds.push(row.id);
       }
       // A label with no photo yet takes its first bottle photo, so the two
@@ -124,7 +124,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     revalidatePath(`/bottles/${bottleId}`);
     revalidatePath("/bottles");
-    return NextResponse.json({ ok: true, message: `${sources.length} image${sources.length === 1 ? "" : "s"} added.`, ...(last ? { photoThumb: last.thumb, imageId: last.imageId } : {}), imageIds, ...(labelCopyThumb ? { labelCopyThumb } : {}) });
+    return NextResponse.json({ ok: true, message: `${sources.length} image${sources.length === 1 ? "" : "s"} added.`, ...last, imageIds, ...(labelCopyThumb ? { labelCopyThumb } : {}) });
   } catch (error: unknown) {
     // Whatever was not stored is given back (one already done is gone, and giving it back is a no-op).
     await Promise.all(claims.map((claim) => claim.release()));

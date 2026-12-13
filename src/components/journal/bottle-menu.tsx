@@ -33,7 +33,7 @@ export function MenuChip({ trigger, label, open, onOpenChange, children }: {
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent
         align="start" sideOffset={5}
-        className="w-auto min-w-[200px] rounded-none border-foreground bg-background py-[3px] shadow-[2px_2px_0_color-mix(in_srgb,var(--foreground)_18%,transparent)]"
+        className="w-auto min-w-[200px] rounded-none border-foreground bg-background py-[3px] shadow-[2px_2px_0_var(--shadow-offset)]"
       >
         <div role="listbox" aria-label={label} onKeyDown={moveFocus}>{children}</div>
       </PopoverContent>

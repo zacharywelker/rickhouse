@@ -21,7 +21,7 @@ describe("RatingMeter static markup", () => {
     expect(root.querySelectorAll("[data-rating-segment]")).toHaveLength(20);
     expect(root.querySelectorAll('[data-filled="true"]')).toHaveLength(15);
     for (const segment of root.querySelectorAll('[data-filled="true"]')) {
-      expect(segment.getAttribute("style")).toContain("background-color:rgb(194,204,68)");
+      expect(segment.getAttribute("style")).toContain("background-color:color-mix(in srgb, var(--rating-7), var(--rating-8) 50%)");
     }
     expect(root.querySelector('[data-rating-handle]')!.getAttribute("style")).toContain("left:75%");
   });
@@ -32,7 +32,9 @@ describe("RatingMeter static markup", () => {
     expect(slider.getAttribute("aria-valuetext")).toBe("Not rated");
     expect(slider.hasAttribute("aria-valuenow")).toBe(false);
     expect(root.querySelectorAll('[data-filled="true"]')).toHaveLength(0);
-    expect(root.toString()).not.toMatch(/rgb\(/);
+    for (const segment of root.querySelectorAll("[data-rating-segment]")) {
+      expect(segment.getAttribute("style")).not.toContain("background-color");
+    }
   });
 
   it("keeps feedback in an sr-only live region and shows only the editable number", () => {

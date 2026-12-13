@@ -34,7 +34,7 @@ export function BottleFrame({ group, thumbPath, isCutout, className, testId }: {
       data-photo={mode}
       aria-hidden="true"
       style={{ "--c": categoryColorVar(group as FieldGroup) } as React.CSSProperties}
-      className={cn("relative aspect-[3/4] overflow-hidden rounded-[4px] border border-foreground bg-[var(--c)] shadow-[2px_2px_0_color-mix(in_srgb,var(--foreground)_18%,transparent)]", className)}
+      className={cn("relative aspect-[3/4] overflow-hidden rounded-[4px] border border-foreground bg-[var(--c)] shadow-[2px_2px_0_var(--shadow-offset)]", className)}
     >
       {mode === "tile" ? (
         <>
