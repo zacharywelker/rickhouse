@@ -1,14 +1,18 @@
+import { GuideFactComparison } from "@/components/field-guide/connections";
+import "@/components/field-guide/field-guide.css";
+import { GuideGallery } from "@/components/field-guide/gallery";
+import { GuideOrigins, GuideComposition, GuidePinnedConnections, GuideSelectionProvider } from "@/components/field-guide/composition";
+import { GuideOpinion } from "@/components/field-guide/opinion";
+import { fieldGuideOpinion, fieldGuideShelf } from "@/lib/field-guide/store";
 import { ingredientHref } from "@/lib/expressions/ingredient-rules";
 import { STRENGTH_TIER_LABELS, peatKindFor, strengthTier } from "@/lib/expressions/rules";
 import { formatSize } from "@/lib/expressions/sizes";
 import type { Metadata } from "next";
-import Image from "next/image";
 import type { Route } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
-import { Polaroid } from "@/components/ui/polaroid";
 import { BottleImages } from "@/components/expressions/bottle-images";
 import { bottlePhotosFor } from "@/lib/bottles/photo-layout-store";
 import { BottleGroups } from "@/components/bottles/bottle-groups";
@@ -20,8 +24,7 @@ import { FillNudgeProvider } from "@/components/bottles/fill-nudge";
 import { TastingNotes } from "@/components/expressions/tasting-notes";
 import { CharLevelSpec, Chips, Mashbills, Spec } from "@/components/expressions/label-specs";
 import { ColaApprovals } from "@/components/expressions/cola-approvals";
-import { Tape } from "@/components/ui/tape";
-import { categoryBackdropClass, categoryTextClass } from "@/lib/bottles/category-color";
+import { categoryTextClass } from "@/lib/bottles/category-color";
 import { categoryKindsById, expressionLinks, getBottle, tastingNotesFor } from "@/lib/expressions/queries";
 import { allGroupOptions, groupsForBottle } from "@/lib/groups/queries";
 import { requireSession } from "@/lib/auth";
@@ -34,7 +37,7 @@ import { colaLookupEnabled, colasForExpression, distilleriesByPermit } from "@/l
 import { describeMarkup, markup } from "@/lib/bottles/markup";
 import { seededRandom } from "@/lib/seeded-random";
 import { TAPE_FONTS } from "@/lib/tape-fonts";
-import { effectiveBottleStatus, releaseUnit } from "@/lib/bottles/terminology";
+import { releaseUnit } from "@/lib/bottles/terminology";
 import { ageLabel } from "@/lib/expressions/display";
 import { hidesWarehouse, isAgaveKind, spiritAgeLabel, whiskeyCategoryGrains, CALVADOS_APPELLATION_LABELS, calvadosTotals, MEZCAL_FLAVOR_METHOD_LABELS, MEZCAL_PRODUCTION_LABELS, soleraText, type CalvadosAppellation, type MezcalProduction } from "@/lib/expressions/spirit-details";
 import { isGinKind } from "@/lib/expressions/gin-details";
@@ -98,7 +101,6 @@ export default async function BottlePage({
   // label's, unless the person chose another order. A photo hidden for this bottle is never the hero.
   const shownPhotos = photoLayout?.shown ?? [];
   const hiddenPhotos = photoLayout?.hidden ?? [];
-  const hero = shownPhotos[0] ? { filePath: shownPhotos[0].filePath } : null;
   const e = row.expression;
   const b = row.bottle;
   const group = row.category.fieldGroup;
@@ -136,7 +138,7 @@ export default async function BottlePage({
     {
       kind: "single-barrel",
       ownerId: bottleId,
-      active: b.isSingleBarrel && !["vodka", "amaro", "liqueur"].includes(group) && (!isGinKind(kind) || e.isAgedGin) && (group !== "rum" || e.isAged),
+      active: (b.isSingleBarrel || e.alwaysSingleBarrel) && !["vodka", "amaro", "liqueur"].includes(group) && (!isGinKind(kind) || e.isAgedGin) && (group !== "rum" || e.isAged),
       detail: b.barrelNumber ? `No. ${b.barrelNumber}` : undefined,
       unit: releaseUnitName,
     },
@@ -148,119 +150,34 @@ export default async function BottlePage({
     },
   ];
 
+  const [guideShelf, opinion] = await Promise.all([fieldGuideShelf(user.id), fieldGuideOpinion(user.id, e.id, b, e.alwaysSingleBarrel)]);
+  const guidePhotos = shownPhotos.map((p) => ({ key: `${p.ref.kind}:${p.ref.id}`, filePath: p.filePath, thumbPath: p.thumbPath, isCutout: p.isCutout, caption: p.caption }));
+
   return (
-    <FillNudgeProvider>
-    <div className="relative flex flex-col gap-8">
+    <GuideSelectionProvider><FillNudgeProvider><div className="field-guide">
       <BottleStamps stamps={stamps} />
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="page-title">
-            <Link href="/bottles" className="hover:text-accent">
-              Collection
-            </Link>
-            {" · "}
-            <span className={cn(categoryTextClass(group))}>{row.category.name}</span>
-          </p>
-          <p className="page-title mt-2">
-            <Link href={`/brands/${row.brand.slug}` as Route} className="hover:underline">
-              {row.brand.name}
-            </Link>
-          </p>
-          <h1 className="mt-1 flex items-center gap-2 font-display text-3xl font-semibold">
-            <Link href={`/expressions/${e.id}`} className="text-accent hover:underline">
-              {e.name}
-            </Link>
-            <FavoriteToggle bottleId={bottleId} isFavorite={row.bottle.isFavorite} />
-          </h1>
-          {version ? (
-            <p className="mt-1 text-sm text-muted-foreground">
-              <span className="font-medium text-foreground">Sold as</span> {nameWithYears(version)}
-            </p>
-          ) : null}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" asChild>
-            <Link href={`/bottles/${bottleId}/edit`}>
-              Edit bottle
-            </Link>
-          </Button>
-          <Button variant="outline" asChild><Link href={`/bottles/new?duplicate=${bottleId}`}>Duplicate bottle</Link></Button>
-          <DeleteBottleButton bottleId={bottleId} name={`${row.brand.name} ${e.name}`} />
-        </div>
-      </div>
-
-      {labelPhoto === "failed" ? (
-        <p role="alert" className="text-sm text-destructive">
-          The label photo could not be uploaded. <Link className="underline" href={`/expressions/${e.id}`}>Open the label</Link> to try again.
-        </p>
-      ) : null}
-
-      {photoOrder === "failed" ? (
-        <p role="alert" className="text-sm text-destructive">
-          The bottle saved, but the order of its photos and the ones you hid were not kept. Set them again in Photos below.
-        </p>
-      ) : null}
-
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[320px_1fr]">
-        <div className="flex flex-col gap-4">
-          <div className="relative w-full">
-            {/*
-             * The Polaroid frame clips the photo to its own shape (clean or
-             * torn), but not this wrapper — so a corner tape flag can hang
-             * slightly over the frame's edge instead of sitting neatly
-             * inside it, the way a real piece of tape crosses over whatever
-             * it's stuck to rather than stopping at its border.
-             */}
-            {b.acquisition === "gift" ? (
-              <Tape color="pink" className="absolute -top-2 -left-3 z-10">
-                Gift
-              </Tape>
-            ) : null}
-            <Polaroid
-              seed={bottleId}
-              backdropClassName={categoryBackdropClass(group)}
-              caption={batch ? `${row.brand.name} — ${batch}` : row.brand.name}
-            >
-              <div className="flex size-full items-center justify-center p-6">
-                {hero ? (
-                  <Image
-                    src={`/api/images/${hero.filePath}`}
-                    alt={`${row.brand.name} ${e.name}`}
-                    width={640}
-                    height={640}
-                    unoptimized
-                    className="size-full object-contain"
-                  />
-                ) : (
-<p className="text-sm text-muted-foreground">No photo yet</p>
-                )}
-              </div>
-            </Polaroid>
-          </div>
-          <BottleImages
-            bottleId={bottleId}
-            shown={shownPhotos}
-            hidden={hiddenPhotos}
-            initialError={photos === "failed" ? "The bottle saved, but its photos didn't upload. Add them again here." : null}
-          />
-        </div>
-
-        <div className="flex flex-col gap-6 pb-6">
-          <section className="flex flex-col gap-2">
-            <h2 className="text-xl">This bottle</h2>
-            <dl>
-              <Spec label="Status" value={effectiveBottleStatus(row.bottle) === "owned" ? "Sealed" : humanise(effectiveBottleStatus(row.bottle))} />
-            </dl>
-            <FillControl
-              bottleId={bottleId}
-              fillPct={row.bottle.fillPct}
-              fieldGroup={group}
-              isOpen={row.bottle.isOpen}
-              status={row.bottle.status}
-              dateOpened={row.bottle.dateOpened}
-              dateKilled={row.bottle.dateKilled}
-            />
-          </section>
+      <div className="fg-topbar"><p><Link href="/bottles">Collection</Link> · <span className={categoryTextClass(group)}>{row.category.name}</span></p><div className="fg-actions">
+        <Button variant="outline" asChild><Link href={`/bottles/${bottleId}/edit`}>Edit bottle</Link></Button>
+        <Button variant="outline" asChild><Link href={`/bottles/new?duplicate=${bottleId}`}>Duplicate bottle</Link></Button>
+        <DeleteBottleButton bottleId={bottleId} name={`${row.brand.name} ${e.name}`} />
+      </div></div>
+      {labelPhoto === "failed" ? <p role="alert" className="text-sm text-destructive">The label photo could not be uploaded. <Link className="underline" href={`/expressions/${e.id}`}>Open the label</Link> to try again.</p> : null}
+      {photoOrder === "failed" ? <p role="alert" className="text-sm text-destructive">The bottle saved, but its photo order was not kept. Set it again in Manage photos below.</p> : null}
+      <div className="fg-layout"><div className="fg-main">
+        <div className="fg-identity"><GuideGallery photos={guidePhotos} category={row.category.name} title={`${row.brand.name} ${e.name}`} /><header className="fg-identity-copy">
+          <p className="fg-brand"><Link href={`/brands/${row.brand.slug}` as Route}>{row.brand.name}</Link></p>
+          <div className="flex items-center gap-2"><h1><Link href={`/expressions/${e.id}`}>{e.name}</Link></h1><FavoriteToggle bottleId={bottleId} isFavorite={b.isFavorite} /></div>
+          {b.isSingleBarrelPick ? <p className="fg-private">{b.pickedBy || "Private selection"}<small>Private selection</small></p> : null}
+          {b.pickName ? <p className="fg-identity-detail">{b.pickName}</p> : null}
+          <p className="fg-identity-detail">{[b.barrelNumber ? `${releaseUnitTitle} ${b.barrelNumber}` : null, batch, b.warehouse ? `Warehouse ${b.warehouse}` : null, b.rickFloor ? `Rick / floor ${b.rickFloor}` : null].filter(Boolean).join(" · ")}</p>
+          {version ? <p className="fg-identity-detail">Sold as {nameWithYears(version)}</p> : null}
+          <div className="fg-specs"><span className={categoryTextClass(group)}>{row.category.name}</span>{proof !== null ? <GuideFactComparison shelf={guideShelf} bottleId={bottleId} proof={proof} /> : null}{proof !== null ? <span>{formatNumeric(String(Number(proof) / 2))}% ABV</span> : null}<span>{formatSize(b.sizeMl ?? e.sizeMl)}</span></div>
+          {stamps[0]?.active ? <div className="fg-specs"><GuideFactComparison shelf={guideShelf} bottleId={bottleId} bond /></div> : null}
+          <StampDesignations stamps={stamps.filter((stamp) => stamp.kind !== "bottled-in-bond")} />
+          <GuideOrigins links={links} shelf={guideShelf} bottleId={bottleId} />
+        </header></div>
+        <GuideComposition links={links} shelf={guideShelf} bottleId={bottleId} fieldGroup={group} showAge={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} showFinishes={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} ingredientsLabel={group === "rum" ? "Bases" : group === "agave" ? "Magueys" : "Ingredients"} age={<>{age || "Not recorded"}{whiskeyAgeInfo?.inferred ? <p className="fg-muted">Inferred minimum · {whiskeyAgeInfo.explanation}</p> : null}</>} />
+        <details className="fg-more"><summary>More label and bottle details</summary>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-4 py-2 sm:grid-cols-3">
             <Spec label="Proof" value={formatNumeric(proof)} />
             {tier ? <Spec label="Strength" value={STRENGTH_TIER_LABELS[tier]} /> : null}
@@ -428,12 +345,20 @@ export default async function BottlePage({
             distilleryMatches={distilleryMatches}
           />
 
-          <div className="border-t border-border pt-6">
-            <TastingNotes bottleId={bottleId} notes={notes} />
-          </div>
-        </div>
-      </div>
-    </div>
-    </FillNudgeProvider>
+
+        </details>
+        <details className="fg-more" open={photos === "failed" || photoOrder === "failed"}><summary>Manage photos</summary><BottleImages bottleId={bottleId} shown={shownPhotos} hidden={hiddenPhotos} initialError={photos === "failed" ? "The bottle saved, but its photos did not upload. Add them again here." : null} /></details>
+      </div><aside className="fg-sidebar">
+        <section className="fg-ownership"><h2>Your bottle</h2>
+          <FillControl key={bottleId} bottleId={bottleId} fillPct={b.fillPct} fieldGroup={group} isOpen={b.isOpen} status={b.status} dateOpened={b.dateOpened} dateKilled={b.dateKilled} compact />
+          <div className="fg-paid"><strong>{b.pricePaid !== null ? formatMoney(b.pricePaid, currency) : "Not recorded"}</strong><span className="fg-muted">paid</span></div>
+          <p className="fg-muted">MSRP {msrp !== null ? formatMoney(msrp, currency) : "not recorded"}{paidVsMsrp ? ` · ${describeMarkup(paidVsMsrp, currency)}` : ""}</p>
+          <dl className="fg-purchase"><dt>From</dt><dd>{row.store ? <Link href={`/stores/${row.store.slug}` as Route}>{row.store.name}</Link> : "Not recorded"}</dd><dt>Acquired</dt><dd>{b.dateAcquired ? formatDate(b.dateAcquired) : "Not recorded"}</dd><dt>How</dt><dd>{humanise(b.acquisition)}</dd><dt>Lives</dt><dd>{b.location || "Not recorded"}</dd></dl>
+        </section>
+        <GuidePinnedConnections links={links} shelf={guideShelf} bottleId={bottleId} />
+        <GuideOpinion notes={opinion.notes} scope={opinion.scope} />
+        <details className="fg-more"><summary>Add or edit a tasting</summary><TastingNotes bottleId={bottleId} notes={notes} /></details>
+      </aside></div>
+    </div></FillNudgeProvider></GuideSelectionProvider>
   );
 }

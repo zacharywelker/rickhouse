@@ -45,6 +45,7 @@ export function FillControl({
   status,
   dateOpened,
   dateKilled,
+  compact = false,
 }: {
   bottleId: number;
   fillPct: number;
@@ -53,6 +54,7 @@ export function FillControl({
   status: string;
   dateOpened: string | null;
   dateKilled: string | null;
+  compact?: boolean;
 }) {
   const router = useRouter();
   const [pct, setPct] = React.useState(fillPct);
@@ -120,7 +122,10 @@ export function FillControl({
           setError(null);
           router.refresh();
           // Reaching empty is the moment to ask, not on every drag frame.
-          if (next === 0 && !killed && !quiet) setAskKill(true);
+          if (wanted.current === next && !killed && !quiet) {
+            if (next === 0) setAskKill(true);
+            if (next === 100) setAskSeal(true);
+          }
           return;
         }
         // Not saved: show what the server still has, unless the dial has already moved on to a newer level.
@@ -173,15 +178,24 @@ export function FillControl({
       else setAskSeal(true);
       return;
     }
+    const before = open;
     setOpen(true);
     const result = await setBottleOpenAction(bottleId, true).catch(() => null);
     if (result?.ok) {
       setError(null);
     } else {
-      setOpen(false);
+      setOpen(before);
       setError(result ? result.error : "Couldn't mark it opened. Check the connection and try again.");
     }
     router.refresh();
+    return result?.ok === true;
+  }
+
+  async function keepOpenAtFull() {
+    setAnswering(true);
+    const ok = await toggleOpen(true);
+    setAnswering(false);
+    if (ok) setAskSeal(false);
   }
 
   /** Marks the bottle sealed (full, unopened, no opened date), at once on screen and then on the server. */
@@ -229,7 +243,7 @@ export function FillControl({
 
   return (
     <div
-      className="flex flex-col items-center gap-4 border-t border-foreground pt-5"
+      className={cn("flex flex-col", compact ? "items-start gap-2 pt-2" : "items-center gap-4 border-t border-foreground pt-5")}
       onKeyDown={(event) => {
         if (canUndo && event.key.toLowerCase() === "z" && (event.metaKey || event.ctrlKey) && !event.shiftKey) {
           event.preventDefault();
@@ -253,7 +267,7 @@ export function FillControl({
             </Button>
           </div>
         ) : null}
-        <FillGauge value={pct} onChange={change} onSettle={settle} fieldGroup={fieldGroup} height={104} label="Fill level" sealed={sealed} className={cn(nudging && "rounded-sm ring-2 ring-ring ring-offset-4")} />
+        <FillGauge value={pct} onChange={change} onSettle={settle} fieldGroup={fieldGroup} height={compact ? 72 : 104} label="Fill level" sealed={sealed} className={cn(nudging && "rounded-sm ring-2 ring-ring ring-offset-4")} />
         <p className="flex h-6 items-center gap-2 text-base font-medium" aria-hidden="true">
           {fillReadout(pct, sealed)}
           {saving ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Saving" /> : null}
@@ -266,12 +280,13 @@ export function FillControl({
       </div>
 
       <div className="flex w-full flex-col gap-3">
-        <div className="flex items-center gap-2">
+        <div className={cn("flex items-center gap-2", compact && "hidden")}>
           <Checkbox id="is-open" checked={opened} onCheckedChange={(c) => void toggleOpen(c === true)} />
           <Label htmlFor="is-open" className="cursor-pointer text-foreground">
             Opened
           </Label>
         </div>
+        {compact && !opened && !killed && isOnShelf(status as BottleStatus) ? <button type="button" onClick={() => void toggleOpen(true)} className="w-fit text-xs underline decoration-dotted underline-offset-2">Open bottle</button> : null}
 
         <dl className="flex flex-col gap-1 text-xs text-muted-foreground">
           {opened ? (
@@ -282,6 +297,7 @@ export function FillControl({
               value={dateOpened}
               onError={setError}
               onNeedsChoice={() => setAskOpened(true)}
+              tape={compact}
             />
           ) : null}
           {dateKilled ? (
@@ -341,12 +357,11 @@ export function FillControl({
               clears the opened date.
             </DialogDescription>
           </DialogHeader>
+          {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
           <DialogFooter>
-            <DialogClose asChild>
-              <Button type="button" variant="outline" disabled={answering}>
+              <Button type="button" variant="outline" disabled={answering} onClick={() => void keepOpenAtFull()}>
                 Keep it open
               </Button>
-            </DialogClose>
             <Button type="button" disabled={answering} onClick={seal}>
               {answering ? <Loader2 className="size-4 animate-spin" /> : null}
               Mark it sealed
@@ -364,6 +379,7 @@ export function FillControl({
               finished rather than something you still have.
             </DialogDescription>
           </DialogHeader>
+          {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="outline" disabled={killing}>
@@ -375,7 +391,12 @@ export function FillControl({
               disabled={killing}
               onClick={() => {
                 setKilling(true);
-                void killBottleAction(bottleId).then(() => {
+                void killBottleAction(bottleId).catch(() => null).then((result) => {
+                  if (!result?.ok) {
+                    setError(result ? result.error : "Couldn't finish the bottle. Check the connection and try again.");
+                    setKilling(false);
+                    return;
+                  }
                   // A killed bottle is not given its old level back.
                   setUndo(null);
                   setKilling(false);
@@ -407,6 +428,7 @@ function EditableDate({
   value,
   onError,
   onNeedsChoice,
+  tape = false,
 }: {
   bottleId: number;
   field: "dateOpened" | "dateKilled";
@@ -417,6 +439,7 @@ function EditableDate({
   onError: (error: string | null) => void;
   /** The server wants to know what to do with the bottle before it drops this date. */
   onNeedsChoice: () => void;
+  tape?: boolean;
 }) {
   const router = useRouter();
   const [editing, setEditing] = React.useState(false);
@@ -424,7 +447,7 @@ function EditableDate({
   if (!editing) {
     return (
       <div className="flex items-center justify-between gap-2">
-        <dt>{label}</dt>
+        <dt className={cn(tape && "sr-only")}>{label}</dt>
         <dd>
           <button
             type="button"
@@ -432,7 +455,7 @@ function EditableDate({
               onError(null);
               setEditing(true);
             }}
-            className="px-1 tabular-nums underline decoration-dotted underline-offset-2 hover:text-foreground"
+            className={cn("px-1 tabular-nums underline decoration-dotted underline-offset-2", tape ? "-rotate-2 bg-tape-yellow/90 px-2 py-1 text-tape-ink hover:text-tape-ink" : "hover:text-foreground")}
             // Not "${label} …": that would collide with the Opened
             // checkbox's own accessible name and make both ambiguous.
             aria-label={
@@ -441,7 +464,7 @@ function EditableDate({
                 : `Add the ${label.toLowerCase()} date`
             }
           >
-            {value ? formatDate(value) : "No date. Add one"}
+            {tape ? `${label} ` : ""}{value ? formatDate(value) : "No date. Add one"}
           </button>
         </dd>
       </div>
@@ -460,6 +483,11 @@ function EditableDate({
           defaultValue={value ?? ""}
           max={new Date().toISOString().slice(0, 10)}
           autoFocus
+          ref={(input) => {
+            if (tape && input) {
+              try { input.showPicker?.(); } catch { /* A browser may require another explicit activation. */ }
+            }
+          }}
           onBlur={(event) => {
             const next = event.target.value;
             setEditing(false);

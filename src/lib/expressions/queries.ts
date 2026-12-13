@@ -34,13 +34,16 @@ import type { LinkedRow } from "@/components/expressions/ordered-picker";
 /** One line of a finish: the mashbill it went on and that combination's share of the label. */
 export type PairLine = { mashbillId: number; share: string | null };
 /** A finish with its own share (the sum of its lines, once every line has one) and the mashbills it went on. */
-export type LinkedFinish = LinkedEntity & { share: string | null; mashbills: PairLine[] };
+export type LinkedFinish = LinkedEntity & { share: string | null; mashbills: PairLine[]; finishType?: string };
 
 export type LinkedEntity = {
   id: number;
   name: string;
   slug: string | null;
   amount: string | null;
+  city?: string | null;
+  state?: string | null;
+  country?: string | null;
   /** Distilleries only: identified from outside the label. */
   inferred?: boolean;
   /** Distilleries only: an "Undisclosed (…)" placeholder. */
@@ -57,6 +60,9 @@ export type LinkedEntity = {
  */
 export type LinkedMashbill = LinkedEntity & {
   recipe: string;
+  grains?: Array<{ grain: string; percent: string }>;
+  isSecret?: boolean;
+  isGeneric?: boolean;
   isPartial?: boolean;
   distilleryId?: number | null;
   attribution?: string;
@@ -78,6 +84,8 @@ export async function expressionLinks(expressionId: number): Promise<{
         name: distilleries.name,
         nomNumber: distilleries.nomNumber,
         country: distilleries.country,
+        city: distilleries.city,
+        state: distilleries.state,
         slug: distilleries.slug,
         amount: expressionDistilleries.sharePct,
         inferred: expressionDistilleries.isInferred,
@@ -116,6 +124,7 @@ export async function expressionLinks(expressionId: number): Promise<{
       .select({
         id: finishes.id,
         name: finishes.name,
+        finishType: finishes.finishType,
         slug: finishes.slug,
         amount: sql<string | null>`${expressionFinishes.months}::text`,
         share: expressionFinishes.sharePct,
@@ -145,6 +154,7 @@ export async function expressionLinks(expressionId: number): Promise<{
   return {
     distilleries: d.map(({ disclosure, nomNumber, country, ...row }) => ({
       ...row,
+      country,
       name: nomNumber && ["mx", "mexico", "méxico"].includes((country ?? "").trim().toLocaleLowerCase())
         ? `NOM-${nomNumber.replace(/^NOM-?/i, "")}: ${row.name}` : row.name,
       undisclosed: disclosure === "undisclosed",
@@ -155,6 +165,9 @@ export async function expressionLinks(expressionId: number): Promise<{
       slug: null,
       amount: row.amount,
       recipe: describeRecipe(row.recipe),
+      grains: (row.recipe ?? "").split("|").filter(Boolean).map((entry) => { const [grain = "", percent = "0"] = entry.split(":"); return { grain, percent }; }),
+      isSecret: row.isSecret,
+      isGeneric: row.isGeneric,
       isPartial: row.isPartial,
       distilleryId: solo ? solo.id : blended ? row.distilleryId : null,
       ...(solo
