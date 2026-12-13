@@ -61,7 +61,7 @@ describe.skipIf(!url)("pinMissingBatch: pins the rows that have a city and no pi
     lost = await store(owner, "Nowhereville");
     looked.length = 0;
     const first = await pinMissingBatch("stores", owner, [], { geocode });
-    expect(first).toMatchObject({ pinned: 0, missed: [lost], remaining: 0 });
+    expect(first).toMatchObject({ pinned: 0, missed: [{ id: lost, name: expect.stringContaining(`Batch ${tag}`), place: "Nowhereville, Kentucky" }], remaining: 0 });
     expect(looked).toEqual(["Nowhereville"]);
     looked.length = 0;
     const again = await pinMissingBatch("stores", owner, [lost], { geocode });
@@ -91,6 +91,6 @@ describe.skipIf(!url)("pinMissingBatch: pins the rows that have a city and no pi
         throw new Error("boom");
       },
     });
-    expect(result).toMatchObject({ pinned: 0, missed: [id] });
+    expect(result).toMatchObject({ pinned: 0, missed: [{ id, name: expect.stringContaining(`Batch ${tag}`), place: "Throwtown, Kentucky" }] });
   });
 });

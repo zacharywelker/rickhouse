@@ -1,4 +1,4 @@
-import { normalizeLocation, type Location } from "@/lib/places";
+import type { Location } from "@/lib/places";
 import type { MapLinkPin } from "./parse";
 
 const placeFields = ["city", "state", "country"] as const;
@@ -6,8 +6,7 @@ export type ImportFields = Record<"name" | (typeof placeFields)[number], string>
 export type ImportDetails = { name: string | null; place: Location; pin: MapLinkPin | null };
 export type ImportProposal = {
   values: ImportFields;
-  filled: (keyof ImportFields)[];
-  conflicts: (keyof Location)[];
+  updated: (keyof ImportFields)[];
   pin: MapLinkPin | null;
 };
 
@@ -21,24 +20,16 @@ export function proposeMapImport(
   { online }: { online?: boolean },
 ): ImportProposal {
   const values = { ...current };
-  const filled: ImportProposal["filled"] = [];
-  if (!current.name.trim() && details.name) {
-    values.name = details.name;
-    filled.push("name");
-  }
-  if (online) return { values, filled, conflicts: [], pin: null };
+  const updated: ImportProposal["updated"] = [];
+  const fields = { name: details.name, ...details.place };
+  const importedFields = online ? ["name"] as const : ["name", ...placeFields] as const;
 
-  const comparable = normalizeLocation({ ...current, country: current.country.trim() || details.place.country });
-  const conflicts = placeFields.filter((key) => current[key].trim() && details.place[key] &&
-    comparable[key]?.toLowerCase() !== details.place[key]?.toLowerCase());
-  if (conflicts.length) return { values, filled, conflicts, pin: null };
-
-  for (const key of placeFields) {
-    const value = details.place[key];
-    if (!current[key].trim() && value) {
+  for (const key of importedFields) {
+    const value = fields[key];
+    if (value && value !== current[key]) {
       values[key] = value;
-      filled.push(key);
+      updated.push(key);
     }
   }
-  return { values, filled, conflicts, pin: details.pin };
+  return { values, updated, pin: online ? null : details.pin };
 }

@@ -10,6 +10,7 @@ import { mapDbError } from "@/lib/db-errors";
 import { AdminRuleError } from "@/lib/admin/errors";
 import { movedTo } from "@/lib/admin/edit-redirect";
 import { inferFinishType } from "@/lib/admin/finish-type";
+import type { PinBatch } from "@/lib/map/pin-run";
 import { isPinnable } from "@/lib/map/pinnable";
 import { getMapSettings } from "@/lib/map/settings";
 import { normalizeCountry, normalizeLocation, type Location } from "@/lib/places";
@@ -139,7 +140,7 @@ export async function saveResourceAction(
 export async function pinMissingAction(
   resource: string,
   skipIds: number[],
-): Promise<{ ok: true; pinned: number; missed: number[]; remaining: number } | { ok: false; error: string }> {
+): Promise<PinBatch> {
   const user = await requireSession();
   if (!isPinnable(resource)) return { ok: false, error: "That cannot be pinned on a map." };
   if (!getMapSettings().geocoding) return { ok: false, error: "Place lookups are switched off on this install." };

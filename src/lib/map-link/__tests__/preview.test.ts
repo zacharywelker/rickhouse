@@ -19,7 +19,7 @@ describe("map import proposal", () => {
     const imported = placeFromAddress("Brooklyn, NY 11205, United States");
     expect(imported).toEqual(place);
     expect(proposeMapImport({ ...blank, city: "Albany" }, { ...details, place: imported }, {})).toMatchObject({
-      conflicts: ["city"], pin: null,
+      values: { name: details.name, ...place }, pin,
     });
     expect(placeFromAddress("NY 11205, United States")).toEqual({ city: null, state: "New York", country: "USA" });
   });
@@ -34,23 +34,24 @@ describe("map import proposal", () => {
     expect(placeFromAddress("299 Sands St, Brooklyn, United States")).toEqual({ city: null, state: null, country: "USA" });
   });
 
-  it("keeps a picker name and compares normalized matching place fields", () => {
-    const current = { ...blank, name: "Picker Name", state: "NY", country: "United States" };
+  it("replaces existing name and place fields with values from the link", () => {
+    const current = { name: "Picker Name", city: "Toronto", state: "Ontario", country: "Canada" };
     expect(proposeMapImport(current, details, {})).toEqual({
-      values: { ...current, city: "Brooklyn" }, filled: ["city"], conflicts: [], pin,
+      values: { name: details.name, ...place }, updated: ["name", "city", "state", "country"], pin,
     });
   });
 
-  it("keeps place fields together when a city changes before the response arrives", () => {
-    const current = { ...blank, city: "Albany" };
-    expect(proposeMapImport(current, details, {})).toEqual({
-      values: { ...current, name: details.name }, filled: ["name"], conflicts: ["city"], pin: null,
+  it("keeps fields the link does not supply", () => {
+    const current = { ...blank, name: "Existing name", city: "Brooklyn", state: "New York" };
+    const partial = { name: null, place: { city: null, state: null, country: "USA" }, pin };
+    expect(proposeMapImport(current, partial, {})).toEqual({
+      values: { ...current, country: "USA" }, updated: ["country"], pin,
     });
   });
 
-  it("fills only the name for an online store", () => {
-    expect(proposeMapImport(blank, details, { online: true })).toEqual({
-      values: { ...blank, name: details.name }, filled: ["name"], conflicts: [], pin: null,
+  it("updates only the name for an online store", () => {
+    expect(proposeMapImport({ ...blank, name: "Previous name" }, details, { online: true })).toEqual({
+      values: { ...blank, name: details.name }, updated: ["name"], pin: null,
     });
   });
 });

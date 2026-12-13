@@ -8,11 +8,11 @@ Someone adding Kings County Distillery can paste the link they already have and 
 
 ## What the popup shows
 
-Put **Paste a maps link** above **Name**, with an **Import** button. Pressing Import reads the link and fills the fields that are still empty when it finishes. A name supplied by a picker counts as an existing value. Keep focus in the popup and announce the result near the link field.
+Put **Paste a maps link** below the manual place fields. The middle field label follows the country, such as State for the US, Region for Canada, or Prefecture for Japan. Import replaces existing name and place values with the information the link provides. A field keeps its current value if the link does not supply it. Announce the result near the link field.
 
-**Approved approach.** Keep the review in the same popup. After import, a short line lists what it filled, such as “Filled Name, City, and State. Pin ready.” The fields remain editable. **View pin** opens a small, read-only map when maps are enabled, and **Remove imported pin** drops the pending pin while keeping the filled fields. Saving is the usual Save button.
+The status lists updated fields and says whether a pin is ready. **View pin** opens a read-only map when maps are enabled. **Remove imported pin** drops the pending pin and keeps the updated fields. Use the usual **Save** button.
 
-If the imported address conflicts with a populated place field, keep the current place fields together and hold back the imported pin. Say which field disagrees so the person can clear it and retry, or finish by hand. An import may still fill an empty name. Once a pin is ready, changing City, State, or Country clears it. An online store can take a suggested name and saves without a pin.
+Changing the place after import clears the pending pin. An online store can take the imported name and saves without a pin. The Configuration map’s bulk pinning result lists records it could not pin by name and place.
 
 ## What each link can fill
 
@@ -40,7 +40,7 @@ Send only coordinates to Nominatim for reverse lookup. Opening the optional map 
 ## Verification before release
 
 - Test the five Kings County Distillery links from the handoff as fixtures. These are Google full and short, Apple address-bar and share, and Bing full. Capture only the Apple page fragments the parser needs so automated tests can run offline.
-- Test blank and prefilled fields, place conflicts, typing while a request is pending, expiry, a bad link, and a reverse lookup miss. Verify that a saved link pin wins, that editing the place clears it, and that an online store stays unpinned.
+- Test blank and prefilled fields, replacement of existing values, typing while a request is pending, expiry, a bad link, and a reverse lookup miss. Verify that a saved link pin wins, that editing the place clears it, and that an online store stays unpinned.
 - Test the provider boundary and redirect checks with controlled responses. Verify that only the intended requests go out and that the pasted URL stays out of persistence.
 
 **Fixtures.** [Five Kings County Distillery links](../../../src/lib/map-link/__tests__/fixtures/kings-county-distillery.json) and [minimal Apple share landing page](../../../src/lib/map-link/__tests__/fixtures/2026-12-10-map-link-import-apple-share.html). The Google short-link fixture drops per-request tracking from the observed redirect. The Apple and Bing fixtures preserve the different postal codes each provider returned.

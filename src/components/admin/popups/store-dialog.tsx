@@ -104,7 +104,6 @@ function StoreDialogBody({ onOpenChange, initialName, onCreated, edit }: Props) 
         ) : null
       }
     >
-      <MapLinkImport control={mapImport} saving={saving} />
       <Row label="Name" htmlFor={`${id}-name`}>
         <Input
           id={`${id}-name`}
@@ -125,6 +124,7 @@ function StoreDialogBody({ onOpenChange, initialName, onCreated, edit }: Props) 
           {online ? null : <PlaceFields value={place} onChange={(next) => { mapImport.placeChanged(next); setPlace(next); clearError(); }} />}
         </div>
       </Row>
+      <MapLinkImport control={mapImport} saving={saving} />
       <Row label="Website">
         <Input aria-label="Website" value={url} placeholder="https://" onChange={(event) => setUrl(event.target.value)} />
       </Row>

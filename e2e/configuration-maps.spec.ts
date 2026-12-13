@@ -199,6 +199,9 @@ test("Pin N places looks up the waiting places once each, pins the ones it can f
     expect(after.pinned).toBe(before.pinned + 3);
     expect(after.pinnable).toBe(before.pinnable - 3);
     await expect(page.getByTestId("place-count")).toHaveText(`${after.pinned} of ${after.total} have a location`, { timeout: 15000 });
+    await expect(page.getByRole("list", { name: "Places that couldn’t be pinned" }).getByText(
+      `Batch Store ${suffix} 3 · Nowhereville, Kentucky`, { exact: true },
+    )).toBeVisible();
     // What is left are the places it could not find, offered again for a later press.
     await expect(page.getByRole("button", { name: `Pin ${after.pinnable} ${after.pinnable === 1 ? "place" : "places"}` })).toBeVisible();
   } finally {
