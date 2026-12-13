@@ -19,7 +19,7 @@ import { editFormData } from "@/lib/admin/popup-edit";
 import { tidyName, type Problem } from "@/lib/admin/popup-problems";
 import { IDLE_RESULT, type Option } from "@/lib/admin/types";
 import type { CategoryKind } from "@/lib/expressions/rules";
-import { isScotchCountry, normalizeCountry, normalizeState } from "@/lib/places";
+import { isScotchCountry, normalizeCountry, normalizeState, placeRegionLabel } from "@/lib/places";
 import { cn } from "@/lib/utils";
 import { PopupRow as Row, PopupShell, type PopupEdit } from "./popup-shell";
 
@@ -226,7 +226,6 @@ function DistilleryDialogBody({ onOpenChange, initialName, defaultCountry, kind,
         ) : null
       }
     >
-      <MapLinkImport control={mapImport} saving={saving} />
       <Row label="Name" htmlFor="distillery-name">
         <Input
           id="distillery-name"
@@ -258,11 +257,11 @@ function DistilleryDialogBody({ onOpenChange, initialName, defaultCountry, kind,
         <div className="flex flex-wrap items-center gap-2">
           <PlaceInput label="City" value={city} onChange={(value) => { mapImport.placeChanged({ city: value, state, country }); setCity(value); }} width="w-32" />
           <PlaceInput
-            label="State"
+            label={placeRegionLabel(country)}
             value={state}
             onChange={(value) => { mapImport.placeChanged({ city, state: value, country }); setState(value); }}
             onBlur={() => setState(normalizeState(state, place))}
-            width="w-24"
+            width="w-28"
           />
           <PlaceInput label="Country" value={country} onChange={(value) => { mapImport.placeChanged({ city, state, country: value }); setCountry(value); }} onBlur={() => setCountry(country.trim() === "" ? "" : normalizeCountry(country))} width="w-24" />
           {chip === "region" ? (
@@ -290,6 +289,7 @@ function DistilleryDialogBody({ onOpenChange, initialName, defaultCountry, kind,
           ) : null}
         </div>
       </Row>
+      <MapLinkImport control={mapImport} saving={saving} />
       {more.has("founded") ? (
         <Row label="Founded">
           <div className="flex flex-wrap items-center gap-3">

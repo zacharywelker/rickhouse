@@ -186,6 +186,29 @@ export function normalizeCountry(input: string | null | undefined): string {
     .join(" ");
 }
 
+export function placeRegionLabel(country: string): string {
+  switch (normalizeCountry(country)) {
+    case HOME_COUNTRY:
+    case "Australia":
+    case "Brazil":
+    case "India":
+    case "Mexico":
+      return "State";
+    case "Japan":
+      return "Prefecture";
+    case "China":
+    case "South Africa":
+      return "Province";
+    case "Scotland":
+      // Distilleries use "Region" for the separate Scotch whisky region.
+      return "Council area";
+    case "United Kingdom":
+      return "County";
+    default:
+      return "Region";
+  }
+}
+
 /**
  * "ny" becomes "New York", "new york" becomes "New York". Anything that is not a
  * US state, or is in another country, comes back as typed (trimmed).

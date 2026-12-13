@@ -78,11 +78,11 @@ function CompanyDialogBody({ onOpenChange, initialName, onCreated, edit }: Props
   const mapImport = useMapLinkImport({
     resource: "companies", id: edit?.id ?? null, current: { name, ...place },
     clearSaveError: clearError,
-    onApply: (next, filled) => {
+    onApply: (next, updated) => {
       const { name: nextName, ...nextPlace } = next;
       setName(nextName);
       setPlace(nextPlace);
-      if (filled.some((field) => field !== "name")) setMore((current) => new Set([...current, "place"]));
+      if (updated.some((field) => field !== "name")) setMore((current) => new Set([...current, "place"]));
     },
   });
   const tidy = tidyName(name, storedName);
@@ -141,7 +141,6 @@ function CompanyDialogBody({ onOpenChange, initialName, onCreated, edit }: Props
         ) : null
       }
     >
-      <MapLinkImport control={mapImport} saving={saving} />
       <Row label="Name" htmlFor={`${id}-name`}>
         <Input
           id={`${id}-name`}
@@ -178,6 +177,7 @@ function CompanyDialogBody({ onOpenChange, initialName, onCreated, edit }: Props
           <PlaceFields value={place} onChange={(next) => { mapImport.placeChanged(next); setPlace(next); }} />
         </Row>
       ) : null}
+      <MapLinkImport control={mapImport} saving={saving} />
       {more.has("website") ? (
         <Row label="Website">
           <Input aria-label="Website" value={website} placeholder="https://" onChange={(event) => setWebsite(event.target.value)} />

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const pinMissingBatch = vi.fn();
+const miss = { id: 9, name: "Test store", place: "Nowhereville, Kentucky" };
 let geocoding = true;
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/map/current-place", () => ({ currentLocation: vi.fn() }));
@@ -16,12 +17,12 @@ import { pinMissingAction } from "../actions";
 
 beforeEach(() => {
   geocoding = true;
-  pinMissingBatch.mockReset().mockResolvedValue({ pinned: 3, missed: [9], remaining: 1 });
+  pinMissingBatch.mockReset().mockResolvedValue({ pinned: 3, missed: [miss], remaining: 1 });
 });
 
 describe("pinMissingAction", () => {
   it("runs one batch for the signed-in account and wraps the result", async () => {
-    expect(await pinMissingAction("stores", [5, 6])).toEqual({ ok: true, pinned: 3, missed: [9], remaining: 1 });
+    expect(await pinMissingAction("stores", [5, 6])).toEqual({ ok: true, pinned: 3, missed: [miss], remaining: 1 });
     expect(pinMissingBatch).toHaveBeenCalledExactlyOnceWith("stores", 42, [5, 6]);
   });
 

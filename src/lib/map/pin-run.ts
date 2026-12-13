@@ -1,5 +1,7 @@
+export type PinMiss = { id: number; name: string; place: string };
+
 /** What one `pinMissingAction` call answers. */
-export type PinBatch = { ok: true; pinned: number; missed: number[]; remaining: number } | { ok: false; error: string };
+export type PinBatch = { ok: true; pinned: number; missed: PinMiss[]; remaining: number } | { ok: false; error: string };
 
 /** The server looks at ten rows a call (`PIN_BATCH` in pin-missing.ts); the run's limit is worked out from it. */
 const BATCH = 10;
@@ -13,24 +15,24 @@ const BATCH = 10;
 export async function runPinning(
   count: number,
   call: (skip: number[]) => Promise<PinBatch>,
-  onProgress?: (progress: { pinned: number; missed: number }) => void,
-): Promise<{ pinned: number; missed: number; error: string | null }> {
-  let skip: number[] = [];
+  onProgress?: (progress: { pinned: number; missed: PinMiss[] }) => void,
+): Promise<{ pinned: number; missed: PinMiss[]; error: string | null }> {
+  let missed: PinMiss[] = [];
   let pinned = 0;
   const maxCalls = Math.ceil(count / BATCH) + 2;
   for (let calls = 0; calls < maxCalls; calls++) {
     let result: PinBatch;
     try {
-      result = await call(skip);
+      result = await call(missed.map(({ id }) => id));
     } catch {
-      return { pinned, missed: skip.length, error: "Could not reach the server. Try again." };
+      return { pinned, missed, error: "Could not reach the server. Try again." };
     }
-    if (!result.ok) return { pinned, missed: skip.length, error: result.error };
+    if (!result.ok) return { pinned, missed, error: result.error };
     pinned += result.pinned;
-    skip = [...skip, ...result.missed];
-    onProgress?.({ pinned, missed: skip.length });
+    missed = [...missed, ...result.missed];
+    onProgress?.({ pinned, missed });
     if (result.remaining === 0 || (result.pinned === 0 && result.missed.length === 0)) break;
-    if (pinned + skip.length >= count) break;
+    if (pinned + missed.length >= count) break;
   }
-  return { pinned, missed: skip.length, error: null };
+  return { pinned, missed, error: null };
 }

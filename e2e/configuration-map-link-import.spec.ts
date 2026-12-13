@@ -96,40 +96,43 @@ test("views a store pin, saves it, and replaces it with an approximate Bing pin 
   expect(JSON.stringify(row)).not.toContain("maps.apple.com");
 });
 
-test("keeps a picker-supplied name and preserves the outer popup", async ({ page }) => {
+test("replaces a picker-supplied name and preserves the outer popup", async ({ page }) => {
   const outer = await add(page, "companies");
   await outer.getByLabel("Name", { exact: true }).fill("Outer Link Company");
   await outer.getByRole("combobox", { name: /Parent company/ }).click();
   await page.locator("[cmdk-input]").fill("Picker Link Company");
   await page.locator('[cmdk-item][data-value="__details__"]').click();
   const inner = page.getByRole("dialog").last();
-  await importLink(inner, apple);
-  await expect(inner.getByLabel("Name", { exact: true })).toHaveValue("Picker Link Company");
+  const link = new URL(apple);
+  link.searchParams.set("name", "Imported Picker Company");
+  await importLink(inner, link.href);
+  await expect(inner.getByLabel("Name", { exact: true })).toHaveValue("Imported Picker Company");
   await expect(inner.getByLabel("City", { exact: true })).toHaveValue("Brooklyn");
   await inner.getByRole("button", { name: "Save company" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(1, { timeout: 20_000 });
   await expect(outer.getByLabel("Name", { exact: true })).toHaveValue("Outer Link Company");
-  expect(await record("companies", "Picker Link Company")).toMatchObject(exactPin);
+  expect(await record("companies", "Imported Picker Company")).toMatchObject(exactPin);
 });
 
-test("preserves edits made while a reverse lookup is in flight and permits manual save", async ({ page }) => {
+test("applies the imported place after a reverse lookup and permits manual save after a bad link", async ({ page }) => {
   const dialog = await add(page, "stores");
   holdReverse = true;
-  await importLink(dialog, google);
+  await importLink(dialog, google.replace(/\/maps\/place\/[^/]+/, "/maps/place/Imported+Link+Store"));
   await expect.poll(() => Boolean(releaseReverse)).toBe(true);
   await dialog.getByLabel("Name", { exact: true }).fill("Manual Link Store");
   await dialog.getByLabel("City", { exact: true }).fill("Albany");
   await expect(dialog.getByRole("button", { name: "Save store", exact: true })).toBeDisabled();
   releaseReverse?.();
-  await expect(dialog.getByText(/City differ/)).toBeVisible();
-  await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("Manual Link Store");
-  await expect(dialog.getByLabel("City", { exact: true })).toHaveValue("Albany");
-  await expect(dialog.getByLabel("Country", { exact: true })).toHaveValue("");
-  await expect(dialog.getByRole("button", { name: "View pin" })).toHaveCount(0);
+  await expect(dialog.getByText("Pin ready.", { exact: false })).toBeVisible();
+  await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("Imported Link Store");
+  await expect(dialog.getByLabel("City", { exact: true })).toHaveValue("Brooklyn");
+  await expect(dialog.getByLabel("Country", { exact: true })).toHaveValue("USA");
+  await expect(dialog.getByRole("button", { name: "View pin" })).toBeVisible();
+  await dialog.getByLabel("City", { exact: true }).fill("Albany");
   await importLink(dialog, "https://example.test/place");
   await expect(dialog.getByText(/Paste a Google Maps/)).toBeVisible();
   await saved(dialog, "stores");
-  expect(await record("stores", "Manual Link Store")).toMatchObject({ city: "Albany", latitude: null, longitude: null });
+  expect(await record("stores", "Imported Link Store")).toMatchObject({ city: "Albany", latitude: null, longitude: null });
 });
 
 test("lets someone remove a pin and drops it after a place edit even if they revert", async ({ page }) => {
@@ -144,6 +147,7 @@ test("lets someone remove a pin and drops it after a place edit even if they rev
   await dialog.getByLabel("City", { exact: true }).fill("Albany");
   await dialog.getByLabel("City", { exact: true }).fill("Brooklyn");
   await expect(dialog.getByRole("button", { name: "View pin" })).toHaveCount(0);
+  await dialog.getByLabel("Name", { exact: true }).fill("Remove Link Store");
   await saved(dialog, "stores");
   expect(await record("stores", "Remove Link Store")).toMatchObject({ city: "Brooklyn", latitude: null, longitude: null });
 });
@@ -173,11 +177,13 @@ test("clears a rejected preview warning on retry and on pin removal", async ({ p
   });
   const warning = dialog.getByText("Import this link again or remove its pin before saving.");
   const save = dialog.getByRole("button", { name: "Save store", exact: true });
-  await importLink(dialog, apple);
+  const link = new URL(apple);
+  link.searchParams.set("name", "Recovered Link Store");
+  await importLink(dialog, link.href);
   await expect(dialog.getByRole("button", { name: "Remove imported pin" })).toBeVisible();
   await save.click();
   await expect(warning).toBeVisible();
-  await importLink(dialog, apple);
+  await importLink(dialog, link.href);
   await expect(dialog.getByText("Pin ready.", { exact: true })).toBeVisible();
   await expect(warning).toBeHidden();
   rejectNext = true;
@@ -188,3 +194,32 @@ test("clears a rejected preview warning on retry and on pin removal", async ({ p
   await saved(dialog, "stores");
   expect(await record("stores", "Recovered Link Store")).toMatchObject({ latitude: null, longitude: null });
 });
+
+test("identifies a link with place details but no usable pin", async ({ page }) => {
+  const dialog = await add(page, "stores");
+  const link = new URL(apple);
+  link.searchParams.delete("coordinate");
+  await importLink(dialog, link.href);
+  await expect(dialog.getByLabel("City", { exact: true })).toHaveValue("Brooklyn");
+  await expect(dialog.getByText("This link didn’t provide a usable pin.", { exact: false })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "View pin" })).toHaveCount(0);
+});
+
+for (const resource of ["stores", "cooperages", "distilleries", "companies"] as const) {
+  test(`puts maps import below the country-aware place fields in the ${nameOf[resource]} popup`, async ({ page }) => {
+    const dialog = await add(page, resource);
+    if (resource === "cooperages" || resource === "companies") {
+      await dialog.getByRole("button", { name: "Place", exact: true }).click();
+    }
+    const country = dialog.getByLabel("Country", { exact: true });
+    const link = dialog.getByLabel("Paste a maps link");
+    await expect(dialog.getByLabel("State", { exact: true })).toBeVisible();
+    expect((await link.boundingBox())!.y).toBeGreaterThan((await country.boundingBox())!.y);
+    await country.fill("Canada");
+    await expect(dialog.getByLabel("Region", { exact: true })).toBeVisible();
+    await expect(dialog.getByLabel("State", { exact: true })).toHaveCount(0);
+    await dialog.getByLabel("Region", { exact: true }).fill("Ontario");
+    await country.fill("Japan");
+    await expect(dialog.getByLabel("Prefecture", { exact: true })).toHaveValue("Ontario");
+  });
+}
