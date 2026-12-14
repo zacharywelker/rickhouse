@@ -20,7 +20,7 @@ type Props = {
   current: ImportFields;
   online?: boolean;
   clearSaveError: () => void;
-  onApply: (values: ImportFields, updated: ImportProposal["updated"]) => void;
+  onApply: (values: ImportFields) => void;
 };
 
 function resultText(proposal: ImportProposal, preview: Preview | null, online?: boolean) {
@@ -78,7 +78,7 @@ export function useMapLinkImport(props: Props) {
       const matched = result.preview && proposal.pin &&
         sameImportPlace(result.preview.place, normalizeLocation(proposal.values));
       const next = matched && result.preview && proposal.pin ? { ...result.preview, pin: proposal.pin } : null;
-      if (proposal.updated.length) live.onApply(proposal.values, proposal.updated);
+      if (proposal.updated.length) live.onApply(proposal.values);
       setPreview(next);
       setMessage(resultText(proposal, next, live.online));
     } catch {

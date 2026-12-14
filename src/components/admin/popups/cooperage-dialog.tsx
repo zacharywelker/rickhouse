@@ -54,11 +54,10 @@ function CooperageDialogBody({ onOpenChange, initialName, onCreated, edit }: Pro
   const mapImport = useMapLinkImport({
     resource: "cooperages", id: edit?.id ?? null, current: { name, ...place },
     clearSaveError: clearError,
-    onApply: (next, updated) => {
+    onApply: (next) => {
       const { name: nextName, ...nextPlace } = next;
       setName(nextName);
       setPlace(nextPlace);
-      if (updated.some((field) => field !== "name")) setShowPlace(true);
     },
   });
   const tidy = tidyName(name, storedName);
@@ -123,10 +122,12 @@ function CooperageDialogBody({ onOpenChange, initialName, onCreated, edit }: Pro
       </Row>
       {showPlace ? (
         <Row label="Place">
-          <PlaceFields value={place} onChange={(next) => { mapImport.placeChanged(next); setPlace(next); clearError(); }} />
+          <div role="group" aria-label="Place" className="grid gap-2">
+            <PlaceFields value={place} onChange={(next) => { mapImport.placeChanged(next); setPlace(next); clearError(); }} />
+            <MapLinkImport control={mapImport} saving={saving} />
+          </div>
         </Row>
       ) : null}
-      <MapLinkImport control={mapImport} saving={saving} />
       {showNotes ? (
         <Row label="Notes">
           <Textarea

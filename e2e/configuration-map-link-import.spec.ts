@@ -68,6 +68,9 @@ const exactPin = { city: "Brooklyn", state: "New York", country: "USA", latitude
 for (const resource of ["cooperages", "distilleries", "companies"] as const) {
   test(`fills and saves a link in the ${nameOf[resource]} popup`, async ({ page }) => {
     const dialog = await add(page, resource);
+    if (resource === "cooperages" || resource === "companies") {
+      await dialog.getByRole("button", { name: "Place", exact: true }).click();
+    }
     await importLink(dialog, apple);
     await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("Kings County Distillery");
     await expect(dialog.getByLabel("City", { exact: true })).toHaveValue("Brooklyn");
@@ -103,6 +106,7 @@ test("replaces a picker-supplied name and preserves the outer popup", async ({ p
   await page.locator("[cmdk-input]").fill("Picker Link Company");
   await page.locator('[cmdk-item][data-value="__details__"]').click();
   const inner = page.getByRole("dialog").last();
+  await inner.getByRole("button", { name: "Place", exact: true }).click();
   const link = new URL(apple);
   link.searchParams.set("name", "Imported Picker Company");
   await importLink(inner, link.href);
@@ -209,10 +213,15 @@ for (const resource of ["stores", "cooperages", "distilleries", "companies"] as 
   test(`puts maps import below the country-aware place fields in the ${nameOf[resource]} popup`, async ({ page }) => {
     const dialog = await add(page, resource);
     if (resource === "cooperages" || resource === "companies") {
+      await expect(dialog.getByLabel("City", { exact: true })).toHaveCount(0);
+      await expect(dialog.getByLabel("Paste a maps link")).toHaveCount(0);
       await dialog.getByRole("button", { name: "Place", exact: true }).click();
     }
-    const country = dialog.getByLabel("Country", { exact: true });
-    const link = dialog.getByLabel("Paste a maps link");
+    const place = dialog.getByRole("group", { name: "Place", exact: true });
+    const country = place.getByLabel("Country", { exact: true });
+    const link = place.getByLabel("Paste a maps link");
+    await expect(place.getByLabel("City", { exact: true })).toBeVisible();
+    await expect(link).toBeVisible();
     await expect(dialog.getByLabel("State", { exact: true })).toBeVisible();
     expect((await link.boundingBox())!.y).toBeGreaterThan((await country.boundingBox())!.y);
     await country.fill("Canada");
