@@ -8,7 +8,7 @@ Someone adding Kings County Distillery can paste the link they already have and 
 
 ## What the popup shows
 
-Put **Paste a maps link** below the manual place fields. The middle field label follows the country, such as State for the US, Region for Canada, or Prefecture for Japan. Import replaces existing name and place values with the information the link provides. A field keeps its current value if the link does not supply it. Announce the result near the link field.
+Put **Paste a maps link** in the same section below the manual place fields. In company and cooperage popups, **More → Place** reveals the manual fields and the link together. The middle field label follows the country, such as State for the US, Region for Canada, or Prefecture for Japan. Import replaces existing name and place values with the information the link provides. A field keeps its current value if the link does not supply it. Announce the result near the link field.
 
 The status lists updated fields and says whether a pin is ready. **View pin** opens a read-only map when maps are enabled. **Remove imported pin** drops the pending pin and keeps the updated fields. Use the usual **Save** button.
 

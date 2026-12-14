@@ -4,7 +4,6 @@ import { useId, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PlaceMapLazy } from "@/components/map/place-map-lazy";
-import { PopupRow } from "./popup-shell";
 import type { useMapLinkImport } from "./use-map-link-import";
 
 export function MapLinkImport({ control, saving }: {
@@ -21,7 +20,10 @@ export function MapLinkImport({ control, saving }: {
   const importDisabled = saving || control.pending || !control.url.trim();
 
   return (
-    <PopupRow label="Paste a maps link" htmlFor={id}>
+    <div>
+      <label htmlFor={id} className="mb-1 block text-xs font-medium text-muted-foreground">
+        Paste a maps link
+      </label>
       <div className="flex flex-wrap items-center gap-2">
         <Input
           id={id}
@@ -61,6 +63,6 @@ export function MapLinkImport({ control, saving }: {
             single height={176} reportStatus={false} fallback="The pin preview couldn’t start." />
         </div>
       ) : null}
-    </PopupRow>
+    </div>
   );
 }

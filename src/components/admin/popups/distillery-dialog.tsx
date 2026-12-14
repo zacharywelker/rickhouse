@@ -254,42 +254,44 @@ function DistilleryDialogBody({ onOpenChange, initialName, defaultCountry, kind,
         />
       </Row>
       <Row label="Place">
-        <div className="flex flex-wrap items-center gap-2">
-          <PlaceInput label="City" value={city} onChange={(value) => { mapImport.placeChanged({ city: value, state, country }); setCity(value); }} width="w-32" />
-          <PlaceInput
-            label={placeRegionLabel(country)}
-            value={state}
-            onChange={(value) => { mapImport.placeChanged({ city, state: value, country }); setState(value); }}
-            onBlur={() => setState(normalizeState(state, place))}
-            width="w-28"
-          />
-          <PlaceInput label="Country" value={country} onChange={(value) => { mapImport.placeChanged({ city, state, country: value }); setCountry(value); }} onBlur={() => setCountry(country.trim() === "" ? "" : normalizeCountry(country))} width="w-24" />
-          {chip === "region" ? (
-            <select
-              aria-label="Region"
-              value={identifier}
-              onChange={(event) => setIdentifier(event.target.value)}
-              className="h-10 border border-input bg-card px-2 text-sm text-foreground"
-            >
-              <option value="">Region</option>
-              {SCOTCH_REGIONS.map((region) => (
-                <option key={region} value={region}>
-                  {region}
-                </option>
-              ))}
-            </select>
-          ) : chip === "dsp" || chip === "nom" ? (
+        <div role="group" aria-label="Place" className="grid gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <PlaceInput label="City" value={city} onChange={(value) => { mapImport.placeChanged({ city: value, state, country }); setCity(value); }} width="w-32" />
             <PlaceInput
-              label={chip === "dsp" ? "DSP" : "NOM"}
-              value={identifier}
-              onChange={setIdentifier}
-              placeholder={chip === "dsp" ? "DSP-KY-95" : "1234"}
+              label={placeRegionLabel(country)}
+              value={state}
+              onChange={(value) => { mapImport.placeChanged({ city, state: value, country }); setState(value); }}
+              onBlur={() => setState(normalizeState(state, place))}
               width="w-28"
             />
-          ) : null}
+            <PlaceInput label="Country" value={country} onChange={(value) => { mapImport.placeChanged({ city, state, country: value }); setCountry(value); }} onBlur={() => setCountry(country.trim() === "" ? "" : normalizeCountry(country))} width="w-24" />
+            {chip === "region" ? (
+              <select
+                aria-label="Region"
+                value={identifier}
+                onChange={(event) => setIdentifier(event.target.value)}
+                className="h-10 border border-input bg-card px-2 text-sm text-foreground"
+              >
+                <option value="">Region</option>
+                {SCOTCH_REGIONS.map((region) => (
+                  <option key={region} value={region}>
+                    {region}
+                  </option>
+                ))}
+              </select>
+            ) : chip === "dsp" || chip === "nom" ? (
+              <PlaceInput
+                label={chip === "dsp" ? "DSP" : "NOM"}
+                value={identifier}
+                onChange={setIdentifier}
+                placeholder={chip === "dsp" ? "DSP-KY-95" : "1234"}
+                width="w-28"
+              />
+            ) : null}
+          </div>
+          <MapLinkImport control={mapImport} saving={saving} />
         </div>
       </Row>
-      <MapLinkImport control={mapImport} saving={saving} />
       {more.has("founded") ? (
         <Row label="Founded">
           <div className="flex flex-wrap items-center gap-3">

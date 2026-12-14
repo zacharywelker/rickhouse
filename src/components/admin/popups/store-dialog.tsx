@@ -117,14 +117,14 @@ function StoreDialogBody({ onOpenChange, initialName, onCreated, edit }: Props) 
         />
       </Row>
       <Row label="Where">
-        <div className="flex flex-col gap-2">
+        <div role="group" aria-label="Place" className="flex flex-col gap-2">
           <div>
             <PopupChip label="Online" on={online} onToggle={() => { if (!online) mapImport.removePin(); setOnline(!online); clearError(); }} />
           </div>
           {online ? null : <PlaceFields value={place} onChange={(next) => { mapImport.placeChanged(next); setPlace(next); clearError(); }} />}
+          <MapLinkImport control={mapImport} saving={saving} />
         </div>
       </Row>
-      <MapLinkImport control={mapImport} saving={saving} />
       <Row label="Website">
         <Input aria-label="Website" value={url} placeholder="https://" onChange={(event) => setUrl(event.target.value)} />
       </Row>
