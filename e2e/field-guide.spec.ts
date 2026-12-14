@@ -1,0 +1,311 @@
+import { test, expect } from "@playwright/test";
+import postgres from "postgres";
+import { mkdir, copyFile } from "node:fs/promises";
+import path from "node:path";
+import { signIn } from "./support/auth";
+import { resetDatabase } from "./support/db";
+import { assertThrowawayDatabase } from "./support/tournament-field";
+
+let bottleId: number, labelId: number, blendId: number, finishedId: number;
+test.beforeAll(async () => {
+  assertThrowawayDatabase();
+  await resetDatabase();
+  const sql = postgres(process.env.DATABASE_URL!, {
+    max: 1,
+    onnotice: () => {},
+  });
+  try {
+    const [owner] = await sql`select id from users where username = 'admin'`;
+    const [other] = await sql`select id from users where username = 'member'`;
+    const [category] =
+      await sql`select id from categories where name = 'Bourbon' limit 1`;
+    const [brand] =
+      await sql`insert into brands (owner_id,name,slug) values (${owner!.id},'Guide Test','guide-test') returning id`;
+    const [distillery] =
+      await sql`insert into distilleries (owner_id,name,slug,city,state,country) values (${owner!.id},'Guide Kentucky','guide-kentucky','Frankfort','Kentucky','US') returning id`;
+    const [mashbill] =
+      await sql`insert into mashbills (owner_id) values (${owner!.id}) returning id`;
+    await sql`insert into mashbill_grains (mashbill_id,grain,percent,position) values (${mashbill!.id},'Corn',75,0),(${mashbill!.id},'Rye',21,1),(${mashbill!.id},'Malted Barley',4,2)`;
+    const makeLabel = async (name: string) => {
+      const [label] =
+        await sql`insert into expressions (owner_id,brand_id,category_id,name,slug,proof,age_years,size_ml) values (${owner!.id},${brand!.id},${category!.id},${name},${"guide-" + name.toLowerCase().replaceAll(" ", "-")},100,6,750) returning id`;
+      await sql`insert into expression_distilleries (expression_id,distillery_id,position) values (${label!.id},${distillery!.id},0)`;
+      await sql`insert into expression_mashbills (expression_id,mashbill_id,position) values (${label!.id},${mashbill!.id},0)`;
+      return Number(label!.id);
+    };
+    labelId = await makeLabel("Bourbon");
+    const [bottle] =
+      await sql`insert into bottles (owner_id,expression_id,status,is_open,fill_pct,is_single_barrel_pick,picked_by,barrel_number,date_opened,price_paid) values (${owner!.id},${labelId},'open',true,75,true,'Guide Club','113','2026-12-01',80) returning id`;
+    bottleId = Number(bottle!.id);
+    for (const rating of [7, 8])
+      await sql`insert into tasting_notes (owner_id,expression_id,bottle_id,tasted_on,rating,tags) values (${owner!.id},${labelId},${bottleId},'2026-12-02',${rating},array['oak'])`;
+    for (let n = 0; n < 3; n++) {
+      const [b] =
+        await sql`insert into bottles (owner_id,expression_id,barrel_number) values (${owner!.id},${labelId},${n === 0 ? "097" : String(n)}) returning id`;
+      await sql`insert into tasting_notes (owner_id,expression_id,bottle_id,tasted_on,rating,tags) values (${owner!.id},${labelId},${b!.id},'2026-12-03',2,array['cherry'])`;
+    }
+    const [foreignBrand] =
+      await sql`insert into brands (owner_id,name,slug) values (${other!.id},'Other account private label','other-guide') returning id`;
+    const [foreignLabel] =
+      await sql`insert into expressions (owner_id,brand_id,category_id,name,slug) values (${other!.id},${foreignBrand!.id},${category!.id},'Hidden comparison','hidden-guide') returning id`;
+    await sql`insert into bottles (owner_id,expression_id) values (${other!.id},${foreignLabel!.id})`;
+    await sql`insert into tasting_notes (owner_id,expression_id,tasted_on,rating) values (${other!.id},${foreignLabel!.id},'2026-12-03',10)`;
+    blendId = await makeLabel("Large blend");
+    for (let n = 1; n < 50; n++) {
+      const [d] =
+        await sql`insert into distilleries (owner_id,name,slug,state,country) values (${owner!.id},${"Guide source " + n},${"guide-source-" + n},${"State " + n},'US') returning id`;
+      await sql`insert into expression_distilleries (expression_id,distillery_id,position) values (${blendId},${d!.id},${n})`;
+    }
+    await sql`update expression_mashbills set distillery_id=${distillery!.id} where expression_id=${blendId}`;
+    finishedId = await makeLabel("Port finished blend");
+    const [second] =
+      await sql`insert into distilleries (owner_id,name,slug,state,country) values (${owner!.id},'Guide Indiana','guide-indiana','Indiana','US') returning id`;
+    await sql`insert into expression_distilleries (expression_id,distillery_id,position) values (${finishedId},${second!.id},1)`;
+    await sql`update expression_mashbills set distillery_id=${distillery!.id},share_pct=70 where expression_id=${finishedId}`;
+    const [m2] =
+      await sql`insert into mashbills (owner_id) values (${owner!.id}) returning id`;
+    await sql`insert into mashbill_grains (mashbill_id,grain,percent,position) values (${m2!.id},'Corn',100,0)`;
+    await sql`insert into expression_mashbills (expression_id,mashbill_id,distillery_id,share_pct,position) values (${finishedId},${m2!.id},${second!.id},30,1)`;
+    const [finish] =
+      await sql`insert into finishes (owner_id,name,slug,finish_type) values (${owner!.id},'Port','guide-port','fortified') returning id`;
+    await sql`insert into expression_finishes (expression_id,finish_id,months,position) values (${finishedId},${finish!.id},8,0)`;
+    await sql`insert into expression_finish_mashbills (expression_id,mashbill_id,finish_id,share_pct,position) values (${finishedId},${mashbill!.id},${finish!.id},70,0),(${finishedId},${m2!.id},null,30,1)`;
+    const upload = process.env.UPLOAD_DIR!;
+    await mkdir(path.join(upload, "bottles"), { recursive: true });
+    for (let i = 1; i <= 2; i++) {
+      await copyFile(
+        path.join(process.cwd(), "e2e/fixtures/bottle.jpg"),
+        path.join(upload, "bottles", `guide-${i}.jpg`),
+      );
+      await sql`insert into expression_photos (expression_id,file_path,thumb_path,is_cutout,is_hero,sort_order) values (${labelId},${`bottles/guide-${i}.jpg`},${`bottles/guide-${i}.jpg`},false,${i === 1},${i})`;
+    }
+  } finally {
+    await sql.end();
+  }
+});
+test.beforeEach(async ({ page }) => {
+  await signIn(page);
+});
+
+test("bottle identity, direct photo selection, inline comparisons and opinion scope", async ({
+  page,
+}) => {
+  await page.goto(`/bottles/${bottleId}`);
+  await expect(
+    page.getByRole("heading", { name: "Bourbon", exact: true, level: 1 }),
+  ).toBeVisible();
+  await expect(page.locator(".fg-private")).toContainText("Guide Club");
+  await expect(page.locator(".fg-opinion .fg-score")).toHaveText("7.5 / 10");
+  await expect(page.locator(".fg-scope")).toHaveText("This bottle");
+  const proofComparison = page.locator(".fg-fact-comparison").first();
+  await proofComparison.locator("summary").click();
+  await expect(proofComparison).toContainText("Same proof");
+  await expect(proofComparison.locator("a")).toHaveCount(2);
+  await proofComparison.locator("summary").click();
+  const old = (await page.locator(".fg-composition").boundingBox())!.y;
+  await page.getByRole("button", { name: "Show photo 2", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Show photo 2", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  expect((await page.locator(".fg-composition").boundingBox())!.y).toBe(old);
+  const compare = page.locator(".fg-component .fg-connections").first();
+  await expect(compare.locator("a")).toHaveCount(2);
+  await compare.getByRole("button", { name: "View all 3" }).click();
+  await expect(compare.locator("a")).toHaveCount(3);
+  await expect(page.locator(".fg-connection .fg-phrase").first()).toHaveText(
+    "Barrel 097",
+  );
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".field-guide")).not.toContainText(
+    "Other account private label",
+  );
+  await compare.locator("a").first().click();
+  await expect(page).not.toHaveURL(`/bottles/${bottleId}`);
+  await page.goBack();
+  await page.screenshot({
+    path: "test-results/field-guide-bottle.png",
+    fullPage: true,
+  });
+  await page.goto(`/expressions/${labelId}`);
+  await expect(page.locator(".fg-opinion .fg-score")).toHaveText("4.2 / 10");
+  await expect(page.locator(".fg-scope")).toHaveText(
+    "All tastings of this label",
+  );
+});
+
+test("large blends show all sources and finished components retain their own finish", async ({
+  page,
+}) => {
+  await page.goto(`/expressions/${blendId}`);
+  await expect(page.locator(".fg-component")).toHaveCount(50);
+  await expect(page.locator(".fg-pinned-connections")).toBeVisible();
+  const last = page.locator(".fg-component").last();
+  await last.getByRole("button").first().click();
+  await expect(page.locator(".fg-pinned-connections")).toContainText(
+    "Guide source 49",
+  );
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.goto(`/expressions/${finishedId}`);
+  const parts = page.locator(".fg-component");
+  await expect(parts).toHaveCount(2);
+  await expect(parts.nth(0)).toContainText(
+    "Port · fortified · 8 months · 70% of blend",
+  );
+  await expect(parts.nth(1)).toContainText("Unfinished · 30% of blend");
+  await expect(parts.nth(1)).not.toContainText("Port");
+  await page.screenshot({
+    path: "test-results/field-guide-finished.png",
+    fullPage: true,
+  });
+});
+
+test("opened-date tape edits a real date and the full and empty stops confirm lifecycle changes", async ({
+  page,
+}) => {
+  await page.goto(`/bottles/${bottleId}`);
+  await page.getByRole("button", { name: /Change the opened date/ }).click();
+  await page.locator("#date-dateOpened").fill("2026-12-02");
+  await page.getByRole("heading", { name: "Your bottle", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: /Change the opened date/ }),
+  ).toContainText("Dec 2, 2026");
+  const dial = page.getByRole("slider", { name: "Fill level" });
+  await dial.focus();
+  await page.keyboard.press("End");
+  await expect(page.getByRole("dialog")).toContainText("Mark it sealed?");
+  await page.getByRole("button", { name: "Keep it open", exact: true }).click();
+  await expect(dial).toHaveAttribute("aria-valuenow", "100");
+  await dial.focus();
+  await page.keyboard.press("Home");
+  await expect(page.getByRole("dialog")).toContainText("Mark it killed?");
+  await page.getByRole("button", { name: "Mark killed", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    const [row] = await sql`select status from bottles where id=${bottleId}`;
+    expect(row!.status).toBe("killed");
+  } finally {
+    await sql.end();
+  }
+});
+
+test("Keep it open persists when a sealed bottle returns to full within one debounce", async ({
+  page,
+}) => {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  let sealedId: number;
+  try {
+    const [current] =
+      await sql`select owner_id from bottles where id=${bottleId}`;
+    const [row] =
+      await sql`insert into bottles (owner_id,expression_id) values (${current!.owner_id},${labelId}) returning id`;
+    sealedId = Number(row!.id);
+  } finally {
+    await sql.end();
+  }
+  await page.goto(`/bottles/${sealedId}`);
+  const dial = page.getByRole("slider", { name: "Fill level" });
+  await dial.focus();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("End");
+  await expect(page.getByRole("dialog")).toContainText("Mark it sealed?");
+  await page.route(`**/bottles/${sealedId}`, (route) =>
+    route.request().method() === "POST" ? route.abort() : route.continue(),
+  );
+  await page.getByRole("button", { name: "Keep it open", exact: true }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
+    "Couldn't mark it opened",
+  );
+  await page.unroute(`**/bottles/${sealedId}`);
+  await page.getByRole("button", { name: "Keep it open", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const check = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    await expect
+      .poll(async () => {
+        const [row] =
+          await check`select is_open from bottles where id=${sealedId}`;
+        return row!.is_open;
+      })
+      .toBe(true);
+  } finally {
+    await check.end();
+  }
+});
+
+test("vintage opinion includes finished bottles of that vintage and excludes other vintages", async ({
+  page,
+}) => {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  let vintageBottle: number;
+  try {
+    const [current] =
+      await sql`select owner_id from bottles where id=${bottleId}`;
+    const [release] =
+      await sql`insert into expression_releases (expression_id,name,release_year) values (${labelId},'2018 vintage',2018) returning id`;
+    const [nextRelease] =
+      await sql`insert into expression_releases (expression_id,name,release_year) values (${labelId},'2019 vintage',2019) returning id`;
+    const [first] =
+      await sql`insert into bottles (owner_id,expression_id,release_id) values (${current!.owner_id},${labelId},${release!.id}) returning id`;
+    const [finished] =
+      await sql`insert into bottles (owner_id,expression_id,release_id,status,fill_pct,is_open) values (${current!.owner_id},${labelId},${release!.id},'killed',0,true) returning id`;
+    const [next] =
+      await sql`insert into bottles (owner_id,expression_id,release_id) values (${current!.owner_id},${labelId},${nextRelease!.id}) returning id`;
+    vintageBottle = Number(first!.id);
+    for (const [id, rating] of [
+      [first!.id, 6],
+      [finished!.id, 8],
+      [next!.id, 1],
+    ])
+      await sql`insert into tasting_notes (owner_id,expression_id,bottle_id,tasted_on,rating) values (${current!.owner_id},${labelId},${id},'2026-12-03',${rating})`;
+  } finally {
+    await sql.end();
+  }
+  await page.goto(`/bottles/${vintageBottle}`);
+  await expect(page.locator(".fg-scope")).toHaveText(
+    "This label · same vintage",
+  );
+  await expect(page.locator(".fg-opinion .fg-score")).toHaveText("7.0 / 10");
+});
+
+test("the reading layout remains usable in dark mode and narrower windows", async ({
+  page,
+}) => {
+  await page.goto(`/bottles/${bottleId}`);
+  await page.evaluate(() =>
+    document.documentElement.setAttribute("data-theme", "dark"),
+  );
+  await page.screenshot({
+    path: "test-results/field-guide-dark.png",
+    fullPage: true,
+  });
+  for (const width of [1024, 864, 736, 375]) {
+    await page.setViewportSize({ width, height: 950 });
+    // Scope this assertion to the redesigned page; the existing app navigation has its own breakpoint behavior.
+    expect(
+      await page
+        .locator(".field-guide")
+        .evaluate((el) => el.scrollWidth > el.clientWidth),
+    ).toBe(false);
+  }
+});
+
+test("bonded designations expand recorded matches without a popup", async ({
+  page,
+}) => {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    await sql`update expressions set is_bottled_in_bond=true where id=${labelId}`;
+  } finally {
+    await sql.end();
+  }
+  await page.goto(`/expressions/${labelId}`);
+  const fact = page
+    .locator(".fg-fact-comparison")
+    .filter({ hasText: "Bottled in Bond" })
+    .first();
+  await fact.locator("summary").click();
+  await expect(fact).toContainText("Recorded as Bottled in Bond");
+  await expect(fact.locator("a").first()).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});

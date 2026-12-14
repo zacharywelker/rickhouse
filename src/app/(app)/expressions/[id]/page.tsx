@@ -1,14 +1,17 @@
+import { GuideFactComparison } from "@/components/field-guide/connections";
+import "@/components/field-guide/field-guide.css";
+import { GuideGallery } from "@/components/field-guide/gallery";
+import { GuideOrigins, GuideComposition, GuidePinnedConnections, GuideSelectionProvider } from "@/components/field-guide/composition";
+import { GuideOpinion } from "@/components/field-guide/opinion";
+import { fieldGuideShelf } from "@/lib/field-guide/store";
 import { ingredientHref } from "@/lib/expressions/ingredient-rules";
 import { formatSize } from "@/lib/expressions/sizes";
 import type { Metadata } from "next";
 import type { Route } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
-import { Polaroid } from "@/components/ui/polaroid";
-import { StatStrip } from "@/components/ui/stat-strip";
 import { BottleStamps, StampDesignations, type StampSpec } from "@/components/bottles/bottle-stamp";
 import { FillGauge } from "@/components/bottles/fill-gauge";
 import { isSealedBottle } from "@/lib/bottles/terminology";
@@ -28,7 +31,7 @@ import { expressionOtherNames } from "@/lib/other-names-store";
 import { releaseLabel } from "@/lib/releases";
 import { expressionReleaseList } from "@/lib/releases-store";
 import { getCurrency } from "@/lib/preferences";
-import { categoryBackdropClass, categoryTextClass } from "@/lib/bottles/category-color";
+import { categoryTextClass } from "@/lib/bottles/category-color";
 import { colaLookupEnabled, colasForExpression, distilleriesByPermit } from "@/lib/cola/store";
 import { ageLabel } from "@/lib/expressions/display";
 import { listLabelPhotos } from "@/lib/expressions/label-photos";
@@ -38,7 +41,7 @@ import { isAgaveKind, spiritAgeLabel, whiskeyCategoryGrains, CALVADOS_APPELLATIO
 import { whiskeyAge } from "@/lib/expressions/whiskey-age";
 import { provenanceOf, provenanceTags, type ProvenanceInput } from "@/lib/provenance";
 import { STRENGTH_TIER_LABELS, peatKindFor, proofSpread, spreadLabel, strengthTier } from "@/lib/expressions/rules";
-import { cn, formatDate, formatMoney, formatNumeric, humanise } from "@/lib/utils";
+import { formatDate, formatMoney, formatNumeric, humanise } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -147,99 +150,96 @@ export default async function LabelPage({
     { kind: "nas", ownerId: e.id, active: e.isNas && (group === "whiskey" || (group === "gin" && e.isAgedGin) || ((group === "amaro" || group === "liqueur" || group === "rum") && e.isAged)) },
   ];
 
-  return (
-    <div className="relative flex flex-col gap-8">
-      <BottleStamps stamps={stamps} />
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="page-title">
-            <Link href="/expressions" className="hover:text-accent">
-              Labels
-            </Link>
-            {" · "}
-            <span className={cn(categoryTextClass(group))}>{row.category.name}</span>
-          </p>
-          <p className="page-title mt-2">
-            <Link href={`/brands/${row.brand.slug}` as Route} className="hover:underline">
-              {row.brand.name}
-            </Link>
-          </p>
-          <h1 className="mt-1 font-display text-3xl font-semibold">
-            <span className="text-accent">{e.name}</span>
-          </h1>
-          {otherNames.length > 0 ? (
-            <p className="mt-1 text-sm text-muted-foreground">
-              <span className="font-medium text-foreground">Also known as</span> {otherNames.map(nameWithYears).join(" · ")}
-            </p>
-          ) : null}
-          {tournamentRank ? (
-            <p className="mt-1 text-sm text-muted-foreground tabular-nums">
-              <Link href={`/tournaments/ranking?categoryId=${tournamentRank.categoryId}` as Route} className="hover:text-accent hover:underline">
-                {tournamentRank.text}
+  const guideShelf = await fieldGuideShelf(user.id);
+  const guidePhotos = gallery.map((p) => ({ key: `label:${p.id}`, filePath: p.filePath, thumbPath: p.thumbPath, isCutout: p.isCutout, caption: p.caption }));
+  if (guidePhotos.length === 0 && heroPath) guidePhotos.push({ key: "fallback", filePath: heroPath, thumbPath: null, isCutout: null, caption: null });
+
+  return (<GuideSelectionProvider><div className="field-guide">
+    <BottleStamps stamps={stamps} />
+    <div className="fg-topbar"><p><Link href="/expressions">Labels</Link> · <span className={categoryTextClass(group)}>{row.category.name}</span></p><div className="fg-actions"><Button asChild><Link href={`/bottles/new?expression=${expressionId}`}>Add a bottle of this</Link></Button><Button variant="outline" asChild><Link href={`/expressions/${expressionId}/edit`}>Edit label</Link></Button><DeleteExpressionButton expressionId={expressionId} name={title} /></div></div>
+    <div className="fg-layout"><div className="fg-main">
+      <div className="fg-identity"><GuideGallery photos={guidePhotos} category={row.category.name} title={title} /><header className="fg-identity-copy"><p className="fg-brand"><Link href={`/brands/${row.brand.slug}` as Route}>{row.brand.name}</Link></p><h1>{e.name}</h1>
+        {otherNames.length ? <p className="fg-identity-detail">Also known as {otherNames.map(nameWithYears).join(" · ")}</p> : null}
+        <div className="fg-specs"><span className={categoryTextClass(group)}>{row.category.name}</span>{e.proof ? <GuideFactComparison shelf={guideShelf} proof={e.proof} /> : <span>{caskStrength ? spreadLabel(spread) : "Proof not recorded"}</span>}{e.abv ? <span>{formatNumeric(e.abv)}% ABV</span> : null}<span>{formatSize(e.sizeMl)}</span></div>
+        {stamps[0]?.active ? <div className="fg-specs"><GuideFactComparison shelf={guideShelf} bond /></div> : null}
+        <StampDesignations stamps={stamps.filter((stamp) => stamp.kind !== "bottled-in-bond")} />
+        {tournamentRank ? <p className="fg-identity-detail"><Link href={`/tournaments/ranking?categoryId=${tournamentRank.categoryId}` as Route}>{tournamentRank.text}</Link></p> : null}
+        <GuideOrigins links={links} shelf={guideShelf} />
+      </header></div>
+      <GuideComposition links={links} shelf={guideShelf} fieldGroup={group} showAge={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} showFinishes={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} ingredientsLabel={group === "rum" ? "Bases" : group === "agave" ? "Magueys" : "Ingredients"} age={<>{shownAge || "Not recorded"}{whiskeyAgeInfo?.inferred ? <p className="fg-muted">Inferred minimum · {whiskeyAgeInfo.explanation}</p> : null}</>} />
+          <section className="flex flex-col gap-3 border-t border-border pt-6" aria-labelledby="label-bottles">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 id="label-bottles" className="text-xl">
+                Your bottles of this
+              </h2>
+              <Link href={`/bottles/new?expression=${expressionId}`} className="text-sm text-primary hover:underline">
+                Add another
               </Link>
-            </p>
-          ) : null}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button asChild>
-            <Link href={`/bottles/new?expression=${expressionId}`}>Add a bottle of this</Link>
-          </Button>
-          <Button variant="outline" asChild>
-            <Link href={`/expressions/${expressionId}/edit`}>Edit label</Link>
-          </Button>
-          <DeleteExpressionButton expressionId={expressionId} name={title} />
-        </div>
-      </div>
-
-      <StatStrip
-        items={[
-          { label: owned.length === 1 ? "Bottle" : "Bottles", value: owned.length },
-          { label: "On the shelf", value: onShelf.length },
-          { label: "Average paid", value: averagePaid === null ? "—" : formatMoney(String(averagePaid), currency) },
-          { label: "MSRP", value: e.msrp ? formatMoney(e.msrp, currency) : "—" },
-        ]}
-      />
-
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[320px_1fr]">
-        <div className="flex flex-col gap-4">
-          <Polaroid seed={expressionId} backdropClassName={categoryBackdropClass(group)} caption={row.brand.name}>
-            <div className="flex size-full items-center justify-center p-6">
-              {heroPath ? (
-                <Image
-                  src={`/api/images/${heroPath}`}
-                  alt={title}
-                  width={640}
-                  height={640}
-                  unoptimized
-                  className="size-full object-contain"
-                />
-              ) : (
-                <p className="text-sm text-muted-foreground">No photo yet</p>
-              )}
             </div>
-          </Polaroid>
-          <LabelGallery
-            key={gallery.map((photo) => `${photo.id}${photo.isHero ? "h" : ""}`).join(",")}
-            expressionId={expressionId}
-            category={row.category.name}
-            photos={gallery.map(({ id, filePath, thumbPath, isCutout, isHero }) => ({ id, filePath, thumbPath, isCutout, isHero }))}
-          />
-          <LabelVintagePhotos
-            expressionId={expressionId}
-            category={row.category.name}
-            vintages={releases.flatMap((release) =>
-              release.photoPath === null ? [] : [{ id: release.id, name: releaseLabel(release), filePath: release.photoPath, thumbPath: release.photoThumbPath, isCutout: release.photoIsCutout }],
+            {owned.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                None yet. The label is here for reference until one is on the shelf.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-foreground text-left text-xs uppercase tracking-wide text-muted-foreground">
+                      <th className="py-1.5 pr-3 font-semibold">
+                        <span className="sr-only">Fill</span>
+                      </th>
+                      <th className="py-1.5 pr-4 font-semibold">Vintage</th>
+                      <th className="py-1.5 pr-4 font-semibold">Proof</th>
+                      <th className="py-1.5 pr-4 font-semibold">Store</th>
+                      <th className="py-1.5 pr-4 font-semibold">Acquired</th>
+                      <th className="py-1.5 pr-4 text-right font-semibold">Paid</th>
+                      <th className="py-1.5 font-semibold">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {owned.map((bottle) => (
+                      <tr key={bottle.id} className="border-b border-border align-middle">
+                        <td className="py-2 pr-3">
+                          <FillGauge value={bottle.fillPct} readOnly fieldGroup={group} height={32} label={`Fill ${bottle.fillPct}%`} sealed={isSealedBottle(bottle)} />
+                        </td>
+                        <td className="py-2 pr-4">
+                          <Link href={`/bottles/${bottle.id}`} className="font-medium hover:text-accent hover:underline">
+                            {releaseOf(bottle, group)}
+                          </Link>
+                        </td>
+                        <td className="py-2 pr-4 tabular-nums">
+                          {bottle.proof ? (
+                            formatNumeric(bottle.proof)
+                          ) : (
+                            <span className="text-muted-foreground" title="As the label">
+                              {formatNumeric(e.proof)}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2 pr-4">
+                          {bottle.store?.slug ? (
+                            <Link href={`/stores/${bottle.store.slug}` as Route} className="hover:text-accent">
+                              {bottle.store.name}
+                            </Link>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                        </td>
+                        <td className="py-2 pr-4">{bottle.dateAcquired ? formatDate(bottle.dateAcquired) : "—"}</td>
+                        <td className="py-2 pr-4 text-right tabular-nums">
+                          {bottle.pricePaid ? formatMoney(bottle.pricePaid, currency) : "—"}
+                        </td>
+                        <td className="py-2">
+                          <StatusMark status={bottle.status} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
-          />
-          <LabelPhotoControls
-            expressionId={expressionId}
-            hasPhoto={e.photoPath !== null}
-            initialError={photo === "failed" ? "The label saved, but its photo didn't upload. Try again here." : null}
-          />
-        </div>
-
-        <div className="flex flex-col gap-6 pb-6">
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-4 py-2 sm:grid-cols-3">
+          </section>
+      <details className="fg-more"><summary>More label details and vintages</summary>          <dl className="grid grid-cols-2 gap-x-4 gap-y-4 py-2 sm:grid-cols-3">
             <Spec
               label="Proof"
               value={
@@ -355,78 +355,7 @@ export default async function LabelPage({
 
           {e.description ? <p className="border-t border-border pt-6 text-sm">{e.description}</p> : null}
 
-          <section className="flex flex-col gap-3 border-t border-border pt-6" aria-labelledby="label-bottles">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 id="label-bottles" className="text-xl">
-                Your bottles of this
-              </h2>
-              <Link href={`/bottles/new?expression=${expressionId}`} className="text-sm text-primary hover:underline">
-                Add another
-              </Link>
-            </div>
-            {owned.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                None yet. The label is here for reference until one is on the shelf.
-              </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-foreground text-left text-xs uppercase tracking-wide text-muted-foreground">
-                      <th className="py-1.5 pr-3 font-semibold">
-                        <span className="sr-only">Fill</span>
-                      </th>
-                      <th className="py-1.5 pr-4 font-semibold">Vintage</th>
-                      <th className="py-1.5 pr-4 font-semibold">Proof</th>
-                      <th className="py-1.5 pr-4 font-semibold">Store</th>
-                      <th className="py-1.5 pr-4 font-semibold">Acquired</th>
-                      <th className="py-1.5 pr-4 text-right font-semibold">Paid</th>
-                      <th className="py-1.5 font-semibold">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {owned.map((bottle) => (
-                      <tr key={bottle.id} className="border-b border-border align-middle">
-                        <td className="py-2 pr-3">
-                          <FillGauge value={bottle.fillPct} readOnly fieldGroup={group} height={32} label={`Fill ${bottle.fillPct}%`} sealed={isSealedBottle(bottle)} />
-                        </td>
-                        <td className="py-2 pr-4">
-                          <Link href={`/bottles/${bottle.id}`} className="font-medium hover:text-accent hover:underline">
-                            {releaseOf(bottle, group)}
-                          </Link>
-                        </td>
-                        <td className="py-2 pr-4 tabular-nums">
-                          {bottle.proof ? (
-                            formatNumeric(bottle.proof)
-                          ) : (
-                            <span className="text-muted-foreground" title="As the label">
-                              {formatNumeric(e.proof)}
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-2 pr-4">
-                          {bottle.store?.slug ? (
-                            <Link href={`/stores/${bottle.store.slug}` as Route} className="hover:text-accent">
-                              {bottle.store.name}
-                            </Link>
-                          ) : (
-                            <span className="text-muted-foreground">—</span>
-                          )}
-                        </td>
-                        <td className="py-2 pr-4">{bottle.dateAcquired ? formatDate(bottle.dateAcquired) : "—"}</td>
-                        <td className="py-2 pr-4 text-right tabular-nums">
-                          {bottle.pricePaid ? formatMoney(bottle.pricePaid, currency) : "—"}
-                        </td>
-                        <td className="py-2">
-                          <StatusMark status={bottle.status} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+
 
           <ColaApprovals
             mode="label"
@@ -438,7 +367,16 @@ export default async function LabelPage({
             distilleryMatches={distilleryMatches}
           />
 
-          <section className="flex flex-col gap-3 border-t border-border pt-6" aria-labelledby="label-notes">
+</details>
+      <details className="fg-more" open={photo === "failed"}><summary>Manage label photos</summary>
+        <LabelGallery key={gallery.map((p) => `${p.id}${p.isHero ? "h" : ""}`).join(",")} expressionId={expressionId} category={row.category.name} photos={gallery.map(({ id, filePath, thumbPath, isCutout, isHero }) => ({ id, filePath, thumbPath, isCutout, isHero }))} />
+        <LabelVintagePhotos expressionId={expressionId} category={row.category.name} vintages={releases.flatMap((release) => release.photoPath === null ? [] : [{ id: release.id, name: releaseLabel(release), filePath: release.photoPath, thumbPath: release.photoThumbPath, isCutout: release.photoIsCutout }])} />
+        <LabelPhotoControls expressionId={expressionId} hasPhoto={e.photoPath !== null} initialError={photo === "failed" ? "The label saved, but its photo did not upload. Try again here." : null} />
+      </details>
+    </div><aside className="fg-sidebar"><section className="fg-ownership"><h2>Your collection</h2><dl className="fg-purchase"><dt>Bottles</dt><dd>{owned.length}</dd><dt>On shelf</dt><dd>{onShelf.length}</dd><dt>Average paid</dt><dd>{averagePaid === null ? "Not recorded" : formatMoney(String(averagePaid), currency)}</dd><dt>MSRP</dt><dd>{e.msrp !== null ? formatMoney(e.msrp, currency) : "Not recorded"}</dd></dl></section>
+      <GuidePinnedConnections links={links} shelf={guideShelf} />
+      <GuideOpinion notes={notes} scope="label" />
+      <details className="fg-more"><summary>All tasting details</summary>          <section className="flex flex-col gap-3 border-t border-border pt-6" aria-labelledby="label-notes">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 id="label-notes" className="text-xl">
                 Tasting notes
@@ -487,9 +425,7 @@ export default async function LabelPage({
                 ))}
               </ul>
             )}
-          </section>
-        </div>
-      </div>
-    </div>
-  );
+          </section></details>
+    </aside></div>
+  </div></GuideSelectionProvider>);
 }
