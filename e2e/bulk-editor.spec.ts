@@ -70,6 +70,97 @@ test("the cell the cursor is on is outlined while the page has focus, with the m
   expect(await outline()).toEqual({ onCell: true, style: "solid", width: "2px" });
 });
 
+test("identity text clicks select cells and Shift-click extends the block", async ({ page }) => {
+  const brand = await col(page, "Brand");
+  const label = await col(page, "Label");
+  const text = (row: number, column: number) => cell(page, row, column).locator("span.block.truncate");
+  await text(1, brand).click();
+  expect(await active(page)).toEqual({ row: 1, col: brand });
+  await text(2, label).click({ modifiers: ["Shift"] });
+  for (const row of [1, 2]) for (const column of [brand, label]) {
+    await expect(cell(page, row, column)).toHaveAttribute("aria-selected", "true");
+  }
+  // The frozen identity columns must visibly show the selection too.
+  const fill = await cell(page, 2, label).evaluate((el) => getComputedStyle(el).backgroundImage);
+  expect(fill).not.toBe("none");
+  await page.keyboard.press("Escape");
+  await text(2, label).click();
+  expect(await active(page)).toEqual({ row: 2, col: label });
+  await cell(page, 2, brand).getByRole("checkbox").check();
+  await expect(cell(page, 2, brand).getByRole("checkbox")).toBeChecked();
+  await expect(cell(page, 2, label)).toHaveAttribute("aria-selected", "true");
+});
+
+test("left-button dragging selects a block with an outer perimeter in either direction", async ({ page }) => {
+  const brand = await col(page, "Brand");
+  const label = await col(page, "Label");
+  for (const reverse of [false, true]) {
+    const start = cell(page, reverse ? 3 : 1, reverse ? label : brand).locator("span.block.truncate");
+    const end = cell(page, reverse ? 1 : 3, reverse ? brand : label).locator("span.block.truncate");
+    await start.hover();
+    await page.mouse.down();
+    await end.hover();
+    await page.mouse.up();
+    for (const row of [1, 2, 3]) for (const column of [brand, label]) {
+      await expect(cell(page, row, column)).toHaveAttribute("aria-selected", "true");
+    }
+    const edges = async (row: number, column: number) => cell(page, row, column).locator("[data-selection-border]").evaluate((el) => {
+      const css = getComputedStyle(el);
+      return [css.borderTopWidth, css.borderRightWidth, css.borderBottomWidth, css.borderLeftWidth];
+    });
+    expect(await edges(1, brand)).toEqual(["2px", "0px", "0px", "2px"]);
+    expect(await edges(2, label)).toEqual(["0px", "2px", "0px", "0px"]);
+    expect(await edges(3, label)).toEqual(["0px", "2px", "2px", "0px"]);
+    await expect(cell(page, reverse ? 3 : 1, reverse ? label : brand)).toBeFocused();
+    await cell(page, 4, label).hover();
+    await expect(cell(page, 4, label)).not.toHaveAttribute("aria-selected", "true");
+  }
+  // Releasing outside the table must stop selection updates when the pointer returns.
+  await cell(page, 1, label).locator("span.block.truncate").hover();
+  await page.mouse.down();
+  await cell(page, 2, label).hover();
+  await page.mouse.move(0, 0);
+  await page.mouse.up();
+  await cell(page, 4, label).hover();
+  await expect(cell(page, 4, label)).not.toHaveAttribute("aria-selected", "true");
+});
+
+test("selection spans frozen and ordinary columns and keyboard extension moves its perimeter", async ({ page }) => {
+  const brand = await col(page, "Brand");
+  const category = await col(page, "Category");
+  await cell(page, 1, brand).locator("span.block.truncate").hover();
+  await page.mouse.down();
+  await cell(page, 2, category).locator("span.block.truncate").hover();
+  await page.mouse.up();
+  for (let row = 1; row <= 2; row += 1) for (let column = brand; column <= category; column += 1) {
+    await expect(cell(page, row, column)).toHaveAttribute("aria-selected", "true");
+  }
+  await page.keyboard.press("Shift+ArrowDown");
+  await expect(cell(page, 3, category)).toHaveAttribute("aria-selected", "true");
+  await expect(cell(page, 3, category).locator("[data-selection-border]")).toHaveCSS("border-bottom-width", "2px");
+  await expect(cell(page, 2, category).locator("[data-selection-border]")).toHaveCSS("border-bottom-width", "0px");
+  await cell(page, 4, category).click();
+  await expect(sheet(page).locator("[data-selection-border]")).toHaveCount(0);
+  await expect(cell(page, 1, brand)).not.toHaveAttribute("aria-selected", "true");
+  // Double-click still opens the editor; dragging must never hijack its input.
+  await cell(page, 4, category).dblclick();
+  await expect(sheet(page).getByRole("combobox")).toBeVisible();
+});
+
+test("selection borders stay behind frozen identity cells when scrolling horizontally", async ({ page }) => {
+  const brand = await col(page, "Brand");
+  const category = await col(page, "Category");
+  await cell(page, 1, category).click();
+  await cell(page, 3, category).click({ modifiers: ["Shift"] });
+  await page.mouse.move(0, 0);
+  const clip = await cell(page, 2, brand).boundingBox();
+  expect(clip).not.toBeNull();
+  const before = await page.screenshot({ clip: clip! });
+  await sheet(page).evaluate((el) => { el.parentElement!.scrollLeft = 300; });
+  const after = await page.screenshot({ clip: clip! });
+  expect(after.equals(before), "a scrolling selection must not paint over the frozen Brand cell").toBe(true);
+});
+
 test("a vintage value wears a V tag and a label's own value wears none, and the tag is upright", async ({ page }) => {
   const [name, proof] = [await col(page, "Label"), await col(page, "Proof")];
   const labelName = (await cell(page, 0, name).innerText()).split("\n")[0]!.trim();
