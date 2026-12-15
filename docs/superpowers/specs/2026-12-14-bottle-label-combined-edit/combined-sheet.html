@@ -1,0 +1,1014 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Data Sheet Edit</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:wght@600&display=swap">
+<style>
+/* Layout: one data sheet for add and edit. 1 The Label (rows + the one photo slot), 2 The Bottle (rows + fuel gauge). App tokens. */
+:root {
+  --paper: #FFF8E7; --ink: #14213D; --card: #FFFCF2; --mute: #4C5566; --hair: #CBC9C2; --soft: #EFE8D6;
+  --input: #8A8E98; --ring: #005fcc; --danger: #A3261F; --ok: #1C6B3A; --frame: #FC9350;
+  --sans: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0E1629; --ink: #FFF8E7; --card: #1C2434; --mute: #C5C2B9; --hair: #434853; --soft: #242A3A;
+    --input: #6E7075; --ring: #4d9fff; --danger: #FF9A92; --ok: #7FE38D; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0E1629; --ink: #FFF8E7; --card: #1C2434; --mute: #C5C2B9; --hair: #434853; --soft: #242A3A;
+  --input: #6E7075; --ring: #4d9fff; --danger: #FF9A92; --ok: #7FE38D; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { background: var(--paper); color: var(--ink); font-family: var(--sans); font-size: 13px; line-height: 1.35;
+  padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px)); padding-block: 14px 48px; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+
+.demo { max-width: 1100px; margin: 0 auto 10px; display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; font-size: 12px; color: var(--mute); padding-bottom: 10px; border-bottom: 1px dashed var(--hair); }
+.demo b { color: var(--ink); }
+.try { max-width: 1100px; margin: 0 auto 12px; font-size: 12px; color: var(--mute); }
+.win { margin: 0 auto; width: 100%; max-width: 864px; container-type: inline-size; }
+.win[data-w="wide"] { max-width: 1100px; }
+.page { background: var(--paper); border: 1px solid var(--hair); padding: 0 20px 20px; }
+
+.head { padding-top: 16px; }
+.page-title { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--mute); }
+.title { margin: 4px 0 0; font: 600 30px/1.1 var(--serif); text-wrap: balance; }
+.bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 10px; padding: 8px 0; margin-top: 8px; border-bottom: 1px solid var(--hair); background: var(--paper); }
+.bar .acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.btn { height: 28px; padding: 0 12px; border: 1px solid var(--input); background: var(--card); font-size: 12px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; white-space: nowrap; }
+.btn.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 600; }
+.btn:disabled { opacity: .4; cursor: not-allowed; }
+.btn:not(:disabled):hover { border-color: var(--ink); }
+.btn.danger { color: var(--danger); border-color: var(--danger); background: transparent; }
+.btn.danger:not(:disabled):hover { background: var(--danger); color: var(--paper); }
+.btn.safe { color: var(--ok); border-color: var(--ok); background: transparent; }
+.btn.safe:not(:disabled):hover { background: var(--ok); color: var(--paper); }
+.status { font-size: 12px; color: var(--mute); }
+.status.ok { color: var(--ok); } .status.bad { color: var(--danger); }
+
+h2 { font: 600 28px/1.1 var(--serif); margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; }
+.zhead { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 12px; margin-top: 48px; padding-top: 14px; border-top: 3px solid var(--ink); }
+.zhead.first { margin-top: 22px; }
+.zhead.muted h2 { color: var(--mute); }
+.scope { margin: 4px 0 0; font-size: 12.5px; color: var(--mute); }
+.zact { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.edited { font-size: 11px; font-weight: 600; border: 1px solid var(--ink); border-radius: 999px; padding: 0 8px; }
+.link { text-decoration: underline; cursor: pointer; background: none; border: 0; padding: 0; color: var(--ink); font-size: inherit; }
+.conf { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; padding: 8px 10px; border: 1px solid var(--danger); color: var(--danger); font-size: 12.5px; }
+.info { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; padding: 8px 10px; border: 1px solid var(--ink); background: var(--soft); font-size: 12.5px; }
+.info span { flex: 1 1 260px; }
+.panel { margin-top: 10px; border-top: 1px solid var(--hair); }
+
+.flexrow { display: flex; gap: 16px; min-width: 0; }
+.flexrow > .main { flex: 1; min-width: 0; }
+.side { flex: 0 0 112px; padding-top: 10px; }
+.gauge { flex: 0 0 168px; border-top: 1px solid var(--hair); margin-top: 10px; padding-top: 10px; display: flex; flex-direction: column; align-items: center; gap: 8px; align-self: flex-start; }
+@container (max-width: 640px) { .flexrow { flex-direction: column; } .side, .gauge { flex: none; width: 100%; } .gauge { align-self: stretch; } }
+
+.r { display: grid; grid-template-columns: 104px 1fr; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--hair); align-items: start; }
+.r > .k { font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); padding-top: 8px; }
+@container (max-width: 480px) { .r { grid-template-columns: 1fr; gap: 2px; } .r > .k { padding-top: 0; } }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 27px; border: 1px solid var(--ink); background: var(--card); padding: 0 8px; font-size: 12.5px; white-space: nowrap; }
+.chip .k { color: var(--mute); }
+.chip input, .chip select { border: 0; background: transparent; font-weight: 600; font-size: 12.5px; padding: 0; outline: none; min-width: 0; }
+.chip input { border-bottom: 1px dotted var(--ink); }
+.chip select { appearance: none; padding-right: 14px; cursor: pointer; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='12' fill='none' stroke='%238A8E98' stroke-width='1.4'%3E%3Cpath d='M1 4.5L4 1.5l3 3M1 7.5l3 3 3-3'/%3E%3C/svg%3E") right center no-repeat; }
+.chip:focus-within { outline: 2px solid var(--ring); outline-offset: 1px; }
+.chip.add { border-style: dashed; color: var(--mute); background: transparent; cursor: pointer; }
+.chip.locked { background: var(--soft); border-color: var(--hair); color: var(--mute); }
+.chip.locked input { color: var(--mute); border-color: var(--hair); }
+.chip.cat .sw { width: 10px; height: 10px; background: var(--frame); border: 1px solid var(--ink); }
+.chip.read { background: var(--card); }
+.big { height: 29px; border: 1px solid var(--ink); background: var(--card); padding: 0 8px; font-size: 13px; }
+.tog { display: inline-flex; align-items: center; gap: 5px; height: 27px; border: 1px solid var(--ink); border-radius: 14px; padding: 0 11px; font-size: 12.5px; cursor: pointer; background: transparent; }
+.tog[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.tog[aria-pressed="true"]:before { content: "\2713"; font-size: 11px; }
+.seg { display: inline-flex; border: 1px solid var(--ink); background: var(--card); }
+.seg span { padding: 0 10px; height: 25px; display: inline-flex; align-items: center; font-size: 12px; cursor: pointer; user-select: none; }
+.seg span[aria-checked="true"] { background: var(--ink); color: var(--paper); }
+.quiet { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--mute); padding: 8px 0; }
+.note { font-size: 12px; color: var(--mute); padding: 6px 0; margin: 0; }
+.hintline { flex-basis: 100%; font-size: 11.5px; color: var(--mute); }
+textarea.in { width: 100%; min-height: 64px; border: 1px solid var(--ink); background: var(--card); padding: 7px 9px; font-size: 13px; resize: vertical; }
+
+table.t { border-collapse: collapse; width: 100%; font-size: 13px; }
+table.t th { font: 600 10px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--mute); text-align: left; padding: 0 8px 3px 0; border-bottom: 1px solid var(--ink); }
+table.t td { padding: 5px 8px 5px 0; border-bottom: 1px solid var(--hair); vertical-align: middle; }
+table.t td.num { white-space: nowrap; }
+table.t td.num input { width: 44px; height: 28px; border: 1px solid var(--ink); background: var(--card); padding: 0 6px; font-size: 13px; text-align: right; }
+table.t td.ctl { white-space: nowrap; text-align: right; padding-right: 0; }
+table.t tr.sugrow td { padding: 0 0 6px; font-size: 11.5px; color: var(--mute); }
+table.t tr.addrow td { border-bottom: 0; padding-top: 6px; }
+.ib { background: none; border: 0; cursor: pointer; color: var(--ink); padding: 4px 3px; line-height: 0; }
+.ib:disabled { opacity: .25; cursor: default; }
+.ib svg { width: 14px; height: 14px; }
+.sugl { margin-left: 8px; text-decoration: underline; cursor: pointer; background: none; border: 0; padding: 0; color: var(--mute); font-size: 11.5px; }
+.sugl:hover { color: var(--ink); }
+.addin { display: flex; align-items: center; gap: 8px; border: 1px dashed var(--ink); height: 28px; padding: 0 8px; color: var(--mute); background: transparent; }
+.addin input { border: 0; background: transparent; flex: 1; min-width: 0; outline: none; }
+.addin .alt { color: var(--ink); text-decoration: underline; white-space: nowrap; font-size: 12px; cursor: pointer; background: none; border: 0; }
+.tot { font-weight: 600; font-size: 12.5px; white-space: nowrap; color: var(--mute); }
+.tot.ok { color: var(--ok); }
+.sub3 { padding: 2px 0 6px; }
+
+.block { padding: 14px 0 6px; border-top: 1px solid var(--hair); margin-top: 6px; }
+.block h3 { font: 600 13px/1.2 var(--sans); margin: 0 0 2px; }
+.block p.d { margin: 0 0 8px; color: var(--mute); font-size: 12px; }
+.guard { margin: 6px 0; border: 1px solid var(--ink); background: var(--soft); padding: 8px 10px; display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+.guard p { margin: 0; flex: 1 1 200px; }
+.err { border: 1px solid var(--danger); color: var(--danger); padding: 6px 10px; margin: 8px 0 0; font-size: 12.5px; }
+.change { border: 1px solid var(--hair); background: var(--soft); padding: 4px 12px 10px; margin: 6px 0; }
+.change > .cap { margin: 8px 0 0; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+
+/* the search box, as the shipped Add page draws it */
+.sx { padding-top: 8px; }
+.sx-box { position: relative; }
+.sx-box svg { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); width: 14px; height: 14px; color: var(--mute); pointer-events: none; }
+.sx-in { width: 100%; height: 30px; border: 1px solid var(--ink); background: var(--card); padding: 0 8px 0 28px; font-size: 13px; font-weight: 500; border-radius: 0; }
+.sx-facets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.sx-f { height: 25px; border: 1px solid var(--ink); background: var(--card); padding: 0 8px; font-size: 12px; cursor: pointer; }
+.sx-f:hover { background: var(--soft); }
+.sx-f[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.sx-f span { opacity: .7; font-variant-numeric: tabular-nums; }
+.sx-list { max-height: 26rem; overflow-y: auto; margin-top: 2px; }
+.sx-h { position: sticky; top: 0; z-index: 1; background: var(--paper); margin: 0; padding: 10px 0 2px; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+.change .sx-h { background: var(--soft); }
+.sx-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; padding: 6px 8px; font-size: 13px; cursor: pointer; border-top: 1px solid var(--hair); }
+.sx-h + .sx-row { border-top: 0; }
+.sx-row .nm { font-weight: 500; }
+.sx-row .meta { font-size: 12px; color: var(--mute); }
+.sx-row .dst { width: 100%; font-size: 11.5px; color: var(--mute); }
+.sx-row[aria-selected="true"] { background: var(--ink); color: var(--paper); }
+.sx-row[aria-selected="true"] .meta, .sx-row[aria-selected="true"] .dst { color: inherit; opacity: .8; }
+.sx-new { margin-top: 6px; display: flex; align-items: center; gap: 8px; border: 1px dashed var(--ink); padding: 6px 8px; font-size: 12px; color: var(--mute); cursor: pointer; }
+.sx-new[aria-selected="true"] { background: var(--ink); color: var(--paper); }
+.sx-none { font-size: 13px; color: var(--mute); padding: 10px 0 4px; margin: 0; }
+
+/* bottle switcher: a tab strip */
+.tabcap { margin: 14px 0 0; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+.tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--ink); margin-top: 4px; }
+.tab { background: none; border: 0; border-bottom: 4px solid transparent; margin-bottom: -1px; padding: 8px 16px 7px; cursor: pointer; text-align: left; color: var(--mute); font-size: 13px; line-height: 1.25; }
+.tab small { display: block; font-size: 11px; font-weight: 400; }
+.tab:hover { background: var(--soft); color: var(--ink); }
+.tab[aria-selected="true"] { border-bottom-color: var(--ink); color: var(--ink); font-weight: 600; cursor: default; }
+.tab[aria-selected="true"]:hover { background: none; }
+.tab.add { align-self: center; color: var(--mute); font-size: 12.5px; }
+
+/* the one photo slot */
+.pframe { position: relative; width: 100px; height: 134px; border: 1px solid var(--ink); background: var(--frame); box-shadow: 2px 2px 0 rgba(20,33,61,.18); overflow: hidden; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 11px; color: #171717; padding: 0; }
+.pframe.empty { cursor: pointer; flex-direction: column; }
+.pframe svg { width: 100%; height: 100%; display: block; }
+.tag { position: absolute; top: 0; left: 0; background: var(--ink); color: var(--paper); font-size: 9px; font-weight: 600; letter-spacing: .05em; padding: 2px 5px; z-index: 1; }
+.thumbs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; max-width: 112px; }
+.th { position: relative; width: 34px; height: 45px; border: 1px solid var(--hair); padding: 0; background: none; cursor: pointer; overflow: hidden; }
+.th svg { width: 100%; height: 100%; display: block; }
+.th .tg { position: absolute; left: 0; right: 0; bottom: 0; background: var(--ink); color: var(--paper); font-size: 6.5px; font-weight: 600; letter-spacing: .04em; text-align: center; line-height: 10px; }
+.th[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 0; border-color: var(--ink); }
+.th.hid svg { opacity: .35; }
+.th.add { border: 1px dashed var(--ink); color: var(--mute); font-size: 16px; line-height: 1; }
+.paste { font-size: 11px; color: var(--mute); margin: 6px 0 0; }
+.ctx { position: fixed; z-index: 50; min-width: 210px; background: var(--card); border: 1px solid var(--ink); box-shadow: 3px 3px 0 rgba(20,33,61,.2); padding: 4px 0; }
+.ctx button { display: block; width: 100%; text-align: left; padding: 7px 12px; background: none; border: 0; cursor: pointer; font-size: 13px; }
+.ctx button:hover:not([aria-disabled="true"]), .ctx button:focus-visible { background: var(--soft); }
+.ctx button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+.ctx hr { border: 0; border-top: 1px solid var(--hair); margin: 4px 0; }
+.ctx p { margin: 0; padding: 4px 12px 6px; font-size: 11.5px; color: var(--mute); }
+
+/* fuel gauge */
+.dial { width: 100%; max-width: 150px; display: block; touch-action: none; cursor: pointer; }
+.dial .trk { stroke: var(--soft); }
+.dial .tick { stroke: var(--ink); opacity: .55; }
+.dial .lbl { fill: var(--mute); font-size: 8px; font-weight: 600; text-anchor: middle; }
+.dial .ndl { stroke: var(--ink); }
+.dial .hubc, .dial .sealc { fill: var(--ink); }
+.dial .lockb { fill: var(--paper); }
+.dial .lockd { stroke: var(--paper); fill: none; }
+.readout { margin: 0; font-size: 15px; font-weight: 500; height: 22px; }
+.chk { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.chk input { width: 16px; height: 16px; accent-color: var(--ink); }
+</style>
+
+<div class="demo">
+  <b>Mockup controls</b>
+  <span>Width
+    <span class="seg" role="group" aria-label="Window width"><span id="w860" role="radio" tabindex="0" aria-checked="true">Half screen 860</span><span id="w1100" role="radio" tabindex="0" aria-checked="false">Wide 1100</span></span>
+  </span>
+  <span>Page
+    <span class="seg" role="group" aria-label="Page"><span id="mEdit" role="radio" tabindex="0" aria-checked="true">Edit a bottle</span><span id="mLabel" role="radio" tabindex="0" aria-checked="false">Edit the label</span><span id="mAdd" role="radio" tabindex="0" aria-checked="false">Add a bottle of this label</span><span id="mSearch" role="radio" tabindex="0" aria-checked="false">Add, search first</span></span>
+  </span>
+  <label for="failLabel"><input type="checkbox" id="failLabel"> Make the label save fail</label>
+</div>
+<p class="try">Try: in "Add, search first" type <b>pursuit double oak bourbon</b>, or <b>bardstown</b> (matches a distillery), or a name that isn't there to see the new-label row recognise the brand, spirit and distillery. In "Edit a bottle", use Change label to move the bottle to another label. Right-click any photo. Sample data; popups and the TTB search are not drawn.</p>
+
+<div class="win" id="win" data-w="half">
+<div class="page">
+  <div class="head">
+    <p class="page-title" id="pt"></p>
+    <h1 class="title" id="title"></h1>
+  </div>
+  <div class="bar"><div class="acts">
+    <span class="status" id="status" role="status" aria-live="polite"></span>
+    <button type="button" class="btn" id="cancel">Cancel</button>
+    <button type="button" class="btn primary" id="save" disabled>Save</button>
+  </div></div>
+
+  <div class="zhead first" id="labelHead"><div><h2>The Label<span class="edited" id="eLabel" hidden>Edited</span></h2><p class="scope" id="labelSub"></p></div>
+    <div class="zact" id="labelActs"><button type="button" class="btn danger" id="delLabel">Delete label</button><button type="button" class="btn" id="toggleLabel" aria-expanded="false" aria-controls="labelEdit">Edit label details</button></div></div>
+  <div class="conf" id="confLabel" hidden role="alert"><span id="confLabelTxt"></span><button type="button" class="btn danger" id="yesLabel">Yes, delete the label</button><button type="button" class="btn safe" id="noLabel">Keep it</button></div>
+  <div class="info" id="moveBar" hidden role="status"><span id="moveTxt"></span><button type="button" class="btn" id="undoMove">Undo move</button></div>
+
+  <div class="panel" id="labelSearch" hidden style="border-top:2px solid var(--ink)"></div>
+
+  <div class="flexrow" id="labelRow">
+    <div class="main">
+      <div class="panel" id="labelSummary" hidden>
+        <div class="r"><span class="k">Label</span><div class="chips"><span style="font-size:13px;font-weight:600" id="sumName"></span><span id="sumChips" class="chips"></span></div></div>
+        <div class="r"><span class="k">Distilled by</span><span id="sumDistV"></span></div>
+        <div class="r"><span class="k">Mashbill</span><span id="sumMashV"></span></div>
+        <div class="r"><span class="k">Finish</span><span id="sumFinV"></span></div>
+        <p class="note" id="sumMissing"></p>
+      </div>
+
+      <div class="panel" id="labelEdit">
+        <div class="r"><span class="k">Name</span><div class="chips">
+          <span class="chip" style="height:29px"><select data-l="brand" aria-label="Brand"></select></span>
+          <input class="big" data-l="lname" aria-label="Label name" style="width:220px" placeholder="Label name">
+          <span class="chip cat" style="height:29px"><span class="sw"></span><select data-l="category" aria-label="Category"></select></span></div></div>
+        <div class="r"><span class="k">Strength</span><div class="chips">
+          <span class="chip" id="proofChip"><span class="k">Proof</span><input data-l="proof" inputmode="decimal" aria-label="Proof" size="5"></span>
+          <span class="chip" id="abvChip"><span class="k">ABV</span><input data-l="abv" inputmode="decimal" aria-label="ABV" size="5"><span>%</span></span>
+          <button type="button" class="tog" data-l="caskStrength" aria-pressed="false">Cask Strength</button>
+          <button type="button" class="tog" data-l="alwaysSB" aria-pressed="false">Always Single Barrel</button>
+          <button type="button" class="tog" data-l="bib" aria-pressed="false">Bottled In Bond</button>
+          <button type="button" class="tog" data-l="straight" aria-pressed="false">Straight</button></div></div>
+        <div class="r"><span class="k">Size and price</span><div class="chips">
+          <span class="chip"><span class="k">Size</span><select data-l="size" aria-label="Size"><option>750 mL</option><option>375 mL</option><option>1 L</option><option>1.75 L</option></select></span>
+          <span class="chip"><span class="k">MSRP</span>$<input data-l="msrp" aria-label="MSRP" size="6"></span>
+          <button type="button" class="chip add" data-for="upcChip">+ UPC</button><span class="chip" id="upcChip"><span class="k">UPC</span><input data-l="upc" aria-label="UPC" size="13"></span></div></div>
+        <div class="r"><span class="k">Age</span><div class="chips">
+          <span class="chip" id="yearsChip"><span class="k">Years</span><input data-l="ageYears" aria-label="Age in years" size="4"></span>
+          <button type="button" class="chip add" data-for="moChip daysChip">+ mo / days</button>
+          <span class="chip" id="moChip"><span class="k">Months</span><input data-l="ageMonths" aria-label="Age in months" size="3"></span>
+          <span class="chip" id="daysChip"><span class="k">Days</span><input data-l="ageDays" aria-label="Age in days" size="4"></span>
+          <span class="chip"><span class="k">Statement</span><input data-l="ageStatement" aria-label="Age statement" size="22" placeholder="e.g. 7 Year"></span>
+          <button type="button" class="tog" data-l="nas" aria-pressed="false">NAS</button>
+          <button type="button" class="chip add" data-for="distChip">+ Distilling Date</button><span class="chip" id="distChip"><span class="k">Distilling Date</span><input data-l="distDate" aria-label="Distilling date" placeholder="MM-DD-YYYY" size="11"></span>
+          <button type="button" class="chip add" data-for="botChip">+ Bottled date</button><span class="chip" id="botChip"><span class="k">Bottled date</span><input data-l="bottledOn" aria-label="Bottled date" placeholder="MM-DD-YYYY" size="11"></span></div></div>
+        <div class="r"><span class="k">Distilled by</span><div>
+          <table class="t"><thead><tr><th>Distillery</th><th style="text-align:right">Share</th><th>Source</th><th></th></tr></thead><tbody id="distBody"></tbody>
+          <tbody><tr class="addrow"><td colspan="3"><div class="addin"><input id="distAdd" placeholder="+ Add distillery: type a name, Enter" aria-label="Add distillery"><button type="button" class="alt" id="notDisc">or not disclosed (pick the place)</button></div></td><td class="tot" id="distTot"></td></tr></tbody></table></div></div>
+        <div class="r"><span class="k">Mashbill</span><div>
+          <table class="t"><thead><tr><th>Recipe</th><th style="text-align:right">Share</th><th>Made by</th><th></th></tr></thead><tbody id="mashBody"></tbody>
+          <tbody><tr class="addrow"><td colspan="3"><div class="addin"><input id="mashAdd" placeholder="+ Add mashbill, Enter" aria-label="Add mashbill"></div></td><td class="tot" id="mashTot"></td></tr></tbody></table></div></div>
+        <div class="r"><span class="k">Finish</span><div>
+          <table class="t"><thead><tr><th>Finish</th><th style="text-align:right">Months</th><th></th></tr></thead><tbody id="finBody"></tbody></table>
+          <div class="addin" style="margin-top:6px"><input id="finAdd" placeholder="+ Finish (in order, with months), Enter" aria-label="Add finish"></div>
+          <button type="button" class="btn" id="unf" style="margin-top:6px">+ Add unfinished portion</button></div></div>
+        <div class="r" id="rowDesc"><span class="k">Description</span><textarea class="in" data-l="desc" aria-label="Description"></textarea></div>
+        <div class="r" id="rowProd" hidden><span class="k">Production</span><div class="chips">
+          <button type="button" class="tog" data-l="nonChill" aria-pressed="false">Non-chill filtered</button>
+          <button type="button" class="tog" data-l="additiveFree" aria-pressed="false">Additive free</button>
+          <span class="chip"><span class="k">Entry proof</span><input data-l="entryProof" size="5" aria-label="Entry proof"></span>
+          <span class="chip"><span class="k">Cooperage</span><input data-l="cooperage" size="12" aria-label="Cooperage" placeholder="Who made the casks"></span>
+          <span class="chip"><span class="k">Still</span><select data-l="still" aria-label="Still type"><option>Unknown</option><option>Column</option><option>Pot</option></select></span></div></div>
+        <div class="quiet" id="lMore"><span>More:</span><button type="button" class="link" data-more="rowProd">Production</button></div>
+
+        <div class="block" id="blkNames"><h3>Other / old names</h3><p class="d">Names this label has gone by. A bottle can say which version it is, and a search finds the label under any of them.</p>
+          <div id="names"></div><button type="button" class="chip add" id="addName" style="margin-top:6px">+ Add an older name</button></div>
+        <div class="block" id="blkVint"><h3>Vintages</h3><p class="d">Batches or yearly editions of this label. A bottle can say which one it is, and takes its proof, age and MSRP unless the bottle says otherwise. Leave a box blank to use the label's.</p>
+          <button type="button" class="chip add" id="addVint">+ Add a vintage</button><p class="note" id="vintNote"></p></div>
+        <div class="block" id="blkTtb"><h3>Label approvals</h3><p class="d">TTB's certificates of label approval, one per proof, size or relabel. Saved as you add them.</p>
+          <p class="note">No approvals yet. <a class="link" href="#ttb" id="ttb">Find this label on TTB →</a></p></div>
+        <div class="err" id="labelErr" role="alert" hidden></div>
+      </div>
+    </div>
+
+    <aside class="side" id="labelSide" aria-label="Photos">
+      <div class="pframe" id="lFrame"></div>
+      <div class="thumbs" id="lThumbs"></div>
+      <p class="paste" id="lPaste"></p>
+    </aside>
+  </div>
+
+  <div class="zhead" id="bottleHead"><div><h2>The Bottle<span class="edited" id="eBottle" hidden>Edited</span></h2><p class="scope" id="bottleSub"></p></div>
+    <div class="zact" id="bottleActs"><button type="button" class="btn danger" id="delBottle">Delete bottle</button><button type="button" class="btn" id="changeLabel" aria-expanded="false" aria-controls="changePanel">Change label</button></div></div>
+  <div class="conf" id="confBottle" hidden role="alert"><span id="confBottleTxt"></span><button type="button" class="btn danger" id="yesBottle">Yes, delete the bottle</button><button type="button" class="btn safe" id="noBottleBtn">Keep it</button></div>
+  <div class="change" id="changePanel" hidden><p class="cap">Move this bottle to another label</p><div id="changeSearch"></div></div>
+  <p class="note" id="bottleHint" hidden>Choose a label above first. The bottle's details come next.</p>
+
+  <div id="bottleWrap">
+    <p class="tabcap" id="tabcap">Bottles of this label</p>
+    <div class="tabs" role="tablist" aria-label="Bottles of this label" id="picks"></div>
+    <div class="guard" id="guard" hidden role="alert">
+      <p>Unsaved changes on this page.</p>
+      <button type="button" class="btn primary" id="gSave">Save and switch</button>
+      <button type="button" class="btn" id="gDiscard">Discard and switch</button>
+      <button type="button" class="btn" id="gStay">Stay</button>
+    </div>
+    <p class="note" id="noBottle" hidden>Pick a bottle above to edit it, or add one. You can edit the label on its own.</p>
+    <div id="bottleBody">
+      <div class="flexrow"><div class="main panel">
+        <div class="r"><span class="k">Label</span><div class="chips">
+          <span class="chip"><span class="k">Version</span><select data-b="version" aria-label="Label version"><option>Current name</option><option>Double Oak (1980 to 1995)</option></select></span></div></div>
+        <div class="r"><span class="k">Bought</span><div class="chips">
+          <span class="chip"><span class="k">Price</span>$<input data-b="price" inputmode="decimal" aria-label="Price paid" size="6"></span>
+          <span class="chip"><span class="k">Store</span><select data-b="store" aria-label="Store"><option></option><option>P.Club by Pursuit Spirits</option><option>Total Wine, Louisville</option><option>K&amp;L Wine Merchants</option><option>Costco</option></select></span>
+          <button type="button" class="chip add" data-for="acqChip">+ Acquired</button><span class="chip" id="acqChip"><span class="k">Acquired</span><input data-b="acquired" type="date" aria-label="Date acquired"></span>
+          <span class="chip"><span class="k">How You Got It</span><select data-b="how" aria-label="How you got it"><option>Purchase</option><option>Gift</option><option>Trade</option><option>Allocation</option><option>Lottery</option><option>Secondary</option></select></span>
+          <button type="button" class="chip add" data-for="locChip">+ Where it lives</button><span class="chip" id="locChip"><span class="k">Where it lives</span><input data-b="location" aria-label="Where it lives" size="14"></span></div></div>
+        <div class="r"><span class="k">Which one</span><div class="chips">
+          <span class="chip"><span class="k">Batch</span><input data-b="batch" aria-label="Batch" size="8"></span>
+          <button type="button" class="chip add" data-for="yearChip">+ Year</button><span class="chip" id="yearChip"><span class="k">Year</span><input data-b="year" inputmode="numeric" aria-label="Release year" size="5"></span>
+          <span class="chip"><span class="k">Status</span><select data-b="status" aria-label="Status"><option>Owned</option><option>Open</option><option>Killed</option><option>Sold</option><option>Traded</option><option>Wishlist</option><option>Sampled</option></select></span></div></div>
+        <div class="r" id="rowSingle" hidden><span class="k">Single barrel</span><div class="chips">
+          <button type="button" class="tog" data-b="isSB" aria-pressed="false">Single Barrel</button>
+          <button type="button" class="tog" data-b="isPick" aria-pressed="false">Private Selection</button>
+          <span class="chip" data-pick><span class="k">Pick Name</span><input data-b="pickName" aria-label="Pick name" size="20"></span>
+          <span class="chip" data-pick><span class="k">Picked By</span><input data-b="pickedBy" aria-label="Picked by" size="16"></span>
+          <span class="chip"><span class="k">Barrel Number</span><input data-b="barrel" aria-label="Barrel number" size="8"></span></div></div>
+        <div class="r" id="rowWh" hidden><span class="k">Warehouse / rick</span><div class="chips">
+          <span class="chip"><span class="k">Warehouse</span><input data-b="warehouse" aria-label="Warehouse" size="10"></span>
+          <span class="chip"><span class="k">Rick / Floor</span><input data-b="rick" aria-label="Rick or floor" size="14"></span></div></div>
+        <div class="r" id="rowNotes" hidden><span class="k">Notes</span><textarea class="in" data-b="notes" aria-label="Notes"></textarea></div>
+        <div class="r" id="rowDiff" hidden><span class="k">Unique specs</span><div class="chips">
+          <span class="chip"><span class="k">Size</span><select data-b="sizeMl" aria-label="Size"><option value="">Same as the label</option><option>750 mL</option><option>375 mL</option><option>1 L</option></select></span>
+          <span class="chip"><span class="k">Proof</span><input data-b="proof" inputmode="decimal" aria-label="This bottle's proof" size="6"></span>
+          <span class="chip"><span class="k">Distilling Date</span><input data-b="distDate" aria-label="Distilling date" size="11" placeholder="MM-DD-YYYY"></span>
+          <span class="chip"><span class="k">Bottled date</span><input data-b="bottledOn" aria-label="Bottled date" size="11" placeholder="MM-DD-YYYY"></span>
+          <span class="chip"><span class="k">Years</span><input data-b="ageYears" aria-label="Age in years" size="3"></span>
+          <span class="chip"><span class="k">Statement</span><input data-b="ageStatement" aria-label="Age statement" size="9"></span>
+          <span class="hintline" id="diffHint"></span></div></div>
+        <div class="quiet" id="bMore"><span>More:</span><button type="button" class="link" data-more="rowSingle">Single barrel</button><button type="button" class="link" data-more="rowWh">Warehouse / rick</button><button type="button" class="link" data-more="rowNotes">Notes</button><button type="button" class="link" data-more="rowDiff">Unique specs</button></div>
+      </div>
+      <div class="gauge" id="gauge">
+        <svg class="dial" id="dial" viewBox="0 0 120 72" role="slider" tabindex="0" aria-label="Fill level" aria-valuemin="0" aria-valuemax="100"></svg>
+        <p class="readout" id="readout" aria-hidden="true"></p>
+        <label class="chk"><input type="checkbox" id="opened"> Opened</label>
+        <span class="chip" id="openedOnChip" hidden><span class="k">Opened on</span><input type="date" data-b="dateOpened" aria-label="Opened on"></span>
+        <p class="hintline" id="openedHint" hidden style="text-align:center">Leave the date blank for today.</p>
+      </div></div>
+    </div>
+  </div>
+</div>
+</div>
+<div class="ctx" id="ctx" role="menu" hidden></div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
+  var copy = function (o) { return JSON.parse(JSON.stringify(o)); };
+  var today = new Date().toISOString().slice(0, 10);
+  var ICON = {
+    up: '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 9l4-4 4 4"/></svg>',
+    down: '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 5l4 4 4-4"/></svg>',
+    x: '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 3l8 8M11 3l-8 8"/></svg>',
+    pen: '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M9.5 2.5l2 2L5 11l-2.8.8L3 9z"/></svg>',
+    search: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>'
+  };
+  var SUG = ["75% Corn · 21% Rye · 4% Malted Barley", "60% Corn · 36% Rye · 4% Malted Barley", "68% Corn · 20% Wheat · 12% Malted Barley"];
+
+  /* ---------- the catalog the search reads ---------- */
+  var CATALOG = [
+    { id: "doak-b", brand: "Pursuit Spirits", name: "Double Oak Bourbon", category: "Bourbon", proof: "108", bottles: 3, dist: ["Bardstown Bourbon Company", "Tennessee Distilling Ltd.", "Finger Lakes Distilling"], rich: true },
+    { id: "doak-r", brand: "Pursuit Spirits", name: "Double Oak Rye", category: "Rye", proof: "100", bottles: 0, dist: ["Bardstown Bourbon Company"] },
+    { id: "kc-sbs", brand: "Knob Creek", name: "Single Barrel Select", category: "Bourbon", proof: "120", bottles: 1, dist: ["Jim Beam"] },
+    { id: "kc-12", brand: "Knob Creek", name: "12 Year", category: "Bourbon", proof: "100", bottles: 2, dist: ["Jim Beam"] },
+    { id: "ll-ff", brand: "Lost Lantern", name: "Farmer's Field Bourbon", category: "Bourbon", proof: "117.9", bottles: 1, dist: ["Far North Spirits", "Whiskey Acres", "Frey Ranch"] },
+    { id: "bb-os", brand: "Bardstown Bourbon Company", name: "Origin Series", category: "Bourbon", proof: "100", bottles: 0, dist: ["Bardstown Bourbon Company"] },
+    { id: "rh", brand: "Rittenhouse", name: "Rye", category: "Rye", proof: "100", bottles: 2, dist: ["Heaven Hill"] },
+    { id: "lp10", brand: "Laphroaig", name: "10 Year", category: "Scotch", proof: "86", bottles: 1, dist: ["Laphroaig"] }
+  ];
+  var BRANDS = ["Pursuit Spirits", "Knob Creek", "Lost Lantern", "Bardstown Bourbon Company", "Rittenhouse", "Laphroaig", "Four Roses"];
+  var CATS = ["Bourbon", "Rye", "Tennessee Whiskey", "American Single Malt", "Scotch"];
+  var DISTS = ["Bardstown Bourbon Company", "Tennessee Distilling Ltd.", "Finger Lakes Distilling", "Jim Beam", "Heaven Hill", "Far North Spirits", "Whiskey Acres", "Frey Ranch", "Laphroaig"];
+  function fillSelect(sel, opts, blank) { sel.innerHTML = (blank ? '<option value="">' + blank + '</option>' : "") + opts.map(function (o) { return "<option>" + esc(o) + "</option>"; }).join(""); }
+  fillSelect(document.querySelector("[data-l=brand]"), BRANDS, "Choose a brand"); fillSelect(document.querySelector("[data-l=category]"), CATS);
+  var bottlesLine = function (n) { return n === 0 ? "None on the shelf" : n === 1 ? "1 bottle" : n + " bottles"; };
+  var titleCase = function (s) { return s.replace(/\b\w/g, function (m) { return m.toUpperCase(); }); };
+
+  function searchCatalog(q, cat) {
+    var toks = q.toLowerCase().split(/\s+/).filter(Boolean), matches = [];
+    CATALOG.forEach(function (e) {
+      var hay = (e.brand + " " + e.name).toLowerCase();
+      if (!toks.length) { matches.push({ e: e, group: "Newest labels" }); return; }
+      if (toks.every(function (t) { return hay.indexOf(t) > -1; })) { matches.push({ e: e, group: "Your labels" }); return; }
+      var via = e.dist.filter(function (d) { return toks.every(function (t) { return d.toLowerCase().indexOf(t) > -1; }); })[0];
+      if (via) matches.push({ e: e, group: "Distilled at " + via, via: via });
+    });
+    var facets = {}; matches.forEach(function (m) { facets[m.e.category] = (facets[m.e.category] || 0) + 1; });
+    var hits = cat ? matches.filter(function (m) { return m.e.category === cat; }) : matches;
+    var groups = [];
+    hits.forEach(function (h) { var g = groups.filter(function (x) { return x.heading === h.group; })[0]; if (!g) { g = { heading: h.group, hits: [] }; groups.push(g); } g.hits.push(h); });
+    groups.sort(function (a, b) { return (a.heading.indexOf("Distilled") === 0) - (b.heading.indexOf("Distilled") === 0); });
+    return { groups: groups, facets: facets, total: matches.length };
+  }
+  /* what the typed words say: the brand, the spirit, and a distillery, the way the shipped search guesses them */
+  function guessNew(q) {
+    var toks = q.trim().split(/\s+/).filter(Boolean), low = toks.map(function (t) { return t.toLowerCase(); }), out = { brand: "", category: "", dist: "", name: "" };
+    var best = 0;
+    BRANDS.forEach(function (b) {
+      var bt = b.toLowerCase().split(/\s+/), k = 0;
+      while (k < bt.length && k < low.length && bt[k].indexOf(low[k]) === 0) k++;
+      if (k > best) { best = k; out.brand = b; }
+    });
+    var rest = toks.slice(best), rl = rest.map(function (t) { return t.toLowerCase(); });
+    CATS.forEach(function (c) {
+      var ct = c.toLowerCase().split(/\s+/), i = -1;
+      for (var s = 0; s + ct.length <= rl.length; s++) if (ct.every(function (w, j) { return rl[s + j] === w; })) { i = s; break; }
+      if (i >= 0 && !out.category) { out.category = c; rest.splice(i, ct.length); rl.splice(i, ct.length); }
+    });
+    var ql = q.toLowerCase(); DISTS.forEach(function (d) { if (!out.dist && ql.indexOf(d.toLowerCase()) > -1) out.dist = d; });
+    out.name = titleCase(rest.join(" ")) || (out.brand ? "" : titleCase(q.trim()));
+    return out;
+  }
+  function newRowText(g, q) {
+    if (!q.trim()) return "New label";
+    var parts = [g.brand, g.name].filter(Boolean).join(" · ") || q.trim();
+    return "New label: " + parts + (g.category ? " · " + g.category : "") + (g.dist ? " · distilled at " + g.dist : "");
+  }
+
+  /* the search box: one component, drawn the same on the Add page and in Change label */
+  function mountSearch(root, cfg) {
+    root.innerHTML = '<div class="sx"><div class="sx-box">' + ICON.search + '<input class="sx-in" type="search" role="combobox" aria-label="Find the label" aria-expanded="true" aria-autocomplete="list" autocomplete="off" placeholder="Brand, label, distillery, barcode or TTB ID"></div><div class="sx-facets" role="group" aria-label="Category"></div><div class="sx-list" role="listbox" aria-label="Labels"></div></div>';
+    var input = root.querySelector("input"), fac = root.querySelector(".sx-facets"), list = root.querySelector(".sx-list");
+    var st = { q: "", cat: null, active: 0, rows: [], nodes: [] };
+    function paint() { st.nodes.forEach(function (n, i) { n.setAttribute("aria-selected", String(i === st.active)); }); var a = st.nodes[st.active]; if (a && a.scrollIntoView) a.scrollIntoView({ block: "nearest" }); }
+    function pick(i) { var r = st.rows[i]; if (!r) return; if (r.type === "hit") cfg.onPick(r.e); else cfg.onNew(r.g, st.q); }
+    function draw() {
+      var res = searchCatalog(st.q, st.cat), g = guessNew(st.q);
+      fac.innerHTML = ""; var cats = Object.keys(res.facets);
+      if (cats.length > 1 || st.cat) {
+        [{ n: null, c: res.total }].concat(cats.map(function (c) { return { n: c, c: res.facets[c] }; })).forEach(function (f) {
+          var b = document.createElement("button"); b.type = "button"; b.className = "sx-f"; b.setAttribute("aria-pressed", String(st.cat === f.n));
+          b.innerHTML = esc(f.n || "All") + " <span>" + f.c + "</span>"; b.addEventListener("click", function () { st.cat = st.cat === f.n ? null : f.n; st.active = 0; draw(); input.focus(); }); fac.appendChild(b);
+        });
+      }
+      list.innerHTML = ""; st.rows = []; st.nodes = [];
+      res.groups.forEach(function (grp) {
+        var h = document.createElement("p"); h.className = "sx-h"; h.textContent = grp.heading; list.appendChild(h);
+        grp.hits.forEach(function (hit) {
+          var e = hit.e, i = st.rows.length, d = document.createElement("div"); d.className = "sx-row"; d.setAttribute("role", "option");
+          d.innerHTML = '<span class="nm">' + esc(e.brand + " " + e.name) + '</span><span class="meta">' + esc([e.category, e.proof + " proof", bottlesLine(e.bottles)].join(" · ")) + '</span>' + (hit.via ? '<span class="dst">' + esc(e.dist.join(", ")) + '</span>' : "");
+          d.addEventListener("mouseenter", function () { st.active = i; paint(); }); d.addEventListener("mousedown", function (ev) { ev.preventDefault(); }); d.addEventListener("click", function () { pick(i); });
+          list.appendChild(d); st.rows.push({ type: "hit", e: e }); st.nodes.push(d);
+        });
+      });
+      if (st.q.trim() && !res.groups.length) { var p = document.createElement("p"); p.className = "sx-none"; p.textContent = st.cat ? "Nothing in that category matches. Try All." : "No label of yours matches."; list.appendChild(p); }
+      if (cfg.allowNew) {
+        var i2 = st.rows.length, n = document.createElement("div"); n.className = "sx-new"; n.setAttribute("role", "option"); n.textContent = "+ " + newRowText(g, st.q);
+        n.addEventListener("mouseenter", function () { st.active = i2; paint(); }); n.addEventListener("mousedown", function (ev) { ev.preventDefault(); }); n.addEventListener("click", function () { pick(i2); });
+        list.appendChild(n); st.rows.push({ type: "new", g: g }); st.nodes.push(n);
+      }
+      st.active = Math.min(st.active, st.rows.length - 1); paint();
+    }
+    input.addEventListener("input", function () { st.q = input.value; st.active = 0; draw(); });
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown") { e.preventDefault(); st.active = Math.min(st.active + 1, st.rows.length - 1); paint(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); st.active = Math.max(st.active - 1, 0); paint(); }
+      else if (e.key === "Enter") { e.preventDefault(); pick(st.active); }
+    });
+    draw();
+    return { focus: function () { input.focus(); }, reset: function () { st.q = ""; st.cat = null; st.active = 0; input.value = ""; draw(); } };
+  }
+
+  /* ---------- data ---------- */
+  var BASEB = { price: "", store: "", acquired: "", how: "Purchase", location: "", version: "Current name", batch: "", year: "", status: "Owned", isSB: "false", isPick: "false", pickName: "", pickedBy: "", barrel: "", warehouse: "", rick: "", notes: "", sizeMl: "", proof: "", distDate: "", bottledOn: "", ageYears: "", ageStatement: "", dateOpened: "", level: 100, isOpen: false, own: [], hidden: [], order: [] };
+  function mkB(o) { return Object.assign(copy(BASEB), o); }
+  function richData() {
+    return {
+      picks: {
+        91: mkB({ price: "69.99", store: "P.Club by Pursuit Spirits", batch: "4CF", order: ["L1", "L2"] }),
+        77: mkB({ price: "64.99", store: "P.Club by Pursuit Spirits", acquired: "2026-03-03", location: "Basement shelf 3", batch: "2KD", year: "2025", status: "Open", isOpen: true, level: 50, dateOpened: "2026-04-02", notes: "Sweet finish.", own: [{ id: "B1", text: "SHELF", bg: "#EBD9C8" }], order: ["B1", "L1", "L2"] }),
+        52: mkB({ price: "59.99", store: "Total Wine, Louisville", acquired: "2025-12-20", how: "Gift", hidden: ["L2"], order: ["L1"] })
+      },
+      order: [91, 77, 52],
+      label: {
+        c: { brand: "Pursuit Spirits", lname: "Double Oak Bourbon", category: "Bourbon", proof: "108", abv: "54", caskStrength: "false", alwaysSB: "false", bib: "false", straight: "false", size: "750 mL", msrp: "69.99", upc: "", ageYears: "", ageMonths: "", ageDays: "", ageStatement: "NAS (labeled Straight)", nas: "false", distDate: "", bottledOn: "", nonChill: "false", additiveFree: "false", entryProof: "", cooperage: "", still: "Unknown", desc: "Blend of three straight bourbons, finished in French oak." },
+        dist: [{ n: "Bardstown Bourbon Company", s: "", src: "Stated" }, { n: "Tennessee Distilling Ltd.", s: "", src: "Stated" }, { n: "Finger Lakes Distilling", s: "", src: "Stated" }],
+        mash: [{ n: "78% Corn · 10% Rye · 12% Malted Barley", s: "", by: "Bardstown Bourbon Company" }, { n: "70% Corn · 20% Wheat · 10% Malted Barley", s: "", by: "Finger Lakes Distilling" }, { n: "80% Corn · 10% Rye · 10% Malted Barley", s: "", by: "Tennessee Distilling Ltd." }],
+        fin: [{ n: "French Oak", m: "", mash: "" }],
+        names: [{ n: "Double Oak", from: "1980", until: "1995" }],
+        photos: [{ id: "L1", text: "FRONT", bg: "#E8E3D8" }, { id: "L2", text: "BACK", bg: "#DDE3E8" }]
+      }
+    };
+  }
+  function blankLabel() {
+    return { c: { brand: "", lname: "", category: "Bourbon", proof: "", abv: "", caskStrength: "false", alwaysSB: "false", bib: "false", straight: "false", size: "750 mL", msrp: "", upc: "", ageYears: "", ageMonths: "", ageDays: "", ageStatement: "", nas: "false", distDate: "", bottledOn: "", nonChill: "false", additiveFree: "false", entryProof: "", cooperage: "", still: "Unknown", desc: "" }, dist: [], mash: [], fin: [], names: [], photos: [] };
+  }
+  function catalogData(e) {
+    if (e.rich) return richData();
+    var l = blankLabel(); l.c.brand = e.brand; l.c.lname = e.name; l.c.category = e.category; l.c.proof = e.proof; l.c.abv = String(parseFloat(e.proof) / 2);
+    l.dist = e.dist.map(function (n) { return { n: n, s: "", src: "Stated" }; }); l.photos = [{ id: "L1", text: "FRONT", bg: "#E8E3D8" }];
+    var picks = {}, order = [];
+    for (var k = 1; k <= e.bottles; k++) { var id = e.id + "-" + k; picks[id] = mkB({ price: (40 + k * 7) + ".99", store: "Total Wine, Louisville", batch: "B" + k, order: ["L1"] }); order.push(id); }
+    return { picks: picks, order: order, label: l };
+  }
+
+  var picks, order, label, saved, current, mode, summary, newLabel, labelId = "doak-b", moving = null, seq = 100, pseq = 0, selPhoto = null, pending = null;
+  var lBase = "", bBase = "", wp = { own: [], hidden: [], order: [] }, level = 100, isOpen = false, S1, S2;
+  var lIn = [].slice.call(document.querySelectorAll("[data-l]")), bIn = [].slice.call(document.querySelectorAll("[data-b]"));
+  var isTog = function (el) { return el.classList.contains("tog"); };
+  var get = function (el) { return isTog(el) ? el.getAttribute("aria-pressed") : el.value; };
+  var set = function (el, v) { if (isTog(el)) el.setAttribute("aria-pressed", String(v === "true")); else el.value = v == null ? "" : v; };
+  var kOf = function (el) { return el.dataset.l || el.dataset.b; };
+  var CL = function () { return moving ? moving.label : label; };       // the label being shown
+  var AO = function () { return moving ? moving.order : order; };
+  var AP = function () { return moving ? moving.picks : picks; };
+  function pickTitle(id) { var p = (picks[id] || AP()[id]); return p.pickName || (p.barrel ? "Barrel " + p.barrel : p.batch ? "Batch " + p.batch : "Bottle #" + id); }
+  var labelName = function () { var c = CL().c; return (c.brand + " " + c.lname).trim(); };
+
+  /* ---------- photo drawings ---------- */
+  function photoSvg(p) {
+    return '<svg viewBox="0 0 100 133" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Photo: ' + esc(p.text) + '"><rect width="100" height="133" fill="' + p.bg + '"/><rect y="100" width="100" height="33" fill="rgba(0,0,0,.08)"/>' +
+      '<rect x="43" y="22" width="14" height="7" fill="#8A6A2F"/><rect x="44" y="29" width="12" height="26" fill="#2A2A2A"/><path d="M44 55 L30 72 V112 H70 V72 L56 55Z" fill="#2A2A2A"/>' +
+      '<rect x="36" y="78" width="28" height="22" fill="#F2E8CE"/><text x="50" y="92" font-size="6" text-anchor="middle" fill="#3a3a3a" font-family="Inter,sans-serif">' + esc(p.text) + '</text></svg>';
+  }
+
+  /* ---------- label tables ---------- */
+  var sum = function (rows, k) { return rows.reduce(function (a, r) { return a + (parseFloat(r[k]) || 0); }, 0); };
+  function tot(id, rows, k) { var t = Math.round(sum(rows, k) * 10) / 10, el = $(id); el.textContent = t === 100 ? "100% ✓" : t + "%"; el.className = "tot" + (t === 100 ? " ok" : ""); }
+  var ctl = function (t, i, n) {
+    return '<td class="ctl"><button type="button" class="ib" data-act="pen" data-t="' + t + '" data-i="' + i + '" aria-label="Edit">' + ICON.pen + '</button>' +
+      '<button type="button" class="ib" data-act="up" data-t="' + t + '" data-i="' + i + '" aria-label="Move up"' + (i === 0 ? " disabled" : "") + '>' + ICON.up + '</button>' +
+      '<button type="button" class="ib" data-act="down" data-t="' + t + '" data-i="' + i + '" aria-label="Move down"' + (i === n - 1 ? " disabled" : "") + '>' + ICON.down + '</button>' +
+      '<button type="button" class="ib" data-act="del" data-t="' + t + '" data-i="' + i + '" aria-label="Remove">' + ICON.x + '</button></td>';
+  };
+  function drawDist() {
+    var h = "";
+    label.dist.forEach(function (r, i) {
+      h += '<tr><td>' + esc(r.n) + '</td><td class="num"><input data-t="dist" data-i="' + i + '" data-k="s" inputmode="numeric" aria-label="Share" value="' + esc(r.s) + '"> %</td>' +
+        '<td><span class="seg" role="radiogroup"><span role="radio" tabindex="0" data-seg="dist" data-i="' + i + '" data-v="Stated" aria-checked="' + (r.src === "Stated") + '">Stated</span><span role="radio" tabindex="0" data-seg="dist" data-i="' + i + '" data-v="Inferred" aria-checked="' + (r.src === "Inferred") + '">Inferred</span></span></td>' + ctl("dist", i, label.dist.length) + '</tr>';
+      if (i === 0) h += '<tr class="sugrow"><td colspan="4">Common mashbills ' + SUG.map(function (s, j) { return '<button type="button" class="sugl" data-act="sug" data-j="' + j + '" data-i="0">' + esc(s) + '</button>'; }).join(" ") + '</td></tr>';
+    });
+    $("distBody").innerHTML = h; tot("distTot", label.dist, "s");
+  }
+  function drawMash() {
+    var opts = ["Not tied to one"].concat(label.dist.map(function (d) { return d.n; })), h = "";
+    label.mash.forEach(function (r, i) {
+      h += '<tr><td>' + esc(r.n) + '</td><td class="num"><input data-t="mash" data-i="' + i + '" data-k="s" inputmode="numeric" aria-label="Share" value="' + esc(r.s) + '"> %</td>' +
+        '<td><span class="chip"><select data-t="mash" data-i="' + i + '" data-k="by" aria-label="Made by">' + opts.map(function (o) { return '<option' + (o === r.by ? " selected" : "") + '>' + esc(o) + '</option>'; }).join("") + '</select></span></td>' + ctl("mash", i, label.mash.length) + '</tr>';
+    });
+    $("mashBody").innerHTML = h; tot("mashTot", label.mash, "s");
+  }
+  function drawFin() {
+    var opts = ["Not set"].concat(label.mash.map(function (m) { return m.n; })), h = "";
+    label.fin.forEach(function (r, i) {
+      h += '<tr><td>' + esc(r.n) + '</td><td class="num"><input data-t="fin" data-i="' + i + '" data-k="m" inputmode="numeric" aria-label="Months" value="' + esc(r.m) + '"> mo</td>' + ctl("fin", i, label.fin.length) + '</tr>' +
+        '<tr><td colspan="3" class="sub3"><span class="chip"><span class="k">Mashbill</span><select data-t="fin" data-i="' + i + '" data-k="mash" aria-label="Mashbill">' + opts.map(function (o) { return '<option' + ((r.mash || "Not set") === o ? " selected" : "") + '>' + esc(o) + '</option>'; }).join("") + '</select></span></td></tr>';
+    });
+    $("finBody").innerHTML = h;
+  }
+  function drawNames() {
+    $("names").innerHTML = label.names.map(function (r, i) {
+      return '<div class="chips" style="margin-bottom:6px"><span class="chip"><span class="k">Name</span><input data-t="names" data-i="' + i + '" data-k="n" aria-label="Older name" size="14" value="' + esc(r.n) + '"></span>' +
+        '<span class="chip"><span class="k">From</span><input data-t="names" data-i="' + i + '" data-k="from" aria-label="From year" size="4" value="' + esc(r.from) + '"></span>' +
+        '<span class="chip"><span class="k">Until</span><input data-t="names" data-i="' + i + '" data-k="until" aria-label="Until year" size="4" value="' + esc(r.until) + '"></span>' +
+        '<button type="button" class="chip add" data-act="del" data-t="names" data-i="' + i + '" aria-label="Remove">✕</button></div>';
+    }).join("");
+  }
+  function drawAll() { drawDist(); drawMash(); drawFin(); drawNames(); drawSlot(); }
+
+  var lab = $("labelEdit");
+  lab.addEventListener("input", function (e) {
+    var t = e.target; if (!t.dataset.t) return;
+    label[t.dataset.t][+t.dataset.i][t.dataset.k] = t.value;
+    if (t.dataset.t === "dist") tot("distTot", label.dist, "s");
+    if (t.dataset.t === "mash") tot("mashTot", label.mash, "s");
+    refresh();
+  });
+  lab.addEventListener("change", function (e) {
+    var t = e.target; if (!t.dataset.t || t.tagName !== "SELECT") return;
+    label[t.dataset.t][+t.dataset.i][t.dataset.k] = t.value; refresh();
+  });
+  lab.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-act],[data-seg]"); if (!b) return;
+    if (b.dataset.seg) { label.dist[+b.dataset.i].src = b.dataset.v; drawDist(); refresh(); return; }
+    var t = b.dataset.t, i = +b.dataset.i, a = b.dataset.act;
+    if (a === "pen") { refresh("The edit popup opens here (not drawn in this mockup)"); return; }
+    if (a === "sug") { label.mash.push({ n: SUG[+b.dataset.j], s: "", by: label.dist[0].n }); drawMash(); drawFin(); refresh(); return; }
+    var rows = label[t];
+    if (a === "up" && i > 0) rows.splice(i - 1, 0, rows.splice(i, 1)[0]);
+    if (a === "down" && i < rows.length - 1) rows.splice(i + 1, 0, rows.splice(i, 1)[0]);
+    if (a === "del") rows.splice(i, 1);
+    drawAll(); refresh();
+  });
+  function onEnter(id, fn) { $(id).addEventListener("keydown", function (e) { if (e.key !== "Enter") return; e.preventDefault(); var v = this.value.trim(); if (!v) return; fn(v); this.value = ""; drawAll(); refresh(); }); }
+  onEnter("distAdd", function (v) { label.dist.push({ n: v, s: "", src: "Stated" }); });
+  onEnter("mashAdd", function (v) { label.mash.push({ n: v, s: "", by: "Not tied to one" }); });
+  onEnter("finAdd", function (v) { label.fin.push({ n: v, m: "", mash: "" }); });
+  $("unf").addEventListener("click", function () { label.fin.push({ n: "Unfinished portion", m: "", mash: "" }); drawAll(); refresh(); });
+  $("addName").addEventListener("click", function () { label.names.push({ n: "", from: "", until: "" }); drawAll(); refresh(); });
+  $("addVint").addEventListener("click", function () { refresh("The vintage editor opens here (not drawn in this mockup)"); });
+  $("notDisc").addEventListener("click", function () { refresh("The not-disclosed place picker opens here (not drawn)"); });
+  $("ttb").addEventListener("click", function (e) { e.preventDefault(); refresh("TTB search opens here (not drawn)"); });
+
+  /* ---------- the one photo slot ---------- */
+  // photos can be changed whether the label is open or collapsed; only a label this bottle is merely moving to is read-only
+  var labelLocked = function () { return !!moving; };
+  var lockHint = function () { return "Save the move first."; };
+  function tileList(L) {
+    var all = {}, natural = [];
+    wp.own.forEach(function (o) { all[o.id] = { id: o.id, kind: "own", ph: o }; natural.push(o.id); });
+    L.photos.forEach(function (l) { if (wp.hidden.indexOf(l.id) < 0) { all[l.id] = { id: l.id, kind: "label", ph: l }; natural.push(l.id); } });
+    var ids = wp.order.filter(function (id) { return all[id]; });
+    natural.forEach(function (id) { if (ids.indexOf(id) < 0) ids.push(id); });
+    return ids.map(function (id) { return all[id]; });
+  }
+  function slotTiles() {
+    var L = CL();
+    if (current === null) return L.photos.map(function (p) { return { id: p.id, kind: "label", ph: p }; });
+    var hid = wp.hidden.filter(function (id) { return L.photos.some(function (x) { return x.id === id; }); }).map(function (id) { return { id: id, kind: "hidden", ph: L.photos.filter(function (x) { return x.id === id; })[0] }; });
+    return tileList(L).concat(hid);
+  }
+  function drawSlot() {
+    var tiles = slotTiles(), shown = tiles.filter(function (t) { return t.kind !== "hidden"; });
+    var sel = tiles.filter(function (t) { return t.id === selPhoto; })[0] || shown[0] || null; selPhoto = sel ? sel.id : null;
+    var frame = $("lFrame");
+    if (!sel) { frame.className = "pframe empty"; frame.setAttribute("role", "button"); frame.tabIndex = 0; frame.innerHTML = '<span style="font-size:24px;line-height:1">+</span>Photo or link'; frame.setAttribute("aria-label", "Add a photo"); }
+    else { frame.className = "pframe"; frame.removeAttribute("role"); frame.removeAttribute("aria-label"); frame.tabIndex = -1; frame.innerHTML = (shown[0] && sel.id === shown[0].id ? '<span class="tag">HERO PHOTO</span>' : "") + photoSvg(sel.ph); }
+    var th = $("lThumbs"); th.innerHTML = "";
+    tiles.forEach(function (t, i) {
+      var b = document.createElement("button"); b.type = "button"; b.className = "th" + (t.kind === "hidden" ? " hid" : ""); b.dataset.id = t.id;
+      b.innerHTML = photoSvg(t.ph) + '<span class="tg">' + (current === null || t.kind === "label" ? "LABEL" : t.kind === "own" ? "BOTTLE" : "HIDDEN") + '</span>';
+      b.setAttribute("aria-pressed", String(t.id === (sel && sel.id))); b.setAttribute("aria-label", (t.kind === "own" ? "Bottle photo " : "Label photo ") + (i + 1) + (t.kind === "hidden" ? ", hidden from this bottle" : "") + ". Right-click or press Shift+F10 for options.");
+      b.addEventListener("click", function () { selPhoto = t.id; drawSlot(); });
+      b.addEventListener("contextmenu", function (e) { e.preventDefault(); selPhoto = t.id; showMenu(t, e); });
+      th.appendChild(b);
+    });
+    var add = document.createElement("button"); add.type = "button"; add.className = "th add"; add.textContent = "+"; add.setAttribute("aria-label", "Add a photo"); add.addEventListener("click", addPhoto); th.appendChild(add);
+    $("lPaste").textContent = "Right-click a photo for options. Ctrl+V to paste · kept until you save";
+  }
+  function addPhoto() {
+    var n = ++pseq, ph = { id: "N" + n, text: "NEW " + n, bg: "#EFE6D6" };
+    // a new label's photos belong to the label; a bottle of an existing label gets them on the bottle
+    if (current === null || mode === "newlabel") { if (labelLocked()) { refresh(lockHint(), "bad"); return; } label.photos.push(ph); }
+    else { ph.bg = "#F2F2F2"; wp.own.push(ph); wp.order = tileList(CL()).map(function (x) { return x.id; }); }
+    selPhoto = ph.id; drawSlot(); refresh();
+  }
+  $("lFrame").addEventListener("click", function () { if (!selPhoto) addPhoto(); });
+  $("lFrame").addEventListener("contextmenu", function (e) { var t = slotTiles().filter(function (x) { return x.id === selPhoto; })[0]; if (!t) return; e.preventDefault(); showMenu(t, e); });
+
+  var ctx = $("ctx");
+  function closeMenu() { ctx.hidden = true; ctx.innerHTML = ""; }
+  function showMenu(t, ev) {
+    var bctx = current !== null, items = [], locked = labelLocked(), first = slotTiles().filter(function (x) { return x.kind !== "hidden"; })[0], anyLocked = false;
+    var heroNeedsLabel = current === null;
+    var mk = function (text, fn, dis) { items.push({ text: text, fn: fn, dis: !!dis }); if (dis) anyLocked = true; };
+    if (t.kind === "hidden") mk("Show again", function () { wp.hidden = wp.hidden.filter(function (x) { return x !== t.id; }); });
+    else {
+      mk("Set as hero photo", function () {
+        if (current === null) { var ph = label.photos, i = ph.map(function (x) { return x.id; }).indexOf(t.id); ph.unshift(ph.splice(i, 1)[0]); }
+        else wp.order = [t.id].concat(tileList(CL()).map(function (x) { return x.id; }).filter(function (x) { return x !== t.id; }));
+      }, (first && first.id === t.id) || (heroNeedsLabel && locked));
+      if (bctx && t.kind === "label") {
+        mk("To bottle", function () { label.photos = label.photos.filter(function (x) { return x.id !== t.id; }); wp.own.push(t.ph); }, locked);
+        mk("Hide for this bottle", function () { wp.hidden.push(t.id); });
+      }
+      if (bctx && t.kind === "own") mk("To label", function () { wp.own = wp.own.filter(function (x) { return x.id !== t.id; }); label.photos.push(t.ph); }, locked);
+      mk("Remove", function () { if (t.kind === "own") wp.own = wp.own.filter(function (x) { return x.id !== t.id; }); else label.photos = label.photos.filter(function (x) { return x.id !== t.id; }); }, t.kind !== "own" && locked);
+    }
+    ctx.innerHTML = "";
+    items.forEach(function (it, i) {
+      if (i === items.length - 1 && t.kind !== "hidden") ctx.appendChild(document.createElement("hr"));
+      var b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "menuitem"); b.textContent = it.text; if (it.dis) b.setAttribute("aria-disabled", "true");
+      b.addEventListener("click", function () { if (it.dis) return; it.fn(); closeMenu(); drawSlot(); refresh(); }); ctx.appendChild(b);
+    });
+    if (anyLocked) { var p = document.createElement("p"); p.textContent = lockHint(); ctx.appendChild(p); }
+    ctx.hidden = false;
+    var r = ev && ev.clientX ? { x: ev.clientX, y: ev.clientY } : (function () { var b = document.querySelector('.th[data-id="' + t.id + '"]'); var q = b ? b.getBoundingClientRect() : { left: 20, bottom: 20 }; return { x: q.left, y: q.bottom }; })();
+    ctx.style.left = Math.max(8, Math.min(r.x, window.innerWidth - ctx.offsetWidth - 8)) + "px"; ctx.style.top = Math.max(8, Math.min(r.y, window.innerHeight - ctx.offsetHeight - 8)) + "px";
+    var f = ctx.querySelector("button:not([aria-disabled])"); if (f) f.focus();
+  }
+  document.addEventListener("click", function (e) { if (!ctx.hidden && !ctx.contains(e.target)) closeMenu(); });
+  document.addEventListener("keydown", function (e) {
+    if (ctx.hidden) return;
+    if (e.key === "Escape") { closeMenu(); return; }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault(); var bs = [].slice.call(ctx.querySelectorAll("button")), i = bs.indexOf(document.activeElement);
+      bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length].focus();
+    }
+  });
+  window.addEventListener("scroll", closeMenu, { passive: true });
+
+  /* ---------- fuel gauge ---------- */
+  var HX = 60, HY = 62, R = 48, SW = 10;
+  function pt(pct, r) { var a = Math.PI - (pct / 100) * Math.PI; return [HX + Math.cos(a) * r, HY - Math.sin(a) * r]; }
+  function fillText(p) { return p <= 0 ? "Empty" : p < 18 ? "Almost gone" : p < 38 ? "¼" : p < 63 ? "½" : p < 88 ? "¾" : "Full"; }
+  function drawDial() {
+    var sealed = !isOpen && level >= 100, low = level < 18 && isOpen, s = "";
+    s += '<defs><pattern id="hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" fill="var(--soft)"/><line x1="0" y1="0" x2="0" y2="4" stroke="var(--hair)" stroke-width="2"/></pattern></defs>';
+    var arc = "M " + (HX - R) + " " + HY + " A " + R + " " + R + " 0 0 1 " + (HX + R) + " " + HY;
+    s += '<path class="trk" d="' + arc + '" fill="none" stroke-width="' + SW + '"/>';
+    if (sealed) s += '<path d="' + arc + '" fill="none" stroke-width="' + SW + '" stroke="url(#hatch)"/>';
+    else s += '<path d="' + arc + '" fill="none" stroke-width="' + SW + '" pathLength="100" stroke-dasharray="' + level + ' 100" stroke="' + (low ? "var(--danger)" : "var(--frame)") + '"/>';
+    for (var t = 0; t <= 100; t += 5) {
+      var major = t % 25 === 0, a = pt(t, R - SW / 2 - 1), b = pt(t, R - SW / 2 - (major ? 7 : 3.5));
+      s += '<line class="tick" x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0] + '" y2="' + b[1] + '" stroke-width="' + (major ? 1.8 : 1) + '" stroke-linecap="round"/>';
+    }
+    s += '<text class="lbl" x="' + (HX - R) + '" y="' + (HY + 9) + '">E</text><text class="lbl" x="' + (HX + R) + '" y="' + (HY + 9) + '">F</text>';
+    [[25, "¼"], [50, "½"], [75, "¾"]].forEach(function (q) { var p = pt(q[0], R - SW / 2 - 13); s += '<text class="lbl" x="' + p[0] + '" y="' + (p[1] + 3) + '">' + q[1] + '</text>'; });
+    if (sealed) s += '<g transform="translate(60 52)"><circle class="sealc" r="11"/><rect class="lockb" x="-3.8" y="-0.8" width="7.6" height="6" rx="1"/><path class="lockd" d="M-2.1 -0.8 v-2.1 a2.1 2.1 0 0 1 4.2 0 V-0.8" stroke-width="1.2"/></g>';
+    else s += '<line class="ndl" x1="' + HX + '" y1="' + HY + '" x2="' + HX + '" y2="' + (HY - R + 12) + '" stroke-width="2.5" stroke-linecap="round" transform="rotate(' + (level / 100 * 180 - 90) + ' ' + HX + ' ' + HY + ')"/><circle class="hubc" cx="' + HX + '" cy="' + HY + '" r="4.5"/>';
+    var d = $("dial"); d.innerHTML = s;
+    d.setAttribute("aria-valuenow", String(level)); d.setAttribute("aria-valuetext", sealed ? "Sealed" : fillText(level));
+    $("readout").textContent = sealed ? "Sealed" : fillText(level);
+    $("opened").checked = isOpen; $("openedOnChip").hidden = !isOpen; $("openedHint").hidden = !isOpen;
+  }
+  function setLevel(p) {
+    level = Math.max(0, Math.min(100, Math.round(p / 5) * 5));
+    if (level < 100 && !isOpen) { isOpen = true; syncStatus(); }
+    drawDial(); refresh();
+  }
+  function syncStatus() { var s = bIn.filter(function (e) { return e.dataset.b === "status"; })[0]; if (isOpen && s.value === "Owned") s.value = "Open"; if (!isOpen && s.value === "Open") s.value = "Owned"; }
+  function dialPct(e) {
+    var r = $("dial").getBoundingClientRect(), x = (e.clientX - r.left) * 120 / r.width, y = (e.clientY - r.top) * 72 / r.height;
+    if (y >= HY) return x < HX ? 0 : 100;
+    var ang = Math.atan2(HY - y, x - HX); return (Math.PI - ang) / Math.PI * 100;
+  }
+  var dragging = false;
+  $("dial").addEventListener("pointerdown", function (e) { dragging = true; this.setPointerCapture(e.pointerId); setLevel(dialPct(e)); });
+  $("dial").addEventListener("pointermove", function (e) { if (dragging) setLevel(dialPct(e)); });
+  $("dial").addEventListener("pointerup", function () { dragging = false; });
+  $("dial").addEventListener("keydown", function (e) {
+    var step = e.shiftKey ? 25 : 5, k = e.key;
+    if (k === "ArrowRight" || k === "ArrowUp") { e.preventDefault(); setLevel(level + step); }
+    else if (k === "ArrowLeft" || k === "ArrowDown") { e.preventDefault(); setLevel(level - step); }
+    else if (k === "Home") { e.preventDefault(); setLevel(0); } else if (k === "End") { e.preventDefault(); setLevel(100); }
+  });
+  $("opened").addEventListener("change", function () {
+    isOpen = this.checked;
+    if (!isOpen) { level = 100; bIn.filter(function (e) { return e.dataset.b === "dateOpened"; })[0].value = ""; }
+    syncStatus(); drawDial(); refresh();
+  });
+
+  /* ---------- reveal chips / more lines ---------- */
+  function syncAdds() {
+    [].slice.call(document.querySelectorAll("[data-for]")).forEach(function (b) {
+      var ids = b.dataset.for.split(" "), has = ids.some(function (id) { var i = $(id).querySelector("input"); return i && i.value; });
+      b.hidden = has; ids.forEach(function (id) { $(id).hidden = !has; });
+    });
+  }
+  [].slice.call(document.querySelectorAll("[data-for]")).forEach(function (b) {
+    b.addEventListener("click", function () { var ids = b.dataset.for.split(" "); b.hidden = true; ids.forEach(function (id) { $(id).hidden = false; }); $(ids[0]).querySelector("input").focus(); });
+  });
+  function syncMore() {
+    ["lMore", "bMore"].forEach(function (id) {
+      var any = false;
+      [].slice.call($(id).querySelectorAll("[data-more]")).forEach(function (a) { var open = !$(a.dataset.more).hidden; a.hidden = open; if (!open) any = true; });
+      $(id).hidden = !any;
+    });
+  }
+  [].slice.call(document.querySelectorAll("[data-more]")).forEach(function (a) {
+    a.addEventListener("click", function () { var r = $(a.dataset.more); r.hidden = false; syncMore(); var f = r.querySelector("input,textarea"); if (f) f.focus(); });
+  });
+
+  /* ---------- label controls ---------- */
+  function derive(from) {
+    var p = $("proofChip").querySelector("input"), a = $("abvChip").querySelector("input");
+    if (from === "proof") { var v = parseFloat(p.value); a.value = isNaN(v) ? "" : String(Math.round(v / 2 * 100) / 100); }
+    else { var w = parseFloat(a.value); p.value = isNaN(w) ? "" : String(Math.round(w * 2 * 100) / 100); }
+    $("abvChip").classList.toggle("locked", from === "proof" && !!p.value); $("proofChip").classList.toggle("locked", from === "abv");
+  }
+  function lockYears() {
+    var st = lab.querySelector("[data-l=ageStatement]").value.trim(), yr = lab.querySelector("[data-l=ageYears]");
+    var locked = st !== "" && !yr.value, y = $("yearsChip"); y.classList.toggle("locked", locked); yr.disabled = locked;
+    y.title = locked ? "Greyed because the age is stated. Clear the statement to enter years." : "";
+  }
+  function writeC() { lIn.forEach(function (el) { label.c[kOf(el)] = get(el); }); }
+  function readC() { lIn.forEach(function (el) { set(el, label.c[kOf(el)]); }); syncAdds(); syncMore(); derive("proof"); lockYears(); }
+  function lState() { writeC(); return JSON.stringify(label); }
+  function drawSummary() {
+    if (!moving) writeC(); var L = CL(), c = L.c;
+    $("sumName").textContent = labelName() || "New label";
+    $("sumChips").innerHTML = [c.category, c.proof ? c.proof + " proof" : "", c.ageStatement || (c.ageYears ? c.ageYears + " years" : ""), c.size].filter(Boolean).map(function (s) { return '<span class="chip read">' + esc(s) + '</span>'; }).join("");
+    $("sumDistV").textContent = L.dist.map(function (r) { return r.n + (r.s ? " " + r.s + "%" : ""); }).join(", ") || "None on file";
+    $("sumMashV").textContent = L.mash.map(function (r) { return r.n; }).join("; ") || "None on file";
+    $("sumFinV").textContent = L.fin.length ? L.fin.map(function (r) { return r.n + (r.m ? " " + r.m + " mo" : ""); }).join(", ") : "None";
+    var miss = []; if (L.dist.some(function (r) { return !r.s; })) miss.push("distillery shares"); if (L.mash.some(function (r) { return !r.s; })) miss.push("mashbill shares");
+    $("sumMissing").textContent = (miss.length ? "Not filled in: " + miss.join(", ") + ". " : "") + "You have " + AO().length + (AO().length === 1 ? " bottle" : " bottles") + " of this.";
+  }
+  function showSummary(on) {
+    summary = on || !!moving; $("toggleLabel").setAttribute("aria-expanded", String(!summary));
+    drawSlot(); refresh();
+  }
+
+  /* ---------- bottle ---------- */
+  function drawTabs() {
+    var host = $("picks"); host.innerHTML = "";
+    var mkTab = function (id, title, sub, sel) {
+      var b = document.createElement("button"); b.type = "button"; b.className = "tab"; b.setAttribute("role", "tab");
+      b.innerHTML = '<span></span><small></small>'; b.firstChild.textContent = title; b.lastChild.textContent = sub;
+      b.setAttribute("aria-selected", String(sel)); b.tabIndex = sel || (current === null && host.children.length === 0) ? 0 : -1;
+      b.addEventListener("click", function () { requestSwitch(id); }); host.appendChild(b); return b;
+    };
+    var P = AP();
+    AO().forEach(function (id) { var p = P[id]; mkTab(id, pickTitle(id), [p.store.split(",")[0], p.price ? "$" + p.price : ""].filter(Boolean).join(" · "), !moving && id === current); });
+    if (moving) { var cp = picks[current]; mkTab(current, pickTitle(current), "Moving here", true); }
+    else if (current === "new") mkTab("new", "New bottle", mode === "newlabel" ? "First bottle of this label" : "Not saved yet", true);
+    else if (!newLabel) { var add = document.createElement("button"); add.type = "button"; add.className = "tab add"; add.textContent = "+ Add a bottle of this"; add.addEventListener("click", function () { requestSwitch("new"); }); host.appendChild(add); }
+  }
+  $("picks").addEventListener("keydown", function (e) {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    var t = [].slice.call(this.children), i = t.indexOf(document.activeElement); if (i < 0) return;
+    e.preventDefault(); t[(i + (e.key === "ArrowRight" ? 1 : t.length - 1)) % t.length].focus();
+  });
+  function loadBottle(id) {
+    var p = picks[id];
+    bIn.forEach(function (el) { set(el, p[kOf(el)]); });
+    level = p.level; isOpen = p.isOpen; wp = copy({ own: p.own, hidden: p.hidden, order: p.order });
+    var open = { rowSingle: p.isSB === "true" || p.pickName || p.barrel, rowWh: p.warehouse || p.rick, rowNotes: p.notes, rowDiff: p.sizeMl || p.proof || p.bottledOn || p.distDate || p.ageYears || p.ageStatement };
+    Object.keys(open).forEach(function (k) { $(k).hidden = !open[k]; });
+    [].slice.call(document.querySelectorAll("[data-pick]")).forEach(function (c) { c.hidden = p.isPick !== "true"; });
+    selPhoto = null; syncAdds(); syncMore(); drawDial(); drawSlot(); bBase = bState();
+  }
+  function bState() { return JSON.stringify([bIn.map(get), level, isOpen, wp]); }
+  var bDirty = function () { return current !== null && bState() !== bBase; };
+  function collectBottle() { var r = {}; bIn.forEach(function (el) { r[kOf(el)] = get(el); }); r.level = level; r.isOpen = isOpen; r.own = copy(wp.own); r.hidden = copy(wp.hidden); r.order = copy(wp.order); return r; }
+
+  /* ---------- page state ---------- */
+  function layout() {
+    var s = mode === "search", edit = mode === "edit", nl = mode === "newlabel";
+    $("labelSearch").hidden = !s; $("labelRow").hidden = s; $("labelActs").hidden = s || nl;
+    $("delLabel").hidden = !edit || !!moving; $("toggleLabel").hidden = s || nl || !!moving;
+    $("bottleHead").classList.toggle("muted", s); $("bottleWrap").hidden = s; $("bottleHint").hidden = !s;
+    $("bottleActs").hidden = s || current === null || nl; $("delBottle").hidden = !(edit && current !== null) || !!moving; $("changeLabel").hidden = !(current !== null && !nl);
+    $("noBottle").hidden = current !== null; $("bottleBody").hidden = current === null;
+    $("labelEdit").hidden = summary; $("labelSummary").hidden = !summary;
+    $("confLabel").hidden = $("confLabel").hidden || !edit;
+    $("moveBar").hidden = !moving;
+    if (s) { $("confBottle").hidden = true; $("changePanel").hidden = true; }
+  }
+  function refresh(msg, cls) {
+    var s = mode === "search", edit = mode === "edit", add = mode === "add", nl = mode === "newlabel";
+    var l = !s && !moving && lState() !== lBase, b = bDirty() || !!moving;
+    layout();
+    $("eLabel").hidden = !(l && !nl); $("eBottle").hidden = !(b && edit);
+    var btn = $("save");
+    btn.disabled = s || (edit && !(l || b));
+    btn.textContent = s ? "Save bottle" : moving ? "Move and save bottle" : nl ? "Save label and bottle" : add ? (l ? "Save label and bottle" : "Save bottle") : l && b ? "Save label and bottle" : l ? "Save label" : b ? "Save bottle" : current === null ? "Save label" : "Save bottle";
+    $("pt").textContent = s || add || nl ? "Add a bottle" : current === null ? "Edit label" : "Edit bottle";
+    $("title").textContent = s ? "Which label is it?" : (labelName() || "New label");
+    $("labelSub").textContent = s ? "Search for what is on the bottle in your hand, or start a new label." : moving ? "The label this bottle is moving to. It has " + AO().length + (AO().length === 1 ? " bottle." : " bottles.") : nl ? "A new label, shared by every bottle of it you add." : "Shared by " + order.length + (order.length === 1 ? " bottle" : " bottles") + ". A change here reaches all of them.";
+    $("bottleSub").textContent = current === null ? "" : current === "new" ? (nl ? "The first bottle of this label" : "A new bottle of this label") : moving ? "Only this bottle: " + pickTitle(current) : "Only this bottle: " + pickTitle(current);
+    $("tabcap").textContent = moving ? "Bottles of the new label, and this one" : "Bottles of this label";
+    if (moving) $("moveTxt").textContent = "Moving this bottle from " + (label.c.brand + " " + label.c.lname) + " to " + labelName() + ". Nothing is saved until you press Save. Its tasting notes and tournament entries move with it, blank specs follow the new label, and the label version resets.";
+    var st = $("status"); st.className = "status" + (cls ? " " + cls : "");
+    st.textContent = msg || (moving ? "Move not saved yet" : add || nl ? "Nothing is saved until you press Save" : l && b ? "Label and bottle changed" : l ? "Label changed: reaches all " + order.length + " bottles" : b ? "Bottle changed" : "");
+    var c = CL().c;
+    $("diffHint").textContent = "Blank uses the label's: " + [c.proof ? c.proof + " proof" : "no proof", c.ageStatement || c.ageYears || "no age", c.size].join(" · ") + ".";
+    $("vintNote").textContent = "A blank box uses the label's: " + [c.proof ? c.proof + " proof" : "no proof", c.ageStatement || c.ageYears || "no age", c.msrp ? "$" + c.msrp + " MSRP" : "no MSRP"].join(" · ");
+    lockYears(); if (summary || moving) drawSummary();
+    $("labelSummary").hidden = !(summary || moving); $("labelEdit").hidden = summary || !!moving;
+    var tg = $("toggleLabel");
+    if (summary) { tg.textContent = "Edit label details"; tg.className = "btn"; }
+    else { tg.textContent = l ? "Save and collapse label" : "Collapse label"; tg.className = "btn" + (l ? " primary" : ""); }
+  }
+  function requestSwitch(id) {
+    if (id === current && !moving) return;
+    if (!moving && id === current) return;
+    if ((!moving && lState() !== lBase) || bDirty() || moving) { pending = id; $("guard").hidden = false; $("gStay").focus(); return; }
+    doSwitch(id);
+  }
+  function resetLabel() { label = copy(saved); readC(); drawAll(); lBase = lState(); }
+  function doSwitch(id) {
+    pending = null; $("guard").hidden = true; moving = null; resetLabel(); delete picks["new"];
+    if (id === "new") { mode = "add"; picks["new"] = mkB({ acquired: today }); current = "new"; syncMode(); }
+    else { mode = "edit"; current = id; syncMode(); }
+    loadBottle(current); drawTabs(); refresh(id === "new" ? "Adding a bottle of " + labelName() : "Switched to " + pickTitle(id));
+  }
+  function saveLabelOnly() {
+    $("labelErr").hidden = true;
+    if ($("failLabel").checked) { $("labelErr").textContent = "The label did not save, so your label changes are still here. Try Save again."; $("labelErr").hidden = false; refresh("The label did not save.", "bad"); return false; }
+    saved = copy(label); lBase = lState(); refresh("Label saved", "ok"); return true;
+  }
+  function save() {
+    var edit = mode === "edit", l = !moving && lState() !== lBase, failed = false;
+    $("labelErr").hidden = true;
+    if (moving) {
+      var id = current, rec = collectBottle(); rec.version = "Current name";
+      var from = label.c.brand + " " + label.c.lname;
+      delete moving.picks[id]; picks = moving.picks; picks[id] = rec; order = moving.order.concat([id]); label = copy(moving.label); saved = copy(label); labelId = moving.entry.id; moving = null;
+      readC(); drawAll(); lBase = lState(); loadBottle(id); drawTabs(); showSummary(true); refresh("Moved to " + labelName() + ". " + from + " keeps its other bottles.", "ok"); return;
+    }
+    if (mode === "newlabel" && !(label.c.brand && label.c.lname.trim())) { $("labelErr").textContent = "Give the label a brand and a name first."; $("labelErr").hidden = false; showSummary(false); refresh("Give the label a brand and a name.", "bad"); return; }
+    if (l) { if ($("failLabel").checked) { failed = true; $("labelErr").textContent = "The label did not save, so your label changes are still here. Try Save again."; $("labelErr").hidden = false; } else { saved = copy(label); lBase = lState(); } }
+    if (edit) {
+      if (bDirty()) { picks[current] = collectBottle(); bBase = bState(); drawTabs(); }
+      if (failed) refresh("The label did not save.", "bad"); else refresh("Saved", "ok"); return;
+    }
+    var nid = ++seq; picks[nid] = collectBottle(); order.push(nid); delete picks["new"]; current = nid; mode = "edit"; newLabel = false; labelId = labelId === "new" ? "saved-" + nid : labelId; syncMode();
+    loadBottle(nid); drawTabs();
+    if (failed) refresh("Bottle added. The label did not save.", "bad"); else refresh("Bottle added", "ok");
+    if (!summary && !failed) showSummary(true);
+  }
+  function syncMode() {
+    var map = { edit: current === null ? "mLabel" : "mEdit", add: "mAdd", search: "mSearch", newlabel: "mAdd" };
+    ["mEdit", "mLabel", "mAdd", "mSearch"].forEach(function (id) { $(id).setAttribute("aria-checked", String(id === map[mode])); });
+  }
+
+  /* ---------- search first, and change label ---------- */
+  function startAddFor(e) {
+    var d = catalogData(e); picks = d.picks; order = d.order; label = d.label; saved = copy(label); labelId = e.id; newLabel = false; moving = null; selPhoto = null;
+    mode = "add"; current = "new"; picks["new"] = mkB({ acquired: today }); summary = true;
+    readC(); drawAll(); lBase = lState(); syncMode(); loadBottle("new"); drawTabs(); showSummary(true); refresh("Label chosen. Now the bottle.");
+  }
+  function startNewLabel(g, q) {
+    label = blankLabel(); saved = copy(label); picks = {}; order = []; newLabel = true; labelId = "new"; moving = null; mode = "newlabel"; current = "new"; summary = false; pseq = 0; selPhoto = null;
+    label.c.brand = g.brand; label.c.lname = g.name || (g.brand ? "" : titleCase(q.trim())); label.c.category = g.category || "Bourbon";
+    if (g.dist) label.dist = [{ n: g.dist, s: "", src: "Inferred" }];
+    picks["new"] = mkB({ acquired: today }); readC(); drawAll(); lBase = lState(); syncMode(); loadBottle("new"); drawTabs(); showSummary(false);
+    refresh("New label. Recognised " + ([g.brand, g.category, g.dist && "distillery " + g.dist].filter(Boolean).join(", ") || "nothing yet") + ".");
+  }
+  function beginMove(e) {
+    if (e.id === labelId) { refresh("That is already this bottle's label", "bad"); return; }
+    var d = catalogData(e); moving = { entry: e, label: d.label, order: d.order, picks: d.picks };
+    bIn.filter(function (x) { return x.dataset.b === "version"; })[0].value = "Current name";
+    $("changePanel").hidden = true; $("changeLabel").setAttribute("aria-expanded", "false"); selPhoto = null;
+    drawSlot(); drawTabs(); showSummary(true); refresh();
+  }
+  $("undoMove").addEventListener("click", function () { moving = null; selPhoto = null; showSummary(true); drawSlot(); drawTabs(); refresh("Move undone"); });
+
+  /* ---------- reset to a mode ---------- */
+  function reset(m) {
+    var d = richData(); picks = d.picks; order = d.order; label = d.label; saved = copy(label); labelId = "doak-b"; newLabel = false; moving = null; pending = null; selPhoto = null;
+    $("guard").hidden = true; $("labelErr").hidden = true; $("confLabel").hidden = true; $("confBottle").hidden = true; $("changePanel").hidden = true; closeMenu();
+    readC(); lBase = lState();
+    if (m === "edit") { mode = "edit"; current = order[0]; summary = true; }
+    else if (m === "label") { mode = "edit"; current = null; summary = false; }
+    else if (m === "add") { mode = "add"; current = "new"; picks["new"] = mkB({ acquired: today }); summary = true; }
+    else { mode = "search"; current = null; summary = true; S1.reset(); }
+    drawAll();
+    if (current !== null) loadBottle(current); else { wp = { own: [], hidden: [], order: [] }; bBase = ""; }
+    syncMode(); drawTabs(); showSummary(summary); refresh(m === "add" ? "Adding a bottle of " + labelName() : "");
+    if (m === "search") S1.focus();
+  }
+
+  /* ---------- wiring ---------- */
+  lIn.concat(bIn).forEach(function (el) {
+    var fn = function () {
+      if (el.dataset.l === "proof") derive("proof"); if (el.dataset.l === "abv") derive("abv");
+      if (el.dataset.b === "status") { if (el.value === "Open") isOpen = true; else if (el.value === "Owned") { isOpen = false; level = 100; bIn.filter(function (e) { return e.dataset.b === "dateOpened"; })[0].value = ""; } drawDial(); }
+      refresh();
+    };
+    el.addEventListener("input", fn); el.addEventListener("change", fn);
+    if (isTog(el)) el.addEventListener("click", function () {
+      el.setAttribute("aria-pressed", String(el.getAttribute("aria-pressed") !== "true"));
+      if (el.dataset.b === "isPick") [].slice.call(document.querySelectorAll("[data-pick]")).forEach(function (c) { c.hidden = el.getAttribute("aria-pressed") !== "true"; });
+      refresh();
+    });
+  });
+  $("toggleLabel").addEventListener("click", function () {
+    if (summary) { showSummary(false); return; }
+    if (lState() !== lBase && !saveLabelOnly()) return;   // collapsing never hides unsaved work
+    showSummary(true);
+  });
+  $("save").addEventListener("click", save);
+  $("cancel").addEventListener("click", function () {
+    if (moving) { moving = null; showSummary(true); drawSlot(); drawTabs(); refresh("Move undone"); return; }
+    if (mode === "add" || mode === "newlabel" || mode === "search") { reset("edit"); refresh("Cancelled: back to the bottle"); return; }
+    resetLabel(); if (current !== null) loadBottle(current); refresh("Changes discarded");
+  });
+  $("gStay").addEventListener("click", function () { pending = null; $("guard").hidden = true; });
+  $("gDiscard").addEventListener("click", function () { doSwitch(pending); });
+  $("gSave").addEventListener("click", function () {
+    var t = pending;
+    if (moving) { save(); doSwitch(t); return; }
+    save(); if ($("labelErr").hidden) doSwitch(t); else $("guard").hidden = true;
+  });
+  $("changeLabel").addEventListener("click", function () { var open = $("changePanel").hidden; $("changePanel").hidden = !open; $("changeLabel").setAttribute("aria-expanded", String(open)); if (open) { S2.reset(); S2.focus(); } });
+  function confirmer(btn, box, yes, no, txt, msg, blocked) {
+    $(btn).addEventListener("click", function () {
+      $(box).hidden = false; if (txt) $(txt).textContent = msg();
+      var bl = blocked ? blocked() : false; $(yes).hidden = bl; $(no).textContent = bl ? "Close" : "Keep it"; $(no).focus();
+    });
+    $(no).addEventListener("click", function () { $(box).hidden = true; $(btn).focus(); });
+    $(yes).addEventListener("click", function () { $(box).hidden = true; refresh("Deleted (mockup: nothing was changed)", "ok"); });
+  }
+  confirmer("delBottle", "confBottle", "yesBottle", "noBottleBtn", "confBottleTxt", function () { return "Delete " + pickTitle(current) + "? This removes the bottle and its photos and pour log for good. Its tasting notes stay on the label."; });
+  // the app refuses to delete a label that still has bottles (deleteExpressionAction's dialog says so)
+  confirmer("delLabel", "confLabel", "yesLabel", "noLabel", "confLabelTxt", function () { return order.length ? "This label still has " + order.length + " bottles. Move or delete them first." : "Delete this label? This cannot be undone."; }, function () { return order.length > 0; });
+
+  function radio(ids, on) { ids.forEach(function (id) { $(id).setAttribute("aria-checked", String(id === on)); }); }
+  function wire(id, fn) { var el = $(id); el.addEventListener("click", fn); el.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(); } }); }
+  wire("w860", function () { $("win").dataset.w = "half"; radio(["w860", "w1100"], "w860"); });
+  wire("w1100", function () { $("win").dataset.w = "wide"; radio(["w860", "w1100"], "w1100"); });
+  wire("mEdit", function () { reset("edit"); });
+  wire("mLabel", function () { reset("label"); });
+  wire("mAdd", function () { reset("add"); });
+  wire("mSearch", function () { reset("search"); });
+
+  S1 = mountSearch($("labelSearch"), { allowNew: true, onPick: startAddFor, onNew: startNewLabel });
+  S2 = mountSearch($("changeSearch"), { allowNew: false, onPick: beginMove });
+  reset("edit");
+})();
+</script>
+
+</html>
