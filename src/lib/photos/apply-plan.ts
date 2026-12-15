@@ -1,0 +1,106 @@
+import type { PhotoRef } from "@/lib/bottles/photo-layout";
+import type { ActionResult } from "@/lib/admin/types";
+import { moveLabelPhotoToBottleAction, removeLabelPhotoAction, setLabelHeroAction, setLabelPhotoFromBottleImageAction } from "@/app/(app)/expressions/photo-actions";
+import { deleteBottleImageAction } from "@/app/(app)/bottles/actions";
+import { saveBottlePhotoLayoutAction } from "@/app/(app)/bottles/photo-layout-actions";
+import type { PhotoPlan, SlotLayout, SlotPhoto } from "./photo-slot-model";
+
+type Answer = { ok: boolean; imageIds?: number[] };
+
+/** The routes and actions a plan calls, so a test can stand in for them. */
+export type PhotoDeps = {
+  post: (url: string, body: FormData) => Promise<Answer>;
+  moveLabelPhotoToBottle: (bottleId: number, labelPhotoId: number) => Promise<ActionResult>;
+  moveBottleImageToLabel: (imageId: number) => Promise<ActionResult>;
+  removeLabelPhoto: (expressionId: number, photoId: number) => Promise<ActionResult>;
+  deleteBottleImage: (imageId: number) => Promise<ActionResult>;
+  setLabelHero: (expressionId: number, photoId: number) => Promise<ActionResult>;
+  saveLayout: (bottleId: number, order: PhotoRef[], hidden: PhotoRef[]) => Promise<ActionResult>;
+};
+
+export const defaultPhotoDeps: PhotoDeps = {
+  // A reply that is not JSON (an HTML size rejection, a gateway error) is a failed upload, not an exception: the bottle is already saved.
+  post: (url, body) => fetch(url, { method: "POST", body }).then((response) => response.json() as Promise<Answer>).catch((): Answer => ({ ok: false })),
+  moveLabelPhotoToBottle: (bottleId, photoId) => moveLabelPhotoToBottleAction(bottleId, photoId),
+  moveBottleImageToLabel: (imageId) => setLabelPhotoFromBottleImageAction(imageId, { hero: false, removeFromBottle: true }),
+  removeLabelPhoto: (expressionId, photoId) => removeLabelPhotoAction(expressionId, photoId),
+  deleteBottleImage: (imageId) => deleteBottleImageAction(imageId),
+  setLabelHero: (expressionId, photoId) => setLabelHeroAction(expressionId, photoId),
+  saveLayout: (bottleId, order, hidden) => saveBottlePhotoLayoutAction(bottleId, order, hidden),
+};
+
+export type PhotoTarget = {
+  expressionId: number;
+  bottleId: number | null;
+  /** A new bottle on an existing label (the add page): the layout to save once the bottle's new photo ids are known, or null. */
+  newLayout?: (imageIds: number[]) => SlotLayout | null;
+};
+
+/** A photo added on this page, as the form field the route reads: a file or a staged link. */
+function attach(body: FormData, field: string, photo: SlotPhoto) {
+  if (photo.source.kind === "file") body.append(field, photo.source.file);
+  else if (photo.source.kind === "staged") body.append("staged", photo.source.token);
+}
+
+/**
+ * Runs a photo plan: moves, then removals, then uploads (the label's first, so the bottle's never become the label's by default),
+ * the label's hero, and the layout last. A step that fails is reported and the rest still run: the bottle is saved either way.
+ * `failed` names the sides: "label" (a label photo), "bottle" (a bottle photo), "order" (the layout).
+ */
+export async function applyPhotoPlan(
+  plan: PhotoPlan,
+  target: PhotoTarget,
+  deps: PhotoDeps = defaultPhotoDeps,
+): Promise<{ failed: Array<"label" | "bottle" | "order"> }> {
+  const failed = new Set<"label" | "bottle" | "order">();
+  const { expressionId, bottleId } = target;
+  const newOwn: number[] = [];
+
+  if (bottleId !== null) {
+    for (const photoId of plan.labelToBottle) {
+      const result = await deps.moveLabelPhotoToBottle(bottleId, photoId).catch((): null => null);
+      if (result?.ok) {
+        if (result.imageId !== undefined) newOwn.push(result.imageId);
+      } else failed.add("bottle");
+    }
+  }
+  for (const imageId of plan.bottleToLabel) {
+    if (!(await deps.moveBottleImageToLabel(imageId).catch((): null => null))?.ok) failed.add("label");
+  }
+  for (const photoId of plan.removeLabelPhotoIds) {
+    if (!(await deps.removeLabelPhoto(expressionId, photoId).catch((): null => null))?.ok) failed.add("label");
+  }
+  for (const imageId of plan.deleteBottleImageIds) {
+    if (!(await deps.deleteBottleImage(imageId).catch((): null => null))?.ok) failed.add("bottle");
+  }
+
+  // The route makes the newest photo the label's hero unless told otherwise, so only a photo the person made the hero says `hero=1`
+  // (the first of the rest still becomes the hero of a label that has none).
+  for (const photo of plan.uploadToLabel) {
+    const body = new FormData();
+    attach(body, "photo", photo);
+    body.append("hero", photo.hero ? "1" : "0");
+    if (!(await deps.post(`/api/expressions/${expressionId}/photo`, body)).ok) failed.add("label");
+  }
+  if (bottleId !== null && plan.uploadToBottle.length > 0) {
+    const body = new FormData();
+    for (const photo of plan.uploadToBottle) attach(body, "images", photo);
+    // "Attach to this bottle only": the label does not also take the first one.
+    body.append("bottleOnly", "1");
+    const answer = await deps.post(`/api/bottles/${bottleId}/images`, body);
+    if (!answer.ok) failed.add("bottle");
+    newOwn.push(...(answer.imageIds ?? []));
+  }
+
+  if (plan.labelHeroId !== null && !(await deps.setLabelHero(expressionId, plan.labelHeroId).catch((): null => null))?.ok) failed.add("label");
+
+  if (bottleId !== null) {
+    // Edit: the plan's layout leaves out photos that had no id yet, so the bottle's new photos go first, as the add page puts them.
+    // Add: the page works the layout out from the ids the images route answered.
+    const layout = plan.layout
+      ? { order: [...newOwn.map((id): PhotoRef => ({ kind: "own", id })), ...plan.layout.order], hidden: plan.layout.hidden }
+      : target.newLayout?.(newOwn) ?? null;
+    if (layout && !(await deps.saveLayout(bottleId, layout.order, layout.hidden.map((id): PhotoRef => ({ kind: "label", id })))).ok) failed.add("order");
+  }
+  return { failed: [...failed] };
+}

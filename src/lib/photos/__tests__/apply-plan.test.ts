@@ -1,0 +1,93 @@
+import { describe, expect, it, vi } from "vitest";
+import type { ActionResult } from "@/lib/admin/types";
+import type { PhotoPlan, SlotPhoto } from "../photo-slot-model";
+
+vi.mock("@/app/(app)/expressions/photo-actions", () => ({}));
+vi.mock("@/app/(app)/bottles/actions", () => ({}));
+vi.mock("@/app/(app)/bottles/photo-layout-actions", () => ({}));
+
+import { applyPhotoPlan, type PhotoDeps } from "../apply-plan";
+
+const ok: ActionResult = { ok: true, message: "" };
+const file = (id: string, attach: "label" | "bottle", hero = false): SlotPhoto => ({
+  id, attach, hero: hero || undefined, previewUrl: "", source: { kind: "file", file: new File(["x"], `${id}.jpg`) },
+});
+const emptyPlan = (): PhotoPlan => ({
+  uploadToLabel: [], uploadToBottle: [], removeLabelPhotoIds: [], deleteBottleImageIds: [],
+  labelToBottle: [], bottleToLabel: [], labelHeroId: null, layout: null,
+});
+
+function fakes(overrides: Partial<PhotoDeps> = {}) {
+  const calls: string[] = [];
+  const deps: PhotoDeps = {
+    post: vi.fn(async (url: string) => { calls.push(`post ${url}`); return url.includes("/images") ? { ok: true, imageIds: [101, 102] } : { ok: true }; }),
+    moveLabelPhotoToBottle: vi.fn(async (b, p) => { calls.push(`move label ${p} to bottle ${b}`); return { ...ok, imageId: 100 }; }),
+    moveBottleImageToLabel: vi.fn(async (i) => { calls.push(`move image ${i} to label`); return ok; }),
+    removeLabelPhoto: vi.fn(async (_e, p) => { calls.push(`remove label ${p}`); return ok; }),
+    deleteBottleImage: vi.fn(async (i) => { calls.push(`delete image ${i}`); return ok; }),
+    setLabelHero: vi.fn(async (_e, p) => { calls.push(`hero ${p}`); return ok; }),
+    saveLayout: vi.fn(async () => { calls.push("layout"); return ok; }),
+    ...overrides,
+  };
+  return { deps, calls };
+}
+const target = { expressionId: 5, bottleId: 9 };
+
+describe("applyPhotoPlan", () => {
+  it("runs moves before removals before uploads before the layout", async () => {
+    const { deps, calls } = fakes();
+    const plan: PhotoPlan = {
+      ...emptyPlan(), labelToBottle: [1], bottleToLabel: [2], removeLabelPhotoIds: [3], deleteBottleImageIds: [4],
+      uploadToLabel: [file("a", "label")], uploadToBottle: [file("b", "bottle")], labelHeroId: 7,
+      layout: { order: [{ kind: "label", id: 8 }], hidden: [6] },
+    };
+    const result = await applyPhotoPlan(plan, target, deps);
+    expect(result.failed).toEqual([]);
+    expect(calls).toEqual([
+      "move label 1 to bottle 9", "move image 2 to label", "remove label 3", "delete image 4",
+      "post /api/expressions/5/photo", "post /api/bottles/9/images", "hero 7", "layout",
+    ]);
+  });
+
+  it("a failed upload is reported and the rest still run", async () => {
+    const { deps, calls } = fakes({ post: vi.fn(async (url: string) => { calls.push(`post ${url}`); return { ok: false }; }) });
+    const plan: PhotoPlan = { ...emptyPlan(), uploadToLabel: [file("a", "label"), file("b", "label")], uploadToBottle: [file("c", "bottle")], layout: { order: [], hidden: [] } };
+    const result = await applyPhotoPlan(plan, target, deps);
+    expect(result.failed.sort()).toEqual(["bottle", "label"]);
+    expect(calls).toEqual(["post /api/expressions/5/photo", "post /api/expressions/5/photo", "post /api/bottles/9/images", "layout"]);
+  });
+
+  it("an empty plan calls nothing", async () => {
+    const { deps, calls } = fakes();
+    expect(await applyPhotoPlan(emptyPlan(), target, deps)).toEqual({ failed: [] });
+    expect(calls).toEqual([]);
+  });
+
+  it("puts the bottle's new photos first in the saved layout, ahead of the retained ones", async () => {
+    const { deps } = fakes();
+    const plan: PhotoPlan = { ...emptyPlan(), labelToBottle: [1], uploadToBottle: [file("b", "bottle")], layout: { order: [{ kind: "own", id: 50 }, { kind: "label", id: 8 }], hidden: [6] } };
+    await applyPhotoPlan(plan, target, deps);
+    expect(deps.saveLayout).toHaveBeenCalledWith(9, [
+      { kind: "own", id: 100 }, { kind: "own", id: 101 }, { kind: "own", id: 102 }, { kind: "own", id: 50 }, { kind: "label", id: 8 },
+    ], [{ kind: "label", id: 6 }]);
+  });
+
+  it("a null layout saves nothing, and the add page's newLayout is asked with the new ids", async () => {
+    const { deps } = fakes();
+    await applyPhotoPlan({ ...emptyPlan(), uploadToBottle: [file("b", "bottle")] }, target, deps);
+    expect(deps.saveLayout).not.toHaveBeenCalled();
+    const newLayout = vi.fn(() => ({ order: [{ kind: "own" as const, id: 101 }], hidden: [3] }));
+    await applyPhotoPlan({ ...emptyPlan(), uploadToBottle: [file("b", "bottle")] }, { ...target, newLayout }, deps);
+    expect(newLayout).toHaveBeenCalledWith([101, 102]);
+    expect(deps.saveLayout).toHaveBeenCalledWith(9, [{ kind: "own", id: 101 }], [{ kind: "label", id: 3 }]);
+  });
+
+  it("sends hero=1 only for a photo made the hero, and bottleOnly with the bottle's photos", async () => {
+    const { deps } = fakes();
+    await applyPhotoPlan({ ...emptyPlan(), uploadToLabel: [file("a", "label", true), file("b", "label")], uploadToBottle: [file("c", "bottle")] }, target, deps);
+    const bodies = vi.mocked(deps.post).mock.calls.map(([, body]) => body);
+    expect(bodies.map((body) => body.get("hero"))).toEqual(["1", "0", null]);
+    expect(bodies[2]!.get("bottleOnly")).toBe("1");
+    expect(bodies[2]!.getAll("images")).toHaveLength(1);
+  });
+});

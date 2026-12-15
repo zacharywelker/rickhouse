@@ -54,8 +54,8 @@ import {
 import type { CatalogLabel } from "@/lib/expressions/catalog";
 import { LabelSearchBox } from "./label-search-box";
 import { PhotoSlot } from "@/components/photos/photo-slot";
-import { bottlePhotos, inheritedPhotos, labelPhotos, layoutFor, type SlotPhoto } from "@/lib/photos/photo-slot-model";
-import { saveBottlePhotoLayoutAction } from "@/app/(app)/bottles/photo-layout-actions";
+import { inheritedPhotos, layoutFor, planPhotoSave, type SlotPhoto } from "@/lib/photos/photo-slot-model";
+import { applyPhotoPlan } from "@/lib/photos/apply-plan";
 import { categoryColor } from "@/lib/bottles/category-palette";
 
 /** The first half of the page: still looking, a label chosen, or a new one being written. */
@@ -379,44 +379,24 @@ export function CatalogBottle({
     // its page, not lost.
     let photosFailed = false;
     const params = new URLSearchParams();
-    type Answer = { ok: boolean; imageIds?: number[] };
-    const postForAnswer = (url: string, body: FormData): Promise<Answer> =>
-      // A reply that is not JSON (an HTML size rejection, a gateway error) is a failed upload, not an exception: the bottle is already saved.
-      fetch(url, { method: "POST", body }).then((response) => response.json() as Promise<Answer>).catch((): Answer => ({ ok: false }));
+    /** A reply that is not JSON (an HTML size rejection, a gateway error) is a failed upload, not an exception: the bottle is already saved. */
+    const postForAnswer = (url: string, body: FormData): Promise<{ ok: boolean; imageIds?: number[] }> =>
+      fetch(url, { method: "POST", body }).then((response) => response.json() as Promise<{ ok: boolean; imageIds?: number[] }>).catch(() => ({ ok: false }));
     const post = (url: string, body: FormData) => postForAnswer(url, body).then((answer) => answer.ok);
-    /** A photo added on this page, as the form field the route reads: a file or a staged link. A photo the label already has is never sent. */
-    const attachPhoto = (body: FormData, field: string, photo: SlotPhoto) => {
-      if (photo.source.kind === "file") body.append(field, photo.source.file);
-      else if (photo.source.kind === "staged") body.append("staged", photo.source.token);
-    };
     if (sheetLook) {
-      // The slot: each photo goes where its tag says. The label's first, one at a time and in list order, so the bottle's never
-      // become the label's by default. The route makes the newest photo the label's hero unless told otherwise, so only a
-      // photo the person made the hero says `hero=1`; the rest say `hero=0` (the first of them still becomes the hero of a
-      // label that has none).
-      for (const photo of labelPhotos(slotPhotos)) {
-        const body = new FormData();
-        attachPhoto(body, "photo", photo);
-        body.append("hero", photo.hero ? "1" : "0");
-        if (!(await post(`/api/expressions/${result.expressionId}/photo`, body))) params.set("labelPhoto", "failed");
-      }
-      const forBottle = bottlePhotos(slotPhotos);
-      let imageIds: number[] = [];
-      if (forBottle.length > 0) {
-        const body = new FormData();
-        for (const photo of forBottle) attachPhoto(body, "images", photo);
-        // "Attach to this bottle only": the label does not also take the first one.
-        body.append("bottleOnly", "1");
-        const answer = await postForAnswer(`/api/bottles/${savedBottleId}/images`, body);
-        photosFailed = !answer.ok;
-        imageIds = answer.imageIds ?? [];
-      }
-      // On a chosen label the person may have hidden some of its photos or put one first. That is saved once, and only when something
-      // changed: a bottle left as it was keeps the default order (its own photos, then the label's).
-      if (phase.kind === "existing") {
-        const layout = layoutFor(slotPhotos, imageIds, phase.label.photos.map((labelPhoto) => labelPhoto.id));
-        if (layout && !(await saveBottlePhotoLayoutAction(savedBottleId, layout.order, layout.hidden.map((id) => ({ kind: "label" as const, id })))).ok) params.set("photoOrder", "failed");
-      }
+      // The slot: each photo goes where its tag says (see applyPhotoPlan). On a chosen label the person may have hidden some of its
+      // photos or put one first. That is saved once, and only when something changed: a bottle left as it was keeps the default
+      // order (its own photos, then the label's).
+      const plan = planPhotoSave([], slotPhotos, { newLabel: phase.kind === "new", editing: false, bottleOpen: false });
+      const inheritedOrder = phase.kind === "existing" ? phase.label.photos.map((labelPhoto) => labelPhoto.id) : [];
+      const applied = await applyPhotoPlan(plan, {
+        expressionId: result.expressionId,
+        bottleId: savedBottleId,
+        newLayout: phase.kind === "existing" ? (imageIds) => layoutFor(slotPhotos, imageIds, inheritedOrder) : undefined,
+      });
+      if (applied.failed.includes("label")) params.set("labelPhoto", "failed");
+      if (applied.failed.includes("bottle")) photosFailed = true;
+      if (applied.failed.includes("order")) params.set("photoOrder", "failed");
     } else {
       const link = photoLink.trim();
       if (photos.length > 0 || link !== "") {
