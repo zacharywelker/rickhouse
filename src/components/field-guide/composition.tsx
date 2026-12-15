@@ -8,12 +8,14 @@ import type {
   LinkedEntity,
   LinkedMashbill,
 } from "@/lib/expressions/queries";
+import { ingredientHref } from "@/lib/expressions/ingredient-rules";
 import { ingredientColor, orderGrains, sumGrains } from "@/lib/mashbills";
 import {
   mashbillHoverKey,
   placeKey,
   shelfMatches,
   type ShelfBottle,
+  type AgeComparison,
 } from "@/lib/field-guide/model";
 import { GuideConnections } from "./connections";
 import type { FieldGroup } from "@/db/schema";
@@ -160,7 +162,11 @@ export function GrainRecipe({ mashbill }: { mashbill: LinkedMashbill }) {
               />
             ) : null}
           </div>
-          <div className="fg-grain-labels">
+          <Link
+            href={`/mashbills/${mashbill.id}` as Route}
+            className="fg-grain-labels fg-fact-link"
+            aria-label={`Open mashbill: ${mashbill.recipe || mashbill.name}`}
+          >
             {grains.map((g) => (
               <span key={g.grain}>
                 <i
@@ -173,10 +179,17 @@ export function GrainRecipe({ mashbill }: { mashbill: LinkedMashbill }) {
             {mashbill.isPartial && total < 100 ? (
               <span>{Number((100 - total).toFixed(2))}% undisclosed</span>
             ) : null}
-          </div>
+          </Link>
         </>
       ) : !(mashbill.isSecret || mashbill.isGeneric) ? (
-        <p className="fg-muted">Mashbill not recorded</p>
+        <p className="fg-muted">
+          <Link
+            href={`/mashbills/${mashbill.id}` as Route}
+            className="fg-fact-link"
+          >
+            Mashbill not recorded
+          </Link>
+        </p>
       ) : null}
     </div>
   );
@@ -265,6 +278,7 @@ function mashbillReason(m: LinkedMashbill) {
 export function GuideComposition(
   props: Props & {
     age: ReactNode;
+    ageComparison?: AgeComparison | null;
     ingredientsLabel: string;
     fieldGroup: FieldGroup;
     showAge?: boolean;
@@ -296,6 +310,16 @@ export function GuideComposition(
         <div className="fg-age">
           <span className="fg-caption">Age</span>
           <div>{age || "Not recorded"}</div>
+          {props.ageComparison ? (
+            <GuideConnections
+              bottles={shelfMatches(
+                props.shelf,
+                { kind: "age", key: props.ageComparison.key },
+                props.bottleId,
+              )}
+              reason={props.ageComparison.reason}
+            />
+          ) : null}
         </div>
       ) : null}
       {links.mashbills.length ||
@@ -419,7 +443,9 @@ export function GuideComposition(
             .map((i) => (
               <div className="fg-with-connections fg-ingredient" key={i.id}>
                 <span>
-                  {i.name}
+                  <Link href={ingredientHref(i)} className="fg-fact-link">
+                    {i.name}
+                  </Link>
                   {i.share !== null ? ` · ${i.share}%` : ""}
                 </span>
                 <GuideConnections
@@ -438,6 +464,16 @@ export function GuideComposition(
         <div className="fg-age">
           <span className="fg-caption">Age</span>
           <div>{age || "Not recorded"}</div>
+          {props.ageComparison ? (
+            <GuideConnections
+              bottles={shelfMatches(
+                props.shelf,
+                { kind: "age", key: props.ageComparison.key },
+                props.bottleId,
+              )}
+              reason={props.ageComparison.reason}
+            />
+          ) : null}
         </div>
       ) : null}
       {showFinishes ? <FinishLines links={links} global /> : null}

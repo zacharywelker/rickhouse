@@ -102,7 +102,7 @@
   position: relative;
   aspect-ratio: 3/4;
   overflow: hidden;
-  border: 3px solid var(--foreground);
+  border: 1px solid var(--foreground);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -231,7 +231,7 @@
 }
 .field-guide .fg-section-heading,
 .field-guide .fg-ownership > h2 {
-  border-bottom: 2px solid var(--foreground);
+  border-bottom: 1px solid var(--foreground);
   padding-bottom: 5px;
   font-size: 16px;
   font-weight: 600;
@@ -378,7 +378,7 @@
   font-size: 19px;
 }
 .field-guide .fg-opinion {
-  border-top: 2px solid var(--foreground);
+  border-top: 1px solid var(--foreground);
   padding-top: 10px;
   margin-top: 16px;
 }
@@ -562,4 +562,42 @@
   .field-guide .fg-brand {
     font-size: 26px;
   }
+}
+
+.field-guide .fg-gallery-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.field-guide .fg-gallery-controls button {
+  font-size: 11px;
+  height: auto;
+  padding: 5px 7px;
+}
+.field-guide .fg-gallery-controls form {
+  flex-wrap: wrap;
+}
+.field-guide .fg-gallery-controls input {
+  min-width: 0;
+}
+.field-guide .fg-visible-details {
+  border-top: 1px solid var(--border);
+  margin-top: 14px;
+  padding-top: 10px;
+  font-size: 13px;
+}
+.field-guide .fg-visible-details > h2 {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+.field-guide .fg-age {
+  align-items: start;
+  flex-wrap: wrap;
+}
+.field-guide .fg-age .fg-connections {
+  flex: 1 1 240px;
+  margin-left: auto;
+  max-width: 350px;
 }

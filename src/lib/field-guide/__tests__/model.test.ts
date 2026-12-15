@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  comparisonAge,
   mashbillHoverKey,
   opinionScope,
   shelfMatches,
@@ -115,5 +116,54 @@ describe("shelf connections", () => {
       shelfMatches([bottle], { kind: "place", place: "kentucky|us" }),
     ).toEqual([bottle]);
     expect(shelfMatches([bottle], { kind: "place", place: "" })).toEqual([]);
+  });
+});
+
+describe("age connections", () => {
+  const unknown = {
+    ageYears: null,
+    ageMonths: null,
+    ageDays: null,
+    ageStatement: null,
+  };
+  const age = (facts: typeof unknown | Record<string, unknown>) =>
+    comparisonAge({ ...unknown, ...facts }, "american", "whiskey");
+  it("matches the same recorded duration across years, months and simple statements", () => {
+    const six = age({ ageYears: "6" });
+    expect(age({ ageMonths: 72 })?.key).toBe(six?.key);
+    expect(age({ ageStatement: "6 years old" })?.key).toBe(six?.key);
+    expect(age({ ageYears: "6", ageMonths: 1 })?.key).not.toBe(six?.key);
+  });
+  it("does not turn an age range or inferred minimum into a recorded exact age", () => {
+    expect(age({ ageStatement: "2–10 years", ageYears: "2" })?.key).not.toBe(
+      age({ ageYears: "2" })?.key,
+    );
+    expect(age({ isBottledInBond: true })?.key).not.toBe(
+      age({ ageYears: "4" })?.key,
+    );
+    expect(age({ isBottledInBond: true })?.key).toBe(
+      age({ isStraight: true, isNas: true })?.key,
+    );
+    expect(age({ isBottledInBond: true })?.reason).toContain(
+      "inferred minimum",
+    );
+    expect(age(unknown)).toBeNull();
+    expect(age({ ageStatement: "NAS" })).toBeNull();
+  });
+});
+
+describe("age comparisons across spirit types", () => {
+  const facts = {
+    ageYears: "6",
+    ageMonths: null,
+    ageDays: null,
+    ageStatement: "8 years",
+  };
+  it("follows the age actually displayed for each spirit", () => {
+    expect(comparisonAge(facts, "american", "whiskey")?.key).toBe(
+      "recorded:96:0",
+    );
+    expect(comparisonAge(facts, "other", "rum")?.key).toBe("recorded:72:0");
+    expect(comparisonAge({ ...facts, isNas: true }, "gin", "gin")).toBeNull();
   });
 });

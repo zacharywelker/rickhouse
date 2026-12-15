@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { PhotoPlate } from "@/components/bottles/photo-plate";
 
 export type GuidePhoto = {
@@ -16,10 +16,12 @@ export function GuideGallery({
   photos,
   category,
   title,
+  children,
 }: {
   photos: GuidePhoto[];
   category: string;
   title: string;
+  children?: ReactNode;
 }) {
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const selected = photos.find((p) => p.key === selectedKey) ?? photos[0];
@@ -61,6 +63,7 @@ export function GuideGallery({
           ))}
         </div>
       ) : null}
+      {children ? <div className="fg-gallery-controls">{children}</div> : null}
     </section>
   );
 }

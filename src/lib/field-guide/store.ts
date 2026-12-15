@@ -1,8 +1,10 @@
+import { categoryKindsById } from "@/lib/expressions/queries";
 import "server-only";
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   bottles,
+  bottleList,
   brands,
   expressions,
   expressionReleases,
@@ -10,6 +12,7 @@ import {
 } from "@/db/schema";
 import {
   opinionScope,
+  comparisonAge,
   type OpinionBottle,
   type OpinionNote,
   type ShelfBottle,
@@ -62,9 +65,23 @@ export async function fieldGuideOpinion(
 
 /** Batched shelf facts. IDs express a recorded relationship, never a producer inference. */
 export async function fieldGuideShelf(ownerId: number): Promise<ShelfBottle[]> {
-  return db
+  const kinds = await categoryKindsById();
+  const rows = await db
     .select({
       id: bottles.id,
+      ageFacts: {
+        ageYears: bottleList.ageYears,
+        ageMonths: bottleList.ageMonths,
+        ageDays: bottleList.ageDays,
+        ageStatement: bottleList.ageStatement,
+        isStraight: expressions.isStraight,
+        isNas: sql<boolean>`case when ${bottleList.fieldGroup} = 'gin' then coalesce(${bottles.ginIsNas}, ${expressions.isNas}) else ${expressions.isNas} end`,
+        isBottledInBond: expressions.isBottledInBond,
+      },
+      categoryId: bottleList.categoryId,
+      fieldGroup: bottleList.fieldGroup,
+      isAged: expressions.isAged,
+      isAgedGin: expressions.isAgedGin,
       expressionId: expressions.id,
       brand: brands.name,
       name: expressions.name,
@@ -104,6 +121,7 @@ export async function fieldGuideShelf(ownerId: number): Promise<ShelfBottle[]> {
     .from(bottles)
     .innerJoin(expressions, eq(expressions.id, bottles.expressionId))
     .innerJoin(brands, eq(brands.id, expressions.brandId))
+    .innerJoin(bottleList, eq(bottleList.id, bottles.id))
     .leftJoin(expressionReleases, eq(expressionReleases.id, bottles.releaseId))
     .where(
       and(
@@ -114,4 +132,15 @@ export async function fieldGuideShelf(ownerId: number): Promise<ShelfBottle[]> {
       ),
     )
     .orderBy(asc(brands.name), asc(expressions.name), asc(bottles.id));
+  return rows.map(
+    ({ ageFacts, categoryId, fieldGroup, isAged, isAgedGin, ...bottle }) => ({
+      ...bottle,
+      age:
+        fieldGroup === "vodka" ||
+        (fieldGroup === "gin" && !isAgedGin) ||
+        (["rum", "amaro", "liqueur"].includes(fieldGroup) && !isAged)
+          ? null
+          : comparisonAge(ageFacts, kinds[categoryId] ?? "other", fieldGroup),
+    }),
+  );
 }
