@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addPhoto, bottlePhotos, heroWouldChange, hidePhoto, inheritedPhotos, labelPhotos, layoutFor, makeHero, removePhoto, setAttach, showPhoto, visiblePhotos,
+  planPhotoSave, storedSlotPhotos,
   type SlotPhoto,
 } from "../photo-slot-model";
 
@@ -245,5 +246,86 @@ describe("layoutFor", () => {
   it("maps the new bottle photos to their ids in the order they were posted", () => {
     const list = hidePhoto(addPhoto(addPhoto(inherited(), photo("n1"), existingLabel), photo("n2"), existingLabel), "label-12");
     expect(layoutFor(list, [901, 902], order)).toEqual({ order: [{ kind: "own", id: 901 }, { kind: "own", id: 902 }, { kind: "label", id: 10 }, { kind: "label", id: 11 }], hidden: [12] });
+  });
+});
+
+describe("planPhotoSave", () => {
+  const editBottle = { newLabel: false, editing: true, bottleOpen: true };
+  const editLabel = { newLabel: false, editing: true, bottleOpen: false };
+  const label = [
+    { id: 10, filePath: "l10.jpg", thumbPath: "l10-thumb.jpg" },
+    { id: 11, filePath: "l11.jpg", thumbPath: null },
+  ];
+  const own = [{ id: 10, filePath: "b10.jpg", thumbPath: null }];
+
+  it("an unchanged list plans nothing", () => {
+    const original = storedSlotPhotos(label, own);
+    expect(original).toEqual([
+      { id: "bottle-10", source: { kind: "bottleImage", imageId: 10 }, previewUrl: "/api/images/b10.jpg", attach: "bottle" },
+      { id: "label-10", source: { kind: "label", photoId: 10 }, previewUrl: "/api/images/l10-thumb.jpg", attach: "label" },
+      { id: "label-11", source: { kind: "label", photoId: 11 }, previewUrl: "/api/images/l11.jpg", attach: "label" },
+    ]);
+    expect(planPhotoSave(original, original.map((item) => ({ ...item })), editBottle)).toEqual({
+      uploadToLabel: [], uploadToBottle: [], removeLabelPhotoIds: [], deleteBottleImageIds: [],
+      labelToBottle: [], bottleToLabel: [], labelHeroId: null, layout: null,
+    });
+  });
+
+  it("removing a stored label photo plans removeLabelPhotoIds", () => {
+    const original = storedSlotPhotos(label, own);
+    const current = removePhoto(original, "label-10", editBottle);
+    expect(planPhotoSave(original, current, editBottle).removeLabelPhotoIds).toEqual([10]);
+  });
+
+  it("removing a stored bottle image plans deleteBottleImageIds", () => {
+    const original = storedSlotPhotos(label, own);
+    const current = removePhoto(original, "bottle-10", editBottle);
+    expect(planPhotoSave(original, current, editBottle).deleteBottleImageIds).toEqual([10]);
+  });
+
+  it("To bottle on a label photo plans labelToBottle, not a removal", () => {
+    const original = storedSlotPhotos(label, own);
+    const current = setAttach(original, "label-10", "bottle", editBottle);
+    const plan = planPhotoSave(original, current, editBottle);
+    expect(plan.labelToBottle).toEqual([10]);
+    expect(plan.removeLabelPhotoIds).toEqual([]);
+  });
+
+  it("To label on a bottle image plans bottleToLabel", () => {
+    const original = storedSlotPhotos(label, own);
+    const current = setAttach(original, "bottle-10", "label", editBottle);
+    expect(planPhotoSave(original, current, editBottle).bottleToLabel).toEqual([10]);
+  });
+
+  it("Set as hero with a bottle open changes the layout order, never labelHeroId", () => {
+    const original = storedSlotPhotos(label, own);
+    const plan = planPhotoSave(original, makeHero(original, "label-11"), editBottle);
+    expect(plan.layout).toEqual({ order: [{ kind: "label", id: 11 }, { kind: "own", id: 10 }, { kind: "label", id: 10 }], hidden: [] });
+    expect(plan.labelHeroId).toBeNull();
+  });
+
+  it("Set as hero with no bottle open sets labelHeroId", () => {
+    const original = storedSlotPhotos(label, []);
+    const plan = planPhotoSave(original, makeHero(original, "label-11"), editLabel);
+    expect(plan.labelHeroId).toBe(11);
+    expect(plan.layout).toBeNull();
+  });
+
+  it("hiding a label photo plans a layout with it hidden", () => {
+    const original = storedSlotPhotos(label, own);
+    const plan = planPhotoSave(original, hidePhoto(original, "label-10"), editBottle);
+    expect(plan.layout).toEqual({ order: [{ kind: "own", id: 10 }, { kind: "label", id: 11 }], hidden: [10] });
+    expect(plan.removeLabelPhotoIds).toEqual([]);
+  });
+
+  it("the add-page rules are unchanged (no ctx.editing: a label photo can only be hidden)", () => {
+    const original = inheritedPhotos(label);
+    expect(removePhoto(original, "label-10", existingLabel)).toEqual(original);
+    expect(setAttach(original, "label-10", "bottle", existingLabel)).toEqual(original);
+    expect(hidePhoto(original, "label-10")[0]?.hidden).toBe(true);
+    const current = makeHero(original, "label-11");
+    expect(current[0]?.id).toBe("label-11");
+    expect(current[0]?.hero).toBeUndefined();
+    expect(planPhotoSave(original, current, existingLabel).labelHeroId).toBeNull();
   });
 });

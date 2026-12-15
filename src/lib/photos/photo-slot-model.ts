@@ -3,8 +3,8 @@ import type { PhotoRef } from "@/lib/bottles/photo-layout";
 export type SlotSource =
   | { kind: "file"; file: File }
   | { kind: "staged"; token: string; url: string }
-  /** A photo the chosen label already has, shown for this bottle and never uploaded; it can be hidden for the bottle, not removed. */
-  | { kind: "label"; photoId: number };
+  | { kind: "label"; photoId: number }
+  | { kind: "bottleImage"; imageId: number };
 export type SlotAttach = "label" | "bottle";
 /** hero: the person asked for this photo to be the hero of its side (label or bottle). Never set by default. */
 export type SlotPhoto = { id: string; source: SlotSource; previewUrl: string; attach: SlotAttach; hero?: boolean; hidden?: boolean };
@@ -24,8 +24,21 @@ export function inheritedPhotos(photos: readonly { id: number; filePath: string;
     attach: "label",
   }));
 }
-/** newLabel: the page is creating a new label (true) or adding a bottle of an existing one (false). */
-export type SlotContext = { newLabel: boolean };
+
+export function storedSlotPhotos(
+  label: { id: number; filePath: string; thumbPath: string | null }[],
+  own: { id: number; filePath: string; thumbPath: string | null }[],
+): SlotPhoto[] {
+  const bottleImages = own.map((photo): SlotPhoto => ({
+    id: `bottle-${photo.id}`,
+    source: { kind: "bottleImage", imageId: photo.id },
+    previewUrl: `/api/images/${photo.thumbPath ?? photo.filePath}`,
+    attach: "bottle",
+  }));
+  return [...bottleImages, ...inheritedPhotos(label)];
+}
+
+export type SlotContext = { newLabel: boolean; editing?: boolean; bottleOpen?: boolean };
 
 /** A copy of the photo with no hero flag (the key is removed, not set to false). */
 function unheroed(photo: SlotPhoto): SlotPhoto {
@@ -48,9 +61,11 @@ export function addPhoto(list: readonly SlotPhoto[], photo: Omit<SlotPhoto, "att
 }
 
 /** Changes only the selected photo's attachment. A hero belongs to a side, so its hero flag is cleared. */
-export function setAttach(list: readonly SlotPhoto[], id: string, attach: SlotAttach): SlotPhoto[] {
-  // A photo the label already has stays the label's.
-  return list.map((item) => (item.id === id && !isInherited(item) ? { ...unheroed(item), attach } : { ...item }));
+export function setAttach(list: readonly SlotPhoto[], id: string, attach: SlotAttach, ctx?: SlotContext): SlotPhoto[] {
+  return list.map((item) => {
+    if (item.id !== id || (!ctx?.editing && (isInherited(item) || item.source.kind === "bottleImage"))) return { ...item };
+    return { ...unheroed(item), attach };
+  });
 }
 
 /**
@@ -100,9 +115,9 @@ export function showPhoto(list: readonly SlotPhoto[], id: string): SlotPhoto[] {
 }
 
 /** Removes the selected photo without promoting another label photo. */
-export function removePhoto(list: readonly SlotPhoto[], id: string): SlotPhoto[] {
-  // A photo the label already has cannot be removed here, only hidden.
-  return list.filter((item) => item.id !== id || isInherited(item)).map((item) => ({ ...item }));
+export function removePhoto(list: readonly SlotPhoto[], id: string, ctx?: SlotContext): SlotPhoto[] {
+  return list.filter((item) => item.id !== id || (!ctx?.editing && (isInherited(item) || item.source.kind === "bottleImage")))
+    .map((item) => ({ ...item }));
 }
 
 /** Every label-tagged photo, in list order. */
@@ -123,9 +138,11 @@ export type SlotLayout = { order: PhotoRef[]; hidden: number[] };
  * The layout to save for a new bottle on an existing label, or null when the person changed nothing (so the bottle keeps the default
  * order: its own photos, then the label's). `imageIds` are the ids the images route gave the bottle's new photos, in the order they
  * were posted; `inheritedOrder` are the label's photo ids as the page first listed them. Photos added for the label are not placed:
- * they are the label's, and follow the placed ones.
+ * they are the label's, and follow the placed ones. Editing supplies the prior layout of the retained photos.
  */
-export function layoutFor(list: readonly SlotPhoto[], imageIds: readonly number[], inheritedOrder: readonly number[]): SlotLayout | null {
+export function layoutFor(
+  list: readonly SlotPhoto[], imageIds: readonly number[], inheritedOrder: readonly number[], previous?: SlotLayout,
+): SlotLayout | null {
   const order: PhotoRef[] = [];
   const hidden: number[] = [];
   let nextNew = 0;
@@ -133,16 +150,75 @@ export function layoutFor(list: readonly SlotPhoto[], imageIds: readonly number[
     if (photo.source.kind === "label") {
       if (photo.hidden) hidden.push(photo.source.photoId);
       else order.push({ kind: "label", id: photo.source.photoId });
+    } else if (photo.source.kind === "bottleImage") {
+      order.push({ kind: "own", id: photo.source.imageId });
     } else if (photo.attach === "bottle") {
       const id = imageIds[nextNew++];
       if (id !== undefined) order.push({ kind: "own", id });
     }
   }
-  const inherited = new Set(hidden);
-  const byDefault: PhotoRef[] = [
+  const hiddenIds = new Set(hidden);
+  const baseline = previous?.order ?? [
     ...order.filter((ref) => ref.kind === "own"),
-    ...inheritedOrder.filter((id) => !inherited.has(id)).map((id): PhotoRef => ({ kind: "label", id })),
+    ...inheritedOrder.filter((id) => !hiddenIds.has(id)).map((id): PhotoRef => ({ kind: "label", id })),
   ];
-  const same = order.length === byDefault.length && order.every((ref, index) => ref.kind === byDefault[index]!.kind && ref.id === byDefault[index]!.id);
-  return hidden.length === 0 && same ? null : { order, hidden };
+  const previousHidden = previous?.hidden ?? [];
+  const sameOrder = order.length === baseline.length && order.every((ref, index) => ref.kind === baseline[index]!.kind && ref.id === baseline[index]!.id);
+  const sameHidden = hidden.length === previousHidden.length && previousHidden.every((id) => hiddenIds.has(id));
+  return sameOrder && sameHidden ? null : { order, hidden };
+}
+
+export type PhotoPlan = {
+  uploadToLabel: SlotPhoto[];
+  uploadToBottle: SlotPhoto[];
+  removeLabelPhotoIds: number[];
+  deleteBottleImageIds: number[];
+  labelToBottle: number[];
+  bottleToLabel: number[];
+  labelHeroId: number | null;
+  layout: SlotLayout | null;
+};
+
+export function planPhotoSave(original: SlotPhoto[], current: SlotPhoto[], ctx: SlotContext): PhotoPlan {
+  const plan: PhotoPlan = {
+    uploadToLabel: [], uploadToBottle: [], removeLabelPhotoIds: [], deleteBottleImageIds: [],
+    labelToBottle: [], bottleToLabel: [], labelHeroId: null, layout: null,
+  };
+  for (const item of current) {
+    if (item.source.kind === "file" || item.source.kind === "staged") {
+      const uploads = item.attach === "label" ? plan.uploadToLabel : plan.uploadToBottle;
+      uploads.push({ ...item });
+    }
+  }
+  if (!ctx.editing) return plan;
+
+  const currentById = new Map(current.map((item) => [item.id, item]));
+  const retained = new Set<string>();
+  for (const item of original) {
+    const next = currentById.get(item.id);
+    if (item.source.kind === "label") {
+      if (!next) plan.removeLabelPhotoIds.push(item.source.photoId);
+      else if (next.attach === "bottle") plan.labelToBottle.push(item.source.photoId);
+      else retained.add(item.id);
+    } else if (item.source.kind === "bottleImage") {
+      if (!next) plan.deleteBottleImageIds.push(item.source.imageId);
+      else if (next.attach === "label") plan.bottleToLabel.push(item.source.imageId);
+      else retained.add(item.id);
+    }
+  }
+
+  const previous = original.filter((item) => retained.has(item.id));
+  if (ctx.bottleOpen) {
+    // A transfer or upload needs its destination ID before it can appear in a layout.
+    const empty: SlotLayout = { order: [], hidden: [] };
+    const baseline = layoutFor(previous, [], [], empty) ?? empty;
+    plan.layout = layoutFor(current.filter((item) => retained.has(item.id)), [], [], baseline);
+  } else {
+    const previousHero = previous.find((item) => item.source.kind === "label" && !item.hidden);
+    const nextHero = current.find((item) => item.attach === "label" && !item.hidden);
+    if (nextHero?.source.kind === "label" && nextHero.id !== previousHero?.id) {
+      plan.labelHeroId = nextHero.source.photoId;
+    }
+  }
+  return plan;
 }
