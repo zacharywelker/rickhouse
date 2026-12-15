@@ -153,6 +153,114 @@ test("the list shows its map and count, and an entity page shows a small map onl
   await expect(page.getByTestId("place-map")).toHaveCount(0);
 });
 
+test("a company map spans the same content width as the Details section", async ({ page }) => {
+  const db = sql();
+  try {
+    await db`INSERT INTO companies (owner_id, name, slug, city, country, latitude, longitude)
+             VALUES ((SELECT id FROM users WHERE username = 'admin'), 'Map Co', 'map-co', 'Paris', 'France', 48.86, 2.35)`;
+  } finally {
+    await db.end();
+  }
+
+  await page.goto("/admin/companies");
+  await page.getByRole("link", { name: "Map Co", exact: true }).click();
+  const map = page.getByTestId("place-map");
+  const details = page.getByRole("region", { name: "Details", exact: true });
+  await expect(map).toBeVisible();
+  await expect(details).toBeVisible();
+
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(async () => {
+      const [mapBox, detailsBox] = await Promise.all([map.boundingBox(), details.boundingBox()]);
+      if (!mapBox || !detailsBox) return Infinity;
+      return Math.max(
+        Math.abs(mapBox.x - detailsBox.x),
+        Math.abs(mapBox.width - detailsBox.width),
+      );
+    }).toBeLessThan(2);
+  }
+});
+
+test("an open map follows the app theme and system changes without restarting", async ({ page }) => {
+  const db = sql();
+  try {
+    await db`INSERT INTO companies (owner_id, name, slug, city, country, latitude, longitude)
+             VALUES ((SELECT id FROM users WHERE username = 'admin'), 'Theme Map Co', 'theme-map-co', 'Paris', 'France', 48.86, 2.35)`;
+  } finally {
+    await db.end();
+  }
+
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/companies/theme-map-co");
+  const map = page.getByTestId("place-map");
+  await expect(map).toHaveAttribute("data-map-theme", "light");
+  await expect.poll(() => page.evaluate(() => window.__placeMap?.ready), { timeout: 20000 }).toBe(true);
+  const canvas = map.locator("canvas");
+  await canvas.evaluate((element) => element.setAttribute("data-initial-canvas", ""));
+
+  await page.getByRole("button", { name: /Account menu/ }).click();
+  await page.getByRole("radio", { name: "Dark", exact: true }).click();
+  await expect(map).toHaveAttribute("data-map-theme", "dark");
+  await expect(canvas).toHaveAttribute("data-initial-canvas", "");
+  await expect(map).toHaveAttribute("data-pin-count", "1");
+
+  await page.getByRole("radio", { name: "System", exact: true }).click();
+  await expect(map).toHaveAttribute("data-map-theme", "light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(map).toHaveAttribute("data-map-theme", "dark");
+  await expect(canvas).toHaveAttribute("data-initial-canvas", "");
+});
+
+test("default OpenFreeMap styles switch by theme and fall back when the style is unavailable", async ({ page }) => {
+  test.skip(process.env.MAP_TILE_URL !== undefined, "Requires the default basemap configuration");
+
+  const db = sql();
+  try {
+    await db`INSERT INTO companies (owner_id, name, slug, city, country, latitude, longitude)
+             VALUES ((SELECT id FROM users WHERE username = 'admin'), 'Basemap Co', 'basemap-co', 'Paris', 'France', 48.86, 2.35)`;
+  } finally {
+    await db.end();
+  }
+
+  let darkUnavailable = false;
+  await page.route("https://tiles.openfreemap.org/styles/*", (route) => {
+    const theme = new URL(route.request().url()).pathname.split("/").at(-1);
+    const headers = { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" };
+    return darkUnavailable && theme === "fiord"
+      ? route.fulfill({ status: 503, headers })
+      : route.fulfill({
+        headers,
+        json: {
+          version: 8,
+          sources: { test: { type: "raster", tiles: [`http://127.0.0.1:1971/tiles/${theme}/{z}/{x}/{y}.png`], tileSize: 256 } },
+          layers: [{ id: "test-base", type: "raster", source: "test" }],
+        },
+      });
+  });
+  await page.route("https://tile.openstreetmap.org/**", (route) => route.fulfill({ status: 204 }));
+
+  await page.emulateMedia({ colorScheme: "light" });
+  const lightTile = page.waitForRequest("**/tiles/liberty/**");
+  await page.goto("/companies/basemap-co");
+  await lightTile;
+  const map = page.getByTestId("place-map");
+  const darkTile = page.waitForRequest("**/tiles/fiord/**");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await darkTile;
+  await expect(map).toHaveAttribute("data-map-theme", "dark");
+  await expect(map).toHaveAttribute("data-pin-count", "1");
+
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(map).toHaveAttribute("data-map-theme", "light");
+  darkUnavailable = true;
+  const fallbackTile = page.waitForRequest("https://tile.openstreetmap.org/**");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await fallbackTile;
+  await expect(map).toHaveAttribute("data-map-theme", "dark");
+  await expect(map).toHaveAttribute("data-pin-count", "1");
+});
+
 test("when the map cannot start, the page says so in one line and still has its count and table", async ({ page }) => {
   // No WebGL: MapLibre cannot create its context.
   await page.addInitScript(() => {

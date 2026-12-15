@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 import { readMapSettings } from "../settings";
 
 describe("readMapSettings", () => {
-  it("defaults to the public OpenStreetMap services with lookups on", () => {
+  it("defaults to open light and dark styles with an OpenStreetMap raster fallback", () => {
     expect(readMapSettings({})).toEqual({
       tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
       attribution: "© OpenStreetMap contributors",
+      styleUrls: {
+        light: "https://tiles.openfreemap.org/styles/liberty",
+        dark: "https://tiles.openfreemap.org/styles/fiord",
+      },
       geocoding: true,
       geocoderUrl: "https://nominatim.openstreetmap.org",
       userAgent: "Rickhouse (self-hosted)",
@@ -24,6 +28,7 @@ describe("readMapSettings", () => {
       GEOCODER_URL: "http://geo.test/",
       GEOCODER_USER_AGENT: "Agent/1",
     });
+    expect(settings.styleUrls).toBeUndefined();
     expect(settings).toMatchObject({ tileUrl: "http://tiles.test/{z}/{x}/{y}.png", attribution: "© Test", geocoderUrl: "http://geo.test", userAgent: "Agent/1" });
   });
 

@@ -72,16 +72,18 @@ export async function EntityPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="page-title">{kind}</p>
-          <h1 className="mt-1 font-display text-3xl font-semibold">
-            <span className="text-accent">{name}</span>
-          </h1>
-          {badges ? <div className="mt-2 flex flex-wrap items-center gap-2">{badges}</div> : null}
-          {extra}
+      <div>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="page-title">{kind}</p>
+            <h1 className="mt-1 font-display text-3xl font-semibold">
+              <span className="text-accent">{name}</span>
+            </h1>
+            {badges ? <div className="mt-2 flex flex-wrap items-center gap-2">{badges}</div> : null}
+          </div>
+          {actions}
         </div>
-        {actions}
+        {extra}
       </div>
 
       {meta && meta.length > 0 ? (

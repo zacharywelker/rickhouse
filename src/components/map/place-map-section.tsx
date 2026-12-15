@@ -7,7 +7,7 @@ import type { PinnableResource } from "@/lib/map/pinnable";
 import { getPlaceRegions } from "@/lib/map/place-regions";
 import { getMapSettings } from "@/lib/map/settings";
 import { PinMissingButton } from "./pin-missing-button";
-import { PlaceMapLazy } from "./place-map-lazy";
+import { ConfigurationPlaceMap } from "./configuration-place-map";
 
 /** The map and location summary for an account's configuration list. */
 export async function PlaceMapSection({ resource }: { resource: PinnableResource }) {
@@ -22,12 +22,14 @@ export async function PlaceMapSection({ resource }: { resource: PinnableResource
 
   return (
     <section aria-label="Map" className="flex flex-col gap-2">
-      {points.length > 0 || regions.length > 0 ? (
-        <PlaceMapLazy points={points} regions={regions} tileUrl={settings.tileUrl} attribution={settings.attribution} />
-      ) : null}
-      <p className="text-sm text-muted-foreground" data-testid="place-count">
-        {counts.pinned + counts.shaded} of {counts.total} have a location
-      </p>
+      <ConfigurationPlaceMap
+        points={points}
+        regions={regions}
+        tileUrl={settings.tileUrl}
+        attribution={settings.attribution}
+        styleUrls={settings.styleUrls}
+        counts={counts}
+      />
       {unmatched.length > 0 ? (
         <p className="text-sm text-muted-foreground">
           Couldn&apos;t match:{" "}

@@ -206,6 +206,44 @@ test("a distillery with only the old USA default has no place or map", async ({ 
   await expect(page.getByTestId("place-map")).toHaveCount(0);
 });
 
+test("hides undisclosed distillery regions until requested and keeps their table records", async ({ page }) => {
+  const db = postgres(process.env.DATABASE_URL ?? "", { max: 1 });
+  try {
+    await db`
+      INSERT INTO distilleries (owner_id, name, slug, city, state, country, disclosure, latitude, longitude)
+      SELECT users.id, v.* FROM users CROSS JOIN (VALUES
+        ('Named Minnesota Map Distillery', 'named-minnesota-map-distillery', null, 'Minnesota', 'USA', 'named', null, null),
+        ('Test Undisclosed Minnesota', 'test-undisclosed-minnesota', null, 'Minnesota', 'USA', 'undisclosed', null, null),
+        ('Test Undisclosed Canada', 'test-undisclosed-canada', null, null, 'Canada', 'undisclosed', null, null),
+        ('Test Undisclosed Pinned', 'test-undisclosed-pinned', 'Paris', null, 'France', 'undisclosed', 48.86, 2.35)
+      ) AS v(name, slug, city, state, country, disclosure, latitude, longitude)
+      WHERE users.username = ${ADMIN.username}
+    `;
+  } finally {
+    await db.end();
+  }
+
+  await signIn(page);
+  await page.goto("/admin/distilleries");
+  const map = page.getByTestId("place-map");
+  const show = page.getByRole("checkbox", { name: "Show undisclosed regions" });
+  await expect(show).not.toBeChecked();
+  await expect(page.getByRole("table").getByText("Test Undisclosed Canada", { exact: true })).toBeVisible();
+  await expect(map.getByRole("button", { name: "Minnesota, 1 record", exact: true })).toBeVisible();
+  await expect(map.getByRole("button", { name: /^Canada,/ })).toHaveCount(0);
+  const pinCount = Number(await map.getAttribute("data-pin-count"));
+  expect(pinCount).toBeGreaterThan(0);
+
+  await show.check();
+  await expect(map.getByRole("button", { name: "Minnesota, 2 records", exact: true })).toBeVisible();
+  await expect(map.getByRole("button", { name: "Canada, 1 record", exact: true })).toBeVisible();
+  await expect(map).toHaveAttribute("data-pin-count", String(pinCount));
+
+  await show.uncheck();
+  await expect(map.getByRole("button", { name: "Minnesota, 1 record", exact: true })).toBeVisible();
+  await expect(map.getByRole("button", { name: /^Canada,/ })).toHaveCount(0);
+});
+
 test("keeps the UK, Scotland, and Highland count buttons separately clickable", async ({ page }) => {
   const db = postgres(process.env.DATABASE_URL ?? "", { max: 1 });
   try {
