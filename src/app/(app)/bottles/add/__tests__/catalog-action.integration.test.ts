@@ -1,0 +1,168 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { connect, fixtures, url, type Cat, type Db, type Fixtures } from "@/lib/tournaments/__tests__/fixtures";
+
+const session = vi.hoisted(() => ({ id: 0 }));
+vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock("@/lib/auth", () => ({ requireSession: async () => ({ id: session.id }), getCurrentUser: async () => ({ id: session.id }) }));
+
+const NO_LINKS = { distilleryLinks: "[]", mashbillLinks: "[]", finishLinks: "[]", ingredientLinks: "[]" };
+const today = () => new Date().toISOString().slice(0, 10);
+
+/** Opt-in, like the tournament integration tests: needs TOURNAMENT_TEST_DATABASE_URL naming a throwaway migrated database. */
+describe.skipIf(!url)("catalogBottleAction against a real database", () => {
+  let m: Db;
+  let fx: Fixtures;
+  let cat: Cat;
+  let owner: number;
+  let stranger: number;
+  let catalog: typeof import("@/app/(app)/bottles/add/actions");
+
+  beforeAll(async () => {
+    m = await connect();
+    fx = fixtures(m);
+    cat = await fx.mkCategories();
+    owner = await fx.mkUser();
+    stranger = await fx.mkUser();
+    session.id = owner;
+    catalog = await import("@/app/(app)/bottles/add/actions");
+  });
+
+  afterAll(async () => {
+    if (m) {
+      await fx.cleanup();
+      await m.end();
+    }
+  });
+
+  const bottleValues = (extra: Record<string, unknown> = {}) => ({ acquisition: "purchase", status: "owned", ...extra }) as never;
+  const brandOf = async (label: number) => (await m.sql<{ brand_id: number }>(`SELECT brand_id FROM expressions WHERE id = $1`, label))[0]!.brand_id;
+  const labelName = async (label: number) => (await m.sql<{ name: string }>(`SELECT name FROM expressions WHERE id = $1`, label))[0]!.name;
+  const bottleRow = async (id: number) =>
+    (await m.sql<{ expression_id: number; notes: string | null; is_open: boolean; fill_pct: number; status: string; date_opened: string | null; release_id: number | null; expression_name_id: number | null }>(
+      `SELECT expression_id, notes, is_open, fill_pct, status, date_opened::text, release_id, expression_name_id FROM bottles WHERE id = $1`, id,
+    ))[0]!;
+  const count = async (table: string, col: string, id: number) => (await m.sql<{ n: number }>(`SELECT count(*)::int AS n FROM ${table} WHERE ${col} = $1`, id))[0]!.n;
+
+  /** The input of an edit: the label by id, no label write, the bottle's own values. */
+  const edit = (bottleId: number, expressionId: number, bottle: Record<string, unknown>) =>
+    catalog.catalogBottleAction({ bottleId, expressionId, label: null, links: null, ttbIds: "", bottle: bottleValues(bottle) });
+
+  it("saves only the label when bottle is null", async () => {
+    const label = await fx.mkLabel(owner, cat.whiskey, "Only Label");
+    const before = await count("bottles", "expression_id", label);
+    const out = await catalog.catalogBottleAction({
+      expressionId: label,
+      label: { brandId: String(await brandOf(label)), categoryId: String(cat.whiskey), name: "Only Label Renamed" },
+      links: NO_LINKS,
+      ttbIds: "",
+      bottle: null,
+    });
+    expect(out, JSON.stringify(out)).toMatchObject({ ok: true, bottleId: null, expressionId: label });
+    expect(await labelName(label)).toBe("Only Label Renamed");
+    expect(await count("bottles", "expression_id", label)).toBe(before);
+  });
+
+  it("writes other names and vintages of an existing label", async () => {
+    const label = await fx.mkLabel(owner, cat.whiskey, "Names Label");
+    const out = await catalog.catalogBottleAction({
+      expressionId: label,
+      label: null,
+      links: null,
+      ttbIds: "",
+      otherNames: "Old Name (1980–1990)\nPlain Old",
+      releases: JSON.stringify([{ id: "", name: "Vintage One", year: "2020" }]),
+      bottle: null,
+    });
+    expect(out, JSON.stringify(out)).toMatchObject({ ok: true, bottleId: null });
+    const names = await m.sql<{ name: string; year_from: number | null }>(`SELECT name, year_from FROM expression_names WHERE expression_id = $1 ORDER BY name`, label);
+    expect(names.map((n) => n.name)).toEqual(["Old Name", "Plain Old"]);
+    const releases = await m.sql<{ name: string; release_year: number | null }>(`SELECT name, release_year FROM expression_releases WHERE expression_id = $1`, label);
+    expect(releases).toEqual([{ name: "Vintage One", release_year: 2020 }]);
+    const bad = await catalog.catalogBottleAction({ expressionId: label, label: null, links: null, ttbIds: "", releases: "not json", bottle: null });
+    expect(bad).toMatchObject({ ok: false, labelErrors: { releases: expect.any(String) } });
+  });
+
+  it("updates the bottle and leaves the label's other bottles alone", async () => {
+    const label = await fx.mkLabel(owner, cat.whiskey, "Siblings");
+    const a = await fx.mkBottle(owner, label);
+    const b = await fx.mkBottle(owner, label);
+    const out = await edit(a, label, { notes: "edited" });
+    expect(out, JSON.stringify(out)).toMatchObject({ ok: true, bottleId: a, expressionId: label });
+    expect((await bottleRow(a)).notes).toBe("edited");
+    expect((await bottleRow(b)).notes).toBeNull();
+    expect(await count("bottles", "expression_id", label)).toBe(2);
+  });
+
+  it("moves tastings and tournament entries when the label changes", async () => {
+    const from = await fx.mkLabel(owner, cat.whiskey, "Move From");
+    const to = await fx.mkLabel(owner, cat.whiskey, "Move To");
+    const bottle = await fx.mkBottle(owner, from);
+    const [tasting] = await m.sql<{ id: number }>(`INSERT INTO tasting_notes (owner_id, expression_id, bottle_id) VALUES ($1, $2, $3) RETURNING id`, owner, from, bottle);
+    const [t] = await m.sql<{ id: number }>(`INSERT INTO tournaments (owner_id, name, heat_size) VALUES ($1, 'T', 4) RETURNING id`, owner);
+    const [entry] = await m.sql<{ id: number }>(
+      `INSERT INTO tournament_entries (tournament_id, owner_id, bottle_id, expression_id, display_name) VALUES ($1, $2, $3, $4, 'b') RETURNING id`, t!.id, owner, bottle, from,
+    );
+    // A layout row that points at the old label's gallery photo goes stale with the move.
+    const [oldPhoto] = await m.sql<{ id: number }>(`INSERT INTO expression_photos (expression_id, file_path, thumb_path) VALUES ($1, 'p.jpg', 't.jpg') RETURNING id`, from);
+    await m.sql(`INSERT INTO bottle_photo_layout (bottle_id, label_photo_id, position) VALUES ($1, $2, 0)`, bottle, oldPhoto!.id);
+
+    const out = await edit(bottle, to, {});
+    expect(out, JSON.stringify(out)).toMatchObject({ ok: true, bottleId: bottle, expressionId: to });
+    expect((await bottleRow(bottle)).expression_id).toBe(to);
+    expect((await m.sql<{ expression_id: number }>(`SELECT expression_id FROM tasting_notes WHERE id = $1`, tasting!.id))[0]!.expression_id).toBe(to);
+    expect((await m.sql<{ expression_id: number }>(`SELECT expression_id FROM tournament_entries WHERE id = $1`, entry!.id))[0]!.expression_id).toBe(to);
+    expect(await count("bottle_photo_layout", "bottle_id", bottle)).toBe(0);
+  });
+
+  it("resets a vintage or label version that belongs to the old label", async () => {
+    const from = await fx.mkLabel(owner, cat.whiskey, "Reset From");
+    const to = await fx.mkLabel(owner, cat.whiskey, "Reset To");
+    const [release] = await m.sql<{ id: number }>(`INSERT INTO expression_releases (expression_id, name) VALUES ($1, 'Old Vintage') RETURNING id`, from);
+    const [name] = await m.sql<{ id: number }>(`INSERT INTO expression_names (expression_id, name) VALUES ($1, 'Old Version') RETURNING id`, from);
+    const bottle = await fx.mkBottle(owner, from);
+    await m.sql(`UPDATE bottles SET release_id = $1, expression_name_id = $2 WHERE id = $3`, release!.id, name!.id, bottle);
+
+    const out = await edit(bottle, to, { releaseId: String(release!.id), expressionNameId: String(name!.id) });
+    expect(out, JSON.stringify(out)).toMatchObject({ ok: true });
+    expect(await bottleRow(bottle)).toMatchObject({ expression_id: to, release_id: null, expression_name_id: null });
+  });
+
+  it("a label that fails validation saves nothing, bottle included", async () => {
+    const label = await fx.mkLabel(owner, cat.whiskey, "Invalid Label");
+    const bottle = await fx.mkBottle(owner, label);
+    const out = await catalog.catalogBottleAction({
+      bottleId: bottle,
+      expressionId: label,
+      label: { brandId: String(await brandOf(label)), categoryId: String(cat.whiskey), name: "" },
+      links: NO_LINKS,
+      ttbIds: "",
+      bottle: bottleValues({ notes: "should not land" }),
+    });
+    expect(out).toMatchObject({ ok: false, labelErrors: { name: expect.any(String) } });
+    expect(await labelName(label)).toBe("Invalid Label");
+    expect((await bottleRow(bottle)).notes).toBeNull();
+  });
+
+  it("refuses a bottle id that is not the owner's", async () => {
+    const theirLabel = await fx.mkLabel(stranger, cat.whiskey, "Theirs");
+    const theirs = await fx.mkBottle(stranger, theirLabel);
+    const mine = await fx.mkLabel(owner, cat.whiskey, "Mine");
+    expect(await edit(theirs, mine, { notes: "stolen" })).toMatchObject({ ok: false, error: "That bottle is gone." });
+    const row = await bottleRow(theirs);
+    expect(row).toMatchObject({ expression_id: theirLabel, notes: null });
+    // Editing needs a label.
+    const own = await fx.mkBottle(owner, mine);
+    expect(await catalog.catalogBottleAction({ bottleId: own, expressionId: null, label: null, links: null, ttbIds: "", bottle: bottleValues() })).toMatchObject({ ok: false, error: "Choose a label." });
+  });
+
+  it("an opened bottle gets today's date once and keeps it", async () => {
+    const label = await fx.mkLabel(owner, cat.whiskey, "Open Once");
+    const bottle = await fx.mkBottle(owner, label);
+    expect(await edit(bottle, label, { isOpen: true, fillPct: "100", dateOpened: "" })).toMatchObject({ ok: true });
+    expect(await bottleRow(bottle)).toMatchObject({ is_open: true, status: "open", date_opened: today() });
+    await m.sql(`UPDATE bottles SET date_opened = '2026-01-02' WHERE id = $1`, bottle);
+    expect(await edit(bottle, label, { isOpen: true, fillPct: "60", dateOpened: "", status: "open" })).toMatchObject({ ok: true });
+    expect(await bottleRow(bottle)).toMatchObject({ is_open: true, fill_pct: 60, status: "open", date_opened: "2026-01-02" });
+  });
+});

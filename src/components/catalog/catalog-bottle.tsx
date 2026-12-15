@@ -369,6 +369,12 @@ export function CatalogBottle({
       return;
     }
 
+    // This page always sends a bottle, so one comes back; the action's label-only answer has no bottle to attach photos to.
+    const savedBottleId = result.bottleId;
+    if (savedBottleId === null) {
+      setSaving(false);
+      return;
+    }
     // Photos go up once the bottle exists, through the photo routes. The bottle is saved either way; a failed upload is said on
     // its page, not lost.
     let photosFailed = false;
@@ -401,7 +407,7 @@ export function CatalogBottle({
         for (const photo of forBottle) attachPhoto(body, "images", photo);
         // "Attach to this bottle only": the label does not also take the first one.
         body.append("bottleOnly", "1");
-        const answer = await postForAnswer(`/api/bottles/${result.bottleId}/images`, body);
+        const answer = await postForAnswer(`/api/bottles/${savedBottleId}/images`, body);
         photosFailed = !answer.ok;
         imageIds = answer.imageIds ?? [];
       }
@@ -409,7 +415,7 @@ export function CatalogBottle({
       // changed: a bottle left as it was keeps the default order (its own photos, then the label's).
       if (phase.kind === "existing") {
         const layout = layoutFor(slotPhotos, imageIds, phase.label.photos.map((labelPhoto) => labelPhoto.id));
-        if (layout && !(await saveBottlePhotoLayoutAction(result.bottleId, layout.order, layout.hidden.map((id) => ({ kind: "label" as const, id })))).ok) params.set("photoOrder", "failed");
+        if (layout && !(await saveBottlePhotoLayoutAction(savedBottleId, layout.order, layout.hidden.map((id) => ({ kind: "label" as const, id })))).ok) params.set("photoOrder", "failed");
       }
     } else {
       const link = photoLink.trim();
@@ -417,7 +423,7 @@ export function CatalogBottle({
         const body = new FormData();
         for (const photo of photos) body.append("images", photo.file);
         if (link !== "") body.append("imageUrl", link);
-        photosFailed = !(await post(`/api/bottles/${result.bottleId}/images`, body));
+        photosFailed = !(await post(`/api/bottles/${savedBottleId}/images`, body));
       }
       if (phase.kind === "new" && (labelPhotoFile || labelPhotoLink.trim())) {
         const body = new FormData();
@@ -430,10 +436,10 @@ export function CatalogBottle({
 
     // In the bulk editor's popup the save is reported to it (an upload that failed is not shown there; the bottle's page says so).
     if (popup) {
-      popup.saved({ labelId: result.expressionId, bottleId: result.bottleId });
+      popup.saved({ labelId: result.expressionId, bottleId: savedBottleId });
       return;
     }
-    router.push(`/bottles/${result.bottleId}${params.size ? `?${params}` : ""}`);
+    router.push(`/bottles/${savedBottleId}${params.size ? `?${params}` : ""}`);
     router.refresh();
   };
 
