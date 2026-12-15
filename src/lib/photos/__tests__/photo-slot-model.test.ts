@@ -257,6 +257,27 @@ describe("planPhotoSave", () => {
     { id: 11, filePath: "l11.jpg", thumbPath: null },
   ];
   const own = [{ id: 10, filePath: "b10.jpg", thumbPath: null }];
+  const originalWithUploads = storedSlotPhotos(label.slice(0, 1), []);
+  const filePhoto: SlotPhoto = {
+    ...photo("file"),
+    source: { kind: "file", file: new File(["x"], "label.jpg", { type: "image/jpeg" }) },
+    attach: "label",
+  };
+  const stagedPhoto = photo("staged");
+  const currentWithUploads = [filePhoto, stagedPhoto, ...originalWithUploads];
+
+  it("planPhotoSave plans uploads for new files and staged links by attach side", () => {
+    expect(planPhotoSave(originalWithUploads, currentWithUploads, existingLabel)).toEqual({
+      uploadToLabel: [filePhoto], uploadToBottle: [stagedPhoto], removeLabelPhotoIds: [], deleteBottleImageIds: [],
+      labelToBottle: [], bottleToLabel: [], labelHeroId: null, layout: null,
+    });
+  });
+
+  it("uploads are also planned when editing", () => {
+    const plan = planPhotoSave(originalWithUploads, currentWithUploads, editBottle);
+    expect(plan.uploadToLabel).toEqual([filePhoto]);
+    expect(plan.uploadToBottle).toEqual([stagedPhoto]);
+  });
 
   it("an unchanged list plans nothing", () => {
     const original = storedSlotPhotos(label, own);
@@ -289,6 +310,24 @@ describe("planPhotoSave", () => {
     const plan = planPhotoSave(original, current, editBottle);
     expect(plan.labelToBottle).toEqual([10]);
     expect(plan.removeLabelPhotoIds).toEqual([]);
+  });
+
+  it("a label photo moved to the bottle and then removed is planned as a removal, not a move", () => {
+    const original = storedSlotPhotos(label, own);
+    const moved = setAttach(original, "label-10", "bottle", editBottle);
+    const current = removePhoto(moved, "label-10", editBottle);
+    const plan = planPhotoSave(original, current, editBottle);
+    expect(plan.removeLabelPhotoIds).toEqual([10]);
+    expect(plan.labelToBottle).toEqual([]);
+  });
+
+  it("a moved photo does not disturb the layout of the photos that stay", () => {
+    const original = storedSlotPhotos(label, own);
+    const [bottleImage, movedLabel, retainedLabel] = setAttach(original, "label-10", "bottle", editBottle);
+    const current = [retainedLabel!, movedLabel!, bottleImage!];
+    const plan = planPhotoSave(original, current, editBottle);
+    expect(plan.labelToBottle).toEqual([10]);
+    expect(plan.layout).toEqual({ order: [{ kind: "label", id: 11 }, { kind: "own", id: 10 }], hidden: [] });
   });
 
   it("To label on a bottle image plans bottleToLabel", () => {
@@ -327,5 +366,14 @@ describe("planPhotoSave", () => {
     expect(current[0]?.id).toBe("label-11");
     expect(current[0]?.hero).toBeUndefined();
     expect(planPhotoSave(original, current, existingLabel).labelHeroId).toBeNull();
+  });
+
+  it("without ctx.editing a stored bottle image can be neither removed nor re-attached", () => {
+    const list = storedSlotPhotos([], own);
+    const ctx = { newLabel: false, editing: true };
+    expect(removePhoto(list, "bottle-10")).toEqual(list);
+    expect(setAttach(list, "bottle-10", "label")).toEqual(list);
+    expect(removePhoto(list, "bottle-10", ctx)).toEqual([]);
+    expect(setAttach(list, "bottle-10", "label", ctx)).toEqual([{ ...list[0]!, attach: "label" }]);
   });
 });
