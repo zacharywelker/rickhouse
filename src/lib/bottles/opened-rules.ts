@@ -97,3 +97,24 @@ export function settleNewBottleOpen<T extends { isOpen: boolean; fillPct: number
     dateOpened: values.dateOpened ?? today,
   };
 }
+
+export type OpenState = { isOpen: boolean; fillPct: number; status: string; dateOpened: string | null };
+
+export function settleEditedBottleOpen<T extends OpenState>(previous: OpenState, next: T, today: string): T {
+  // A date the person typed wins; a blank one keeps what the bottle already had.
+  const dateOpened = next.dateOpened ?? previous.dateOpened;
+
+  // An explicit untick reseals the bottle even if the form still holds its old fill level.
+  if (previous.isOpen && !next.isOpen) {
+    return {
+      ...next,
+      fillPct: 100,
+      status: next.status === "open" ? "owned" : next.status,
+      dateOpened,
+    };
+  }
+
+  const settled = settleNewBottleOpen({ ...next, dateOpened }, today);
+  // Editing the fill of an already open bottle leaves an unset date blank.
+  return previous.isOpen ? { ...settled, dateOpened } : settled;
+}
