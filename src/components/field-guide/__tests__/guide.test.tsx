@@ -102,7 +102,10 @@ describe("field guide reading components", () => {
     const root = parse(
       renderToStaticMarkup(<GrainRecipe mashbill={links.mashbills[0]!} />),
     );
-    expect(root.querySelectorAll("a")).toHaveLength(0);
+    expect(root.querySelectorAll('a[href="/mashbills/1"]')).toHaveLength(1);
+    expect(root.querySelector('a[href="/mashbills/1"]')!.textContent).toContain(
+      "75% Corn",
+    );
     expect(root.querySelectorAll(".fg-grain-labels span")).toHaveLength(3);
     const secret = renderToStaticMarkup(
       <GrainRecipe
@@ -111,9 +114,19 @@ describe("field guide reading components", () => {
     );
     expect(secret).toContain("Secret #2");
     expect(secret).toContain("proportions inferred");
-    expect(
+    const partial = parse(
       renderToStaticMarkup(<GrainRecipe mashbill={links.mashbills[1]!} />),
-    ).toContain("40% undisclosed");
+    );
+    expect(partial.textContent).toContain("40% undisclosed");
+    expect(partial.querySelector('a[href="/mashbills/2"]')).not.toBeNull();
+    const unknown = parse(
+      renderToStaticMarkup(
+        <GrainRecipe mashbill={{ ...links.mashbills[0]!, grains: [] }} />,
+      ),
+    );
+    expect(unknown.querySelector('a[href="/mashbills/1"]')!.textContent).toBe(
+      "Mashbill not recorded",
+    );
   });
   it("keeps finish pairs on their component and never assigns label age to components", () => {
     const root = parse(
@@ -180,6 +193,13 @@ describe("field guide reading components", () => {
     );
     expect(html).toContain("Molasses");
     expect(html).toContain("Sugarcane juice");
+    const root = parse(html);
+    expect(root.querySelector('a[href="/ingredients/3"]')!.textContent).toBe(
+      "Molasses",
+    );
+    expect(root.querySelector('a[href="/ingredients/4"]')!.textContent).toBe(
+      "Sugarcane juice",
+    );
     expect(html).not.toContain("Mashbill");
   });
   it("comparison rows are explicit navigation links with complete names and unbroken barrel phrases", () => {

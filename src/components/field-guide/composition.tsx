@@ -8,6 +8,7 @@ import type {
   LinkedEntity,
   LinkedMashbill,
 } from "@/lib/expressions/queries";
+import { ingredientHref } from "@/lib/expressions/ingredient-rules";
 import { ingredientColor, orderGrains, sumGrains } from "@/lib/mashbills";
 import {
   mashbillHoverKey,
@@ -161,7 +162,11 @@ export function GrainRecipe({ mashbill }: { mashbill: LinkedMashbill }) {
               />
             ) : null}
           </div>
-          <div className="fg-grain-labels">
+          <Link
+            href={`/mashbills/${mashbill.id}` as Route}
+            className="fg-grain-labels fg-fact-link"
+            aria-label={`Open mashbill: ${mashbill.recipe || mashbill.name}`}
+          >
             {grains.map((g) => (
               <span key={g.grain}>
                 <i
@@ -174,10 +179,17 @@ export function GrainRecipe({ mashbill }: { mashbill: LinkedMashbill }) {
             {mashbill.isPartial && total < 100 ? (
               <span>{Number((100 - total).toFixed(2))}% undisclosed</span>
             ) : null}
-          </div>
+          </Link>
         </>
       ) : !(mashbill.isSecret || mashbill.isGeneric) ? (
-        <p className="fg-muted">Mashbill not recorded</p>
+        <p className="fg-muted">
+          <Link
+            href={`/mashbills/${mashbill.id}` as Route}
+            className="fg-fact-link"
+          >
+            Mashbill not recorded
+          </Link>
+        </p>
       ) : null}
     </div>
   );
@@ -431,7 +443,9 @@ export function GuideComposition(
             .map((i) => (
               <div className="fg-with-connections fg-ingredient" key={i.id}>
                 <span>
-                  {i.name}
+                  <Link href={ingredientHref(i)} className="fg-fact-link">
+                    {i.name}
+                  </Link>
                   {i.share !== null ? ` · ${i.share}%` : ""}
                 </span>
                 <GuideConnections
