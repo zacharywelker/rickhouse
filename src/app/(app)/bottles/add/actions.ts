@@ -145,7 +145,7 @@ export async function catalogBottleAction(input: CatalogInput): Promise<CatalogR
           ? { kind: (await categoryKindsById())[label?.success ? label.data.categoryId : -1] ?? "other", ginAged: label?.success ? label.data.isAgedGin : false, group: (await categoryFieldGroups())[label?.success ? label.data.categoryId : -1] ?? "other" }
           : await bottleSpiritForExpression(chosenId);
         return withBottleSpiritFacts(
-          chosenId === null ? { ...bottleIn, releaseId: null } : await settleLabelChoices({ ...bottleIn }),
+          chosenId === null ? { ...bottleIn, releaseId: null } : await settleLabelChoices(editId === null ? { ...bottleIn } : keepRetired(bottleIn, input.bottle!)),
           spirit.kind,
           spirit.ginAged,
           spirit.group,
@@ -272,6 +272,17 @@ export async function catalogBottleAction(input: CatalogInput): Promise<CatalogR
       bottleErrors: stage === "bottle" ? fieldErrors : {},
     };
   }
+}
+
+/**
+ * Fields the sheet no longer posts: an edit that does not carry them leaves the stored values (and the age statement a
+ * brandy grade sets) alone, as saveBottleAction does.
+ */
+const RETIRED_BOTTLE_FIELDS = ["bottleCount", "brandyGrade"] as const;
+function keepRetired<T extends Record<string, unknown>>(parsed: T, posted: Record<string, unknown>): T {
+  const out = { ...parsed };
+  for (const key of RETIRED_BOTTLE_FIELDS) if (!(key in posted)) delete out[key];
+  return out;
 }
 
 /** The bottle id is not the signed-in account's (or is gone): the same answer either way. */
