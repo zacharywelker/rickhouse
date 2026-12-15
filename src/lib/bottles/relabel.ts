@@ -1,6 +1,7 @@
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { tastingNotes, tournamentEntries } from "@/db/schema";
+import { bottlePhotoLayout, tastingNotes, tournamentEntries } from "@/db/schema";
+import type { Tx } from "@/lib/expressions/label-photos";
 
 /**
  * A tasting and a tournament entry point at their bottle and its label together (tasting_notes_bottle_expression_fk
@@ -25,4 +26,21 @@ export function movesHistory(ownerId: number, bottleIds: number[], toExpressionI
       .returning({ id: tournamentEntries.id }),
   );
   return [moved, entries] as const;
+}
+
+/**
+ * Call after a bottle's label (and vintage) has changed, in the same transaction. Removes the bottle's layout rows that point at another
+ * label's gallery photo or at a vintage that is no longer its own; its own images and the rows for its current label and vintage stay.
+ */
+export async function dropStaleLayout(tx: Tx, bottleId: number): Promise<void> {
+  await tx.delete(bottlePhotoLayout).where(
+    and(
+      eq(bottlePhotoLayout.bottleId, bottleId),
+      sql`(
+        (${bottlePhotoLayout.labelPhotoId} IS NOT NULL AND ${bottlePhotoLayout.labelPhotoId} NOT IN (
+          SELECT ep.id FROM expression_photos ep JOIN bottles b ON b.expression_id = ep.expression_id WHERE b.id = ${bottleId}))
+        OR (${bottlePhotoLayout.releaseId} IS NOT NULL AND ${bottlePhotoLayout.releaseId} IS DISTINCT FROM (SELECT release_id FROM bottles WHERE id = ${bottleId}))
+      )`,
+    ),
+  );
 }
