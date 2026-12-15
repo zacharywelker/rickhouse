@@ -1,10 +1,12 @@
+import { LabelPhotoControls } from "@/components/expressions/label-photo-controls";
+import { GuidePhotoManager } from "@/components/field-guide/photo-manager";
+import { comparisonAge } from "@/lib/field-guide/model";
 import { GuideFactComparison } from "@/components/field-guide/connections";
 import "@/components/field-guide/field-guide.css";
 import { GuideGallery } from "@/components/field-guide/gallery";
 import { GuideOrigins, GuideComposition, GuidePinnedConnections, GuideSelectionProvider } from "@/components/field-guide/composition";
 import { GuideOpinion } from "@/components/field-guide/opinion";
 import { fieldGuideOpinion, fieldGuideShelf } from "@/lib/field-guide/store";
-import { ingredientHref } from "@/lib/expressions/ingredient-rules";
 import { STRENGTH_TIER_LABELS, peatKindFor, strengthTier } from "@/lib/expressions/rules";
 import { formatSize } from "@/lib/expressions/sizes";
 import type { Metadata } from "next";
@@ -22,7 +24,7 @@ import { FavoriteToggle } from "@/components/bottles/favorite-toggle";
 import { FillControl } from "@/components/bottles/fill-control";
 import { FillNudgeProvider } from "@/components/bottles/fill-nudge";
 import { TastingNotes } from "@/components/expressions/tasting-notes";
-import { CharLevelSpec, Chips, Mashbills, Spec } from "@/components/expressions/label-specs";
+import { CharLevelSpec, Spec } from "@/components/expressions/label-specs";
 import { ColaApprovals } from "@/components/expressions/cola-approvals";
 import { categoryTextClass } from "@/lib/bottles/category-color";
 import { categoryKindsById, expressionLinks, getBottle, tastingNotesFor } from "@/lib/expressions/queries";
@@ -39,10 +41,10 @@ import { seededRandom } from "@/lib/seeded-random";
 import { TAPE_FONTS } from "@/lib/tape-fonts";
 import { releaseUnit } from "@/lib/bottles/terminology";
 import { ageLabel } from "@/lib/expressions/display";
-import { hidesWarehouse, isAgaveKind, spiritAgeLabel, whiskeyCategoryGrains, CALVADOS_APPELLATION_LABELS, calvadosTotals, MEZCAL_FLAVOR_METHOD_LABELS, MEZCAL_PRODUCTION_LABELS, soleraText, type CalvadosAppellation, type MezcalProduction } from "@/lib/expressions/spirit-details";
+import { isAgaveKind, spiritAgeLabel, whiskeyCategoryGrains, CALVADOS_APPELLATION_LABELS, calvadosTotals, MEZCAL_FLAVOR_METHOD_LABELS, MEZCAL_PRODUCTION_LABELS, soleraText, type CalvadosAppellation, type MezcalProduction } from "@/lib/expressions/spirit-details";
 import { isGinKind } from "@/lib/expressions/gin-details";
 import { whiskeyAge } from "@/lib/expressions/whiskey-age";
-import { cn, formatMoney, formatNumeric, humanise, formatDate, timeSince } from "@/lib/utils";
+import { cn, formatMoney, formatNumeric, humanise, formatDate } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -164,7 +166,7 @@ export default async function BottlePage({
       {labelPhoto === "failed" ? <p role="alert" className="text-sm text-destructive">The label photo could not be uploaded. <Link className="underline" href={`/expressions/${e.id}`}>Open the label</Link> to try again.</p> : null}
       {photoOrder === "failed" ? <p role="alert" className="text-sm text-destructive">The bottle saved, but its photo order was not kept. Set it again in Manage photos below.</p> : null}
       <div className="fg-layout"><div className="fg-main">
-        <div className="fg-identity"><GuideGallery photos={guidePhotos} category={row.category.name} title={`${row.brand.name} ${e.name}`} /><header className="fg-identity-copy">
+        <div className="fg-identity"><GuideGallery photos={guidePhotos} category={row.category.name} title={`${row.brand.name} ${e.name}`}><LabelPhotoControls bottleId={bottleId} hasPhoto={false} initialError={photos === "failed" ? "The photos did not upload. Try again here." : null} /><GuidePhotoManager defaultOpen={photoOrder === "failed"}><BottleImages bottleId={bottleId} shown={shownPhotos} hidden={hiddenPhotos} initialError={photos === "failed" ? "The bottle saved, but its photos did not upload. Add them again here." : null} /></GuidePhotoManager></GuideGallery><header className="fg-identity-copy">
           <p className="fg-brand"><Link href={`/brands/${row.brand.slug}` as Route}>{row.brand.name}</Link></p>
           <div className="flex items-center gap-2"><h1><Link href={`/expressions/${e.id}`}>{e.name}</Link></h1><FavoriteToggle bottleId={bottleId} isFavorite={b.isFavorite} /></div>
           {b.isSingleBarrelPick ? <p className="fg-private">{b.pickedBy || "Private selection"}<small>Private selection</small></p> : null}
@@ -176,13 +178,10 @@ export default async function BottlePage({
           <StampDesignations stamps={stamps.filter((stamp) => stamp.kind !== "bottled-in-bond")} />
           <GuideOrigins links={links} shelf={guideShelf} bottleId={bottleId} />
         </header></div>
-        <GuideComposition links={links} shelf={guideShelf} bottleId={bottleId} fieldGroup={group} showAge={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} showFinishes={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} ingredientsLabel={group === "rum" ? "Bases" : group === "agave" ? "Magueys" : "Ingredients"} age={<>{age || "Not recorded"}{whiskeyAgeInfo?.inferred ? <p className="fg-muted">Inferred minimum · {whiskeyAgeInfo.explanation}</p> : null}</>} />
-        <details className="fg-more"><summary>More label and bottle details</summary>
+        <GuideComposition links={links} shelf={guideShelf} bottleId={bottleId} fieldGroup={group} showAge={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} showFinishes={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} ageComparison={comparisonAge({ ...ageFacts, isStraight: e.isStraight, isNas: group === "gin" ? b.ginIsNas ?? e.isNas : e.isNas, isBottledInBond: e.isBottledInBond }, kind, group)} ingredientsLabel={group === "rum" ? "Bases" : group === "agave" ? "Magueys" : "Ingredients"} age={<>{age || "Not recorded"}{whiskeyAgeInfo?.inferred ? <p className="fg-muted">Inferred minimum · {whiskeyAgeInfo.explanation}</p> : null}</>} />
+        <section className="fg-visible-details" aria-labelledby="guide-details"><h2 id="guide-details">Label and bottle details</h2>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-4 py-2 sm:grid-cols-3">
-            <Spec label="Proof" value={formatNumeric(proof)} />
             {tier ? <Spec label="Strength" value={STRENGTH_TIER_LABELS[tier]} /> : null}
-            <Spec label="ABV" value={proof ? `${formatNumeric((Number(proof) / 2).toFixed(2))}%` : null} />
-            <Spec label="Age" value={whiskeyAgeInfo?.inferred ? <abbr tabIndex={0} title={whiskeyAgeInfo.explanation ?? undefined} className="cursor-help italic no-underline">{age}</abbr> : age} />
             {isGinKind(kind) ? <Spec label="Aged" value={e.isAgedGin ? "Yes" : "No"} /> : null}
             {kind === "gin" ? <Spec label="Style" value={e.ginStyle} /> : null}
             {group === "amaro" ? <Spec label="Style" value={e.amaroStyle} /> : null}
@@ -196,46 +195,6 @@ export default async function BottlePage({
             {kind === "pisco" && e.isMostoVerde ? <Spec label="Style" value="Mosto Verde" /> : null}
             {group === "liqueur" && ["liqueur", "chocolate-liqueur", "cream-liqueur"].includes(kind) ? <Spec label="Dairy" value={e.dairyStatus === "unknown" ? null : e.dairyStatus} /> : null}
             {peatKindFor({ kind, slug: row.category.slug }) && e.peatStatus !== "unknown" ? <Spec label="Peat" value={e.peatStatus} /> : null}
-            <Spec label="Size" value={formatSize(row.bottle.sizeMl ?? e.sizeMl)} />
-            <Spec label="MSRP" value={msrp ? formatMoney(msrp, currency) : null} />
-            <Spec
-              label="Paid"
-              value={
-                row.bottle.pricePaid ? (
-                  <>
-                    {formatMoney(row.bottle.pricePaid, currency)}
-                    {paidVsMsrp ? (
-                      <span className="block text-xs text-muted-foreground">{describeMarkup(paidVsMsrp, currency)}</span>
-                    ) : null}
-                  </>
-                ) : null
-              }
-            />
-            <Spec
-              label="Store"
-              value={
-                row.store ? (
-                  <Link href={`/stores/${row.store.slug}` as Route} className="text-primary hover:underline">
-                    {row.store.name}
-                  </Link>
-                ) : null
-              }
-            />
-            <Spec
-              label="Acquired"
-              value={
-                row.bottle.dateAcquired ? (
-                  <>
-                    {formatDate(row.bottle.dateAcquired)}
-                    {timeSince(row.bottle.dateAcquired) ? (
-                      <span className="block text-sm text-muted-foreground">{timeSince(row.bottle.dateAcquired)}</span>
-                    ) : null}
-                  </>
-                ) : null
-              }
-            />
-            <Spec label="How" value={humanise(row.bottle.acquisition)} />
-            <Spec label="Where" value={row.bottle.location} />
             {!(["vodka", "amaro", "liqueur"].includes(group)) ? <Spec
               label={release ? "Vintage" : "Batch"}
               value={
@@ -252,48 +211,15 @@ export default async function BottlePage({
             {group === "whiskey" ? <Spec label="Cooperage" value={row.cooperage} /> : null}
           </dl>
           {group !== "whiskey" ? <CharLevelSpec value={e.charLevel} /> : null}
-          <StampDesignations stamps={stamps} />
 
           <div className="border-t border-border pt-6">
             <BottleGroups bottleId={bottleId} memberOf={memberOf} allGroups={allGroups} />
           </div>
 
           <div className="flex flex-col gap-4 border-t border-border pt-6">
-            <Chips
-              label={group === "rum" ? "Distilleries / Estates" : "Distilleries"}
-              items={links.distilleries}
-              hrefFor={(item) => (item.slug ? (`/distilleries/${item.slug}` as Route) : null)}
-            />
-            {group === "gin" ? <>
-                <Chips label="Botanicals" items={links.ingredients.filter((item) => item.kind === "botanical")} hrefFor={ingredientHref} />
-                <Chips label="Base spirits" items={links.ingredients.filter((item) => item.kind === "gin_base")} hrefFor={ingredientHref} />
-              </> : group === "vodka" || group === "amaro" || group === "liqueur" ? <>
-                {group === "vodka" ? <Chips label="Base Ingredients" items={links.ingredients.filter((item) => item.kind === "vodka_base")} hrefFor={ingredientHref} /> : null}
-                {group === "amaro" ? <Chips label="Botanicals" items={links.ingredients.filter((item) => item.kind === "botanical")} hrefFor={ingredientHref} /> : null}
-                {group === "liqueur" ? <Chips label="Base Ingredients" items={links.ingredients.filter((item) => item.kind === "liqueur_base")} hrefFor={ingredientHref} /> : null}
-                {group === "liqueur" || kind === "flavored-vodka" ? <Chips label="Flavors" items={links.ingredients.filter((item) => item.kind === "flavor")} hrefFor={ingredientHref} /> : null}
-              </> : group === "rum" || group === "agave" || group === "brandy"
-              ? <>
-                <Chips label={group === "agave" ? "Magueys" : group === "brandy" ? "Distillate" : "Base"} items={links.ingredients.filter((item) => item.kind !== "flavor")} hrefFor={ingredientHref} exact />
-                {kind === "spiced-rum" || kind === "mezcal" ? <Chips label="Flavors" items={links.ingredients.filter((item) => item.kind === "flavor")} hrefFor={ingredientHref} /> : null}
-              </>
-              : group === "other"
-              ? <>
-                {kind === "shochu" ? <Chips label="Base Ingredients" items={links.ingredients.filter((item) => item.kind === "vodka_base")} hrefFor={ingredientHref} /> : <Chips label="Botanicals" items={links.ingredients.filter((item) => item.kind === "botanical")} hrefFor={ingredientHref} />}
-              </>
-              : <>{whiskeyCategoryGrains(row.category.slug) ? <dl><Spec label="Category grains" value={whiskeyCategoryGrains(row.category.slug)} /></dl> : null}<Mashbills items={links.mashbills} />{kind === "flavored-whisky" ? <Chips label="Flavors" items={links.ingredients.filter((item) => item.kind === "flavor")} hrefFor={ingredientHref} /> : null}</>}
-            {(group !== "gin" || e.isAgedGin) && group !== "vodka" && ((group !== "amaro" && group !== "liqueur" && group !== "rum") || e.isAged) ? <Chips
-              label={["canadian", "irish", "scotch", "amaro", "liqueur", "chocolate-liqueur", "cream-liqueur"].includes(kind) ? "Cask Types" : "Finishes"}
-              items={links.finishes}
-              hrefFor={(item) => (item.slug ? (`/finishes/${item.slug}` as Route) : null)}
-            /> : null}
-            {!(["vodka", "amaro", "liqueur"].includes(group)) && (group !== "gin" || e.isAgedGin) && (group !== "rum" || e.isAged) && (b.pickName || b.pickedBy || b.barrelNumber || (!hidesWarehouse(group, kind) && b.warehouse) || (!isAgaveKind(kind) && !isGinKind(kind) && (filledOn || bottledOn))) ? (
+            {group === "whiskey" && whiskeyCategoryGrains(row.category.slug) ? <dl><Spec label="Category grains" value={whiskeyCategoryGrains(row.category.slug)} /></dl> : null}
+            {!(["vodka", "amaro", "liqueur"].includes(group)) && (group !== "gin" || e.isAgedGin) && (group !== "rum" || e.isAged) && (!isAgaveKind(kind) && !isGinKind(kind) && (filledOn || bottledOn)) ? (
               <dl className="grid grid-cols-2 gap-4 border-t border-border pt-4 sm:grid-cols-3">
-                <Spec label="Pick" value={b.pickName} />
-                <Spec label="Picked By" value={b.pickedBy} />
-                <Spec label={`${releaseUnitTitle} number`} value={b.barrelNumber} />
-                {!hidesWarehouse(group, kind) ? <Spec label="Warehouse" value={b.warehouse} /> : null}
-                {!hidesWarehouse(group, kind) ? <Spec label="Rick / Floor" value={b.rickFloor} /> : null}
                 {!isAgaveKind(kind) && !isGinKind(kind) ? <Spec label="Filled" value={filledOn ? formatDate(filledOn) : null} /> : null}
                 {!isAgaveKind(kind) && !isGinKind(kind) ? <Spec label="Bottled" value={bottledOn ? formatDate(bottledOn) : null} /> : null}
               </dl>
@@ -346,8 +272,8 @@ export default async function BottlePage({
           />
 
 
-        </details>
-        <details className="fg-more" open={photos === "failed" || photoOrder === "failed"}><summary>Manage photos</summary><BottleImages bottleId={bottleId} shown={shownPhotos} hidden={hiddenPhotos} initialError={photos === "failed" ? "The bottle saved, but its photos did not upload. Add them again here." : null} /></details>
+        </section>
+
       </div><aside className="fg-sidebar">
         <section className="fg-ownership"><h2>Your bottle</h2>
           <FillControl key={bottleId} bottleId={bottleId} fillPct={b.fillPct} fieldGroup={group} isOpen={b.isOpen} status={b.status} dateOpened={b.dateOpened} dateKilled={b.dateKilled} compact />
@@ -357,7 +283,7 @@ export default async function BottlePage({
         </section>
         <GuidePinnedConnections links={links} shelf={guideShelf} bottleId={bottleId} />
         <GuideOpinion notes={opinion.notes} scope={opinion.scope} />
-        <details className="fg-more"><summary>Add or edit a tasting</summary><TastingNotes bottleId={bottleId} notes={notes} /></details>
+        <section className="fg-visible-details" aria-label="Add or edit a tasting"><TastingNotes bottleId={bottleId} notes={notes} /></section>
       </aside></div>
     </div></FillNudgeProvider></GuideSelectionProvider>
   );

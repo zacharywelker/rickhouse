@@ -309,3 +309,126 @@ test("bonded designations expand recorded matches without a popup", async ({
   await expect(fact.locator("a").first()).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
+
+test("visible details, photo tools, age comparisons and stationary stamps", async ({
+  page,
+}) => {
+  await page.goto(`/bottles/${bottleId}`);
+  await expect(
+    page.getByRole("heading", { name: "Label and bottle details" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Add note", exact: true }),
+  ).toBeVisible();
+  const gallery = page.locator(".fg-gallery");
+  await expect(
+    gallery.getByRole("button", { name: "Add photo", exact: true }),
+  ).toBeVisible();
+  await expect(
+    gallery.getByRole("button", { name: "Manage photos", exact: true }),
+  ).toBeVisible();
+  const photo = (await gallery.locator(".fg-photo").boundingBox())!;
+  const tools = (await gallery.locator(".fg-gallery-controls").boundingBox())!;
+  expect(tools.y).toBeGreaterThan(photo.y + photo.height);
+  await expect(gallery.locator(".fg-photo")).toHaveCSS(
+    "border-top-width",
+    "1px",
+  );
+  await expect(page.locator(".fg-section-heading").first()).toHaveCSS(
+    "border-bottom-width",
+    "1px",
+  );
+  const age = page.locator(".fg-age");
+  await expect(age).toContainText("Same recorded age");
+  await expect(age.locator(".fg-connections a")).toHaveCount(2);
+  const stamps = page.locator("[data-stamp-kind]");
+  await expect(stamps.first()).toBeAttached();
+  const positions = () =>
+    stamps.evaluateAll((nodes) => nodes.map((n) => n.getAttribute("style")));
+  const initial = await positions();
+  const expandAge = age.getByRole("button", { name: /^View all / });
+  const ageMatchCount = Number((await expandAge.innerText()).match(/\d+/)![0]);
+  await expandAge.click();
+  await expect(age.locator(".fg-connections a")).toHaveCount(ageMatchCount);
+  await page.getByRole("button", { name: "From a link", exact: true }).click();
+  await expect(
+    page.getByRole("textbox", { name: "Link to a photo" }),
+  ).toBeVisible();
+  await page.waitForTimeout(150);
+  expect(await positions()).toEqual(initial);
+  await gallery
+    .getByRole("button", { name: "Manage photos", exact: true })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Manage photos" }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Hide for this bottle" })
+      .first(),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  expect(await positions()).toEqual(initial);
+  await page.goto(`/expressions/${labelId}`);
+  await expect(
+    page.getByRole("heading", { name: "Label details and vintages" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Tasting notes", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page
+      .locator(".fg-gallery")
+      .getByRole("button", { name: "Manage photos", exact: true }),
+  ).toBeVisible();
+});
+
+test("age comparisons resolve bottle and vintage overrides without matching a range", async ({
+  page,
+}) => {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    const [source] =
+      await sql`select owner_id from bottles where id=${bottleId}`;
+    await sql`update bottles set age_years=7 where id=${bottleId}`;
+    const candidates =
+      await sql`select id from bottles where expression_id=${labelId} and id<>${bottleId} and release_id is null order by id limit 3`;
+    await sql`update bottles set age_years=7 where id=${candidates[0]!.id}`;
+    const [release] =
+      await sql`insert into expression_releases (expression_id,name,age_years) values (${labelId},'Seven years',7) returning id`;
+    await sql`update bottles set release_id=${release!.id} where id=${candidates[1]!.id}`;
+    await sql`update bottles set age_years=7,age_statement='7–10 years' where id=${candidates[2]!.id}`;
+    // These statements must not accidentally acquire the label's six-year age.
+    await sql`insert into bottles (owner_id,expression_id,age_statement) values (${source!.owner_id},${labelId},'Unknown older stock')`;
+  } finally {
+    await sql.end();
+  }
+  await page.goto(`/bottles/${bottleId}`);
+  const age = page.locator(".fg-age");
+  await expect(age).toContainText("Same recorded age · 7");
+  await expect(age.locator(".fg-connections a")).toHaveCount(2);
+  await expect(age.getByRole("button", { name: /^View all / })).toHaveCount(0);
+});
+
+test("label photo editor keeps the remaining photo manageable", async ({
+  page,
+}) => {
+  await page.goto(`/expressions/${labelId}`);
+  await page
+    .locator(".fg-gallery")
+    .getByRole("button", { name: "Manage photos", exact: true })
+    .click();
+  const editor = page.getByRole("dialog", { name: "Manage photos" });
+  await editor
+    .getByRole("button", { name: "Remove photo 2", exact: true })
+    .click();
+  await expect(
+    editor.getByRole("button", { name: "Remove photo 2", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    editor.getByRole("button", { name: "Remove photo 1", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.locator(".fg-gallery .fg-photo")).toBeVisible();
+});

@@ -1,10 +1,11 @@
+import { GuidePhotoManager } from "@/components/field-guide/photo-manager";
+import { comparisonAge } from "@/lib/field-guide/model";
 import { GuideFactComparison } from "@/components/field-guide/connections";
 import "@/components/field-guide/field-guide.css";
 import { GuideGallery } from "@/components/field-guide/gallery";
 import { GuideOrigins, GuideComposition, GuidePinnedConnections, GuideSelectionProvider } from "@/components/field-guide/composition";
 import { GuideOpinion } from "@/components/field-guide/opinion";
 import { fieldGuideShelf } from "@/lib/field-guide/store";
-import { ingredientHref } from "@/lib/expressions/ingredient-rules";
 import { formatSize } from "@/lib/expressions/sizes";
 import type { Metadata } from "next";
 import type { Route } from "next";
@@ -22,7 +23,7 @@ import { DeleteExpressionButton } from "@/components/expressions/delete-expressi
 import { LabelGallery } from "@/components/expressions/label-gallery";
 import { LabelVintagePhotos } from "@/components/expressions/label-vintage-photos";
 import { LabelPhotoControls } from "@/components/expressions/label-photo-controls";
-import { CharLevelSpec, Chips, Mashbills, Spec } from "@/components/expressions/label-specs";
+import { CharLevelSpec, Spec } from "@/components/expressions/label-specs";
 import { T8keHint } from "@/components/expressions/t8ke-hint";
 import { requireSession } from "@/lib/auth";
 import { labelRank } from "@/lib/tournaments/label-rank-query";
@@ -158,7 +159,9 @@ export default async function LabelPage({
     <BottleStamps stamps={stamps} />
     <div className="fg-topbar"><p><Link href="/expressions">Labels</Link> · <span className={categoryTextClass(group)}>{row.category.name}</span></p><div className="fg-actions"><Button asChild><Link href={`/bottles/new?expression=${expressionId}`}>Add a bottle of this</Link></Button><Button variant="outline" asChild><Link href={`/expressions/${expressionId}/edit`}>Edit label</Link></Button><DeleteExpressionButton expressionId={expressionId} name={title} /></div></div>
     <div className="fg-layout"><div className="fg-main">
-      <div className="fg-identity"><GuideGallery photos={guidePhotos} category={row.category.name} title={title} /><header className="fg-identity-copy"><p className="fg-brand"><Link href={`/brands/${row.brand.slug}` as Route}>{row.brand.name}</Link></p><h1>{e.name}</h1>
+      <div className="fg-identity"><GuideGallery photos={guidePhotos} category={row.category.name} title={title}><LabelPhotoControls expressionId={expressionId} hasPhoto={false} initialError={photo === "failed" ? "The label saved, but its photo did not upload. Try again here." : null} /><GuidePhotoManager><LabelPhotoControls expressionId={expressionId} hasPhoto={gallery.length === 0 && e.photoPath !== null} /><LabelGallery showSingle key={gallery.map((p) => `${p.id}${p.isHero ? "h" : ""}`).join(",")} expressionId={expressionId} category={row.category.name} photos={gallery.map(({ id, filePath, thumbPath, isCutout, isHero }) => ({ id, filePath, thumbPath, isCutout, isHero }))} />
+        <LabelVintagePhotos expressionId={expressionId} category={row.category.name} vintages={releases.flatMap((release) => release.photoPath === null ? [] : [{ id: release.id, name: releaseLabel(release), filePath: release.photoPath, thumbPath: release.photoThumbPath, isCutout: release.photoIsCutout }])} />
+</GuidePhotoManager></GuideGallery><header className="fg-identity-copy"><p className="fg-brand"><Link href={`/brands/${row.brand.slug}` as Route}>{row.brand.name}</Link></p><h1>{e.name}</h1>
         {otherNames.length ? <p className="fg-identity-detail">Also known as {otherNames.map(nameWithYears).join(" · ")}</p> : null}
         <div className="fg-specs"><span className={categoryTextClass(group)}>{row.category.name}</span>{e.proof ? <GuideFactComparison shelf={guideShelf} proof={e.proof} /> : <span>{caskStrength ? spreadLabel(spread) : "Proof not recorded"}</span>}{e.abv ? <span>{formatNumeric(e.abv)}% ABV</span> : null}<span>{formatSize(e.sizeMl)}</span></div>
         {stamps[0]?.active ? <div className="fg-specs"><GuideFactComparison shelf={guideShelf} bond /></div> : null}
@@ -166,7 +169,7 @@ export default async function LabelPage({
         {tournamentRank ? <p className="fg-identity-detail"><Link href={`/tournaments/ranking?categoryId=${tournamentRank.categoryId}` as Route}>{tournamentRank.text}</Link></p> : null}
         <GuideOrigins links={links} shelf={guideShelf} />
       </header></div>
-      <GuideComposition links={links} shelf={guideShelf} fieldGroup={group} showAge={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} showFinishes={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} ingredientsLabel={group === "rum" ? "Bases" : group === "agave" ? "Magueys" : "Ingredients"} age={<>{shownAge || "Not recorded"}{whiskeyAgeInfo?.inferred ? <p className="fg-muted">Inferred minimum · {whiskeyAgeInfo.explanation}</p> : null}</>} />
+      <GuideComposition links={links} shelf={guideShelf} fieldGroup={group} showAge={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} showFinishes={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} ageComparison={comparisonAge(e, kind, group)} ingredientsLabel={group === "rum" ? "Bases" : group === "agave" ? "Magueys" : "Ingredients"} age={<>{shownAge || "Not recorded"}{whiskeyAgeInfo?.inferred ? <p className="fg-muted">Inferred minimum · {whiskeyAgeInfo.explanation}</p> : null}</>} />
           <section className="flex flex-col gap-3 border-t border-border pt-6" aria-labelledby="label-bottles">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 id="label-bottles" className="text-xl">
@@ -239,16 +242,14 @@ export default async function LabelPage({
               </div>
             )}
           </section>
-      <details className="fg-more"><summary>More label details and vintages</summary>          <dl className="grid grid-cols-2 gap-x-4 gap-y-4 py-2 sm:grid-cols-3">
+      <section className="fg-visible-details" aria-labelledby="guide-details"><h2 id="guide-details">Label details and vintages</h2>          <dl className="grid grid-cols-2 gap-x-4 gap-y-4 py-2 sm:grid-cols-3">
             <Spec
               label="Proof"
               value={
                 caskStrength && !e.proof ? spreadLabel(spread) : formatNumeric(e.proof)
               }
             />
-            <Spec label="ABV" value={e.abv ? `${formatNumeric(e.abv)}%` : null} />
             {tier ? <Spec label="Strength" value={STRENGTH_TIER_LABELS[tier]} /> : null}
-            <Spec label="Age" value={whiskeyAgeInfo?.inferred ? <abbr tabIndex={0} title={whiskeyAgeInfo.explanation ?? undefined} className="cursor-help italic no-underline">{shownAge}</abbr> : shownAge} />
             {group === "gin" ? <Spec label="Style" value={kind === "genever" ? null : e.ginStyle} /> : null}
             {group === "gin" ? <Spec label="Aged" value={e.isAgedGin ? "Yes" : "No"} /> : null}
             {group === "amaro" ? <Spec label="Style" value={e.amaroStyle} /> : null}
@@ -264,7 +265,6 @@ export default async function LabelPage({
             {peatKindFor({ kind, slug: row.category.slug }) && e.peatStatus !== "unknown" ? <Spec label="Peat" value={e.peatStatus} /> : null}
             {group === "whiskey" && e.isNonChillFiltered ? <Spec label="Filtration" value="Non-chill filtered" /> : null}
             {(kind === "canadian" || kind === "irish") && e.isAdditiveFree ? <Spec label="Additives" value="Additive free" /> : null}
-            <Spec label="Size" value={formatSize(e.sizeMl)} />
             <Spec label="UPC" value={e.upc} />
             {group === "whiskey" ? <Spec label="Cooperage" value={row.cooperage} /> : null}
             {kind !== "scotch" ? <Spec label="Entry Proof" value={e.entryProof ? formatNumeric(e.entryProof) : null} /> : null}
@@ -272,37 +272,9 @@ export default async function LabelPage({
             {group !== "whiskey" ? <Spec label="Colour Added" value={yesNo(e.colorAdded)} /> : null}
           </dl>
           {group !== "whiskey" ? <CharLevelSpec value={e.charLevel} /> : null}
-          <StampDesignations stamps={stamps} />
 
           <div className="flex flex-col gap-4 border-t border-border pt-6">
-            <Chips
-              label={group === "rum" ? "Distilleries / Estates" : "Distilleries"}
-              items={links.distilleries}
-              hrefFor={(item) => (item.slug ? (`/distilleries/${item.slug}` as Route) : null)}
-            />
-            {group === "gin" ? <>
-                <Chips label="Botanicals" items={links.ingredients.filter((item) => item.kind === "botanical")} hrefFor={ingredientHref} />
-                <Chips label="Base spirits" items={links.ingredients.filter((item) => item.kind === "gin_base")} hrefFor={ingredientHref} />
-              </> : group === "vodka" || group === "amaro" || group === "liqueur" ? <>
-                {group === "vodka" ? <Chips label="Base Ingredients" items={links.ingredients.filter((item) => item.kind === "vodka_base")} hrefFor={ingredientHref} /> : null}
-                {group === "amaro" ? <Chips label="Botanicals" items={links.ingredients.filter((item) => item.kind === "botanical")} hrefFor={ingredientHref} /> : null}
-                {group === "liqueur" ? <Chips label="Base Ingredients" items={links.ingredients.filter((item) => item.kind === "liqueur_base")} hrefFor={ingredientHref} /> : null}
-                {group === "liqueur" || kind === "flavored-vodka" ? <Chips label="Flavors" items={links.ingredients.filter((item) => item.kind === "flavor")} hrefFor={ingredientHref} /> : null}
-              </> : group === "rum" || group === "agave" || group === "brandy"
-              ? <>
-                <Chips label={group === "agave" ? "Magueys" : group === "brandy" ? "Distillate" : "Base"} items={links.ingredients.filter((item) => item.kind !== "flavor")} hrefFor={ingredientHref} exact />
-                {kind === "spiced-rum" || kind === "mezcal" ? <Chips label="Flavors" items={links.ingredients.filter((item) => item.kind === "flavor")} hrefFor={ingredientHref} /> : null}
-              </>
-              : group === "other"
-              ? <>
-                {kind === "shochu" ? <Chips label="Base Ingredients" items={links.ingredients.filter((item) => item.kind === "vodka_base")} hrefFor={ingredientHref} /> : <Chips label="Botanicals" items={links.ingredients.filter((item) => item.kind === "botanical")} hrefFor={ingredientHref} />}
-              </>
-              : <>{whiskeyCategoryGrains(row.category.slug) ? <dl><Spec label="Category grains" value={whiskeyCategoryGrains(row.category.slug)} /></dl> : null}<Mashbills items={links.mashbills} />{kind === "flavored-whisky" ? <Chips label="Flavors" items={links.ingredients.filter((item) => item.kind === "flavor")} hrefFor={ingredientHref} /> : null}</>}
-            {(group !== "gin" || e.isAgedGin) && (group !== "vodka") && ((group !== "amaro" && group !== "liqueur" && group !== "rum") || e.isAged) ? <Chips
-              label={["canadian", "irish", "scotch", "amaro", "liqueur", "chocolate-liqueur", "cream-liqueur"].includes(kind) ? "Cask Types" : "Finishes"}
-              items={links.finishes}
-              hrefFor={(item) => (item.slug ? (`/finishes/${item.slug}` as Route) : null)}
-            /> : null}
+            {group === "whiskey" && whiskeyCategoryGrains(row.category.slug) ? <dl><Spec label="Category grains" value={whiskeyCategoryGrains(row.category.slug)} /></dl> : null}
             {e.stillType ? (
               <dl className="grid grid-cols-2 gap-4 border-t border-border pt-4 sm:grid-cols-3">
                 <Spec label="Still" value={humanise(e.stillType)} />
@@ -367,16 +339,12 @@ export default async function LabelPage({
             distilleryMatches={distilleryMatches}
           />
 
-</details>
-      <details className="fg-more" open={photo === "failed"}><summary>Manage label photos</summary>
-        <LabelGallery key={gallery.map((p) => `${p.id}${p.isHero ? "h" : ""}`).join(",")} expressionId={expressionId} category={row.category.name} photos={gallery.map(({ id, filePath, thumbPath, isCutout, isHero }) => ({ id, filePath, thumbPath, isCutout, isHero }))} />
-        <LabelVintagePhotos expressionId={expressionId} category={row.category.name} vintages={releases.flatMap((release) => release.photoPath === null ? [] : [{ id: release.id, name: releaseLabel(release), filePath: release.photoPath, thumbPath: release.photoThumbPath, isCutout: release.photoIsCutout }])} />
-        <LabelPhotoControls expressionId={expressionId} hasPhoto={e.photoPath !== null} initialError={photo === "failed" ? "The label saved, but its photo did not upload. Try again here." : null} />
-      </details>
+</section>
+
     </div><aside className="fg-sidebar"><section className="fg-ownership"><h2>Your collection</h2><dl className="fg-purchase"><dt>Bottles</dt><dd>{owned.length}</dd><dt>On shelf</dt><dd>{onShelf.length}</dd><dt>Average paid</dt><dd>{averagePaid === null ? "Not recorded" : formatMoney(String(averagePaid), currency)}</dd><dt>MSRP</dt><dd>{e.msrp !== null ? formatMoney(e.msrp, currency) : "Not recorded"}</dd></dl></section>
       <GuidePinnedConnections links={links} shelf={guideShelf} />
       <GuideOpinion notes={notes} scope="label" />
-      <details className="fg-more"><summary>All tasting details</summary>          <section className="flex flex-col gap-3 border-t border-border pt-6" aria-labelledby="label-notes">
+      <div className="fg-visible-details">          <section className="flex flex-col gap-3 border-t border-border pt-6" aria-labelledby="label-notes">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 id="label-notes" className="text-xl">
                 Tasting notes
@@ -425,7 +393,7 @@ export default async function LabelPage({
                 ))}
               </ul>
             )}
-          </section></details>
+          </section></div>
     </aside></div>
   </div></GuideSelectionProvider>);
 }

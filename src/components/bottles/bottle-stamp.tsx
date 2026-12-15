@@ -529,8 +529,9 @@ export function BottleStamps({ stamps }: { stamps: StampSpec[] }) {
     if (!layer || !container || active.length === 0) return;
 
     let frame = 0;
+    let cancelled = false;
     const measure = () => {
-      cancelAnimationFrame(frame);
+      if (cancelled) return;
       frame = requestAnimationFrame(() => {
         const { width, height } = container.getBoundingClientRect();
         // Smaller on a phone, where a 200px stamp would be half the screen.
@@ -550,20 +551,13 @@ export function BottleStamps({ stamps }: { stamps: StampSpec[] }) {
       });
     };
 
-    measure();
-    const resize = new ResizeObserver(measure);
-    resize.observe(container);
-    // Content can change without the page changing size (a chip added, a
-    // note edited). Mutations inside this layer are its own re-render.
-    const mutation = new MutationObserver((records) => {
-      if (records.some((record) => !layer.contains(record.target))) measure();
-    });
-    mutation.observe(container, { childList: true, subtree: true, characterData: true });
-    void document.fonts?.ready.then(measure);
+    // Ink stays where it was placed. Expanding a comparison, editing a note,
+    // or loading a photo must never reflow the background decoration.
+    if (document.fonts) void document.fonts.ready.then(measure);
+    else measure();
     return () => {
       cancelAnimationFrame(frame);
-      resize.disconnect();
-      mutation.disconnect();
+      cancelled = true;
     };
     // `signature` stands in for `active`, which is a fresh array every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -576,6 +570,7 @@ export function BottleStamps({ stamps }: { stamps: StampSpec[] }) {
       {placed.map(({ spec, x, y, size, rotate }) => (
         <div
           key={spec.kind}
+          data-stamp-kind={spec.kind}
           className="absolute"
           style={{
             left: x,

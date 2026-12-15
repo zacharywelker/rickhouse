@@ -14,6 +14,7 @@ import {
   placeKey,
   shelfMatches,
   type ShelfBottle,
+  type AgeComparison,
 } from "@/lib/field-guide/model";
 import { GuideConnections } from "./connections";
 import type { FieldGroup } from "@/db/schema";
@@ -265,6 +266,7 @@ function mashbillReason(m: LinkedMashbill) {
 export function GuideComposition(
   props: Props & {
     age: ReactNode;
+    ageComparison?: AgeComparison | null;
     ingredientsLabel: string;
     fieldGroup: FieldGroup;
     showAge?: boolean;
@@ -296,6 +298,16 @@ export function GuideComposition(
         <div className="fg-age">
           <span className="fg-caption">Age</span>
           <div>{age || "Not recorded"}</div>
+          {props.ageComparison ? (
+            <GuideConnections
+              bottles={shelfMatches(
+                props.shelf,
+                { kind: "age", key: props.ageComparison.key },
+                props.bottleId,
+              )}
+              reason={props.ageComparison.reason}
+            />
+          ) : null}
         </div>
       ) : null}
       {links.mashbills.length ||
@@ -438,6 +450,16 @@ export function GuideComposition(
         <div className="fg-age">
           <span className="fg-caption">Age</span>
           <div>{age || "Not recorded"}</div>
+          {props.ageComparison ? (
+            <GuideConnections
+              bottles={shelfMatches(
+                props.shelf,
+                { kind: "age", key: props.ageComparison.key },
+                props.bottleId,
+              )}
+              reason={props.ageComparison.reason}
+            />
+          ) : null}
         </div>
       ) : null}
       {showFinishes ? <FinishLines links={links} global /> : null}

@@ -13,7 +13,7 @@ export type GalleryPhoto = { id: number; filePath: string; thumbPath: string | n
  * one: a single photo is the large one, and its Remove button is in the controls below. The page remounts it (by key) when the
  * saved photos change, so it holds only what the person has just done until the server confirms.
  */
-export function LabelGallery({ expressionId, category, photos }: { expressionId: number; category: string; photos: GalleryPhoto[] }) {
+export function LabelGallery({ expressionId, category, photos, showSingle = false }: { expressionId: number; category: string; photos: GalleryPhoto[]; showSingle?: boolean }) {
   const router = useRouter();
   const [shown, setShown] = React.useState(photos);
   const [message, setMessage] = React.useState<string | null>(null);
@@ -33,7 +33,7 @@ export function LabelGallery({ expressionId, category, photos }: { expressionId:
     router.refresh();
   }
 
-  if (shown.length < 2) return message ? <p role="alert" className="text-sm text-destructive">{message}</p> : null;
+  if (shown.length === 0 || (!showSingle && shown.length < 2)) return message ? <p role="alert" className="text-sm text-destructive">{message}</p> : null;
   return (
     <div className="flex flex-col gap-2">
       <ul aria-label="Label photos" className="flex flex-wrap gap-3">
