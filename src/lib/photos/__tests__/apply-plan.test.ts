@@ -117,4 +117,10 @@ describe("applyPhotoPlan", () => {
     await applyPhotoPlan(emptyPlan(), { ...target, vintage: { id: 4, position: 1, hidden: false } }, deps);
     expect(deps.saveLayout).not.toHaveBeenCalled();
   });
+
+  it("a layout write that throws is a failed order step, not a rejection", async () => {
+    const { deps } = fakes({ saveLayout: vi.fn(async () => { throw new Error("session expired"); }) });
+    const plan: PhotoPlan = { ...emptyPlan(), layout: { order: [{ kind: "label", id: 8 }], hidden: [] } };
+    await expect(applyPhotoPlan(plan, target, deps)).resolves.toEqual({ failed: ["order"] });
+  });
 });

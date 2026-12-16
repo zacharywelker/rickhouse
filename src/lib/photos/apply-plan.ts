@@ -112,7 +112,7 @@ export async function applyPhotoPlan(
         if (vintage.hidden) hidden.push(ref);
         else order.splice(Math.min(vintage.position + newOwn.length, order.length), 0, ref);
       }
-      if (!(await deps.saveLayout(bottleId, order, hidden)).ok) failed.add("order");
+      if (!(await deps.saveLayout(bottleId, order, hidden).catch((): null => null))?.ok) failed.add("order");
     }
   }
   return { failed: [...failed] };
