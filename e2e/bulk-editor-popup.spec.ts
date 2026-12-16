@@ -223,7 +223,9 @@ test("Expand in the Both view opens the label, then the bottle, and saving both 
   await popup(page).getByRole("button", { name: "Save Label" }).click();
   await expect(popup(page)).toContainText("Step 2 of 2");
   await expect(page).toHaveURL(new RegExp(`/bottles/${ids.bottle}/edit`));
-  await popup(page).locator("textarea").first().fill("expanded");
+  // The bottle's page is the sheet: Notes is a row opened from the More line.
+  await popup(page).getByRole("button", { name: "Notes", exact: true }).click();
+  await popup(page).locator('textarea[name="notes"]').fill("expanded");
   await popup(page).getByRole("button", { name: "Save bottle" }).click();
   await expect(popup(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/bulk-editor$/);

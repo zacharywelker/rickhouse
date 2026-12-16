@@ -1,17 +1,21 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BottleForm } from "@/components/expressions/bottle-form";
+import { CatalogBottle } from "@/components/catalog/catalog-bottle";
 import { REFERENCE_OPTION_LOADERS } from "@/lib/admin/registry";
-import { categoryFieldGroups, categoryKindsById, expressionOptions, getBottle, labelDateChoices } from "@/lib/expressions/queries";
 import { requireSession } from "@/lib/auth";
-import { labelVersionChoices } from "@/lib/other-names-store";
-import { releaseChoices } from "@/lib/releases-store";
 import { bottleSuggestions } from "@/lib/bottles/suggestions-query";
+import { bottlePhotosFor } from "@/lib/bottles/photo-layout-store";
+import { colaLookupEnabled } from "@/lib/cola/store";
+import { loadCatalogLabel } from "@/lib/expressions/catalog";
+import { expressionFormData } from "@/lib/expressions/form-data";
+import { getBottle, labelBottles, labelDateChoices } from "@/lib/expressions/queries";
+import { savedSlotPhotos } from "@/lib/photos/photo-slot-model";
+import { releaseChoices } from "@/lib/releases-store";
 
 export const metadata: Metadata = { title: "Edit bottle" };
 export const dynamic = "force-dynamic";
 
+/** The bottle on the data sheet: its label collapsed above it, its sibling bottles as tabs, one save. */
 export default async function EditBottlePage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireSession();
   const { id } = await params;
@@ -21,47 +25,38 @@ export default async function EditBottlePage({ params }: { params: Promise<{ id:
   const row = await getBottle(bottleId, user.id);
   if (!row) notFound();
 
-  const [expressions, stores, categoryGroups, categoryKinds] = await Promise.all([
-    expressionOptions(user.id),
+  const [{ options, categoryGroups, categoryKinds }, stores, label, photos, siblings] = await Promise.all([
+    expressionFormData(null, user.id),
     REFERENCE_OPTION_LOADERS.stores(user.id),
-    categoryFieldGroups(),
-    categoryKindsById(),
+    loadCatalogLabel(row.expression.id, user.id),
+    bottlePhotosFor(bottleId, user.id),
+    labelBottles(row.expression.id, user.id),
   ]);
+  if (!label || !photos) notFound();
   const suggestions = await bottleSuggestions(user.id, stores.map((store) => store.label));
+  const bottle = row.bottle;
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="max-w-2xl">
-        <h1 className="page-title">Edit bottle</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{row.brand.name} · {row.expression.name}</p>
-      </div>
-      <details className="max-w-2xl border border-border px-4 py-3">
-        <summary className="cursor-pointer text-sm font-medium">
-          Label details <span className="font-normal text-muted-foreground">({row.brand.name} · {row.expression.name})</span>
-        </summary>
-        <div className="mt-3 flex flex-wrap items-start justify-between gap-4 border-t border-border pt-3">
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
-            {row.expression.proof !== null ? <><dt className="text-muted-foreground">Proof</dt><dd>{row.expression.proof}</dd></> : null}
-            {row.expression.ageStatement ? <><dt className="text-muted-foreground">Age</dt><dd>{row.expression.ageStatement}</dd></> : null}
-            {row.expression.sizeMl !== null ? <><dt className="text-muted-foreground">Size</dt><dd>{row.expression.sizeMl} ml</dd></> : null}
-            {row.expression.description ? <><dt className="text-muted-foreground">Label description</dt><dd className="whitespace-pre-wrap">{row.expression.description}</dd></> : null}
-          </dl>
-          <Link href={`/expressions/${row.expression.id}/edit`} className="text-sm text-primary underline underline-offset-2">
-            Edit label details
-          </Link>
-        </div>
-      </details>
-      <BottleForm
-        bottleId={bottleId}
-        initialValues={row.bottle as unknown as Record<string, string | number | boolean | null>}
-        options={{ expressionId: expressions, storeId: stores }}
-        suggestions={suggestions}
-        labelVersions={await labelVersionChoices(user.id)}
-        releases={await releaseChoices(user.id)}
-        labelDates={await labelDateChoices(user.id)}
+      <CatalogBottle
+        mode="edit"
+        title="Edit bottle"
+        labelOptions={options}
+        bottleOptions={{ storeId: stores }}
         categoryGroups={categoryGroups}
         categoryKinds={categoryKinds}
-        collapseLabelPicker
+        colaLookup={colaLookupEnabled()}
+        initialLabel={label}
+        editBottle={{
+          id: bottleId,
+          values: bottle as unknown as Record<string, string | number | boolean | null>,
+          life: { isOpen: bottle.isOpen, fillPct: bottle.fillPct, dateOpened: bottle.dateOpened ?? "" },
+          photos: savedSlotPhotos(photos.shown, photos.hidden),
+          bottlesOfLabel: siblings,
+        }}
+        suggestions={suggestions}
+        releases={await releaseChoices(user.id)}
+        labelDates={await labelDateChoices(user.id)}
       />
     </div>
   );

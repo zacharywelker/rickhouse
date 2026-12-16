@@ -1,4 +1,7 @@
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import postgres from "postgres";
 import sharp from "sharp";
 import { resetDatabase } from "./support/db";
 import { signIn } from "./support/auth";
@@ -10,12 +13,24 @@ import { assertThrowawayDatabase, RICH_BRAND, seedRichField } from "./support/to
  * sheet page.
  */
 
+const UPLOADS = process.env.UPLOAD_DIR ?? "/data/uploads";
 let png: Buffer;
+let adminId: number;
+
+async function query<T extends Record<string, unknown>>(run: (sql: postgres.Sql) => Promise<T[]>): Promise<T[]> {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1, onnotice: () => {} });
+  try {
+    return await run(sql);
+  } finally {
+    await sql.end();
+  }
+}
 
 test.beforeAll(async () => {
   // Before resetDatabase(), which wipes whatever DATABASE_URL names.
   assertThrowawayDatabase();
   await resetDatabase();
+  [{ id: adminId }] = (await query<{ id: number }>((sql) => sql`SELECT id FROM users WHERE username = 'admin'`)) as [{ id: number }];
   png = await sharp({ create: { width: 90, height: 120, channels: 3, background: "#aa5500" } }).png().toBuffer();
 });
 
@@ -87,4 +102,180 @@ test("the search still groups results and shows category counts", async ({ page 
   await bourbon.click();
   await expect(bourbon).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("option", { name: /Ivesham/ })).toBeHidden();
+});
+
+
+// ---------------------------------------------------------------------------
+// Edit mode: /bottles/<id>/edit (the label collapsed, the bottle's tab selected)
+// ---------------------------------------------------------------------------
+
+const stamp = () => Date.now().toString(36);
+
+/** A label with a proof of 90, `photos` stored label photos, and one bottle per pick name (the last is the newest). */
+async function labelWithBottles(name: string, picks: string[], photos = 0) {
+  await mkdir(path.join(UPLOADS, "bottles", "thumbs"), { recursive: true });
+  const slug = name.replace(/\W+/g, "-").toLowerCase();
+  const [brand] = await query<{ id: number }>((sql) => sql`INSERT INTO brands (name, slug, owner_id) VALUES (${`Edit ${name}`}, ${`edit-${slug}`}, ${adminId}) RETURNING id`);
+  const [category] = await query<{ id: number }>((sql) => sql`SELECT id FROM categories WHERE name = 'Bourbon' LIMIT 1`);
+  const [label] = await query<{ id: number }>((sql) => sql`
+    INSERT INTO expressions (brand_id, category_id, name, slug, owner_id, proof) VALUES (${brand!.id}, ${category!.id}, ${name}, ${`ed-${slug}`}, ${adminId}, 90) RETURNING id`);
+  const photoIds: number[] = [];
+  for (let i = 0; i < photos; i++) {
+    const file = `e2e-edit-${slug}-${i}.jpg`;
+    const image = sharp({ create: { width: 700, height: 700, channels: 3, background: { r: 60 + i * 90, g: 100, b: 150 } } }).jpeg();
+    await image.clone().toFile(path.join(UPLOADS, "bottles", file));
+    await image.clone().resize(200).toFile(path.join(UPLOADS, "bottles", "thumbs", file));
+    const [row] = await query<{ id: number }>((sql) => sql`
+      INSERT INTO expression_photos (expression_id, file_path, thumb_path, is_hero, sort_order) VALUES (${label!.id}, ${`bottles/${file}`}, ${`bottles/thumbs/${file}`}, ${i === 0}, ${i}) RETURNING id`);
+    photoIds.push(row!.id);
+  }
+  const bottleIds: number[] = [];
+  for (const pick of picks) {
+    const [row] = await query<{ id: number }>((sql) => sql`
+      INSERT INTO bottles (expression_id, owner_id, pick_name, price_paid) VALUES (${label!.id}, ${adminId}, ${pick}, 40) RETURNING id`);
+    bottleIds.push(row!.id);
+  }
+  return { id: label!.id, bottleIds, photoIds };
+}
+
+const bottleRow = async (id: number) => (await query<{ price_paid: string | null; is_open: boolean; fill_pct: number; status: string }>((sql) => sql`SELECT price_paid::text, is_open, fill_pct, status FROM bottles WHERE id = ${id}`))[0]!;
+const proofOf = async (id: number) => Number((await query<{ proof: string }>((sql) => sql`SELECT proof::text FROM expressions WHERE id = ${id}`))[0]!.proof);
+
+test("Edit bottle opens with the label collapsed and the bottle's tab selected", async ({ page }) => {
+  const label = await labelWithBottles(`Edit open ${stamp()}`, ["Pick A", "Pick B"]);
+  await page.goto(`/bottles/${label.bottleIds[0]}/edit`);
+  await expect(page.getByRole("heading", { name: "Edit bottle" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "The Label" })).toBeVisible();
+  await expect(page.getByText("Shared by 2 bottles. A change here reaches all of them.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit label details" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "The Bottle" })).toBeVisible();
+  await expect(page.getByText("Only this bottle: Pick A")).toBeVisible();
+  await expect(page.getByRole("tab", { name: /Pick A/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: /Pick B/ })).toHaveAttribute("aria-selected", "false");
+  // Collapsed: the label's fields are not on the page.
+  await expect(page.locator("#expression-name")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save bottle", exact: true })).toBeVisible();
+  // Another bottle's tab leads to its edit page.
+  await page.getByRole("tab", { name: /Pick B/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/bottles/${label.bottleIds[1]}/edit$`));
+});
+
+test("changing the price and pressing Save bottle saves it", async ({ page }) => {
+  const label = await labelWithBottles(`Edit price ${stamp()}`, ["Pick A"]);
+  const id = label.bottleIds[0]!;
+  await page.goto(`/bottles/${id}/edit`);
+  await page.getByLabel("Price", { exact: true }).fill("71.5");
+  await page.getByRole("button", { name: "Save bottle", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/bottles/${id}$`), { timeout: 20_000 });
+  expect(Number((await bottleRow(id)).price_paid)).toBe(71.5);
+  // A save that touched only the bottle leaves the label alone.
+  expect(await proofOf(label.id)).toBe(90);
+});
+
+test("the fuel gauge and Opened box reflect the bottle and save", async ({ page }) => {
+  const label = await labelWithBottles(`Edit fuel ${stamp()}`, ["Pick A"]);
+  const id = label.bottleIds[0]!;
+  await page.goto(`/bottles/${id}/edit`);
+  const gauge = page.getByRole("slider", { name: "Fill level" });
+  await expect(gauge).toHaveAttribute("aria-valuenow", "100");
+  await expect(page.getByLabel("Opened", { exact: true })).not.toBeChecked();
+  await gauge.focus();
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("Shift+ArrowDown");
+  await expect(gauge).toHaveAttribute("aria-valuenow", "50");
+  await expect(page.getByLabel("Opened", { exact: true })).toBeChecked();
+  await page.getByRole("button", { name: "Save bottle", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/bottles/${id}$`), { timeout: 20_000 });
+  expect(await bottleRow(id)).toMatchObject({ is_open: true, fill_pct: 50, status: "open" });
+  await page.goto(`/bottles/${id}/edit`);
+  await expect(page.getByRole("slider", { name: "Fill level" })).toHaveAttribute("aria-valuenow", "50");
+  await expect(page.getByLabel("Opened", { exact: true })).toBeChecked();
+  await expect(page.getByRole("combobox", { name: "Status" })).toContainText("Open");
+});
+
+test("Edit label details opens the label and the button becomes Collapse label", async ({ page }) => {
+  const label = await labelWithBottles(`Edit toggle ${stamp()}`, ["Pick A"]);
+  await page.goto(`/bottles/${label.bottleIds[0]}/edit`);
+  await page.getByRole("button", { name: "Edit label details" }).click();
+  await expect(page.locator("#expression-name")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Collapse label" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit label details" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Collapse label" }).click();
+  await expect(page.locator("#expression-name")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Edit label details" })).toBeVisible();
+});
+
+test("editing the label's proof makes the button Save and collapse label, and it saves the label only", async ({ page }) => {
+  const label = await labelWithBottles(`Edit proof ${stamp()}`, ["Pick A"]);
+  const id = label.bottleIds[0]!;
+  await page.goto(`/bottles/${id}/edit`);
+  await page.getByRole("button", { name: "Edit label details" }).click();
+  await page.getByLabel("Proof", { exact: true }).first().fill("99");
+  await expect(page.getByRole("button", { name: "Save and collapse label" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Collapse label", exact: true })).toHaveCount(0);
+  await expect(page.getByText("Edited", { exact: true })).toBeVisible();
+  // The bar now names both.
+  await expect(page.getByRole("button", { name: "Save label and bottle", exact: true })).toBeVisible();
+  // A bottle edit made in the same session is not written by the label's own save.
+  await page.getByLabel("Price", { exact: true }).fill("55.55");
+  await page.getByRole("button", { name: "Save and collapse label" }).click();
+  await expect(page.getByRole("button", { name: "Edit label details" })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/bottles/${id}/edit$`));
+  expect(await proofOf(label.id)).toBe(99);
+  expect(Number((await bottleRow(id)).price_paid)).toBe(40);
+  // Still typed on the page, and still unsaved: the bar says only the bottle is left.
+  await expect(page.getByLabel("Price", { exact: true })).toHaveValue("55.55");
+  await expect(page.getByRole("button", { name: "Save bottle", exact: true })).toBeVisible();
+  await expect(page.getByText("Edited", { exact: true })).toHaveCount(0);
+});
+
+test("a failing label save keeps the label open with its error", async ({ page }) => {
+  const label = await labelWithBottles(`Edit fail ${stamp()}`, ["Pick A"]);
+  await page.goto(`/bottles/${label.bottleIds[0]}/edit`);
+  await page.getByRole("button", { name: "Edit label details" }).click();
+  await page.getByLabel("Proof", { exact: true }).first().fill("250");
+  await page.getByRole("button", { name: "Save and collapse label" }).click();
+  await expect(page.getByRole("alert").first()).toBeVisible();
+  await expect(page.locator("#expression-name")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save and collapse label" })).toBeVisible();
+  expect(await proofOf(label.id)).toBe(90);
+});
+
+test("right-clicking a stored label photo offers Set as hero photo, To bottle, Hide for this bottle and Remove", async ({ page }) => {
+  const label = await labelWithBottles(`Edit menu ${stamp()}`, ["Pick A"], 2);
+  await page.goto(`/bottles/${label.bottleIds[0]}/edit`);
+  // The label is collapsed; its photos are in the slot all the same.
+  await expect(page.locator("#expression-name")).toHaveCount(0);
+  await page.getByRole("img", { name: "Photo 2" }).click({ button: "right" });
+  for (const item of ["Set as hero photo", "To bottle", "Hide for this bottle", "Remove"]) {
+    await expect(page.getByRole("menuitem", { name: item })).toBeVisible();
+  }
+});
+
+test("To bottle on a stored label photo moves it to the bottle on Save", async ({ page }) => {
+  const label = await labelWithBottles(`Edit tobottle ${stamp()}`, ["Pick A"], 2);
+  const id = label.bottleIds[0]!;
+  await page.goto(`/bottles/${id}/edit`);
+  await page.getByRole("img", { name: "Photo 2" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "To bottle" }).click();
+  // The label's photo changed: the label is Edited and the bar names both.
+  await expect(page.getByText("Edited", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Save label and bottle", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/bottles/${id}$`), { timeout: 20_000 });
+  expect(await query((sql) => sql`SELECT 1 FROM expression_photos WHERE expression_id = ${label.id}`)).toHaveLength(1);
+  expect(await query((sql) => sql`SELECT 1 FROM bottle_images WHERE bottle_id = ${id}`)).toHaveLength(1);
+});
+
+test("Remove on a stored label photo removes it on Save", async ({ page }) => {
+  const label = await labelWithBottles(`Edit remove ${stamp()}`, ["Pick A"], 2);
+  const id = label.bottleIds[0]!;
+  await page.goto(`/bottles/${id}/edit`);
+  await page.getByRole("img", { name: "Photo 2" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Remove" }).click();
+  // Staged until Save.
+  expect(await query((sql) => sql`SELECT 1 FROM expression_photos WHERE expression_id = ${label.id}`)).toHaveLength(2);
+  await page.getByRole("button", { name: "Save label and bottle", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/bottles/${id}$`), { timeout: 20_000 });
+  expect(await query((sql) => sql`SELECT 1 FROM expression_photos WHERE expression_id = ${label.id}`)).toHaveLength(1);
+  expect(await query((sql) => sql`SELECT 1 FROM bottle_images WHERE bottle_id = ${id}`)).toHaveLength(0);
 });
