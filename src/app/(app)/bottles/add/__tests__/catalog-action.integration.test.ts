@@ -225,6 +225,34 @@ describe.skipIf(!url)("catalogBottleAction against a real database", () => {
     expect((await m.sql<{ name: string }>(`SELECT name FROM expression_releases WHERE expression_id = $1`, label)).map((r) => r.name)).toEqual(["V2"]);
   });
 
+  it("removing the vintage the bottle is on, in the same save, clears the bottle's vintage instead of failing", async () => {
+    const label = await fx.mkLabel(owner, cat.whiskey, "Vintage Gone");
+    const bottle = await fx.mkBottle(owner, label);
+    const [v1] = await m.sql<{ id: number }>(`INSERT INTO expression_releases (expression_id, name) VALUES ($1, 'V1') RETURNING id`, label);
+    await m.sql(`UPDATE bottles SET release_id = $1 WHERE id = $2`, v1!.id, bottle);
+    const out = await catalog.catalogBottleAction({
+      bottleId: bottle, expressionId: label, label: null, links: null, ttbIds: "", releases: "[]",
+      bottle: bottleValues({ releaseId: String(v1!.id), notes: "kept" }),
+    });
+    expect(out, JSON.stringify(out)).toMatchObject({ ok: true });
+    expect(await count("expression_releases", "expression_id", label)).toBe(0);
+    expect(await bottleRow(bottle)).toMatchObject({ release_id: null, notes: "kept" });
+  });
+
+  it("removing the older name the bottle carries, in the same save, clears the bottle's name instead of failing", async () => {
+    const label = await fx.mkLabel(owner, cat.whiskey, "Name Gone");
+    const bottle = await fx.mkBottle(owner, label);
+    const [n1] = await m.sql<{ id: number }>(`INSERT INTO expression_names (expression_id, name) VALUES ($1, 'Old Name') RETURNING id`, label);
+    await m.sql(`UPDATE bottles SET expression_name_id = $1 WHERE id = $2`, n1!.id, bottle);
+    const out = await catalog.catalogBottleAction({
+      bottleId: bottle, expressionId: label, label: null, links: null, ttbIds: "", otherNames: "",
+      bottle: bottleValues({ expressionNameId: String(n1!.id) }),
+    });
+    expect(out, JSON.stringify(out)).toMatchObject({ ok: true });
+    expect(await count("expression_names", "expression_id", label)).toBe(0);
+    expect((await bottleRow(bottle)).expression_name_id).toBeNull();
+  });
+
   it("moveTargetAction returns the owner's label with its bottles, and nothing for another account's", async () => {
     const mine = await fx.mkLabel(owner, cat.whiskey, "Move Target");
     const a = await fx.mkBottle(owner, mine);

@@ -217,6 +217,8 @@ export async function catalogBottleAction(input: CatalogInput): Promise<CatalogR
         }
       }
       if (!bottleData || !stateIn) return { expressionId, bottleId: null };
+      // The syncs above may have removed the vintage or older name the bottle points at: settle against what is left.
+      if (chosenId !== null) await settleLabelChoices(bottleData, tx);
 
       progress.stage = "bottle";
       // A chosen vintage supplies the batch and year, so the bottle keeps neither of its own.
