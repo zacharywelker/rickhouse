@@ -41,8 +41,17 @@ export async function setLabelPhotoFromBottleImageAction(
 
     revalidatePath(`/expressions/${row.expressionId}`);
     revalidatePath(`/bottles/${row.bottleId}`);
-    // A move: the copy is the label's now, so the bottle's own photo goes.
-    if (options.removeFromBottle) return deleteBottleImageAction(imageId);
+    // A move: the copy is the label's now, so the bottle's own photo goes. If it cannot go, the copy is taken back out
+    // (compensating, as the two writes are separate transactions), so the photo is never on both sides.
+    if (options.removeFromBottle) {
+      const deleted = await deleteBottleImageAction(imageId).catch((): null => null);
+      if (!deleted?.ok) {
+        const undone = await removeLabelPhoto(user.id, row.expressionId, added.id).catch((): null => null);
+        if (undone?.orphan) await deleteStoredImage(undone.orphan.filePath, undone.orphan.thumbPath);
+        return { ok: false, error: deleted && !deleted.ok ? deleted.error : "Could not move that photo." };
+      }
+      return deleted;
+    }
     return { ok: true, message: "Now the label's photo." };
   } catch (error: unknown) {
     return mapDbError(error, { singular: "Image" });
@@ -105,18 +114,31 @@ export async function moveLabelPhotoToBottleAction(bottleId: number, labelPhotoI
       .from(bottleImages)
       .where(eq(bottleImages.bottleId, bottleId));
     const isFirst = (existing?.count ?? 0) === 0;
-    const [image] = await db.insert(bottleImages).values({
-      bottleId,
-      filePath: stored.filePath,
-      thumbPath: stored.thumbPath,
-      isCutout: stored.isCutout,
-      isPrimary: isFirst,
-      kind: isFirst ? "catalog" : "life",
-      sortOrder: (existing?.maxOrder ?? -1) + 1,
-    }).returning({ id: bottleImages.id });
+    let image: { id: number } | undefined;
+    try {
+      [image] = await db.insert(bottleImages).values({
+        bottleId,
+        filePath: stored.filePath,
+        thumbPath: stored.thumbPath,
+        isCutout: stored.isCutout,
+        isPrimary: isFirst,
+        kind: isFirst ? "catalog" : "life",
+        sortOrder: (existing?.maxOrder ?? -1) + 1,
+      }).returning({ id: bottleImages.id });
+    } catch (error: unknown) {
+      await deleteStoredImage(stored.filePath, stored.thumbPath);
+      throw error;
+    }
 
-    const removed = await removeLabelPhoto(user.id, row.expressionId, labelPhotoId);
-    if (removed?.orphan) await deleteStoredImage(removed.orphan.filePath, removed.orphan.thumbPath);
+    // The removal has its own transaction, so a failure here is undone by deleting the new row and its copied file: the photo
+    // stays on the label only.
+    const removed = await removeLabelPhoto(user.id, row.expressionId, labelPhotoId).catch((): null => null);
+    if (!removed) {
+      await db.delete(bottleImages).where(eq(bottleImages.id, image!.id)).catch(() => {});
+      await deleteStoredImage(stored.filePath, stored.thumbPath);
+      return { ok: false, error: "Could not move that photo." };
+    }
+    if (removed.orphan) await deleteStoredImage(removed.orphan.filePath, removed.orphan.thumbPath);
     revalidatePath(`/expressions/${row.expressionId}`);
     revalidatePath(`/bottles/${bottleId}`);
     return { ok: true, message: "Now the bottle's photo.", imageId: image!.id };

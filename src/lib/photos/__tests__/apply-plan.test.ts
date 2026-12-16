@@ -90,4 +90,15 @@ describe("applyPhotoPlan", () => {
     expect(bodies[2]!.get("bottleOnly")).toBe("1");
     expect(bodies[2]!.getAll("images")).toHaveLength(1);
   });
+
+  it("a move or removal that throws is reported for its side and the remaining steps still run", async () => {
+    const boom = async (): Promise<ActionResult> => { throw new Error("boom"); };
+    const { deps, calls } = fakes({ moveLabelPhotoToBottle: vi.fn(boom), moveBottleImageToLabel: vi.fn(boom), removeLabelPhoto: vi.fn(boom), deleteBottleImage: vi.fn(boom) });
+    const plan: PhotoPlan = { ...emptyPlan(), labelToBottle: [1], removeLabelPhotoIds: [3], deleteBottleImageIds: [4], uploadToLabel: [file("a", "label")], labelHeroId: 7 };
+    expect((await applyPhotoPlan(plan, target, deps)).failed.sort()).toEqual(["bottle", "label"]);
+    expect(calls).toEqual(["post /api/expressions/5/photo", "hero 7"]);
+    const only = fakes({ moveBottleImageToLabel: vi.fn(boom) });
+    expect((await applyPhotoPlan({ ...emptyPlan(), bottleToLabel: [2], deleteBottleImageIds: [4] }, target, only.deps)).failed).toEqual(["label"]);
+    expect(only.calls).toEqual(["delete image 4"]);
+  });
 });
