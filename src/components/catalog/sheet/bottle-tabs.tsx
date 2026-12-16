@@ -15,12 +15,15 @@ export function BottleTabs({
   movingHere,
   addHref,
   onSelect,
+  idPrefix,
 }: {
   bottles: TabBottle[];
   selected: number | "new" | null;
   movingHere?: number;
   addHref: string | null;
   onSelect: (id: number) => void;
+  /** Wires the tabs to a tabpanel: each tab gets `${idPrefix}-tab-<id>` and `aria-controls` `${idPrefix}-panel`, which the panel carries (with `aria-labelledby` the selected tab's id). */
+  idPrefix?: string;
 }) {
   const listRef = React.useRef<HTMLDivElement>(null);
   const onKeyDown = (event: React.KeyboardEvent) => {
@@ -38,6 +41,8 @@ export function BottleTabs({
       key={key}
       type="button"
       role="tab"
+      id={idPrefix ? `${idPrefix}-tab-${key}` : undefined}
+      aria-controls={idPrefix ? `${idPrefix}-panel` : undefined}
       aria-selected={on}
       onClick={onClick}
       className={cn(TAB, on ? "border-foreground font-bold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}

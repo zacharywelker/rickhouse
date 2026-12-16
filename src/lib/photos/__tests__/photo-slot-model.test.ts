@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addPhoto, bottlePhotos, heroWouldChange, hidePhoto, inheritedPhotos, labelPhotos, layoutFor, makeHero, removePhoto, setAttach, showPhoto, visiblePhotos,
-  planPhotoSave, storedSlotPhotos,
+  planPhotoSave, savedSlotPhotos, storedSlotPhotos,
   type SlotPhoto,
 } from "../photo-slot-model";
 
@@ -375,5 +375,22 @@ describe("planPhotoSave", () => {
     expect(setAttach(list, "bottle-10", "label")).toEqual(list);
     expect(removePhoto(list, "bottle-10", ctx)).toEqual([]);
     expect(setAttach(list, "bottle-10", "label", ctx)).toEqual([{ ...list[0]!, attach: "label" }]);
+  });
+});
+
+describe("savedSlotPhotos", () => {
+  const photo = (kind: "own" | "label" | "vintage", id: number) => ({ ref: { kind, id }, filePath: `p${id}.jpg`, thumbPath: null, isCutout: null, caption: null, photoKind: null, note: null });
+
+  it("lists the shown photos in the saved order, then the hidden label photos tagged hidden, and skips a vintage's", () => {
+    const list = savedSlotPhotos([photo("label", 2), photo("vintage", 9), photo("own", 5), photo("label", 1)], [photo("label", 3)]);
+    expect(list.map((item) => [item.id, item.attach, item.hidden ?? false])).toEqual([
+      ["label-2", "label", false], ["bottle-5", "bottle", false], ["label-1", "label", false], ["label-3", "label", true],
+    ]);
+  });
+
+  it("plans nothing when the stored layout is left as it is, even a custom one", () => {
+    const original = savedSlotPhotos([photo("label", 2), photo("own", 5), photo("label", 1)], [photo("label", 3)]);
+    const plan = planPhotoSave(original, original.map((item) => ({ ...item })), { newLabel: false, editing: true, bottleOpen: true });
+    expect(plan).toEqual({ uploadToLabel: [], uploadToBottle: [], removeLabelPhotoIds: [], deleteBottleImageIds: [], labelToBottle: [], bottleToLabel: [], labelHeroId: null, layout: null });
   });
 });

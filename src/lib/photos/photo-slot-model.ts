@@ -1,4 +1,4 @@
-import type { PhotoRef } from "@/lib/bottles/photo-layout";
+import type { BottlePhoto, PhotoRef } from "@/lib/bottles/photo-layout";
 
 export type SlotSource =
   | { kind: "file"; file: File }
@@ -36,6 +36,21 @@ export function storedSlotPhotos(
     attach: "bottle",
   }));
   return [...bottleImages, ...inheritedPhotos(label)];
+}
+
+/**
+ * A stored bottle's photos as the slot starts from them, in the bottle's saved order (what `bottlePhotosFor` reads): its own
+ * photos and its label's as they are shown, then the label photos it hides, tagged hidden. A vintage's photo is not the slot's.
+ * An edit that changes nothing then plans nothing.
+ */
+export function savedSlotPhotos(shown: readonly BottlePhoto[], hidden: readonly BottlePhoto[]): SlotPhoto[] {
+  const slot = (photo: BottlePhoto): SlotPhoto[] => {
+    const previewUrl = `/api/images/${photo.thumbPath ?? photo.filePath}`;
+    if (photo.ref.kind === "own") return [{ id: `bottle-${photo.ref.id}`, source: { kind: "bottleImage", imageId: photo.ref.id }, previewUrl, attach: "bottle" }];
+    if (photo.ref.kind === "label") return [{ id: `label-${photo.ref.id}`, source: { kind: "label", photoId: photo.ref.id }, previewUrl, attach: "label" }];
+    return [];
+  };
+  return [...shown.flatMap(slot), ...hidden.flatMap(slot).map((photo) => ({ ...photo, hidden: true }))];
 }
 
 export type SlotContext = { newLabel: boolean; editing?: boolean; bottleOpen?: boolean };
