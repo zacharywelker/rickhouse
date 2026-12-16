@@ -101,4 +101,20 @@ describe("applyPhotoPlan", () => {
     expect((await applyPhotoPlan({ ...emptyPlan(), bottleToLabel: [2], deleteBottleImageIds: [4] }, target, only.deps)).failed).toEqual(["label"]);
     expect(only.calls).toEqual(["delete image 4"]);
   });
+
+  it("writes the bottle's vintage photo back into the layout it saves: where it stood, or hidden", async () => {
+    const plan: PhotoPlan = { ...emptyPlan(), layout: { order: [{ kind: "own", id: 3 }, { kind: "label", id: 8 }], hidden: [6] } };
+    const shown = fakes();
+    await applyPhotoPlan(plan, { ...target, vintage: { id: 4, position: 1, hidden: false } }, shown.deps);
+    expect(shown.deps.saveLayout).toHaveBeenCalledWith(9, [{ kind: "own", id: 3 }, { kind: "vintage", id: 4 }, { kind: "label", id: 8 }], [{ kind: "label", id: 6 }]);
+    const away = fakes();
+    await applyPhotoPlan(plan, { ...target, vintage: { id: 4, position: 0, hidden: true } }, away.deps);
+    expect(away.deps.saveLayout).toHaveBeenCalledWith(9, [{ kind: "own", id: 3 }, { kind: "label", id: 8 }], [{ kind: "label", id: 6 }, { kind: "vintage", id: 4 }]);
+  });
+
+  it("a plan with no layout change writes no layout, vintage or not", async () => {
+    const { deps } = fakes();
+    await applyPhotoPlan(emptyPlan(), { ...target, vintage: { id: 4, position: 1, hidden: false } }, deps);
+    expect(deps.saveLayout).not.toHaveBeenCalled();
+  });
 });

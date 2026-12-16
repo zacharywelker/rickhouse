@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addPhoto, bottlePhotos, heroWouldChange, hidePhoto, inheritedPhotos, labelPhotos, layoutFor, makeHero, removePhoto, setAttach, showPhoto, visiblePhotos,
-  planPhotoSave, savedSlotPhotos, storedSlotPhotos,
+  planPhotoSave, savedSlotPhotos, storedSlotPhotos, vintageCarry,
   type SlotPhoto,
 } from "../photo-slot-model";
 
@@ -392,5 +392,14 @@ describe("savedSlotPhotos", () => {
     const original = savedSlotPhotos([photo("label", 2), photo("own", 5), photo("label", 1)], [photo("label", 3)]);
     const plan = planPhotoSave(original, original.map((item) => ({ ...item })), { newLabel: false, editing: true, bottleOpen: true });
     expect(plan).toEqual({ uploadToLabel: [], uploadToBottle: [], removeLabelPhotoIds: [], deleteBottleImageIds: [], labelToBottle: [], bottleToLabel: [], labelHeroId: null, layout: null });
+  });
+});
+
+describe("vintageCarry", () => {
+  const photo = (kind: "own" | "label" | "vintage", id: number) => ({ ref: { kind, id }, filePath: `p${id}.jpg`, thumbPath: null, isCutout: null, caption: null, photoKind: null, note: null });
+  it("says where the vintage photo stands among the shown photos, or that it is hidden, or null", () => {
+    expect(vintageCarry([photo("own", 5), photo("vintage", 9), photo("label", 1)], [])).toEqual({ id: 9, position: 1, hidden: false });
+    expect(vintageCarry([photo("label", 1)], [photo("vintage", 9)])).toEqual({ id: 9, position: 0, hidden: true });
+    expect(vintageCarry([photo("label", 1)], [])).toBeNull();
   });
 });

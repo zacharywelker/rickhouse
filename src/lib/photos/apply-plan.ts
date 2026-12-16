@@ -3,7 +3,7 @@ import type { ActionResult } from "@/lib/admin/types";
 import { moveLabelPhotoToBottleAction, removeLabelPhotoAction, setLabelHeroAction, setLabelPhotoFromBottleImageAction } from "@/app/(app)/expressions/photo-actions";
 import { deleteBottleImageAction } from "@/app/(app)/bottles/actions";
 import { saveBottlePhotoLayoutAction } from "@/app/(app)/bottles/photo-layout-actions";
-import type { PhotoPlan, SlotLayout, SlotPhoto } from "./photo-slot-model";
+import type { PhotoPlan, SlotLayout, SlotPhoto, VintageCarry } from "./photo-slot-model";
 
 type Answer = { ok: boolean; imageIds?: number[] };
 
@@ -34,6 +34,8 @@ export type PhotoTarget = {
   bottleId: number | null;
   /** A new bottle on an existing label (the add page): the layout to save once the bottle's new photo ids are known, or null. */
   newLayout?: (imageIds: number[]) => SlotLayout | null;
+  /** Editing: the bottle's vintage photo, put back into the layout the plan writes (the slot does not hold it). */
+  vintage?: VintageCarry | null;
 };
 
 /** A photo added on this page, as the form field the route reads: a file or a staged link. */
@@ -100,7 +102,18 @@ export async function applyPhotoPlan(
     const layout = plan.layout
       ? { order: [...newOwn.map((id): PhotoRef => ({ kind: "own", id })), ...plan.layout.order], hidden: plan.layout.hidden }
       : target.newLayout?.(newOwn) ?? null;
-    if (layout && !(await deps.saveLayout(bottleId, layout.order, layout.hidden.map((id): PhotoRef => ({ kind: "label", id })))).ok) failed.add("order");
+    if (layout) {
+      const order = [...layout.order];
+      const hidden = layout.hidden.map((id): PhotoRef => ({ kind: "label", id }));
+      // The layout is written whole, so the vintage photo's row is kept: where it stood (after any photos just added in front), or hidden.
+      const vintage = plan.layout ? target.vintage : null;
+      if (vintage) {
+        const ref: PhotoRef = { kind: "vintage", id: vintage.id };
+        if (vintage.hidden) hidden.push(ref);
+        else order.splice(Math.min(vintage.position + newOwn.length, order.length), 0, ref);
+      }
+      if (!(await deps.saveLayout(bottleId, order, hidden)).ok) failed.add("order");
+    }
   }
   return { failed: [...failed] };
 }

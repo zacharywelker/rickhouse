@@ -9,7 +9,7 @@ import { colaLookupEnabled } from "@/lib/cola/store";
 import { loadCatalogLabel } from "@/lib/expressions/catalog";
 import { expressionFormData } from "@/lib/expressions/form-data";
 import { getBottle, labelBottles, labelDateChoices } from "@/lib/expressions/queries";
-import { savedSlotPhotos } from "@/lib/photos/photo-slot-model";
+import { savedSlotPhotos, vintageCarry } from "@/lib/photos/photo-slot-model";
 import { releaseChoices } from "@/lib/releases-store";
 
 export const metadata: Metadata = { title: "Edit bottle" };
@@ -52,6 +52,7 @@ export default async function EditBottlePage({ params }: { params: Promise<{ id:
           values: bottle as unknown as Record<string, string | number | boolean | null>,
           life: { isOpen: bottle.isOpen, fillPct: bottle.fillPct, dateOpened: bottle.dateOpened ?? "" },
           photos: savedSlotPhotos(photos.shown, photos.hidden),
+          vintage: vintageCarry(photos.shown, photos.hidden),
           bottlesOfLabel: siblings,
         }}
         suggestions={suggestions}

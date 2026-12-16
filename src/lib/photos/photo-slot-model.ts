@@ -53,6 +53,19 @@ export function savedSlotPhotos(shown: readonly BottlePhoto[], hidden: readonly 
   return [...shown.flatMap(slot), ...hidden.flatMap(slot).map((photo) => ({ ...photo, hidden: true }))];
 }
 
+/**
+ * The bottle's vintage photo is not in the slot (nothing can be done to it there), but a saved layout is written whole, so an edit
+ * that changes the layout carries it through: where it stood among the shown photos, or hidden. Null: the bottle has none in its layout.
+ */
+export type VintageCarry = { id: number; position: number; hidden: boolean };
+
+export function vintageCarry(shown: readonly BottlePhoto[], hidden: readonly BottlePhoto[]): VintageCarry | null {
+  const at = shown.findIndex((photo) => photo.ref.kind === "vintage");
+  if (at !== -1) return { id: shown[at]!.ref.id, position: at, hidden: false };
+  const away = hidden.find((photo) => photo.ref.kind === "vintage");
+  return away ? { id: away.ref.id, position: 0, hidden: true } : null;
+}
+
 export type SlotContext = { newLabel: boolean; editing?: boolean; bottleOpen?: boolean };
 
 /** A copy of the photo with no hero flag (the key is removed, not set to false). */

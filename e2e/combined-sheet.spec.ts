@@ -279,3 +279,32 @@ test("Remove on a stored label photo removes it on Save", async ({ page }) => {
   expect(await query((sql) => sql`SELECT 1 FROM expression_photos WHERE expression_id = ${label.id}`)).toHaveLength(1);
   expect(await query((sql) => sql`SELECT 1 FROM bottle_images WHERE bottle_id = ${id}`)).toHaveLength(0);
 });
+
+test("hiding a label photo on a bottle whose vintage has a photo keeps the vintage photo's place in the saved layout", async ({ page }) => {
+  const label = await labelWithBottles(`Edit vintage ${stamp()}`, ["Pick A"], 2);
+  const id = label.bottleIds[0]!;
+  // A vintage with its own photo (the label's first file reused), and the bottle is from it: default order is the vintage's photo, then the label's.
+  const [photo] = await query<{ file_path: string; thumb_path: string }>((sql) => sql`SELECT file_path, thumb_path FROM expression_photos WHERE id = ${label.photoIds[0]!}`);
+  const [release] = await query<{ id: number }>((sql) => sql`
+    INSERT INTO expression_releases (expression_id, name, photo_path, photo_thumb_path) VALUES (${label.id}, 'Batch V', ${photo!.file_path}, ${photo!.thumb_path}) RETURNING id`);
+  await query((sql) => sql`UPDATE bottles SET release_id = ${release!.id} WHERE id = ${id}`);
+  await page.goto(`/bottles/${id}/edit`);
+  // The slot holds the label's two photos (the vintage's is not the slot's); hide the second and save.
+  await page.getByRole("button", { name: "Hide photo 2 for this bottle" }).click();
+  await page.getByRole("button", { name: "Save bottle", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/bottles/${id}$`), { timeout: 20_000 });
+  const rows = await query<{ release_id: number | null; label_photo_id: number | null; position: number; hidden: boolean }>((sql) => sql`SELECT release_id, label_photo_id, position, hidden FROM bottle_photo_layout WHERE bottle_id = ${id} ORDER BY position`);
+  expect(rows).toEqual([
+    { release_id: release!.id, label_photo_id: null, position: 0, hidden: false },
+    { release_id: null, label_photo_id: label.photoIds[0], position: 1, hidden: false },
+    { release_id: null, label_photo_id: label.photoIds[1], position: 2, hidden: true },
+  ]);
+});
+
+test("Cancel on the edit page returns to the bottle's page", async ({ page }) => {
+  const label = await labelWithBottles(`Edit cancel ${stamp()}`, ["Pick A"]);
+  const id = label.bottleIds[0]!;
+  await page.goto(`/bottles/${id}/edit`);
+  await page.getByRole("link", { name: "Cancel" }).click();
+  await expect(page).toHaveURL(new RegExp(`/bottles/${id}$`));
+});
