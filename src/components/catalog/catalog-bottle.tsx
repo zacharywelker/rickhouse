@@ -402,6 +402,7 @@ function AddCatalogBottle({
 
     // Save and switch: saved, so on to the tab that was clicked.
     if (then) {
+      popup?.saved({ labelId: result.expressionId, bottleId: savedBottleId }, { stay: true });
       then();
       return;
     }

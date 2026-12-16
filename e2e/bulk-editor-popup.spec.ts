@@ -495,3 +495,29 @@ test("deleting a label from its Expand popup closes the popup, returns to the sh
   await slow(rowOf(page, "Ostrava Gone")).toHaveCount(0);
   expect((await counts("Ostrava Gone")).labels).toBe(0);
 });
+
+test("Save and switch in the popup tells the sheet: after the popup closes the row shows the saved price", async ({ page }) => {
+  // Two bottles on one label, so the popup has tabs.
+  await query((sql) => sql`UPDATE bottles SET pick_name = 'Ravenel A' WHERE expression_id = (SELECT id FROM expressions WHERE name = 'Ravenel')`);
+  await query((sql) => sql`INSERT INTO bottles (expression_id, owner_id, pick_name) SELECT b.expression_id, b.owner_id, 'Ravenel B' FROM bottles b JOIN expressions e ON e.id = b.expression_id WHERE e.name = 'Ravenel' LIMIT 1`);
+  await page.reload();
+  await slow(sheet(page)).toBeVisible();
+  await only(page, "Bottles");
+  const names = await sheet(page).locator("thead tr:last-child th").allTextContents();
+  const price = names.findIndex((name) => name.trim() === "Price paid");
+  expect(price, 'no "Price paid" column').toBeGreaterThanOrEqual(0);
+  await chooseFromMenu(page, "Ravenel", "Expand record");
+  await slow(popup(page).getByRole("button", { name: "Save bottle" })).toBeVisible();
+  await popup(page).getByRole("button", { name: "Add Price" }).click();
+  await popup(page).getByLabel("Price", { exact: true }).fill("7771");
+  await popup(page).getByRole("tab", { name: /Ravenel B/ }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Save and switch" }).click();
+  await slow(popup(page).getByRole("tab", { name: /Ravenel B/ })).toHaveAttribute("aria-selected", "true");
+  // Close the popup (nothing typed): the sheet behind has to show the first bottle's new price.
+  // Cancel steps back through the popup's history (the first bottle's page, then the sheet).
+  await popup(page).getByRole("button", { name: "Cancel" }).click();
+  await slow(popup(page).getByRole("tab", { name: /Ravenel A/ })).toHaveAttribute("aria-selected", "true");
+  await popup(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(popup(page)).toHaveCount(0);
+  await slow(rowOf(page, "Ravenel").first().locator("td").nth(price)).toContainText("7,771");
+});

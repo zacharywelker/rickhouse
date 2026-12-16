@@ -250,6 +250,7 @@ export function EditCatalogBottle({
     // The label is saved either way; a photo step that failed is said on its page.
     const applied = await applyPhotoPlan(photoPlan, { expressionId: result.expressionId, bottleId: null });
     if (then) {
+      popup?.saved({ labelId: result.expressionId }, { stay: true });
       then();
       return;
     }
@@ -300,8 +301,9 @@ export function EditCatalogBottle({
     if (applied.failed.includes("label")) params.set("labelPhoto", "failed");
     if (applied.failed.includes("bottle")) params.set("photos", "failed");
     if (applied.failed.includes("order")) params.set("photoOrder", "failed");
-    // Save and switch: saved, so on to the tab that was clicked.
+    // Save and switch: saved, so on to the tab that was clicked (the popup's sheet is told first).
     if (then) {
+      popup?.saved({ labelId: result.expressionId, bottleId: savedBottleId }, { stay: true });
       then();
       return;
     }

@@ -11,7 +11,7 @@ import { nextOf, POPUP_SAVED_EVENT, stepOf, type PopupSaved } from "@/lib/bulk-e
  * What a form in the bulk editor's popup tells the popup. `usePopup()` is null on a full page, where a form behaves as
  * it always has. A form that is redesigned keeps calling this for "saved" and "cancel", so the popup keeps working.
  */
-export type PopupApi = { saved: (result: PopupSaved) => void; close: () => void; /** The record being edited was deleted: back to the sheet, which reads again without it. */ deleted: () => void };
+export type PopupApi = { saved: (result: PopupSaved, options?: { stay?: boolean }) => void; close: () => void; /** The record being edited was deleted: back to the sheet, which reads again without it. */ deleted: () => void };
 
 const PopupContext = React.createContext<PopupApi | null>(null);
 export const usePopup = (): PopupApi | null => React.useContext(PopupContext);
@@ -52,14 +52,15 @@ export function PopupFrame({ children }: { children: React.ReactNode }) {
         router.refresh();
         router.back();
       },
-      saved: (result) => {
-        if (next) {
+      // `stay`: told to the sheet and read again, but the popup stays open (Save and switch goes on to another tab).
+      saved: (result, options) => {
+        if (next && !options?.stay) {
           router.replace(next as Route);
           return;
         }
         window.dispatchEvent(new CustomEvent<PopupSaved>(POPUP_SAVED_EVENT, { detail: result }));
         router.refresh();
-        router.back();
+        if (!options?.stay) router.back();
       },
     }),
     [close, next, router],
