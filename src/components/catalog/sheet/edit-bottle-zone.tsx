@@ -56,6 +56,10 @@ export function EditBottleZone({
         selected={moving ? null : bottleId}
         movingHere={moving && bottleId !== null ? bottleId : undefined}
         addHref={moving ? null : `/bottles/add?expression=${labelId}`}
+        onAdd={() => {
+          const go = () => router.push(`/bottles/add?expression=${labelId}`);
+          if (guard) guard(go); else go();
+        }}
         onSelect={(id) => {
           if (moving || id === bottleId) return;
           const go = () => router.push(`/bottles/${id}/edit`);

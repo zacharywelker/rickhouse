@@ -935,3 +935,28 @@ test("a photo added to a bottle that has its own photo and made the hero is the 
   expect(first[0]?.bottle_image_id).toBe(own[1]!.id);
   expect(own[0]!.id).toBe(old!.id);
 });
+
+test("+ Add a bottle of this asks first when the sheet has unsaved edits; Stay keeps them, Save and switch saves then opens Add", async ({ page }) => {
+  const label = await labelWithBottles(`Add link ${stamp()}`, ["Pick A"]);
+  const id = label.bottleIds[0]!;
+  await page.goto(`/bottles/${id}/edit`);
+  await page.getByLabel("Price", { exact: true }).fill("61");
+  await page.getByRole("link", { name: "+ Add a bottle of this" }).click();
+  const prompt = page.getByRole("alertdialog");
+  await expect(prompt).toBeVisible();
+  await prompt.getByRole("button", { name: "Stay" }).click();
+  await expect(page).toHaveURL(new RegExp(`/bottles/${id}/edit$`));
+  await expect(page.getByLabel("Price", { exact: true })).toHaveValue(/^61(\.00)?$/);
+  await page.getByRole("link", { name: "+ Add a bottle of this" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Save and switch" }).click();
+  await expect(page).toHaveURL(new RegExp(`/bottles/add\\?expression=${label.id}`), { timeout: 20_000 });
+  expect(Number((await bottleRow(id)).price_paid)).toBe(61);
+});
+
+test("+ Add a bottle of this goes straight to Add when nothing is unsaved", async ({ page }) => {
+  const label = await labelWithBottles(`Add link clean ${stamp()}`, ["Pick A"]);
+  await page.goto(`/bottles/${label.bottleIds[0]}/edit`);
+  await page.getByRole("link", { name: "+ Add a bottle of this" }).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/bottles/add\\?expression=${label.id}`), { timeout: 20_000 });
+});

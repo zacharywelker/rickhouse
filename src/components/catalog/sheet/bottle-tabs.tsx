@@ -14,6 +14,7 @@ export function BottleTabs({
   selected,
   movingHere,
   addHref,
+  onAdd,
   onSelect,
   idPrefix,
 }: {
@@ -21,6 +22,8 @@ export function BottleTabs({
   selected: number | "new" | null;
   movingHere?: number;
   addHref: string | null;
+  /** A plain click on the add link goes through this (the unsaved-changes guard) instead of navigating at once; middle-click and the like keep the link. */
+  onAdd?: () => void;
   onSelect: (id: number) => void;
   /** Wires the tabs to a tabpanel: each tab gets `${idPrefix}-tab-<id>` and `aria-controls` `${idPrefix}-panel`, which the panel carries (with `aria-labelledby` the selected tab's id). */
   idPrefix?: string;
@@ -58,7 +61,14 @@ export function BottleTabs({
       )}
       {selected === "new" ? tab("new", "New bottle", "Not saved yet", true) : null}
       {selected !== "new" && addHref ? (
-        <Link href={addHref as Route} className="ml-2 self-center px-2 py-1.5 text-[13px] text-muted-foreground hover:text-foreground">
+        <Link
+          href={addHref as Route}
+          onClick={(event) => {
+            if (!onAdd || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            onAdd();
+          }}
+          className="ml-2 self-center px-2 py-1.5 text-[13px] text-muted-foreground hover:text-foreground">
           + Add a bottle of this
         </Link>
       ) : null}
