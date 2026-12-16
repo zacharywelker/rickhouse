@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { inheritedPhotos, type SlotPhoto } from "@/lib/photos/photo-slot-model";
-import { planMovePhotos } from "../move-photo-plan";
+import { planMovePhotos, restoreOwnPhotos } from "../move-photo-plan";
 
 const row = (id: number) => ({ id, filePath: `p${id}.jpg`, thumbPath: null });
 
@@ -25,5 +25,25 @@ describe("planMovePhotos", () => {
   it("leaves out hidden-label-photo state of the old label too", () => {
     const hiddenStart = (start.map((p, i) => (i === 2 ? { ...p, hidden: true } : p)));
     expect(planMovePhotos(hiddenStart, moved).removeLabelPhotoIds).toEqual([]);
+  });
+});
+
+describe("restoreOwnPhotos", () => {
+  const own: SlotPhoto = { id: "bottle-7", source: { kind: "bottleImage", imageId: 7 }, previewUrl: "x", attach: "bottle" };
+  const upload: SlotPhoto = { id: "new-1", source: { kind: "staged", token: "t", url: "u" }, previewUrl: "x", attach: "bottle" };
+  const start = [own, ...inheritedPhotos([row(1)])];
+
+  it("brings a stored own photo staged To label back as an own bottle photo", () => {
+    const staged = [{ ...own, attach: "label" as const }, ...inheritedPhotos([row(1)])];
+    expect(restoreOwnPhotos(staged, start)).toEqual([own]);
+  });
+
+  it("keeps a new upload that is still the bottle's, and drops one tagged for the label", () => {
+    expect(restoreOwnPhotos([upload, ...start], start)).toEqual([own, upload]);
+    expect(restoreOwnPhotos([{ ...upload, attach: "label" }], start)).toEqual([own]);
+  });
+
+  it("restores a stored own photo that was removed meanwhile, and never returns the label's photos", () => {
+    expect(restoreOwnPhotos(inheritedPhotos([row(11)]), start)).toEqual([own]);
   });
 });

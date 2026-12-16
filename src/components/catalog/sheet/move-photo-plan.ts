@@ -12,3 +12,15 @@ export const isOwnPhoto = (photo: SlotPhoto) => photo.source.kind !== "label" &&
 export function planMovePhotos(start: SlotPhoto[], current: SlotPhoto[]): PhotoPlan {
   return { ...planPhotoSave(start.filter(isOwnPhoto), current.filter(isOwnPhoto), { newLabel: false, editing: true, bottleOpen: true }), layout: null };
 }
+
+/**
+ * The bottle's own photos when the page leaves a dirty or moving state (Discard, Undo move): every stored own photo as it was stored,
+ * even one staged "To label" (which `isOwnPhoto` no longer sees), plus the photos added on this page that are still the bottle's.
+ * The caller adds the label's photos back.
+ */
+export function restoreOwnPhotos(current: SlotPhoto[], start: SlotPhoto[]): SlotPhoto[] {
+  return [
+    ...start.filter((photo) => photo.source.kind === "bottleImage"),
+    ...current.filter((photo) => isOwnPhoto(photo) && photo.source.kind !== "bottleImage"),
+  ];
+}

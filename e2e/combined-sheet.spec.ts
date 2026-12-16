@@ -845,3 +845,28 @@ test("Change label with a clean label starts the move at once", async ({ page })
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "Find the label" })).toBeVisible();
 });
+
+test("Discard and continue keeps a stored own photo that was staged To label: it survives Move and save", async ({ page }) => {
+  const from = await labelWithBottles(`Own keep ${stamp()}`, ["Pick A"]);
+  const target = `Own Keep Target ${stamp()}`;
+  await labelWithBottles(target, ["Rye One"]);
+  const id = from.bottleIds[0]!;
+  const file = `e2e-own-${stamp()}.jpg`;
+  await mkdir(path.join(UPLOADS, "bottles", "thumbs"), { recursive: true });
+  const image = sharp({ create: { width: 700, height: 700, channels: 3, background: { r: 30, g: 120, b: 60 } } }).jpeg();
+  await image.clone().toFile(path.join(UPLOADS, "bottles", file));
+  await image.clone().resize(200).toFile(path.join(UPLOADS, "bottles", "thumbs", file));
+  await query((sql) => sql`INSERT INTO bottle_images (bottle_id, file_path, thumb_path, is_primary) VALUES (${id}, ${`bottles/${file}`}, ${`bottles/thumbs/${file}`}, true)`);
+  await page.goto(`/bottles/${id}/edit`);
+  await page.getByRole("img", { name: "First photo" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "To label" }).click();
+  await page.getByRole("button", { name: "Change label" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Discard and continue" }).click();
+  await page.getByRole("combobox", { name: "Find the label" }).fill(target);
+  await page.getByRole("option", { name: new RegExp(target) }).first().click();
+  await expect(page.getByText(/^Moving this bottle from/)).toBeVisible();
+  await page.getByRole("button", { name: "Move and save bottle", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/bottles/${id}$`), { timeout: 20_000 });
+  expect(await query((sql) => sql`SELECT 1 FROM bottle_images WHERE bottle_id = ${id}`)).toHaveLength(1);
+  expect(existsSync(path.join(UPLOADS, "bottles", file))).toBe(true);
+});

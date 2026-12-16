@@ -22,7 +22,7 @@ import type { BottleSuggestions } from "@/lib/bottles/suggestions";
 import { bottleTabTitle, type TabBottle } from "@/lib/bottles/tab-title";
 import { applyPhotoPlan } from "@/lib/photos/apply-plan";
 import { inheritedPhotos, planPhotoSave, type SlotPhoto, type VintageCarry } from "@/lib/photos/photo-slot-model";
-import { isOwnPhoto, planMovePhotos } from "./move-photo-plan";
+import { isOwnPhoto, planMovePhotos, restoreOwnPhotos } from "./move-photo-plan";
 import type { CatalogLabel } from "@/lib/expressions/catalog";
 import type { FieldGroup } from "@/db/schema";
 import type { Option } from "@/lib/admin/types";
@@ -171,7 +171,7 @@ export function EditCatalogBottle({
     const snap = before.current;
     if (snap) {
       // Only what the move changed comes back: the label's photos dropped at the start, and the version and vintage. Edits made since stay.
-      setSlotPhotos((prev) => [...prev.filter(isOwnPhoto), ...snap.slotPhotos.filter((photo) => !isOwnPhoto(photo))]);
+      setSlotPhotos((prev) => [...restoreOwnPhotos(prev, startPhotos), ...snap.slotPhotos.filter((photo) => photo.source.kind === "label")]);
       setBottleValues((prev) => ({ ...prev, expressionNameId: snap.bottleValues.expressionNameId ?? "", releaseId: snap.bottleValues.releaseId ?? "" }));
     }
     before.current = null;
@@ -253,7 +253,7 @@ export function EditCatalogBottle({
         setLabelBaseline(null);
         setSectionsEdited(false);
         setErrors(NO_ERRORS);
-        setSlotPhotos((prev) => [...prev.filter(isOwnPhoto), ...startPhotos.filter((photo) => !isOwnPhoto(photo))]);
+        setSlotPhotos((prev) => [...restoreOwnPhotos(prev, startPhotos), ...startPhotos.filter((photo) => photo.source.kind === "label")]);
       },
     },
   );
