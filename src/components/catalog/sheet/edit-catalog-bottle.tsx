@@ -76,6 +76,7 @@ export function EditCatalogBottle({
   initialLabel,
   suggestions,
   releases,
+  labelVersions,
   labelDates,
   title,
   editBottle,
@@ -90,6 +91,8 @@ export function EditCatalogBottle({
   initialLabel: CatalogLabel;
   suggestions: BottleSuggestions;
   releases: Record<number, Array<{ value: string; label: string }>>;
+  /** Each label's older names (by label id), for the Label Version choice. */
+  labelVersions?: Record<number, Array<{ value: string; label: string }>>;
   labelDates: Record<number, LabelDates>;
   /** Null: the label's own page, open, with no bottle picked and a label-only Save. */
   editBottle: EditBottle | null;
@@ -438,6 +441,7 @@ export function EditCatalogBottle({
           {editBottle ? <BottleFields
             values={{ ...bottleValues, expressionId: String(shown.id) }}
             releases={releases}
+            labelVersions={labelVersions}
             labelDates={labelDates}
             onChange={(name, value) => setBottleValues((prev) => {
               const next = { ...prev, [name]: value };

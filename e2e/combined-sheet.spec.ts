@@ -884,3 +884,31 @@ test("a photo added on the label-only page goes to the label and is saved with i
   await page.goto(`/expressions/${label.id}/edit`);
   await expect(page.getByRole("img", { name: "Photo 2" })).toBeVisible();
 });
+
+test("the bottle's Label Version lists the label's older names: choosing one saves it, clearing it saves none", async ({ page }) => {
+  const label = await labelWithBottles(`Version pick ${stamp()}`, ["Pick A"]);
+  const id = label.bottleIds[0]!;
+  const [name] = await query<{ id: number }>((sql) => sql`INSERT INTO expression_names (expression_id, name) VALUES (${label.id}, 'Old Style Name') RETURNING id`);
+  const version = async () => (await query<{ expression_name_id: number | null }>((sql) => sql`SELECT expression_name_id FROM bottles WHERE id = ${id}`))[0]!.expression_name_id;
+  await page.goto(`/bottles/${id}/edit`);
+  const field = page.getByLabel("Label Version");
+  await expect(field).toBeVisible();
+  await expect(field.locator("option", { hasText: "Old Style Name" })).toHaveCount(1);
+  await field.selectOption({ label: "Old Style Name" });
+  await page.getByRole("button", { name: "Save bottle", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/bottles/${id}$`), { timeout: 20_000 });
+  expect(await version()).toBe(name!.id);
+  await page.goto(`/bottles/${id}/edit`);
+  await expect(page.getByLabel("Label Version")).toHaveValue(String(name!.id));
+  await page.getByLabel("Label Version").selectOption({ label: "Current name" });
+  await page.getByRole("button", { name: "Save bottle", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/bottles/${id}$`), { timeout: 20_000 });
+  expect(await version()).toBeNull();
+});
+
+test("the Add sheet for a chosen label offers the label's older names as Label Version", async ({ page }) => {
+  const label = await labelWithBottles(`Version add ${stamp()}`, ["Pick A"]);
+  await query((sql) => sql`INSERT INTO expression_names (expression_id, name) VALUES (${label.id}, 'Add Old Name')`);
+  await page.goto(`/bottles/add?expression=${label.id}&look=new`);
+  await expect(page.getByLabel("Label Version").locator("option", { hasText: "Add Old Name" })).toHaveCount(1);
+});

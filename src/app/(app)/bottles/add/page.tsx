@@ -8,6 +8,7 @@ import { colaLookupEnabled } from "@/lib/cola/store";
 import { loadCatalogLabel } from "@/lib/expressions/catalog";
 import { expressionFormData } from "@/lib/expressions/form-data";
 import { labelBottles, labelDateChoices } from "@/lib/expressions/queries";
+import { labelVersionChoices } from "@/lib/other-names-store";
 import { releaseChoices } from "@/lib/releases-store";
 import { getPreferences } from "@/lib/preferences";
 
@@ -68,6 +69,7 @@ export default async function CatalogBottlePage({
         bottlesOfLabel={bottlesOfLabel}
         suggestions={suggestions}
         releases={await releaseChoices(user.id)}
+        labelVersions={await labelVersionChoices(user.id)}
         labelDates={await labelDateChoices(user.id)}
       />
     </div>

@@ -10,6 +10,7 @@ import { loadCatalogLabel } from "@/lib/expressions/catalog";
 import { expressionFormData } from "@/lib/expressions/form-data";
 import { getBottle, labelBottles, labelDateChoices } from "@/lib/expressions/queries";
 import { savedSlotPhotos, vintageCarry } from "@/lib/photos/photo-slot-model";
+import { labelVersionChoices } from "@/lib/other-names-store";
 import { releaseChoices } from "@/lib/releases-store";
 
 export const metadata: Metadata = { title: "Edit bottle" };
@@ -59,6 +60,7 @@ export default async function EditBottlePage({ params }: { params: Promise<{ id:
         existing={existing}
         suggestions={suggestions}
         releases={await releaseChoices(user.id)}
+        labelVersions={await labelVersionChoices(user.id)}
         labelDates={await labelDateChoices(user.id)}
       />
     </div>

@@ -88,6 +88,7 @@ function AddCatalogBottle({
   initialLabel,
   suggestions,
   releases,
+  labelVersions,
   labelDates,
   title,
   note,
@@ -108,6 +109,8 @@ function AddCatalogBottle({
   suggestions: BottleSuggestions;
   /** Each label's vintages (by label id), for the Release choice. */
   releases: Record<number, Array<{ value: string; label: string }>>;
+  /** Each label's older names (by label id), for the Label Version choice. */
+  labelVersions?: Record<number, Array<{ value: string; label: string }>>;
   /** Each label's dates (by label id), which the bottle goes by unless it has its own. */
   labelDates: Record<number, LabelDates>;
 }) {
@@ -634,6 +637,7 @@ function AddCatalogBottle({
               // The label is chosen above, not a field here, so the release list is keyed by it.
               values={phase.kind === "existing" ? { ...bottleValues, expressionId: String(phase.label.id) } : { ...bottleValues, expressionId: String(NEW_LABEL) }}
               releases={phase.kind === "new" ? { [NEW_LABEL]: vintageNames.map((name) => ({ value: name, label: name })) } : releases}
+              labelVersions={labelVersions}
               labelDates={labelDates}
               onChange={(name, value) => setBottleValues((prev) => {
                 const next = { ...prev, [name]: value };
