@@ -64,7 +64,7 @@ test("a spirit's own facts are chips too: an unset class is a + chip that opens 
   await expect(page.locator('input[name="tequilaClass"]')).toHaveValue("reposado");
 });
 
-test("a label made in the new look saves what was typed, and opens the same in either look", async ({ page }) => {
+test("a label made in the new look saves what was typed, and opens the same on its edit sheet", async ({ page }) => {
   const name = `Sheet Label ${Date.now()}`;
   await openNewForm(page);
   await pick(page, "Brand", "Pursuit Spirits");
@@ -78,12 +78,11 @@ test("a label made in the new look saves what was typed, and opens the same in e
   await page.getByRole("button", { name: "Create Label", exact: true }).click();
   await expect(page).toHaveURL(/\/expressions\/\d+$/);
   const url = page.url();
-  for (const look of ["new", "old"]) {
-    await page.goto(`${url}/edit?look=${look}`);
-    await expect(page.getByLabel("MSRP")).toHaveValue("69.99");
-    await expect(page.getByLabel(look === "new" ? "UPC" : "UPC / Barcode", { exact: true })).toHaveValue("081234567890");
-    await expect(page.getByLabel("Cask Strength")).toBeChecked();
-  }
+  // The label's edit page is the sheet in any look; only the add pages still have the old forms.
+  await page.goto(`${url}/edit`);
+  await expect(page.getByLabel("MSRP")).toHaveValue("69.99");
+  await expect(page.getByLabel("UPC", { exact: true })).toHaveValue("081234567890");
+  await expect(page.getByLabel("Cask Strength")).toBeChecked();
 });
 
 test("a whiskey's distilled and bottled dates survive a save in the new look", async ({ page }) => {
@@ -102,9 +101,9 @@ test("a whiskey's distilled and bottled dates survive a save in the new look", a
   // Opened and saved again in the new look, untouched: the dates stay.
   await page.goto(`${url}/edit?look=new`);
   await expect(page.getByLabel("Distilling Date")).toHaveValue("03-04-2019");
-  await page.getByRole("button", { name: "Save Label", exact: true }).click();
+  await page.getByRole("button", { name: "Save label", exact: true }).click();
   await expect(page).toHaveURL(/\/expressions\/\d+$/, { timeout: 15_000 });
-  await page.goto(`${url}/edit?look=old`);
-  await expect(page.getByLabel("Distilled / Barrel Filled")).toHaveValue("2019-03-04");
-  await expect(page.getByLabel("Bottled", { exact: true })).toHaveValue("2024-05-06");
+  await page.goto(`${url}/edit?look=new`);
+  await expect(page.getByLabel("Distilling Date")).toHaveValue("03-04-2019");
+  await expect(page.getByLabel("Bottled date")).toHaveValue("05-06-2024");
 });
