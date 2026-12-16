@@ -154,7 +154,7 @@ export async function catalogBottleAction(input: CatalogInput): Promise<CatalogR
           ? { kind: (await categoryKindsById())[label?.success ? label.data.categoryId : -1] ?? "other", ginAged: label?.success ? label.data.isAgedGin : false, group: (await categoryFieldGroups())[label?.success ? label.data.categoryId : -1] ?? "other" }
           : await bottleSpiritForExpression(chosenId);
         return withBottleSpiritFacts(
-          chosenId === null ? { ...bottleIn, releaseId: null } : await settleLabelChoices(editId === null ? { ...bottleIn } : keepRetired(bottleIn, input.bottle!)),
+          chosenId === null ? { ...bottleIn, releaseId: null, expressionNameId: null } : await settleLabelChoices(editId === null ? { ...bottleIn } : keepRetired(bottleIn, input.bottle!)),
           spirit.kind,
           spirit.ginAged,
           spirit.group,

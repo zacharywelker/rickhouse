@@ -219,6 +219,22 @@ describe.skipIf(!url)("catalogBottleAction against a real database", () => {
     expect(await bottleRow(bottle)).toMatchObject({ status: "sold", is_open: false, date_opened: "2025-05-05" });
   });
 
+  it("a new label's bottle never keeps another label's version or release from the payload", async () => {
+    const other = await fx.mkLabel(owner, cat.whiskey, "Other Label For Version");
+    const [name] = await m.sql<{ id: number }>(`INSERT INTO expression_names (expression_id, name) VALUES ($1, 'Other Old Name') RETURNING id`, other);
+    const [release] = await m.sql<{ id: number }>(`INSERT INTO expression_releases (expression_id, name) VALUES ($1, 'Other Vintage') RETURNING id`, other);
+    const out = await catalog.catalogBottleAction({
+      expressionId: null,
+      label: { brandId: String(await brandOf(other)), categoryId: String(cat.whiskey), name: "Fresh Label No Version" },
+      links: NO_LINKS,
+      ttbIds: "",
+      bottle: bottleValues({ expressionNameId: String(name!.id), releaseId: String(release!.id) }),
+    });
+    expect(out, JSON.stringify(out)).toMatchObject({ ok: true });
+    const bottleId = (out as { bottleId: number }).bottleId;
+    expect(await bottleRow(bottleId)).toMatchObject({ expression_name_id: null, release_id: null });
+  });
+
   it("an edit can pick a vintage by name, and a vintage removed through releases is gone", async () => {
     const label = await fx.mkLabel(owner, cat.whiskey, "Vintage Edit");
     const bottle = await fx.mkBottle(owner, label);

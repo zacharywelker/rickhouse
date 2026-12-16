@@ -188,7 +188,7 @@ function AddCatalogBottle({
     setSlotPhotos(inheritedPhotos(label.photos));
     // A release chosen under a previously picked label is not this label's.
     // A label that is always single barrel starts the bottle with its own Single Barrel ticked.
-    setBottleValues((prev) => ({ ...prev, releaseId: "", isSingleBarrel: label.values.alwaysSingleBarrel === true }));
+    setBottleValues((prev) => ({ ...prev, releaseId: "", expressionNameId: "", isSingleBarrel: label.values.alwaysSingleBarrel === true }));
     setTabBottles(target?.bottles ?? []);
     setPhase({ kind: "existing", label, editing: false });
   };
@@ -217,6 +217,7 @@ function AddCatalogBottle({
     setSlotPhotos([]);
     setColaKey((key) => key + 1);
     setVintageRows([]);
+    setBottleValues((prev) => ({ ...prev, releaseId: "", expressionNameId: "" }));
     focusLater(values.brandId ? "expression-name" : "expression-brandId");
     setErrors(NO_ERRORS);
     setPhase({ kind: "new" });
@@ -232,8 +233,9 @@ function AddCatalogBottle({
     focusLater("search");
     setErrors(NO_ERRORS);
     setSlotPhotos([]);
-    // The vintages typed for a label that was dropped go with it.
+    // The vintages typed for a label that was dropped go with it, and so do the version and vintage chosen under it.
     setVintageRows([]);
+    setBottleValues((prev) => ({ ...prev, releaseId: "", expressionNameId: "" }));
     setPhase({ kind: "search" });
   };
 

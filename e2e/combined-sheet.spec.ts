@@ -960,3 +960,28 @@ test("+ Add a bottle of this goes straight to Add when nothing is unsaved", asyn
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/bottles/add\\?expression=${label.id}`), { timeout: 20_000 });
 });
+
+test("a new label started after choosing another label's version does not keep that version", async ({ page }) => {
+  const stampName = stamp();
+  const a = await labelWithBottles(`Ver carry ${stampName}`, ["Pick A"]);
+  await query((sql) => sql`INSERT INTO expression_names (expression_id, name) VALUES (${a.id}, 'Carry Old Name')`);
+  const brand = `Edit Ver carry ${stampName}`;
+  const fresh = `Fresh Carry ${stampName}`;
+  await page.goto("/bottles/add?look=new");
+  const search = page.getByRole("combobox", { name: "Find the label" });
+  await search.fill(`Ver carry ${stampName}`);
+  await page.getByRole("option", { name: new RegExp(`Ver carry ${stampName}`) }).filter({ hasNotText: "New label" }).first().click();
+  await page.getByLabel("Label Version").selectOption({ label: "Carry Old Name" });
+  await page.getByRole("button", { name: "Choose another" }).click();
+  await search.fill(`${brand} ${fresh}`);
+  await page.getByRole("option", { name: /^New label:/ }).click();
+  await expect(page.getByLabel("Label Name")).toHaveValue(fresh);
+  await page.getByRole("combobox", { name: "Category" }).click();
+  await page.locator("[cmdk-input]").fill("Rye");
+  await page.locator('[cmdk-item]:not([data-value="__create__"])').filter({ hasText: /^Rye/ }).first().click();
+  await page.getByRole("button", { name: "Save label and bottle" }).click();
+  await expect(page).toHaveURL(/\/bottles\/\d+$/, { timeout: 20_000 });
+  const rows = await query<{ expression_name_id: number | null }>((sql) => sql`SELECT b.expression_name_id FROM bottles b JOIN expressions e ON e.id = b.expression_id WHERE e.name = ${fresh}`);
+  expect(rows).toHaveLength(1);
+  expect(rows[0]!.expression_name_id).toBeNull();
+});
