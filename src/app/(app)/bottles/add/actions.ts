@@ -233,8 +233,8 @@ export async function catalogBottleAction(input: CatalogInput): Promise<CatalogR
           .returning({ id: bottles.id });
         return { expressionId, bottleId: row!.id };
       }
-      // The open rules read the stored state; a bottle that is sold, killed, sampled, traded or wished for keeps what was typed.
-      const settled = stored.status === "owned" || stored.status === "open" ? settleEditedBottleOpen(stored, open, day) : open;
+      // The open rules read the stored state; a bottle that is sold, killed, sampled, traded or wished for keeps what was typed, except that a blank Opened on keeps the stored date.
+      const settled = stored.status === "owned" || stored.status === "open" ? settleEditedBottleOpen(stored, open, day) : { ...open, dateOpened: open.dateOpened ?? stored.dateOpened };
       // A moved bottle takes its tastings and tournament entries with it, in the same statement (composite keys).
       const updated = await tx
         .with(...movesHistory(user.id, [stored.id], expressionId))

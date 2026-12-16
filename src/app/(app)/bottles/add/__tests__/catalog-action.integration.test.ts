@@ -211,6 +211,14 @@ describe.skipIf(!url)("catalogBottleAction against a real database", () => {
     expect(await bottleRow(bottle)).toMatchObject({ status: "killed", is_open: true, fill_pct: 40, date_opened: null });
   });
 
+  it("a sold bottle with an Opened on date keeps it when the open box is unticked", async () => {
+    const label = await fx.mkLabel(owner, cat.whiskey, "Sold Keeps Date");
+    const bottle = await fx.mkBottle(owner, label);
+    await m.sql(`UPDATE bottles SET status = 'sold', is_open = true, date_opened = '2025-05-05', fill_pct = 40 WHERE id = $1`, bottle);
+    expect(await edit(bottle, label, { status: "sold", isOpen: false, fillPct: "40", dateOpened: "" })).toMatchObject({ ok: true });
+    expect(await bottleRow(bottle)).toMatchObject({ status: "sold", is_open: false, date_opened: "2025-05-05" });
+  });
+
   it("an edit can pick a vintage by name, and a vintage removed through releases is gone", async () => {
     const label = await fx.mkLabel(owner, cat.whiskey, "Vintage Edit");
     const bottle = await fx.mkBottle(owner, label);
