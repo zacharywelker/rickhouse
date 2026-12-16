@@ -45,6 +45,11 @@ export async function setLabelPhotoFromBottleImageAction(
     // (compensating, as the two writes are separate transactions), so the photo is never on both sides.
     if (options.removeFromBottle) {
       const deleted = await deleteBottleImageAction(imageId).catch((): null => null);
+      // The delete removes the row before its later steps, so a failure can come after the row is gone. Then the copy is the only
+      // photo left: keep it and answer ok (the move happened).
+      if (!deleted?.ok && (await db.$count(bottleImages, eq(bottleImages.id, imageId)).catch(() => 1)) === 0) {
+        return { ok: true, message: "Now the label's photo." };
+      }
       if (!deleted?.ok) {
         const undone = await removeLabelPhoto(user.id, row.expressionId, added.id).catch((): null => null);
         if (undone?.orphan) await deleteStoredImage(undone.orphan.filePath, undone.orphan.thumbPath);

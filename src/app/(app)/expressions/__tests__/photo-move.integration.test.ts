@@ -6,7 +6,7 @@ import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { connect, fixtures, url, type Cat, type Db, type Fixtures } from "@/lib/tournaments/__tests__/fixtures";
 
-const session = vi.hoisted(() => ({ id: 0, failRemoveLabel: false, failDeleteImage: false }));
+const session = vi.hoisted(() => ({ id: 0, failRemoveLabel: false, failDeleteImage: false, failDeleteAfter: false }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("@/lib/expressions/label-photos", async (importOriginal) => {
@@ -15,7 +15,7 @@ vi.mock("@/lib/expressions/label-photos", async (importOriginal) => {
 });
 vi.mock("@/app/(app)/bottles/actions", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/app/(app)/bottles/actions")>();
-  return { ...actual, deleteBottleImageAction: (imageId: number) => (session.failDeleteImage ? Promise.resolve({ ok: false as const, error: "boom" }) : actual.deleteBottleImageAction(imageId)) };
+  return { ...actual, deleteBottleImageAction: (imageId: number) => (session.failDeleteImage ? Promise.resolve({ ok: false as const, error: "boom" }) : session.failDeleteAfter ? actual.deleteBottleImageAction(imageId).then(() => ({ ok: false as const, error: "boom after the delete" })) : actual.deleteBottleImageAction(imageId)) };
 });
 vi.mock("@/lib/auth", () => ({ requireSession: async () => ({ id: session.id }), getCurrentUser: async () => ({ id: session.id }) }));
 
@@ -144,5 +144,20 @@ describe.skipIf(!url)("moving photos between a label and a bottle, against a rea
     expect((await photos.listLabelPhotos(label, owner)).map((p) => p.id)).toEqual([photo.id]);
     expect(await bottleImages(bottle)).toHaveLength(1);
     expect(onDisk(stored.filePath)).toBe(true);
+  });
+
+  it("a bottle image delete that fails after the row is gone keeps the label copy: one photo, on the label", async () => {
+    const { label, bottle, photo } = await setup();
+    const stored = await images.storeBottleImageBytes(await jpeg(), "image/jpeg");
+    const [image] = await m.sql<{ id: number }>(`INSERT INTO bottle_images (bottle_id, file_path, thumb_path, is_primary) VALUES ($1, $2, $3, true) RETURNING id`, bottle, stored.filePath, stored.thumbPath);
+    session.failDeleteAfter = true;
+    try {
+      expect(await actions.setLabelPhotoFromBottleImageAction(image!.id, { hero: false, removeFromBottle: true })).toMatchObject({ ok: true });
+    } finally {
+      session.failDeleteAfter = false;
+    }
+    expect(await photos.listLabelPhotos(label, owner)).toHaveLength(2);
+    expect(await bottleImages(bottle)).toHaveLength(0);
+    expect(photo.id).toBeGreaterThan(0);
   });
 });
