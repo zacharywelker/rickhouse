@@ -306,7 +306,9 @@ function AddCatalogBottle({
   const stateKey = valuesKey([bottleValues, life]) + photosKey(slotPhotos);
   const openedWith = React.useRef(stateKey);
   // A label picked here resets what the bottle starts from (its photos, its single-barrel tick): that is the baseline, not a change.
-  React.useEffect(() => { openedWith.current = stateKey; }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Only a different label (or search/new) is a different bottle form: opening or closing this label's own form is not.
+  const formId = phase.kind === "existing" ? `label-${phase.label.id}` : phase.kind;
+  React.useEffect(() => { openedWith.current = stateKey; }, [formId]); // eslint-disable-line react-hooks/exhaustive-deps
   const dirty = phase.kind === "existing" && (phase.editing || stateKey !== openedWith.current);
   const afterSave = React.useRef<(() => void) | null>(null);
   const { guard, prompt: unsavedPrompt } = useUnsavedGuard(dirty, (go) => {

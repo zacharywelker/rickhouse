@@ -741,3 +741,28 @@ test("typing in the add sheet then clicking a bottle's tab asks too", async ({ p
   const rows = await query<{ n: string }>((sql) => sql`SELECT count(*)::text AS n FROM bottles WHERE expression_id = ${label.id}`);
   expect(Number(rows[0]!.n)).toBe(2);
 });
+
+test("typing in the add sheet, then opening or closing the label's form, still asks before a tab drops it", async ({ page }) => {
+  const label = await labelWithBottles(`Guard form ${stamp()}`, ["Pick A"]);
+  await page.goto(`/bottles/add?expression=${label.id}&look=new`);
+  await typePrice(page, "19");
+  // Opening the label's form: the typing is still unsaved.
+  await page.getByRole("button", { name: "Edit label details" }).click();
+  await page.getByRole("tab", { name: /Pick A/ }).click();
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Stay" }).click();
+  // Closing it again must not make what was typed the new starting point.
+  await page.getByRole("button", { name: "Keep the label as it was" }).click();
+  await page.getByRole("tab", { name: /Pick A/ }).click();
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Stay" }).click();
+  await expect(page.getByLabel("Price", { exact: true })).toHaveValue(/^19(\.00)?$/);
+});
+
+test("changing the fuel gauge counts as an unsaved change on the edit sheet", async ({ page }) => {
+  const label = await labelWithBottles(`Guard gauge ${stamp()}`, ["Pick A", "Pick B"]);
+  await page.goto(`/bottles/${label.bottleIds[0]}/edit`);
+  await page.getByLabel("Opened", { exact: true }).check();
+  await page.getByRole("tab", { name: /Pick B/ }).click();
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+});
