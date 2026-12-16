@@ -170,7 +170,7 @@ export function PhotoSlot({
   // A stored photo (the label's, or one of this bottle's) moves and goes only while editing; one added on this page always can.
   const isStored = (photo: SlotPhoto) => isInherited(photo) || photo.source.kind === "bottleImage";
   const canMove = (photo: SlotPhoto) => (!isStored(photo) || editing === true) && !(editing && bottleOpen === false);
-  const canHide = (photo: SlotPhoto) => isInherited(photo) && bottleOpen !== false;
+  const canHide = (photo: SlotPhoto) => isInherited(photo) && photo.attach === "label" && bottleOpen !== false;
   const canRemove = (photo: SlotPhoto) => !isStored(photo) || editing === true;
   const touchesLabel = (photo: SlotPhoto) => labelReadOnly === true && photo.attach === "label";
 
@@ -241,14 +241,14 @@ export function PhotoSlot({
               <section aria-label="Hidden photos" className="flex w-full flex-col gap-1 border-t border-border pt-1.5">
                 <h4 className="text-[10px] text-muted-foreground">Hidden for this bottle ({hiddenPhotos.length})</h4>
                 <ul className="flex w-full flex-wrap gap-1.5">
-                  {hiddenPhotos.map((photo) => (
+                  {hiddenPhotos.map((photo, n) => (
                     <li key={photo.id} data-photo-id={photo.id} className="flex w-[46px] flex-col gap-0.5">
                       <div className="relative size-[46px] border border-foreground bg-card">
-                        <Image src={photo.previewUrl} alt="" fill unoptimized className="object-contain p-0.5 opacity-60" />
+                        <Image src={photo.previewUrl} alt={`Hidden photo ${n + 1}`} fill unoptimized className="object-contain p-0.5 opacity-60" />
                         <span className="absolute bottom-0 left-0 right-0 bg-foreground text-center text-[8px] leading-[11px] tracking-wide text-background">{tag(photo)}</span>
                       </div>
                       <button
-                        type="button" aria-label="Show this photo again"
+                        type="button" aria-label={`Hidden photo ${n + 1}, show again`}
                         onClick={() => onChange((previous) => showPhoto(previous, photo.id))}
                         className="inline-flex items-center gap-0.5 text-[10px] underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
@@ -273,7 +273,7 @@ export function PhotoSlot({
                 <ContextMenuItem onSelect={() => onChange((previous) => showPhoto(previous, menuPhoto.id))}>Show again</ContextMenuItem>
               ) : (
                 <>
-                  <ContextMenuItem disabled={!heroWouldChange(visible, menuPhoto.id) || touchesLabel(menuPhoto)} onSelect={() => onChange((previous) => makeHero(previous, menuPhoto.id))}>Set as hero photo</ContextMenuItem>
+                  <ContextMenuItem disabled={!heroWouldChange(visible, menuPhoto.id)} onSelect={() => onChange((previous) => makeHero(previous, menuPhoto.id))}>Set as hero photo</ContextMenuItem>
                   {canMove(menuPhoto) ? (
                     <ContextMenuItem
                       disabled={touchesLabel(menuPhoto) || (menuPhoto.attach === "bottle" && labelReadOnly === true)}

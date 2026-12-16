@@ -56,14 +56,13 @@ test("right-clicking a photo added on this page offers Set as hero photo, To lab
 
 test("nothing under the photos is a Make hero button", async ({ page }) => {
   await twoNewPhotos(page);
-  await expect(page.getByRole("button", { name: /Make hero/i })).toHaveCount(0);
-  await expect(page.getByText(/Make hero/i)).toHaveCount(0);
+  // The menu is portalled and closed, so any button found with the slot's photos is a button under them.
+  await expect(page.getByRole("button", { name: /hero/i })).toHaveCount(0);
 });
 
 test("Shift+F10 on a thumbnail opens the same menu", async ({ page }) => {
   await twoNewPhotos(page);
-  // The menu follows the pointer's target, so the thumbnail is pointed at first, then the key opens the menu.
-  await page.getByRole("img", { name: "Photo 2" }).hover();
+  // Keyboard only: the menu opens for the focused thumbnail's own button.
   await page.getByRole("button", { name: "Remove photo 2" }).focus();
   await page.keyboard.press("Shift+F10");
   await expect(page.getByRole("menuitem", { name: "Set as hero photo" })).toBeVisible();

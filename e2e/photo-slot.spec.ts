@@ -407,3 +407,16 @@ test("an upload answered with a page instead of JSON still saves the bottle and 
   await expect(page).toHaveURL(/\/bottles\/\d+\?photos=failed$/, { timeout: 20_000 });
 });
 
+
+test("hidden photos have numbered accessible names, for the picture and for Show again", async ({ page }) => {
+  const name = `Slot hidden names ${stamp()}`;
+  await labelWithGallery(name);
+  await chooseLabel(page, name);
+  await page.getByRole("button", { name: "Hide photo 2 for this bottle" }).click();
+  await page.getByRole("button", { name: "Hide photo 1 for this bottle" }).click();
+  const tray = page.getByRole("region", { name: "Hidden photos" });
+  for (const n of [1, 2]) {
+    await expect(tray.getByRole("img", { name: `Hidden photo ${n}` })).toBeVisible();
+    await expect(tray.getByRole("button", { name: `Hidden photo ${n}, show again` })).toBeVisible();
+  }
+});
