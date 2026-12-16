@@ -20,6 +20,7 @@ export function EditBottleZone({
   bar,
   onChangeLabel,
   moving = false,
+  guard,
   children,
 }: {
   bottleId: number | null;
@@ -32,6 +33,8 @@ export function EditBottleZone({
   onChangeLabel?: () => void;
   /** The bottle is being moved: `bottles` are the target's, this bottle's tab is added by the caller and marked "Moving here". */
   moving?: boolean;
+  /** Runs a tab's move through the unsaved-changes prompt; without it a tab click goes straight there. */
+  guard?: (go: () => void) => void;
   children?: React.ReactNode;
 }) {
   const router = useRouter();
@@ -53,7 +56,11 @@ export function EditBottleZone({
         selected={moving ? null : bottleId}
         movingHere={moving && bottleId !== null ? bottleId : undefined}
         addHref={moving ? null : `/bottles/add?expression=${labelId}`}
-        onSelect={(id) => { if (!moving && id !== bottleId) router.push(`/bottles/${id}/edit`); }}
+        onSelect={(id) => {
+          if (moving || id === bottleId) return;
+          const go = () => router.push(`/bottles/${id}/edit`);
+          if (guard) guard(go); else go();
+        }}
       />
       {bottleId === null ? (
         <p className="text-[13px] text-muted-foreground">Pick a bottle above to edit it, or add one. You can edit the label on its own.</p>

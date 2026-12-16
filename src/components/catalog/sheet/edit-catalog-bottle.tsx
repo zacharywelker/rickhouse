@@ -31,6 +31,7 @@ import { DeleteBar } from "./delete-bar";
 import { LabelSearchPanel } from "./label-search-panel";
 import { MoveBanner } from "./move-banner";
 import { useMoveTarget } from "./use-move-target";
+import { photosKey, useUnsavedGuard, valuesKey } from "./use-unsaved-guard";
 import { EditBottleZone } from "./edit-bottle-zone";
 import { EditLabelZone } from "./edit-label-zone";
 import { ExistingLabelSections, type ExistingLabelData } from "./existing-label-sections";
@@ -191,6 +192,17 @@ export function EditCatalogBottle({
   const labelPhotosChanged = photoPlan.uploadToLabel.length > 0 || photoPlan.removeLabelPhotoIds.length > 0 || photoPlan.labelToBottle.length > 0 || photoPlan.bottleToLabel.length > 0;
   const labelEdited = !moving && (labelDirty || labelPhotosChanged);
 
+  // --- Unsaved changes: a tab click asks first. Dirty is "differs from what the page opened with", so typing a value back is not a change. ---
+  const [openedWith] = React.useState(() => valuesKey([bottleValues, life]));
+  const dirty =
+    moving !== null || labelDirty || valuesKey([bottleValues, life]) !== openedWith || photosKey(slotPhotos) !== photosKey(startPhotos);
+  // "Save and switch" is the sheet's own Save, told where to go once it has saved (a failed save stays, with its errors).
+  const afterSave = React.useRef<(() => void) | null>(null);
+  const { guard, prompt: unsavedPrompt } = useUnsavedGuard(dirty, (go) => {
+    afterSave.current = go;
+    formRef.current?.requestSubmit();
+  });
+
   // --- Saving -------------------------------------------------------------------------
   const [saving, setSaving] = React.useState(false);
   const [savingLabel, setSavingLabel] = React.useState(false);
@@ -227,7 +239,7 @@ export function EditCatalogBottle({
   };
 
   /** The label's own page: the label alone is written, with its photos, and the page goes to the label (or reports to the popup). */
-  const saveLabelPage = async () => {
+  const saveLabelPage = async (then: (() => void) | null) => {
     setSaving(true);
     const result = await catalogBottleAction({ expressionId: label.id, label: labelValues, links: labelLinksInput(labelLinks), ttbIds: "", ...sectionRows(), bottle: null }).catch((): null => null);
     if (!result || !result.ok) {
@@ -237,6 +249,10 @@ export function EditCatalogBottle({
     }
     // The label is saved either way; a photo step that failed is said on its page.
     const applied = await applyPhotoPlan(photoPlan, { expressionId: result.expressionId, bottleId: null });
+    if (then) {
+      then();
+      return;
+    }
     if (popup) {
       popup.saved({ labelId: result.expressionId });
       return;
@@ -249,8 +265,10 @@ export function EditCatalogBottle({
     // A submit from a form inside a dialog reaches this one through the portal: it is not this page's Save.
     if (event.target !== event.currentTarget) return;
     event.preventDefault();
+    const then = afterSave.current;
+    afterSave.current = null;
     if (saving || savingLabel || photosChecking) return;
-    if (!editBottle) return saveLabelPage();
+    if (!editBottle) return saveLabelPage(then);
     setSaving(true);
     // A move names the target label and sends no label edits: the target is only read here.
     const saveLabel = labelDirty && !moving;
@@ -282,6 +300,11 @@ export function EditCatalogBottle({
     if (applied.failed.includes("label")) params.set("labelPhoto", "failed");
     if (applied.failed.includes("bottle")) params.set("photos", "failed");
     if (applied.failed.includes("order")) params.set("photoOrder", "failed");
+    // Save and switch: saved, so on to the tab that was clicked.
+    if (then) {
+      then();
+      return;
+    }
     // In the bulk editor's popup the save is reported to it.
     if (popup) {
       popup.saved({ labelId: result.expressionId, bottleId: savedBottleId });
@@ -385,9 +408,10 @@ export function EditCatalogBottle({
           labelId={shown.id}
           bottles={moving ? [...(thisTab ? [thisTab] : []), ...moving.bottles] : bottlesOfLabel}
           moving={moving !== null}
+          guard={guard}
           onDelete={() => { move.closePanel(); setAsking("bottle"); }}
           onChangeLabel={() => { setAsking(null); move.togglePanel(); }}
-          bar={bottleBar}
+          bar={bottleBar ?? unsavedPrompt}
         >
           {editBottle ? <BottleFields
             values={{ ...bottleValues, expressionId: String(shown.id) }}

@@ -41,7 +41,7 @@ import type { FieldGroup } from "@/db/schema";
 import type { Option } from "@/lib/admin/types";
 import {
   catalogBottleAction,
-  catalogLabelAction,
+  moveTargetAction,
   type CatalogHit,
 } from "@/app/(app)/bottles/add/actions";
 import type { CatalogLabel } from "@/lib/expressions/catalog";
@@ -53,6 +53,8 @@ import { EditCatalogBottle, type EditBottle } from "./sheet/edit-catalog-bottle"
 import type { ExistingLabelData } from "./sheet/existing-label-sections";
 import type { TabBottle } from "@/lib/bottles/tab-title";
 import { useLabelSearch } from "./sheet/use-label-search";
+import { BottleTabs } from "./sheet/bottle-tabs";
+import { photosKey, useUnsavedGuard, valuesKey } from "./sheet/use-unsaved-guard";
 import { PhotoSlot } from "@/components/photos/photo-slot";
 import { inheritedPhotos, layoutFor, planPhotoSave, type SlotPhoto } from "@/lib/photos/photo-slot-model";
 import { applyPhotoPlan } from "@/lib/photos/apply-plan";
@@ -87,7 +89,10 @@ function AddCatalogBottle({
   labelDates,
   title,
   note,
+  bottlesOfLabel = [],
 }: {
+  /** The label's bottles as the tab strip lists them, when the page opened with the label chosen (a label picked here brings its own). */
+  bottlesOfLabel?: TabBottle[];
   /** The page title and the "trying this out" note: the form draws them, since the new look puts the title in the pinned bar. */
   title?: string;
   note?: React.ReactNode;
@@ -114,6 +119,7 @@ function AddCatalogBottle({
   );
 
   const [errors, setErrors] = useSaveErrors(formRef);
+  const [tabBottles, setTabBottles] = React.useState(bottlesOfLabel);
 
   // --- Search -------------------------------------------------------------
   const { query, setQuery, categoryId, setCategoryId, search, searching } = useLabelSearch(phase.kind === "search");
@@ -164,7 +170,8 @@ function AddCatalogBottle({
 
   const pick = async (hit: CatalogHit) => {
     setPicking(true);
-    const label = await catalogLabelAction(hit.id).catch(() => null);
+    const target = await moveTargetAction(hit.id).catch((): null => null);
+    const label = target?.label ?? null;
     setPicking(false);
     if (!label) {
       setErrors({ ...NO_ERRORS, message: "That label is gone. Search for it again." });
@@ -177,6 +184,7 @@ function AddCatalogBottle({
     // A release chosen under a previously picked label is not this label's.
     // A label that is always single barrel starts the bottle with its own Single Barrel ticked.
     setBottleValues((prev) => ({ ...prev, releaseId: "", isSingleBarrel: label.values.alwaysSingleBarrel === true }));
+    setTabBottles(target?.bottles ?? []);
     setPhase({ kind: "existing", label, editing: false });
   };
 
@@ -294,8 +302,22 @@ function AddCatalogBottle({
   const [saving, setSaving] = React.useState(false);
   const sheetLook = useNewLook();
 
+  // --- Unsaved changes: clicking a bottle's tab asks first (dirty: differs from the empty bottle the page opened with) ---
+  const stateKey = valuesKey([bottleValues, life]) + photosKey(slotPhotos);
+  const openedWith = React.useRef(stateKey);
+  // A label picked here resets what the bottle starts from (its photos, its single-barrel tick): that is the baseline, not a change.
+  React.useEffect(() => { openedWith.current = stateKey; }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dirty = phase.kind === "existing" && (phase.editing || stateKey !== openedWith.current);
+  const afterSave = React.useRef<(() => void) | null>(null);
+  const { guard, prompt: unsavedPrompt } = useUnsavedGuard(dirty, (go) => {
+    afterSave.current = go;
+    formRef.current?.requestSubmit();
+  });
+
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const then = afterSave.current;
+    afterSave.current = null;
     if (phase.kind === "search" || saving || photosChecking) return;
 
     const writesLabel = phase.kind === "new" || phase.editing;
@@ -374,6 +396,11 @@ function AddCatalogBottle({
     }
     if (photosFailed) params.set("photos", "failed");
 
+    // Save and switch: saved, so on to the tab that was clicked.
+    if (then) {
+      then();
+      return;
+    }
     // In the bulk editor's popup the save is reported to it (an upload that failed is not shown there; the bottle's page says so).
     if (popup) {
       popup.saved({ labelId: result.expressionId, bottleId: savedBottleId });
@@ -558,6 +585,19 @@ function AddCatalogBottle({
                 <span className="mr-2 tabular-nums text-muted-foreground">2</span>The bottle in your hand
               </h2>
             )}
+            {sheetLook && phase.kind === "existing" ? (
+              <>
+                {unsavedPrompt}
+                <BottleTabs
+                  idPrefix="bottle"
+                  bottles={tabBottles}
+                  selected="new"
+                  addHref={null}
+                  onSelect={(id) => guard(() => router.push(`/bottles/${id}/edit`))}
+                />
+              </>
+            ) : null}
+            <div role={sheetLook && phase.kind === "existing" ? "tabpanel" : undefined} id={sheetLook && phase.kind === "existing" ? "bottle-panel" : undefined} aria-labelledby={sheetLook && phase.kind === "existing" ? "bottle-tab-new" : undefined} className="flex flex-col gap-6">
             <BottleFields
               // The label is chosen above, not a field here, so the release list is keyed by it.
               values={phase.kind === "existing" ? { ...bottleValues, expressionId: String(phase.label.id) } : { ...bottleValues, expressionId: String(NEW_LABEL) }}
@@ -580,6 +620,7 @@ function AddCatalogBottle({
               inheritedGinNas={Boolean(labelValues.isNas ?? (phase.kind === "existing" ? phase.label.values.isNas : false))}
               openedLevel={{ value: life, onChange: setLife, error: errors.bottle.dateOpened ?? errors.bottle.fillPct }}
             />
+            </div>
           </div>
 
           {sheetLook ? (
@@ -697,14 +738,13 @@ function AddCatalogBottle({
 export type { EditBottle };
 
 /** The data sheet for one bottle and its label: the Add page, or (mode "edit") an existing label, with or without a bottle picked, which has its own component. */
-export function CatalogBottle({ mode, editBottle, bottlesOfLabel, existing, ...rest }: React.ComponentProps<typeof AddCatalogBottle> & {
+export function CatalogBottle({ mode, editBottle, existing, ...rest }: React.ComponentProps<typeof AddCatalogBottle> & {
   mode?: "add" | "edit";
   editBottle?: EditBottle | null;
-  bottlesOfLabel?: TabBottle[];
   existing?: ExistingLabelData;
 }) {
-  if (mode === "edit" && existing && bottlesOfLabel && rest.initialLabel) {
-    return <EditCatalogBottle {...rest} initialLabel={rest.initialLabel} editBottle={editBottle ?? null} bottlesOfLabel={bottlesOfLabel} existing={existing} />;
+  if (mode === "edit" && existing && rest.bottlesOfLabel && rest.initialLabel) {
+    return <EditCatalogBottle {...rest} initialLabel={rest.initialLabel} editBottle={editBottle ?? null} bottlesOfLabel={rest.bottlesOfLabel} existing={existing} />;
   }
   return <AddCatalogBottle {...rest} />;
 }

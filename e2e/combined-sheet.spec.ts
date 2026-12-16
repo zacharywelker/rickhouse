@@ -631,3 +631,113 @@ test("moving a bottle leaves the old label's photos, files and other bottles alo
   await expect(page.getByRole("img", { name: "Photo 3" })).toBeVisible();
   await expect(page.getByRole("img", { name: "Photo 4" })).toHaveCount(0);
 });
+
+// ---------------------------------------------------------------------------
+// Add a bottle of a label, and the unsaved-changes guard on the tab strip (Task 12)
+// ---------------------------------------------------------------------------
+
+/** The edit sheet's tab strip asks before it drops typing; the add sheet's does too. */
+const tabs = (page: Page) => page.getByRole("tablist", { name: "Bottles of this label" });
+
+/** Price is a row opened from an "Add Price" chip on a new bottle; a stored bottle with a price shows it. */
+async function typePrice(page: Page, value: string) {
+  const add = page.getByRole("button", { name: "Add Price", exact: true });
+  if (await add.count()) await add.click();
+  await page.getByLabel("Price", { exact: true }).fill(value);
+}
+
+test("\"+ Add a bottle of this\" opens the add page with the label collapsed and a New bottle tab", async ({ page }) => {
+  const label = await labelWithBottles(`Add tab ${stamp()}`, ["Pick A", "Pick B"]);
+  await page.goto(`/bottles/${label.bottleIds[0]}/edit`);
+  // The add page is the sheet look (the suite's sign-in stored the old one).
+  await page.evaluate(() => window.localStorage.removeItem("rickhouse.newLook"));
+  await page.getByRole("link", { name: "+ Add a bottle of this" }).click();
+  await expect(page).toHaveURL(new RegExp(`/bottles/add\\?expression=${label.id}$`));
+  await expect(page.getByRole("tab", { name: /New bottle/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: /Pick A/ })).toHaveAttribute("aria-selected", "false");
+  await expect(tabs(page).getByRole("tab")).toHaveCount(3);
+  // The label is collapsed: its summary, not its fields.
+  await expect(page.getByText("Add tab", { exact: false }).first()).toBeVisible();
+  await expect(page.locator("#expression-name")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save bottle", exact: true })).toBeVisible();
+  // Another bottle's tab opens its edit page, with nothing typed so nothing asked.
+  await page.getByRole("tab", { name: /Pick B/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/bottles/${label.bottleIds[1]}/edit$`));
+});
+
+test("saving a new bottle lands on its edit page", async ({ page }) => {
+  const label = await labelWithBottles(`Add save ${stamp()}`, ["Pick A"]);
+  await page.goto(`/bottles/add?expression=${label.id}&look=new`);
+  await expect(page.getByRole("tab", { name: /New bottle/ })).toBeVisible();
+  await typePrice(page, "33");
+  await page.getByRole("button", { name: "Save bottle", exact: true }).click();
+  // As every add has: the new bottle's own page, which has its Edit button (Ruling 7 keeps this destination).
+  await expect(page).toHaveURL(/\/bottles\/\d+$/, { timeout: 20_000 });
+  const id = Number(page.url().split("/").pop());
+  expect(label.bottleIds).not.toContain(id);
+  const [row] = await query<{ expression_id: number; price_paid: string }>((sql) => sql`SELECT expression_id, price_paid::text FROM bottles WHERE id = ${id}`);
+  expect(row!.expression_id).toBe(label.id);
+  expect(Number(row!.price_paid)).toBe(33);
+  // Its edit page lists it among the label's bottles, selected.
+  await page.goto(`/bottles/${id}/edit`);
+  await expect(tabs(page).getByRole("tab")).toHaveCount(2);
+});
+
+test("typing in a bottle then clicking another tab asks; Stay keeps the typing", async ({ page }) => {
+  const label = await labelWithBottles(`Guard stay ${stamp()}`, ["Pick A", "Pick B"]);
+  const [a, b] = label.bottleIds as [number, number];
+  await page.goto(`/bottles/${a}/edit`);
+  await page.getByLabel("Price", { exact: true }).fill("88");
+  await page.getByRole("tab", { name: /Pick B/ }).click();
+  const prompt = page.getByRole("alertdialog");
+  await expect(prompt).toBeVisible();
+  await expect(prompt.getByRole("button", { name: "Save and switch" })).toBeVisible();
+  await expect(prompt.getByRole("button", { name: "Discard and switch" })).toBeVisible();
+  await prompt.getByRole("button", { name: "Stay" }).click();
+  await expect(prompt).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/bottles/${a}/edit$`));
+  await expect(page.getByLabel("Price", { exact: true })).toHaveValue(/^88(\.00)?$/);
+  // Discard and switch drops it: B opens and A is unchanged.
+  await page.getByRole("tab", { name: /Pick B/ }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Discard and switch" }).click();
+  await expect(page).toHaveURL(new RegExp(`/bottles/${b}/edit$`));
+  expect(Number((await bottleRow(a)).price_paid)).toBe(40);
+});
+
+test("typing back to what a field was is not a change: the tab switches with no question", async ({ page }) => {
+  const label = await labelWithBottles(`Guard clean ${stamp()}`, ["Pick A", "Pick B"]);
+  await page.goto(`/bottles/${label.bottleIds[0]}/edit`);
+  const price = page.getByLabel("Price", { exact: true });
+  await price.fill("12");
+  await price.fill("40");
+  await page.getByRole("tab", { name: /Pick B/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/bottles/${label.bottleIds[1]}/edit$`));
+});
+
+test("Save and switch saves then switches", async ({ page }) => {
+  const label = await labelWithBottles(`Guard save ${stamp()}`, ["Pick A", "Pick B"]);
+  const [a, b] = label.bottleIds as [number, number];
+  await page.goto(`/bottles/${a}/edit`);
+  await page.getByLabel("Price", { exact: true }).fill("77");
+  await page.getByRole("tab", { name: /Pick B/ }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Save and switch" }).click();
+  await expect(page).toHaveURL(new RegExp(`/bottles/${b}/edit$`), { timeout: 20_000 });
+  expect(Number((await bottleRow(a)).price_paid)).toBe(77);
+});
+
+test("typing in the add sheet then clicking a bottle's tab asks too", async ({ page }) => {
+  const label = await labelWithBottles(`Guard add ${stamp()}`, ["Pick A"]);
+  await page.goto(`/bottles/add?expression=${label.id}&look=new`);
+  await typePrice(page, "21");
+  await page.getByRole("tab", { name: /Pick A/ }).click();
+  const prompt = page.getByRole("alertdialog");
+  await expect(prompt).toBeVisible();
+  await prompt.getByRole("button", { name: "Stay" }).click();
+  await expect(page.getByLabel("Price", { exact: true })).toHaveValue(/^21(\.00)?$/);
+  // Save and switch on the add sheet saves the new bottle, then opens the one clicked.
+  await page.getByRole("tab", { name: /Pick A/ }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Save and switch" }).click();
+  await expect(page).toHaveURL(new RegExp(`/bottles/${label.bottleIds[0]}/edit$`), { timeout: 20_000 });
+  const rows = await query<{ n: string }>((sql) => sql`SELECT count(*)::text AS n FROM bottles WHERE expression_id = ${label.id}`);
+  expect(Number(rows[0]!.n)).toBe(2);
+});

@@ -214,6 +214,21 @@ test("Expand in the Bottles-only view opens the bottle's edit page", async ({ pa
   await expect(popup(page).getByRole("button", { name: "Save bottle" })).toBeVisible();
 });
 
+test("bulk editor popup: editing a bottle and saving reports to the popup", async ({ page }) => {
+  const ids = await idsOf("Quillon");
+  await only(page, "Bottles");
+  await chooseFromMenu(page, "Quillon", "Expand record");
+  await expect(page).toHaveURL(new RegExp(`/bottles/${ids.bottle}/edit`));
+  await popup(page).getByRole("button", { name: "Notes", exact: true }).click();
+  await popup(page).locator('textarea[name="notes"]').fill("popup edit");
+  await popup(page).getByRole("button", { name: "Save bottle" }).click();
+  // The save is reported to the popup: it closes and the sheet stays, no navigation to the bottle's page.
+  await expect(popup(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/bulk-editor$/);
+  const [saved] = await query<{ notes: string }>((sql) => sql`SELECT notes FROM bottles WHERE id = ${ids.bottle}`);
+  expect(saved!.notes).toBe("popup edit");
+});
+
 test("Expand in the Both view opens the label, then the bottle, and saving both closes the popup with both changes kept", async ({ page }) => {
   const ids = await idsOf("Tamsin");
   await chooseFromMenu(page, "Tamsin", "Expand record");
