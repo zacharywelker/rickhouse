@@ -419,7 +419,7 @@ export function EditCatalogBottle({
           onCollapse={() => setLabelOpen(false)}
           onSaveAndCollapse={saveLabelOnly}
           fields={fields}
-          slot={<PhotoSlot value={slotPhotos} onChange={setSlotPhotos} onCheckingChange={setPhotosChecking} newLabel={false} editing bottleOpen={!labelPage} labelReadOnly={moving !== null} frame={slotFrame} />}
+          slot={<PhotoSlot value={slotPhotos} onChange={setSlotPhotos} onCheckingChange={setPhotosChecking} newLabel={labelPage} editing bottleOpen={!labelPage} labelReadOnly={moving !== null} frame={slotFrame} />}
           slotFrame={slotFrame}
           pinnedOpen={labelPage}
           onDelete={() => setAsking("label")}

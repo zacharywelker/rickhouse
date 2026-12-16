@@ -870,3 +870,17 @@ test("Discard and continue keeps a stored own photo that was staged To label: it
   expect(await query((sql) => sql`SELECT 1 FROM bottle_images WHERE bottle_id = ${id}`)).toHaveLength(1);
   expect(existsSync(path.join(UPLOADS, "bottles", file))).toBe(true);
 });
+
+test("a photo added on the label-only page goes to the label and is saved with it", async ({ page }) => {
+  const label = await labelWithBottles(`Label photo ${stamp()}`, ["Pick A"], 1);
+  await page.goto(`/expressions/${label.id}/edit`);
+  await page.getByLabel("Photo files").setInputFiles({ name: "new.png", mimeType: "image/png", buffer: png });
+  await expect(page.getByRole("img", { name: "Photo 2" })).toBeVisible();
+  await page.getByRole("button", { name: /^Save label/ }).first().click();
+  await expect(page).toHaveURL(new RegExp(`/expressions/${label.id}(\\?.*)?$`), { timeout: 20_000 });
+  const rows = await query<{ file_path: string }>((sql) => sql`SELECT file_path FROM expression_photos WHERE expression_id = ${label.id}`);
+  expect(rows).toHaveLength(2);
+  for (const row of rows) expect(existsSync(path.join(UPLOADS, row.file_path))).toBe(true);
+  await page.goto(`/expressions/${label.id}/edit`);
+  await expect(page.getByRole("img", { name: "Photo 2" })).toBeVisible();
+});
