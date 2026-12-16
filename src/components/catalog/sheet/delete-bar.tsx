@@ -16,7 +16,7 @@ export function DeleteBar({
   target,
   onKeep,
 }: {
-  target: { kind: "label"; id: number; bottles: number } | { kind: "bottle"; id: number; labelId: number; title: string };
+  target: { kind: "label"; id: number; bottles: number } | { kind: "bottle"; id: number; title: string };
   onKeep: () => void;
 }) {
   const router = useRouter();
@@ -40,7 +40,8 @@ export function DeleteBar({
       popup.deleted();
       return;
     }
-    router.push(target.kind === "label" ? "/expressions" : `/expressions/${target.labelId}`);
+    // Where the old delete buttons went: the label list, or the bottle list.
+    router.push(target.kind === "label" ? "/expressions" : "/bottles");
     router.refresh();
   };
 

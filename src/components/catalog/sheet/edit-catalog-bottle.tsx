@@ -296,7 +296,7 @@ export function EditCatalogBottle({
   const bottleBar =
     asking === "bottle" && editBottle ? (
       <DeleteBar
-        target={{ kind: "bottle", id: editBottle.id, labelId: label.id, title: bottleTabTitle(bottlesOfLabel.find((b) => b.id === editBottle.id) ?? { id: editBottle.id, pickName: null, barrelNumber: null, batch: null }) }}
+        target={{ kind: "bottle", id: editBottle.id, title: bottleTabTitle(bottlesOfLabel.find((b) => b.id === editBottle.id) ?? { id: editBottle.id, pickName: null, barrelNumber: null, batch: null }) }}
         onKeep={keep}
       />
     ) : null;

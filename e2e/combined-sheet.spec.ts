@@ -417,13 +417,66 @@ test("Delete bottle asks with the tasting-notes copy, then deletes and the label
   const label = await labelWithBottles(`Edit bottle gone ${stamp()}`, ["Pick A", "Pick B"]);
   const id = label.bottleIds[0]!;
   await page.goto(`/bottles/${id}/edit`);
-  // Not offered on the label page's no-bottle state, and not on Add.
+  // Not offered on the label page's no-bottle state, and neither delete is offered on Add.
+  await page.goto(`/expressions/${label.id}/edit`);
+  await expect(page.getByRole("button", { name: "Delete bottle" })).toHaveCount(0);
+  await page.goto("/bottles/add?look=new");
+  await expect(page.getByRole("button", { name: /^Delete (bottle|label)$/ })).toHaveCount(0);
+  await page.goto(`/bottles/${id}/edit`);
   await page.getByRole("button", { name: "Delete bottle" }).click();
   await expect(page.getByText("Delete Pick A? This removes the bottle and its photos and pour log for good. Its tasting notes stay on the label.")).toBeVisible();
   await shot(page, "task-10-delete-bottle.png");
   await page.getByRole("button", { name: "Yes, delete the bottle" }).click();
-  await expect(page).toHaveURL(new RegExp(`/expressions/${label.id}$`));
+  // Where the old Delete button went.
+  await expect(page).toHaveURL(/\/bottles$/);
   expect(await rowCount("bottles", id)).toBe(0);
   expect(await rowCount("expressions", label.id)).toBe(1);
   expect(await rowCount("bottles", label.bottleIds[1]!)).toBe(1);
+});
+
+// A label save writes the older names and vintages it is sent, so a save that did not mean to touch them must not send them.
+async function labelWithNameAndVintage(title: string) {
+  const label = await labelWithBottles(`${title} ${stamp()}`, ["Pick A"]);
+  await query((sql) => sql`INSERT INTO expression_names (expression_id, name, position) VALUES (${label.id}, 'Keeper Name', 0) RETURNING id`);
+  await query((sql) => sql`INSERT INTO expression_releases (expression_id, name, release_year) VALUES (${label.id}, 'Keeper Batch', 2021) RETURNING id`);
+  return label;
+}
+async function keepers(id: number) {
+  const names = await query<{ name: string }>((sql) => sql`SELECT name FROM expression_names WHERE expression_id = ${id}`);
+  const batches = await query<{ name: string }>((sql) => sql`SELECT name FROM expression_releases WHERE expression_id = ${id}`);
+  return { names: names.map((n) => n.name), batches: batches.map((n) => n.name) };
+}
+const KEPT = { names: ["Keeper Name"], batches: ["Keeper Batch"] };
+
+test("saving the bottle with the label collapsed leaves the label's older names and vintages alone", async ({ page }) => {
+  const label = await labelWithNameAndVintage("Keep collapsed");
+  const id = label.bottleIds[0]!;
+  await page.goto(`/bottles/${id}/edit`);
+  await page.getByLabel("Price", { exact: true }).fill("61");
+  await page.getByRole("button", { name: "Save bottle", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/bottles/${id}$`));
+  expect(Number((await bottleRow(id)).price_paid)).toBe(61);
+  expect(await keepers(label.id)).toEqual(KEPT);
+});
+
+test("Save and collapse label on a bottle's page keeps the older names and vintages and saves the proof", async ({ page }) => {
+  const label = await labelWithNameAndVintage("Keep open");
+  await page.goto(`/bottles/${label.bottleIds[0]}/edit`);
+  await page.getByRole("button", { name: "Edit label details" }).click();
+  await expect(page.getByLabel("Name", { exact: true }).first()).toBeVisible();
+  await page.getByLabel("Proof", { exact: true }).first().fill("97");
+  await page.getByRole("button", { name: "Save and collapse label" }).click();
+  await expect(page.getByRole("button", { name: "Edit label details" })).toBeVisible();
+  expect(await proofOf(label.id)).toBe(97);
+  expect(await keepers(label.id)).toEqual(KEPT);
+});
+
+test("Save label with the older name and vintage untouched keeps both", async ({ page }) => {
+  const label = await labelWithNameAndVintage("Keep label page");
+  await page.goto(`/expressions/${label.id}/edit`);
+  await expect(page.getByRole("button", { name: "Remove Keeper Name" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Remove Keeper Batch" })).toBeVisible();
+  await page.getByRole("button", { name: "Save label", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/expressions/${label.id}$`));
+  expect(await keepers(label.id)).toEqual(KEPT);
 });
