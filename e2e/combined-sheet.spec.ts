@@ -766,3 +766,25 @@ test("changing the fuel gauge counts as an unsaved change on the edit sheet", as
   await page.getByRole("tab", { name: /Pick B/ }).click();
   await expect(page.getByRole("alertdialog")).toBeVisible();
 });
+
+/** The photo slot's add button sits between the "The Label" heading and the "The Bottle" heading: in the label zone. */
+async function slotIsInLabelZone(page: Page) {
+  const y = async (loc: ReturnType<Page["locator"]>) => (await loc.first().boundingBox())!.y;
+  const slotY = await y(page.getByRole("button", { name: /^Add (another )?photo$/ }));
+  expect(slotY).toBeGreaterThan(await y(page.getByRole("heading", { name: "The Label" })));
+  expect(slotY).toBeLessThan(await y(page.getByRole("heading", { name: "The Bottle" })));
+  await expect(page.getByRole("heading", { name: "Photos", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Add (another )?photo$/ })).toHaveCount(1);
+}
+
+test("on the add page the one photo slot is in the label zone, for a chosen label and for a new one", async ({ page }) => {
+  const label = await labelWithBottles(`Add zone ${stamp()}`, ["Pick A"]);
+  await page.goto(`/bottles/add?expression=${label.id}&look=new`);
+  await expect(page.getByRole("tab", { name: /New bottle/ })).toBeVisible();
+  await slotIsInLabelZone(page);
+  await page.goto("/bottles/add?look=new");
+  await page.getByRole("combobox", { name: "Find the label" }).fill(`zone ${stamp()}`);
+  await page.getByRole("option", { name: /^New label:/ }).click();
+  await expect(page.getByRole("heading", { name: "The Bottle" })).toBeVisible();
+  await slotIsInLabelZone(page);
+});

@@ -71,17 +71,24 @@ export function EditLabelZone({
         )}
       </ZoneHead>
       {bar}
-      <div className="flex min-w-0 flex-col sm:flex-row sm:gap-3.5">
-        <div className="flex min-w-0 flex-1 flex-col gap-6">
-          {open ? fields : <ChosenLabel sheet label={label} editing={false} summaryOnly />}
-        </div>
-        <div
-          className="shrink-0 border-t-2 border-section-rule pt-[14px] sm:w-[100px]"
-          style={{ "--photo-frame": slotFrame.hex, "--photo-ink": slotFrame.dark ? "#ffffff" : "#171717" } as React.CSSProperties}
-        >
-          {slot}
-        </div>
-      </div>
+      <LabelZoneBody slot={slot} slotFrame={slotFrame}>
+        {open ? fields : <ChosenLabel sheet label={label} editing={false} summaryOnly />}
+      </LabelZoneBody>
     </>
+  );
+}
+
+/** The label zone's body: the label's rows on the left, the one photo slot in the right-hand column (shared by the edit and add sheets). */
+export function LabelZoneBody({ slot, slotFrame, children }: { slot: React.ReactNode; slotFrame: { hex: string; dark: boolean }; children: React.ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col sm:flex-row sm:gap-3.5">
+      <div className="flex min-w-0 flex-1 flex-col gap-6">{children}</div>
+      <div
+        className="shrink-0 border-t-2 border-section-rule pt-[14px] sm:w-[100px]"
+        style={{ "--photo-frame": slotFrame.hex, "--photo-ink": slotFrame.dark ? "#ffffff" : "#171717" } as React.CSSProperties}
+      >
+        {slot}
+      </div>
+    </div>
   );
 }

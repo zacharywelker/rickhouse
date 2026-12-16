@@ -47,7 +47,9 @@ import {
 import type { CatalogLabel } from "@/lib/expressions/catalog";
 import { LabelSearchBox } from "./label-search-box";
 import { ChosenLabel } from "./sheet/chosen-label";
-import { BAR_BUTTON } from "./sheet/styles";
+import { BAR_BUTTON, ZONE_BUTTON } from "./sheet/styles";
+import { ZoneHead } from "./sheet/zone-head";
+import { LabelZoneBody } from "./sheet/edit-label-zone";
 import { NO_ERRORS, useSaveErrors } from "./sheet/use-save-errors";
 import { EditCatalogBottle, type EditBottle } from "./sheet/edit-catalog-bottle";
 import type { ExistingLabelData } from "./sheet/existing-label-sections";
@@ -424,13 +426,95 @@ function AddCatalogBottle({
   const backToSearchLink = (
     <button type="button" onClick={backToSearch} className="text-foreground underline underline-offset-2 hover:no-underline">Back to search</button>
   );
-  const newLabelSub = (
+  const newLabelScope = (
     <>
-      · {query.trim() !== "" ? <>new, from &ldquo;{query.trim()}&rdquo;</> : "a blank label"}
+      {query.trim() !== "" ? <>new, from &ldquo;{query.trim()}&rdquo;</> : "a blank label"}
       {query.trim() !== "" && guess.brandId === null && !search?.code ? " (no brand on file matched, so choose or create it below)" : null}
       {" · "}{backToSearchLink}
     </>
   );
+
+  const labelFields = phase.kind === "new" || (phase.kind === "existing" && phase.editing) ? (
+      <div className={cn("flex flex-col gap-6", !sheetLook && "border-l-2 border-border pl-4 sm:pl-6")}>
+        <ExpressionFields
+          values={labelValues}
+          onChange={(name, value) =>
+            setLabelValues((prev) =>
+              withLabelChange(prev, name, value, (next) => nameContextFor(next, categoryGroups, categoryKinds)),
+            )
+          }
+          links={labelLinks}
+          onLinksChange={setLabelLinks}
+          options={labelOptionsState}
+          onOptionCreated={(name, option) => setLabelOptions((prev) => withOption(prev, name, option))}
+          categoryGroups={categoryGroups}
+          categoryKinds={categoryKinds}
+          errors={errors.label}
+          photoSlot={phase.kind === "new" && !sheetLook ? (
+              <PhotoBox file={labelPhotoFile} link={labelPhotoLink} onFile={setLabelPhotoFile} onLink={setLabelPhotoLink} />
+            ) : undefined}
+        />
+        {hasVintages ? (
+          <Section>
+            <SectionHeader>
+              <SectionTitle>Vintages</SectionTitle>
+              <SectionDescription>
+                Batches or yearly editions of this label, if it has them. The bottle below can say which one it is, and takes
+                its proof, age and MSRP unless the bottle says otherwise.
+              </SectionDescription>
+            </SectionHeader>
+            <SectionContent>
+              <RowListEditor
+                name="releases"
+                idPrefix="catalog-vintage"
+                addLabel="Add a vintage"
+                columns={RELEASE_COLUMNS}
+                sheet={sheetLook}
+                sheetBreakAfter="proof"
+                // The editor starts from what is held here, so it shows the same rows that would be saved if it is unmounted
+                // (the category switched to vodka and back) and mounted again.
+                initialRows={vintageRows}
+                toText={(rows) => JSON.stringify(rows)}
+                onChange={setVintageRows}
+                {...(errors.label.releases ? { error: errors.label.releases } : {})}
+              />
+              <VintageDefaultsNote label={labelValues} />
+            </SectionContent>
+          </Section>
+        ) : null}
+        {phase.kind === "new" ? (
+          <PendingColas
+            key={colaKey}
+            className="border-t border-foreground pt-3"
+            brandName={labelOptionsState.brandId?.find((o) => String(o.value) === String(labelValues.brandId))?.label ?? ""}
+            labelName={typeof labelValues.name === "string" ? labelValues.name : ""}
+            distilleryIds={labelLinks.distilleries.map((row) => row.id).filter((id) => id > 0)}
+            lookupEnabled={colaLookup}
+            initialTtbIds={pendingTtb}
+          />
+        ) : null}
+      </div>
+  ) : null;
+
+  const slotFrame = categoryColor(
+    (phase.kind === "existing" ? phase.label.category : labelOptionsState.categoryId?.find((option) => option.value === Number(labelValues.categoryId))?.label) ?? "",
+  );
+  // The one photo slot, in the label zone's right-hand column. A new label's photos go with the new label.
+  const slot = <PhotoSlot value={slotPhotos} onChange={setSlotPhotos} onCheckingChange={setPhotosChecking} newLabel={phase.kind === "new"} frame={slotFrame} />;
+  const labelScope = phase.kind === "new" ? newLabelScope : phase.kind === "existing" ? (
+    <>
+      {phase.editing
+        ? "Changes here are saved to the label with this bottle, and reach every bottle of it. "
+        : phase.label.bottles === 0 ? "None of this label on your shelf yet. " : `You have ${phase.label.bottles === 1 ? "1 bottle" : `${phase.label.bottles} bottles`} of this. `}
+      <Link href={`/expressions/${phase.label.id}`} className="text-foreground underline underline-offset-2 hover:no-underline" target="_blank">Open the label</Link>
+    </>
+  ) : null;
+  const labelActions = phase.kind === "existing" ? (
+    <>
+      <button type="button" className={ZONE_BUTTON} onClick={phase.editing ? () => setPhase({ ...phase, editing: false }) : () => editChosen(phase.label)}>{phase.editing ? "Keep the label as it was" : "Edit label details"}</button>
+      <button type="button" className={ZONE_BUTTON} onClick={backToSearch}>Choose another</button>
+    </>
+  ) : null;
 
   return (
     <>
@@ -441,8 +525,17 @@ function AddCatalogBottle({
       </div>
     ) : null}
     <form ref={formRef} onSubmit={submit} className={cn("flex flex-col", sheetLook ? "-mt-4 gap-5" : "gap-8")} noValidate>
+      {sheetLook && phase.kind !== "search" ? (
+        <>
+          <ZoneHead first title="The Label" scope={labelScope}>{labelActions}</ZoneHead>
+          <LabelZoneBody slot={slot} slotFrame={slotFrame}>
+            {phase.kind === "existing" && !phase.editing ? <ChosenLabel sheet summaryOnly label={phase.label} editing={false} /> : null}
+            {labelFields}
+          </LabelZoneBody>
+        </>
+      ) : (
       <Section>
-        {sheetLook ? sheetHeading("The Label", phase.kind === "new" ? newLabelSub : undefined) : (
+        {sheetLook ? sheetHeading("The Label") : (
         <SectionHeader>
           <SectionTitle>
             <span className="mr-2 tabular-nums text-muted-foreground">1</span>The label
@@ -505,73 +598,9 @@ function AddCatalogBottle({
           ) : null}
         </SectionContent>
       </Section>
+      )}
 
-      {phase.kind === "new" || (phase.kind === "existing" && phase.editing) ? (
-        <div className={cn("flex flex-col gap-6", !sheetLook && "border-l-2 border-border pl-4 sm:pl-6")}>
-          <ExpressionFields
-            values={labelValues}
-            onChange={(name, value) =>
-              setLabelValues((prev) =>
-                withLabelChange(prev, name, value, (next) => nameContextFor(next, categoryGroups, categoryKinds)),
-              )
-            }
-            links={labelLinks}
-            onLinksChange={setLabelLinks}
-            options={labelOptionsState}
-            onOptionCreated={(name, option) => setLabelOptions((prev) => withOption(prev, name, option))}
-            categoryGroups={categoryGroups}
-            categoryKinds={categoryKinds}
-            errors={errors.label}
-            photoSlot={phase.kind === "new" ? sheetLook ? (
-              <PhotoSlot value={slotPhotos} onChange={setSlotPhotos} onCheckingChange={setPhotosChecking} newLabel frame={categoryColor(labelOptionsState.categoryId?.find((option) => option.value === Number(labelValues.categoryId))?.label ?? "")} />
-            ) : <PhotoBox
-              file={labelPhotoFile}
-              link={labelPhotoLink}
-              onFile={setLabelPhotoFile}
-              onLink={setLabelPhotoLink}
-            /> : undefined}
-          />
-          {hasVintages ? (
-            <Section>
-              <SectionHeader>
-                <SectionTitle>Vintages</SectionTitle>
-                <SectionDescription>
-                  Batches or yearly editions of this label, if it has them. The bottle below can say which one it is, and takes
-                  its proof, age and MSRP unless the bottle says otherwise.
-                </SectionDescription>
-              </SectionHeader>
-              <SectionContent>
-                <RowListEditor
-                  name="releases"
-                  idPrefix="catalog-vintage"
-                  addLabel="Add a vintage"
-                  columns={RELEASE_COLUMNS}
-                  sheet={sheetLook}
-                  sheetBreakAfter="proof"
-                  // The editor starts from what is held here, so it shows the same rows that would be saved if it is unmounted
-                  // (the category switched to vodka and back) and mounted again.
-                  initialRows={vintageRows}
-                  toText={(rows) => JSON.stringify(rows)}
-                  onChange={setVintageRows}
-                  {...(errors.label.releases ? { error: errors.label.releases } : {})}
-                />
-                <VintageDefaultsNote label={labelValues} />
-              </SectionContent>
-            </Section>
-          ) : null}
-          {phase.kind === "new" ? (
-            <PendingColas
-              key={colaKey}
-              className="border-t border-foreground pt-3"
-              brandName={labelOptionsState.brandId?.find((o) => String(o.value) === String(labelValues.brandId))?.label ?? ""}
-              labelName={typeof labelValues.name === "string" ? labelValues.name : ""}
-              distilleryIds={labelLinks.distilleries.map((row) => row.id).filter((id) => id > 0)}
-              lookupEnabled={colaLookup}
-              initialTtbIds={pendingTtb}
-            />
-          ) : null}
-        </div>
-      ) : null}
+      {sheetLook && phase.kind !== "search" ? null : labelFields}
 
       {phase.kind === "search" ? (
         sheetLook ? <h2 className="text-base font-semibold leading-tight text-muted-foreground">The Bottle</h2> : (
@@ -582,7 +611,7 @@ function AddCatalogBottle({
       ) : (
         <>
           <div className="flex flex-col gap-6">
-            {sheetLook ? sheetHeading("The Bottle", undefined, "pt-4") : (
+            {sheetLook ? <ZoneHead title="The Bottle" scope="Only this bottle. Not saved yet." /> : (
               <h2 className="text-2xl leading-tight tracking-tight">
                 <span className="mr-2 tabular-nums text-muted-foreground">2</span>The bottle in your hand
               </h2>
@@ -625,19 +654,7 @@ function AddCatalogBottle({
             </div>
           </div>
 
-          {sheetLook ? (
-            // A new label's photos are all in the one slot beside its form; a chosen label has no label form, so the slot is here.
-            phase.kind === "new" ? null : (
-              <Section>
-                <SectionHeader>
-                  <SectionTitle>Photos</SectionTitle>
-                </SectionHeader>
-                <SectionContent>
-                  <PhotoSlot value={slotPhotos} onChange={setSlotPhotos} onCheckingChange={setPhotosChecking} newLabel={false} frame={categoryColor(phase.kind === "existing" ? phase.label.category ?? "" : "")} />
-                </SectionContent>
-              </Section>
-            )
-          ) : (
+          {sheetLook ? null : (
           <Section>
             <SectionHeader>
               <SectionTitle>Bottle photos</SectionTitle>

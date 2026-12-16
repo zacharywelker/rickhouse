@@ -147,14 +147,16 @@ test("the one-page Add bottle in the new look: search first, then a numbered she
   const search = page.getByRole("combobox", { name: "Find the label" });
   await search.fill("Zzz Not A Real Label");
   await page.getByRole("option", { name: /^New label/ }).click();
-  await expect(page.getByRole("heading", { level: 2, name: /The Label.*new, from/ })).toBeVisible();
+  // The zone heading is the edit sheet's; the note about the new label is its scope line, with "Back to search".
+  await expect(page.getByRole("heading", { level: 2, name: "The Label", exact: true })).toBeVisible();
+  await expect(page.getByText(/new, from/)).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: /The Bottle/ })).toBeVisible();
   const save = page.getByRole("button", { name: "Save label and bottle", exact: true });
   await expect(save).toBeVisible();
   // The title and Save share the pinned bar.
   const [h1, button] = [await page.getByRole("heading", { level: 1 }).boundingBox(), await save.boundingBox()];
   expect(Math.abs((h1?.y ?? 0) - (button?.y ?? 999))).toBeLessThan(40);
-  // "Back to search" is in the heading and returns to the search box.
+  // "Back to search" is in the scope line and returns to the search box.
   await page.getByRole("button", { name: "Back to search", exact: true }).click();
   await expect(search).toBeVisible();
   // The old look is untouched: the numbered headings and the trying-out note.
