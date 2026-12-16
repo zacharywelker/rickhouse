@@ -8,6 +8,6 @@ click another bottle tab; right-click a photo; Change label to move the bottle; 
 
 Fonts load from Google Fonts and fall back to system fonts. Values are examples; the search catalog is sample data.
 
-Where the mockup differs from the design record, the design record wins: the real save is atomic (the mockup's "Make the label save fail" shows a partial save).
+The page was built afterwards; where the mockup differs from the app, see "As built" at the end of the design record. In short: the save is atomic (the mockup's "Make the label save fail" shows a partial save); edit saves navigate as the old page did; the collapsed label has no "Not filled in" line; while moving, hero/hide controls are disabled.
 
 Stills: `screenshots/01` to `08`.

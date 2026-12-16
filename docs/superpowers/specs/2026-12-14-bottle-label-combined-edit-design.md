@@ -130,3 +130,20 @@ Unchanged in behaviour, which the owner likes: auto-adjusting search, category c
 - Whether `bottles.expression_id` is `RESTRICT` in the database (the delete dialog says a label with bottles can't be deleted; the FK was not read).
 - The mockup's search catalog is sample data; the real search is `searchCatalogLabelsAction` and does barcode and TTB-ID lookup, which the mockup omits.
 - Not drawn in the mockup: the distillery, mashbill and finish popups, the TTB search, vintage rows, phone width.
+
+## As built (2026-12-16)
+
+Where the build differs from the design above or the mockup. The design record still wins where nothing is listed here.
+
+- **Atomic save.** `catalogBottleAction` writes the label, other names, vintages and the bottle in one transaction; a failure writes nothing. The mockup's "Make the label save fail" partial save is not built.
+- **After a save in edit mode** the page navigates as the old edit page did: to `/bottles/<id>`, or `popup.saved` inside the bulk-editor popup. Only "Save and collapse label" stays on the page. A new bottle saved from the Add page also lands on `/bottles/<id>`, not its `/edit` page.
+- **Cancel** in edit mode returns to `/bottles/<id>`. While moving, Cancel is the same as Undo move and stays on the page.
+- **Delete bottle** goes to `/bottles` (`popup.deleted` in the popup); Delete label goes to `/expressions`. Delete label is blocked, with a bar saying why, while the label has bottles.
+- **The collapsed label summary** has no "Not filled in: ..." line; `CatalogLabel` carries no share data to build it from.
+- **The photo slot** is a fixed right-hand column of the label zone at every width, not beside the rows when narrow.
+- **While moving**, Set as hero, Hide for this bottle and Show again are disabled ("Available after you save the move"), because nothing is saved for them (the layout is cleared on a move). The bottle's own photos can still be added and removed. Undo move restores only the version, vintage and the label photos dropped when the move started; bottle edits and own photos made since are kept.
+- **Unsaved-changes guard** (`use-unsaved-guard.tsx`) runs on tab clicks in both the Add and edit sheets. It compares against a baseline that resets only when a different bottle form begins (a different label, or search to new label), not when the label form opens or closes. After a failed "Save and switch" the prompt closes and the person clicks the tab again. Not covered: photo changes as dirtiness, the label-only page.
+- **Add page** loads a chosen label's bottles through `moveTargetAction` (the same action Change label uses), so the strip shows them with a selected "New bottle" tab.
+- **The Add sheet's form stage** draws the same zones as the edit sheet: `ZoneHead` headings, and the one photo slot in the label zone's right-hand column (no separate "Photos" section). The search stage is as shipped. "Change label" is not offered on Add; "Choose another" does that job there. The old look (`?look=old`) keeps its own layout, and some of its code in `catalog-bottle.tsx` is now unreachable (deferred clean-up).
+
+Still not verified, as listed above: `bottle_hero_photo()` with other labels' layout rows (the move clears them, test in `relabel.integration.test.ts`), whether `bottles.expression_id` is `RESTRICT`, phone width, and the distillery, mashbill and finish popups.
