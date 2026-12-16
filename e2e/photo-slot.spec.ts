@@ -81,12 +81,12 @@ test("pasting an image adds it, tagged for the label on a new label", async ({ p
   await paste(page, { image: true });
   await expect(page.getByRole("img", { name: "First photo" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add another photo" }).first()).toBeVisible();
-  await expect(page.getByText("label", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("LABEL", { exact: true }).first()).toBeVisible();
   await paste(page, { image: true });
   await expect(page.getByRole("img", { name: "Photo 2" })).toBeVisible();
   // On a new label every photo is for the label; right-click moves one to the bottle.
-  await expect(page.getByText("label", { exact: true })).toHaveCount(2);
-  await expect(page.getByText("bottle", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("LABEL", { exact: true })).toHaveCount(2);
+  await expect(page.getByText("BOTTLE", { exact: true })).toHaveCount(0);
 });
 
 test("pasting into a field adds nothing", async ({ page }) => {
@@ -144,13 +144,13 @@ test("a file chosen or dropped is added", async ({ page }) => {
   await expect(page.getByRole("alert").filter({ hasText: "The file is not an image." })).toBeVisible();
 });
 
-test("Attach to this bottle only leaves the label without a photo, and the bottle gets it", async ({ page }) => {
+test("To bottle leaves the label without a photo, and the bottle gets it", async ({ page }) => {
   const name = `Bottle only ${stamp()}`;
   await newLabel(page, name);
   await paste(page, { image: true });
   await page.getByRole("img", { name: "First photo" }).click({ button: "right" });
-  await page.getByRole("menuitem", { name: /Attach to this bottle only/ }).click();
-  await expect(page.getByText("bottle", { exact: true }).first()).toBeVisible();
+  await page.getByRole("menuitem", { name: "To bottle" }).click();
+  await expect(page.getByText("BOTTLE", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: "Save label and bottle" }).click();
   await expect(page).toHaveURL(/\/bottles\/(\d+)(\?.*)?$/, { timeout: 20_000 });
   const bottleId = Number(/\/bottles\/(\d+)/.exec(page.url())![1]);
@@ -166,10 +166,10 @@ test("a new label with two photos saves both on the label; the one made hero is 
   await paste(page, { image: true });
   await page.getByLabel("Photo files").setInputFiles(path.join(__dirname, "fixtures", "bottle.jpg"));
   await expect(page.getByRole("img", { name: "Photo 2" })).toBeVisible();
-  await expect(page.getByText("label", { exact: true })).toHaveCount(2);
+  await expect(page.getByText("LABEL", { exact: true })).toHaveCount(2);
   // Make the second (the file from disk) the hero of the label.
   await page.getByRole("img", { name: "Photo 2" }).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Make hero photo" }).click();
+  await page.getByRole("menuitem", { name: "Set as hero photo" }).click();
   await page.getByRole("button", { name: "Save label and bottle" }).click();
   await expect(page).toHaveURL(/\/bottles\/\d+(\?.*)?$/, { timeout: 20_000 });
   const rows = await query<{ file_path: string; is_hero: boolean }>((sql) => sql`
@@ -192,9 +192,9 @@ test("on a new label, one photo moved to the bottle goes to the bottle and the o
   await paste(page, { image: true });
   await paste(page, { image: true });
   await page.getByRole("img", { name: "Photo 2" }).click({ button: "right" });
-  await page.getByRole("menuitem", { name: /Attach to this bottle only/ }).click();
-  await expect(page.getByText("label", { exact: true })).toHaveCount(1);
-  await expect(page.getByText("bottle", { exact: true })).toHaveCount(1);
+  await page.getByRole("menuitem", { name: "To bottle" }).click();
+  await expect(page.getByText("LABEL", { exact: true })).toHaveCount(1);
+  await expect(page.getByText("BOTTLE", { exact: true })).toHaveCount(1);
   await page.getByRole("button", { name: "Save label and bottle" }).click();
   await expect(page).toHaveURL(/\/bottles\/\d+(\?.*)?$/, { timeout: 20_000 });
   const [labelRow] = await query<{ photos: number }>((sql) => sql`SELECT count(*)::int AS photos FROM expression_photos p JOIN expressions e ON e.id = p.expression_id WHERE e.name = ${name}`);
@@ -212,7 +212,7 @@ test("a chosen label: the first photo is for this bottle, and a failed upload st
   await expect(page.getByText(/You have \d+ bottle/)).toBeVisible();
   await paste(page, { image: true });
   await expect(page.getByRole("img", { name: "First photo" })).toBeVisible();
-  await expect(page.getByText("bottle", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("BOTTLE", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: "Save bottle", exact: true }).click();
   await expect(page).toHaveURL(/\/bottles\/\d+\?photos=failed$/, { timeout: 20_000 });
 });
@@ -317,14 +317,14 @@ test("on a chosen label the slot lists the label's photos, tagged label, with Hi
   await chooseLabel(page, name);
   await expect(page.getByRole("img", { name: "First photo" })).toBeVisible();
   await expect(page.getByRole("img", { name: "Photo 2" })).toBeVisible();
-  await expect(page.getByText("label", { exact: true })).toHaveCount(2);
+  await expect(page.getByText("LABEL", { exact: true })).toHaveCount(2);
   await expect(page.getByRole("button", { name: /^Hide photo \d for this bottle$/ })).toHaveCount(2);
   await expect(page.getByRole("button", { name: /^Remove photo/ })).toHaveCount(0);
   await page.getByRole("img", { name: "Photo 2" }).click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: "Hide for this bottle" })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "Make hero photo" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Set as hero photo" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Remove" })).toHaveCount(0);
-  await expect(page.getByRole("menuitem", { name: /Attach to/ })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: /^To (bottle|label)$/ })).toHaveCount(0);
 });
 
 test("a new bottle on a chosen label with the slot untouched has no layout, so the default order", async ({ page }) => {
@@ -357,7 +357,7 @@ test("making the label's second photo the hero saves it first, and the bottle's 
   const label = await labelWithGallery(name);
   await chooseLabel(page, name);
   await page.getByRole("img", { name: "Photo 2" }).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Make hero photo" }).click();
+  await page.getByRole("menuitem", { name: "Set as hero photo" }).click();
   const bottle = await saveBottle(page);
   const rows = await layoutOf(bottle);
   expect(rows[0]?.label_photo_id).toBe(label.photoIds[1]);
@@ -371,8 +371,8 @@ test("a photo added to the slot goes first and is the bottle's hero; the label's
   await paste(page, { image: true });
   // The new photo is the frame's first photo, tagged for the bottle; the label's two follow.
   await expect(page.getByRole("img", { name: "First photo" })).toBeVisible();
-  await expect(page.getByText("bottle", { exact: true })).toHaveCount(1);
-  await expect(page.getByText("label", { exact: true })).toHaveCount(2);
+  await expect(page.getByText("BOTTLE", { exact: true })).toHaveCount(1);
+  await expect(page.getByText("LABEL", { exact: true })).toHaveCount(2);
   const bottle = await saveBottle(page);
   expect(await layoutOf(bottle)).toEqual([]);
   const own = await query<{ thumb_path: string }>((sql) => sql`SELECT thumb_path FROM bottle_images WHERE bottle_id = ${bottle} AND is_primary`);
@@ -388,7 +388,7 @@ test("a new photo placed after a label photo made the hero keeps that order on t
   await chooseLabel(page, name);
   await paste(page, { image: true });
   await page.getByRole("img", { name: "Photo 3" }).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Make hero photo" }).click();
+  await page.getByRole("menuitem", { name: "Set as hero photo" }).click();
   const bottle = await saveBottle(page);
   const rows = await layoutOf(bottle);
   expect(rows[0]?.label_photo_id).toBe(label.photoIds[1]);
