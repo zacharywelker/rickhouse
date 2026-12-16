@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import sharp from "sharp";
 import { resetDatabase } from "./support/db";
 import { signIn } from "./support/auth";
-import { assertThrowawayDatabase } from "./support/tournament-field";
+import { assertThrowawayDatabase, RICH_BRAND, seedRichField } from "./support/tournament-field";
 
 /**
  * The combined bottle and label sheet. So far: the photo slot's menu and tags (Task 7), run on the Add page with a chosen label,
@@ -67,4 +67,24 @@ test("Shift+F10 on a thumbnail opens the same menu", async ({ page }) => {
   await page.keyboard.press("Shift+F10");
   await expect(page.getByRole("menuitem", { name: "Set as hero photo" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "To label" })).toBeVisible();
+});
+
+test("the search still groups results and shows category counts", async ({ page }) => {
+  // Labels in three categories (Bourbon, Rye, Single Malt) under the brand "Rh", on top of the one seeded label.
+  await seedRichField();
+  await page.goto("/bottles/add?look=new");
+  const search = page.getByRole("combobox", { name: "Find the label" });
+  const chips = page.getByRole("group", { name: "Category" });
+  await expect(page.getByRole("group", { name: "Newest labels" })).toBeVisible();
+  await expect(chips.getByRole("button", { name: /^All \d+$/ })).toBeVisible();
+  // Typing a brand regroups the results under "Your labels" and counts them per category.
+  await search.fill(RICH_BRAND);
+  await expect(page.getByRole("group", { name: "Your labels" })).toBeVisible();
+  const bourbon = chips.getByRole("button", { name: /^Bourbon \d+$/ });
+  await expect(bourbon).toBeVisible();
+  await expect(chips.getByRole("button", { name: /^Rye \d+$/ })).toBeVisible();
+  // A category chip narrows the list and stays pressed.
+  await bourbon.click();
+  await expect(bourbon).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("option", { name: /Ivesham/ })).toBeHidden();
 });

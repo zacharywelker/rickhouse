@@ -47,12 +47,11 @@ import type { Option } from "@/lib/admin/types";
 import {
   catalogBottleAction,
   catalogLabelAction,
-  searchCatalogLabelsAction,
   type CatalogHit,
-  type CatalogSearch,
 } from "@/app/(app)/bottles/add/actions";
 import type { CatalogLabel } from "@/lib/expressions/catalog";
 import { LabelSearchBox } from "./label-search-box";
+import { useLabelSearch } from "./sheet/use-label-search";
 import { PhotoSlot } from "@/components/photos/photo-slot";
 import { inheritedPhotos, layoutFor, planPhotoSave, type SlotPhoto } from "@/lib/photos/photo-slot-model";
 import { applyPhotoPlan } from "@/lib/photos/apply-plan";
@@ -135,29 +134,8 @@ export function CatalogBottle({
   }, [errors]);
 
   // --- Search -------------------------------------------------------------
-  const [query, setQuery] = React.useState("");
-  const [categoryId, setCategoryId] = React.useState<number | null>(null);
-  // Each answer remembers what it answered, so a slower, older one never
-  // replaces a newer one, and "searching" is simply "not answered yet".
-  const [answer, setAnswer] = React.useState<{ key: string; search: CatalogSearch } | null>(null);
+  const { query, setQuery, categoryId, setCategoryId, search, searching } = useLabelSearch(phase.kind === "search");
   const [picking, setPicking] = React.useState(false);
-  const searchKey = `${categoryId ?? ""}|${query}`;
-  const search = answer?.search ?? null;
-  const searching = phase.kind === "search" && answer?.key !== searchKey;
-
-  React.useEffect(() => {
-    if (phase.kind !== "search") return;
-    const key = `${categoryId ?? ""}|${query}`;
-    let superseded = false;
-    const timer = window.setTimeout(async () => {
-      const result = await searchCatalogLabelsAction(query, categoryId).catch(() => null);
-      if (result && !superseded) setAnswer({ key, search: result });
-    }, 120);
-    return () => {
-      superseded = true;
-      window.clearTimeout(timer);
-    };
-  }, [query, categoryId, phase.kind]);
 
   // --- The label ------------------------------------------------------------
   const [labelOptionsState, setLabelOptions] = React.useState(labelOptions);

@@ -54,6 +54,7 @@ export function LabelSearchBox({
   onNew,
   inputRef,
   sheet = false,
+  allowNew = true,
 }: {
   query: string;
   onQueryChange: (query: string) => void;
@@ -68,16 +69,18 @@ export function LabelSearchBox({
   inputRef?: React.Ref<HTMLInputElement>;
   /** The data-sheet look: a boxed 30px input, chips for the categories, 12px rows with the open one inverted, a dashed new-label row. */
   sheet?: boolean;
+  /** False hides the "new label" row (Change label can only pick a label that exists). */
+  allowNew?: boolean;
 }) {
   const listId = React.useId();
   const groups = React.useMemo(() => (search ? groupsOf(search, query) : []), [search, query]);
   const rows: Row[] = React.useMemo(
-    () => [...groups.flatMap((group) => group.hits.map(({ hit }): Row => ({ kind: "hit", hit }))), { kind: "new" }],
-    [groups],
+    () => [...groups.flatMap((group) => group.hits.map(({ hit }): Row => ({ kind: "hit", hit }))), ...(allowNew ? [{ kind: "new" } as Row] : [])],
+    [groups, allowNew],
   );
   // The highlighted row belongs to one set of results; new results start at the top.
   const [highlight, setHighlight] = React.useState<{ search: CatalogSearch | null; index: number }>({ search, index: 0 });
-  const active = highlight.search === search ? Math.min(highlight.index, rows.length - 1) : 0;
+  const active = highlight.search === search ? Math.max(0, Math.min(highlight.index, rows.length - 1)) : 0;
   const setActive = (next: (index: number) => number) => setHighlight({ search, index: next(active) });
 
   const optionId = (index: number) => `${listId}-option-${index}`;
@@ -226,6 +229,7 @@ export function LabelSearchBox({
           </p>
         ) : null}
 
+        {allowNew ? (
         <div
           id={optionId(rows.length - 1)}
           role="option"
@@ -243,6 +247,7 @@ export function LabelSearchBox({
           <Plus className={sheet ? "size-3 shrink-0" : "size-4 shrink-0"} />
           <span>{newLabelText}</span>
         </div>
+        ) : null}
       </div>
     </div>
   );
