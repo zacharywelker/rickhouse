@@ -22,15 +22,19 @@ import type { BottleSuggestions } from "@/lib/bottles/suggestions";
 import { bottleTabTitle, type TabBottle } from "@/lib/bottles/tab-title";
 import { applyPhotoPlan } from "@/lib/photos/apply-plan";
 import { inheritedPhotos, planPhotoSave, type SlotPhoto, type VintageCarry } from "@/lib/photos/photo-slot-model";
+import { isOwnPhoto, planMovePhotos } from "./move-photo-plan";
 import type { CatalogLabel } from "@/lib/expressions/catalog";
 import type { FieldGroup } from "@/db/schema";
 import type { Option } from "@/lib/admin/types";
 import { catalogBottleAction, catalogLabelAction } from "@/app/(app)/bottles/add/actions";
 import { DeleteBar } from "./delete-bar";
+import { LabelSearchPanel } from "./label-search-panel";
+import { MoveBanner } from "./move-banner";
+import { useMoveTarget } from "./use-move-target";
 import { EditBottleZone } from "./edit-bottle-zone";
 import { EditLabelZone } from "./edit-label-zone";
 import { ExistingLabelSections, type ExistingLabelData } from "./existing-label-sections";
-import { BAR_BUTTON } from "./styles";
+import { BAR_BUTTON, ZONE_BUTTON } from "./styles";
 import { NO_ERRORS, useSaveErrors } from "./use-save-errors";
 
 /** The stored bottle the sheet edits: the loaders' values, shaped for the page. */
@@ -149,12 +153,41 @@ export function EditCatalogBottle({
   const startPhotos = React.useMemo(() => editBottle?.photos ?? inheritedPhotos(initialLabel.photos), [editBottle, initialLabel.photos]);
   const [slotPhotos, setSlotPhotos] = React.useState(startPhotos);
   const [photosChecking, setPhotosChecking] = React.useState(false);
+
+  // --- Change label: the bottle is moving to another label (nothing is written until Save) ---------------------
+  // What the page held before the move, for Undo. Kept in a ref that follows every render, because the target loads after the click.
+  const latest = React.useRef({ slotPhotos, bottleValues });
+  React.useEffect(() => { latest.current = { slotPhotos, bottleValues }; });
+  const before = React.useRef<typeof latest.current | null>(null);
+  const move = useMoveTarget(initialLabel.id, (target) => {
+    before.current = latest.current;
+    // The label version and vintage are the old label's: they reset. The slot shows the bottle's own photos, then the target's.
+    setBottleValues((prev) => ({ ...prev, expressionNameId: "", releaseId: "" }));
+    setSlotPhotos((prev) => [...prev.filter(isOwnPhoto), ...inheritedPhotos(target.label.photos)]);
+  });
+  const moving = move.moving;
+  const undoMove = () => {
+    if (before.current) {
+      setSlotPhotos(before.current.slotPhotos);
+      setBottleValues(before.current.bottleValues);
+    }
+    before.current = null;
+    setErrors(NO_ERRORS);
+    move.clear();
+  };
+
   const photoPlan = React.useMemo(
-    () => planPhotoSave(startPhotos, slotPhotos, { newLabel: false, editing: true, bottleOpen: !labelPage }),
-    [startPhotos, slotPhotos, labelPage],
+    () =>
+      moving
+        // The target's photos are read-only and the old label's are not on the page: the plan covers only this bottle's own photos, and writes
+        // no layout (the server clears the old label's rows; the default order is the bottle's own photos, then the label's).
+        // Planned the other way, the old label's photos would look removed and be deleted for every bottle that shares them.
+        ? planMovePhotos(startPhotos, slotPhotos)
+        : planPhotoSave(startPhotos, slotPhotos, { newLabel: false, editing: true, bottleOpen: !labelPage }),
+    [startPhotos, slotPhotos, labelPage, moving],
   );
   const labelPhotosChanged = photoPlan.uploadToLabel.length > 0 || photoPlan.removeLabelPhotoIds.length > 0 || photoPlan.labelToBottle.length > 0 || photoPlan.bottleToLabel.length > 0;
-  const labelEdited = labelDirty || labelPhotosChanged;
+  const labelEdited = !moving && (labelDirty || labelPhotosChanged);
 
   // --- Saving -------------------------------------------------------------------------
   const [saving, setSaving] = React.useState(false);
@@ -217,12 +250,14 @@ export function EditCatalogBottle({
     if (saving || savingLabel || photosChecking) return;
     if (!editBottle) return saveLabelPage();
     setSaving(true);
+    // A move names the target label and sends no label edits: the target is only read here.
+    const saveLabel = labelDirty && !moving;
     const result = await catalogBottleAction({
-      expressionId: label.id,
+      expressionId: moving ? moving.label.id : label.id,
       bottleId: editBottle.id,
-      label: labelDirty ? labelValues : null,
-      links: labelDirty ? labelLinksInput(labelLinks) : null,
-      ...(labelDirty ? sectionRows() : {}),
+      label: saveLabel ? labelValues : null,
+      links: saveLabel ? labelLinksInput(labelLinks) : null,
+      ...(saveLabel ? sectionRows() : {}),
       ttbIds: "",
       bottle: { ...bottleValues, isOpen: life.isOpen, fillPct: String(life.fillPct), dateOpened: life.isOpen ? life.dateOpened : "" },
     }).catch((): null => null);
@@ -240,7 +275,7 @@ export function EditCatalogBottle({
     // The bottle is saved either way; a photo step that failed is said on its page, not lost.
     const params = new URLSearchParams();
     // The vintage's photo is kept in a layout that is written, unless the bottle's vintage changed with this save.
-    const sameVintage = String(bottleValues.releaseId ?? "") === String(editBottle.values.releaseId ?? "");
+    const sameVintage = !moving && String(bottleValues.releaseId ?? "") === String(editBottle.values.releaseId ?? "");
     const applied = await applyPhotoPlan(photoPlan, { expressionId: result.expressionId, bottleId: savedBottleId, vintage: sameVintage ? editBottle.vintage : null });
     if (applied.failed.includes("label")) params.set("labelPhoto", "failed");
     if (applied.failed.includes("bottle")) params.set("photos", "failed");
@@ -255,12 +290,14 @@ export function EditCatalogBottle({
   };
 
   // --- The page ---------------------------------------------------------------------------
-  const categoryId = Number(labelOpen ? labelValues.categoryId : label.values.categoryId);
+  const shown = moving ? moving.label : label;
+  const shownOpen = labelOpen && !moving;
+  const categoryId = Number(shownOpen ? labelValues.categoryId : shown.values.categoryId);
   const group = categoryGroups[categoryId] ?? "whiskey";
   const slotFrame = categoryColor(
-    (labelOpen ? labelOptionsState.categoryId?.find((option) => option.value === Number(labelValues.categoryId))?.label : label.category) ?? "",
+    (shownOpen ? labelOptionsState.categoryId?.find((option) => option.value === Number(labelValues.categoryId))?.label : shown.category) ?? "",
   );
-  const open = (name: string) => (labelOpen ? labelValues[name] : label.values[name]);
+  const open = (name: string) => (shownOpen ? labelValues[name] : shown.values[name]);
 
   const spread = React.useMemo(() => proofSpread(existing.releases.map((release) => release.proof), existing.bottleProofs), [existing]);
   const fields = (
@@ -293,13 +330,26 @@ export function EditCatalogBottle({
   const [asking, setAsking] = React.useState<"label" | "bottle" | null>(null);
   const keep = () => setAsking(null);
   const labelBar = asking === "label" ? <DeleteBar target={{ kind: "label", id: label.id, bottles: label.bottles }} onKeep={keep} /> : null;
-  const bottleBar =
+  const movePanel = move.panel ? (
+    <div className="flex flex-col gap-2 border-2 border-foreground bg-card p-3">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-[13px] font-semibold">Move this bottle to another label</p>
+        <button type="button" className={ZONE_BUTTON} onClick={move.closePanel}>Close</button>
+      </div>
+      <LabelSearchPanel allowNew={false} onPick={(hit) => void move.pick(hit)} />
+    </div>
+  ) : move.note ? <p role="status" className="text-[13px] text-muted-foreground">{move.note}</p> : null;
+  const bottleBar = movePanel ?? (
     asking === "bottle" && editBottle ? (
       <DeleteBar
         target={{ kind: "bottle", id: editBottle.id, title: bottleTabTitle(bottlesOfLabel.find((b) => b.id === editBottle.id) ?? { id: editBottle.id, pickName: null, barrelNumber: null, batch: null }) }}
         onKeep={keep}
       />
-    ) : null;
+    ) : null
+  );
+
+  /** This bottle's own tab, for the target's strip while it moves. */
+  const thisTab = bottlesOfLabel.find((b) => b.id === editBottle?.id);
 
   return (
     <SheetLookOnly>
@@ -310,9 +360,11 @@ export function EditCatalogBottle({
         {errors.message ? (
           <p role="alert" className="border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{errors.message}</p>
         ) : null}
+        {moving ? <MoveBanner from={`${label.brand} ${label.name}`} to={`${moving.label.brand} ${moving.label.name}`} onUndo={undoMove} /> : null}
         <EditLabelZone
-          label={label}
-          open={labelOpen}
+          label={shown}
+          movingTo={moving !== null}
+          open={shownOpen}
           dirty={labelDirty}
           edited={labelEdited}
           busy={savingLabel || saving}
@@ -320,15 +372,23 @@ export function EditCatalogBottle({
           onCollapse={() => setLabelOpen(false)}
           onSaveAndCollapse={saveLabelOnly}
           fields={fields}
-          slot={<PhotoSlot value={slotPhotos} onChange={setSlotPhotos} onCheckingChange={setPhotosChecking} newLabel={false} editing bottleOpen={!labelPage} frame={slotFrame} />}
+          slot={<PhotoSlot value={slotPhotos} onChange={setSlotPhotos} onCheckingChange={setPhotosChecking} newLabel={false} editing bottleOpen={!labelPage} labelReadOnly={moving !== null} frame={slotFrame} />}
           slotFrame={slotFrame}
           pinnedOpen={labelPage}
           onDelete={() => setAsking("label")}
           bar={labelBar}
         />
-        <EditBottleZone bottleId={editBottle?.id ?? null} labelId={label.id} bottles={bottlesOfLabel} onDelete={() => setAsking("bottle")} bar={bottleBar}>
+        <EditBottleZone
+          bottleId={editBottle?.id ?? null}
+          labelId={shown.id}
+          bottles={moving ? [...(thisTab ? [thisTab] : []), ...moving.bottles] : bottlesOfLabel}
+          moving={moving !== null}
+          onDelete={() => { move.closePanel(); setAsking("bottle"); }}
+          onChangeLabel={() => { setAsking(null); move.togglePanel(); }}
+          bar={bottleBar}
+        >
           {editBottle ? <BottleFields
-            values={{ ...bottleValues, expressionId: String(label.id) }}
+            values={{ ...bottleValues, expressionId: String(shown.id) }}
             releases={releases}
             labelDates={labelDates}
             onChange={(name, value) => setBottleValues((prev) => {
@@ -350,9 +410,11 @@ export function EditCatalogBottle({
           /> : null}
         </EditBottleZone>
         <div className="order-first sticky top-0 z-30 -mx-1 flex flex-col-reverse gap-2 border-b border-border bg-background/95 px-1 py-2 sm:flex-row sm:items-center sm:justify-between">
-          {title ? <h1 className="text-[11px] font-medium uppercase leading-none tracking-[0.06em] text-muted-foreground">{title}</h1> : null}
+          {title ? <h1 className="text-[11px] font-medium uppercase leading-none tracking-[0.06em] text-muted-foreground">{moving ? "Move and save bottle" : title}</h1> : null}
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
-            {popup ? (
+            {moving ? (
+              <Button type="button" variant="outline" onClick={undoMove} className={BAR_BUTTON}>Cancel</Button>
+            ) : popup ? (
               <Button type="button" variant="outline" onClick={popup.close} className={BAR_BUTTON}>Cancel</Button>
             ) : (
               <Button type="button" variant="outline" asChild className={BAR_BUTTON}>
@@ -361,7 +423,7 @@ export function EditCatalogBottle({
             )}
             <Button type="submit" disabled={saving || savingLabel || photosChecking} title={photosChecking ? "Waiting for the photo link to be checked" : undefined} className={BAR_BUTTON}>
               {saving ? <Loader2 className="size-4 animate-spin" /> : null}
-              {labelPage ? "Save label" : labelEdited ? "Save label and bottle" : "Save bottle"}
+              {moving ? "Move and save bottle" : labelPage ? "Save label" : labelEdited ? "Save label and bottle" : "Save bottle"}
             </Button>
           </div>
         </div>

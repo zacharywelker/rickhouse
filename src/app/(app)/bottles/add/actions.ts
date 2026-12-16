@@ -17,7 +17,8 @@ import { LabelRejected, NotOwned, attachPendingColas, fieldErrorsOf, labelValues
 import { settleLabelChoices } from "@/lib/expressions/label-choices";
 import { pendingTtbIds } from "@/lib/cola/ids";
 import type { FieldValue } from "@/lib/forms/values";
-import { bottleSpiritForExpression, categoryFieldGroups, categoryKindsById } from "@/lib/expressions/queries";
+import { bottleSpiritForExpression, categoryFieldGroups, categoryKindsById, labelBottles } from "@/lib/expressions/queries";
+import type { TabBottle } from "@/lib/bottles/tab-title";
 import { parseReleaseRows } from "@/lib/releases";
 import { deleteStoredPhotos, syncExpressionReleases, type StoredPhoto } from "@/lib/releases-store";
 import { parseOtherNames } from "@/lib/other-names";
@@ -68,6 +69,14 @@ export async function catalogLabelAction(id: number): Promise<CatalogLabel | nul
   const user = await requireSession();
   if (!Number.isInteger(id)) return null;
   return loadCatalogLabel(id, user.id);
+}
+
+/** The label a bottle is being moved to: what the page shows of it, and its bottles for the tab strip (the account's own, both). */
+export async function moveTargetAction(id: number): Promise<{ label: CatalogLabel; bottles: TabBottle[] } | null> {
+  const user = await requireSession();
+  if (!Number.isInteger(id)) return null;
+  const label = await loadCatalogLabel(id, user.id);
+  return label ? { label, bottles: await labelBottles(id, user.id) } : null;
 }
 
 export type CatalogInput = {

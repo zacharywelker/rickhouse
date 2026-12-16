@@ -4,7 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { bottleTabTitle, type TabBottle } from "@/lib/bottles/tab-title";
 import { BottleTabs } from "./bottle-tabs";
-import { DELETE_BUTTON } from "./styles";
+import { DELETE_BUTTON, ZONE_BUTTON } from "./styles";
 import { ZoneHead } from "./zone-head";
 
 /**
@@ -18,6 +18,8 @@ export function EditBottleZone({
   bottles,
   onDelete,
   bar,
+  onChangeLabel,
+  moving = false,
   children,
 }: {
   bottleId: number | null;
@@ -26,6 +28,10 @@ export function EditBottleZone({
   onDelete?: () => void;
   /** The delete confirmation, under the header. */
   bar?: React.ReactNode;
+  /** Change label: offered with a bottle picked and no move under way. */
+  onChangeLabel?: () => void;
+  /** The bottle is being moved: `bottles` are the target's, this bottle's tab is added by the caller and marked "Moving here". */
+  moving?: boolean;
   children?: React.ReactNode;
 }) {
   const router = useRouter();
@@ -33,15 +39,21 @@ export function EditBottleZone({
   return (
     <>
       <ZoneHead title="The Bottle" scope={bottleId === null ? "" : `Only this bottle: ${bottleTabTitle(mine)}`}>
-        {bottleId !== null ? <button type="button" className={DELETE_BUTTON} onClick={onDelete}>Delete bottle</button> : null}
+        {bottleId !== null && !moving ? (
+          <>
+            <button type="button" className={ZONE_BUTTON} onClick={onChangeLabel}>Change label</button>
+            <button type="button" className={DELETE_BUTTON} onClick={onDelete}>Delete bottle</button>
+          </>
+        ) : null}
       </ZoneHead>
       {bar}
       <BottleTabs
         idPrefix="bottle"
         bottles={bottles}
-        selected={bottleId}
-        addHref={`/bottles/add?expression=${labelId}`}
-        onSelect={(id) => { if (id !== bottleId) router.push(`/bottles/${id}/edit`); }}
+        selected={moving ? null : bottleId}
+        movingHere={moving && bottleId !== null ? bottleId : undefined}
+        addHref={moving ? null : `/bottles/add?expression=${labelId}`}
+        onSelect={(id) => { if (!moving && id !== bottleId) router.push(`/bottles/${id}/edit`); }}
       />
       {bottleId === null ? (
         <p className="text-[13px] text-muted-foreground">Pick a bottle above to edit it, or add one. You can edit the label on its own.</p>

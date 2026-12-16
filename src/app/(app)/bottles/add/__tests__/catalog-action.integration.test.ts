@@ -224,4 +224,17 @@ describe.skipIf(!url)("catalogBottleAction against a real database", () => {
     expect(await catalog.catalogBottleAction({ expressionId: label, label: null, links: null, ttbIds: "", releases: after, bottle: null })).toMatchObject({ ok: true });
     expect((await m.sql<{ name: string }>(`SELECT name FROM expression_releases WHERE expression_id = $1`, label)).map((r) => r.name)).toEqual(["V2"]);
   });
+
+  it("moveTargetAction returns the owner's label with its bottles, and nothing for another account's", async () => {
+    const mine = await fx.mkLabel(owner, cat.whiskey, "Move Target");
+    const a = await fx.mkBottle(owner, mine);
+    const b = await fx.mkBottle(owner, mine);
+    const target = await catalog.moveTargetAction(mine);
+    expect(target?.label.id).toBe(mine);
+    expect(target?.bottles.map((x) => x.id).sort()).toEqual([a, b].sort());
+    const theirs = await fx.mkLabel(stranger, cat.whiskey, "Their Target");
+    await fx.mkBottle(stranger, theirs);
+    expect(await catalog.moveTargetAction(theirs)).toBeNull();
+    expect(await catalog.moveTargetAction(Number.NaN)).toBeNull();
+  });
 });

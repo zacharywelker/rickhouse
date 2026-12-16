@@ -27,6 +27,7 @@ export function EditLabelZone({
   pinnedOpen = false,
   onDelete,
   bar,
+  movingTo = false,
 }: {
   label: CatalogLabel;
   open: boolean;
@@ -46,6 +47,8 @@ export function EditLabelZone({
   onDelete: () => void;
   /** The delete confirmation, under the header. */
   bar?: React.ReactNode;
+  /** A bottle is being moved to this label: it is only read here, so there are no edit or delete buttons. */
+  movingTo?: boolean;
 }) {
   const n = label.bottles;
   return (
@@ -54,10 +57,10 @@ export function EditLabelZone({
         first
         title="The Label"
         edited={edited}
-        scope={`Shared by ${n} ${n === 1 ? "bottle. A change here reaches it." : "bottles. A change here reaches all of them."}`}
+        scope={movingTo ? `The label this bottle is moving to. It has ${n} ${n === 1 ? "bottle" : "bottles"}.` : `Shared by ${n} ${n === 1 ? "bottle. A change here reaches it." : "bottles. A change here reaches all of them."}`}
       >
-        <button type="button" className={DELETE_BUTTON} onClick={onDelete}>Delete label</button>
-        {pinnedOpen ? null : !open ? (
+        {movingTo ? null : <button type="button" className={DELETE_BUTTON} onClick={onDelete}>Delete label</button>}
+        {pinnedOpen || movingTo ? null : !open ? (
           <button type="button" className={ZONE_BUTTON} onClick={onEdit}>Edit label details</button>
         ) : dirty ? (
           <button type="button" className={ZONE_BUTTON} disabled={busy} onClick={onSaveAndCollapse}>
