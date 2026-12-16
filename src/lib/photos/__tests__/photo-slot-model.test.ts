@@ -402,4 +402,32 @@ describe("vintageCarry", () => {
     expect(vintageCarry([photo("label", 1)], [photo("vintage", 9)])).toEqual({ id: 9, position: 0, hidden: true });
     expect(vintageCarry([photo("label", 1)], [])).toBeNull();
   });
+
+  describe("a bottle's new photo and the layout", () => {
+    const editBottle = { newLabel: false, editing: true, bottleOpen: true };
+    const label = [{ id: 10, filePath: "l10.jpg", thumbPath: null }, { id: 11, filePath: "l11.jpg", thumbPath: null }];
+    const stored = storedSlotPhotos(label, [{ id: 10, filePath: "b10.jpg", thumbPath: null }, { id: 11, filePath: "b11.jpg", thumbPath: null }]);
+    const upload: SlotPhoto = { id: "new", source: { kind: "file", file: new File(["x"], "new.jpg", { type: "image/jpeg" }) }, previewUrl: "/previews/new", attach: "bottle" };
+    const NEW = { kind: "own", id: -1 };
+
+    it("a new photo made the hero plans a layout with the new photo first (a placeholder for its id)", () => {
+      const current = makeHero(addPhoto(stored, upload, editBottle), "new");
+      expect(planPhotoSave(stored, current, editBottle).layout).toEqual({
+        order: [NEW, { kind: "own", id: 10 }, { kind: "own", id: 11 }, { kind: "label", id: 10 }, { kind: "label", id: 11 }], hidden: [],
+      });
+    });
+
+    it("a new photo left where it is added (after the own photos) plans no layout", () => {
+      expect(planPhotoSave(stored, addPhoto(stored, upload, editBottle), editBottle).layout).toBeNull();
+      // Nor when the bottle has no photo of its own yet.
+      const labelOnly = storedSlotPhotos(label, []);
+      expect(planPhotoSave(labelOnly, addPhoto(labelOnly, upload, editBottle), editBottle).layout).toBeNull();
+    });
+
+    it("a new photo moved ahead of one of two own photos plans where it stands", () => {
+      const added = addPhoto(stored, upload, editBottle);
+      const current = [added[0]!, added[2]!, added[1]!, ...added.slice(3)];
+      expect(planPhotoSave(stored, current, editBottle).layout?.order.slice(0, 3)).toEqual([{ kind: "own", id: 10 }, NEW, { kind: "own", id: 11 }]);
+    });
+  });
 });

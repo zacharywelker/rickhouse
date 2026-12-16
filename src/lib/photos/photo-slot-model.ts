@@ -237,10 +237,19 @@ export function planPhotoSave(original: SlotPhoto[], current: SlotPhoto[], ctx: 
 
   const previous = original.filter((item) => retained.has(item.id));
   if (ctx.bottleOpen) {
-    // A transfer or upload needs its destination ID before it can appear in a layout.
+    // A transfer needs its destination ID before it can appear in a layout. A new photo of the bottle's has none yet either, so it stands
+    // in the layout as a placeholder own ref with a negative id (-1 for the first of `uploadToBottle`), which applyPhotoPlan resolves to the
+    // id the upload is given. Unplaced, a new own photo comes after the stored own photos, so that is the order that plans no layout.
     const empty: SlotLayout = { order: [], hidden: [] };
-    const baseline = layoutFor(previous, [], [], empty) ?? empty;
-    plan.layout = layoutFor(current.filter((item) => retained.has(item.id)), [], [], baseline);
+    const stored = layoutFor(previous, [], [], empty) ?? empty;
+    const placeholders = plan.uploadToBottle.map((_, index) => -(index + 1));
+    const lastOwn = stored.order.map((ref) => ref.kind).lastIndexOf("own");
+    const baseline: SlotLayout = {
+      order: [...stored.order.slice(0, lastOwn + 1), ...placeholders.map((id): PhotoRef => ({ kind: "own", id })), ...stored.order.slice(lastOwn + 1)],
+      hidden: stored.hidden,
+    };
+    const uploads = new Set(plan.uploadToBottle.map((item) => item.id));
+    plan.layout = layoutFor(current.filter((item) => retained.has(item.id) || uploads.has(item.id)), placeholders, [], baseline);
   } else {
     const previousHero = previous.find((item) => item.source.kind === "label" && !item.hidden);
     const nextHero = current.find((item) => item.attach === "label" && !item.hidden);

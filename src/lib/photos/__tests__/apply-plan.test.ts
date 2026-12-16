@@ -72,6 +72,24 @@ describe("applyPhotoPlan", () => {
     ], [{ kind: "label", id: 6 }]);
   });
 
+  it("a placeholder in the layout (a negative own id) becomes the id the upload was given, where the person put it", async () => {
+    const { deps } = fakes({ post: vi.fn(async () => ({ ok: true, imageIds: [101] })) });
+    const plan: PhotoPlan = { ...emptyPlan(), uploadToBottle: [file("b", "bottle")], layout: { order: [{ kind: "own", id: -1 }, { kind: "own", id: 50 }, { kind: "label", id: 8 }], hidden: [] } };
+    await applyPhotoPlan(plan, target, deps);
+    expect(deps.saveLayout).toHaveBeenCalledWith(9, [{ kind: "own", id: 101 }, { kind: "own", id: 50 }, { kind: "label", id: 8 }], []);
+    const { deps: second } = fakes({ post: vi.fn(async () => ({ ok: true, imageIds: [101] })) });
+    const among: PhotoPlan = { ...emptyPlan(), uploadToBottle: [file("b", "bottle")], layout: { order: [{ kind: "own", id: 50 }, { kind: "own", id: -1 }, { kind: "own", id: 51 }], hidden: [] } };
+    await applyPhotoPlan(among, target, second);
+    expect(second.saveLayout).toHaveBeenCalledWith(9, [{ kind: "own", id: 50 }, { kind: "own", id: 101 }, { kind: "own", id: 51 }], []);
+  });
+
+  it("a placeholder whose upload failed is left out of the layout", async () => {
+    const { deps } = fakes({ post: vi.fn(async () => ({ ok: false })) });
+    const plan: PhotoPlan = { ...emptyPlan(), uploadToBottle: [file("b", "bottle")], layout: { order: [{ kind: "own", id: -1 }, { kind: "own", id: 50 }], hidden: [] } };
+    await applyPhotoPlan(plan, target, deps);
+    expect(deps.saveLayout).toHaveBeenCalledWith(9, [{ kind: "own", id: 50 }], []);
+  });
+
   it("a null layout saves nothing, and the add page's newLayout is asked with the new ids", async () => {
     const { deps } = fakes();
     await applyPhotoPlan({ ...emptyPlan(), uploadToBottle: [file("b", "bottle")] }, target, deps);

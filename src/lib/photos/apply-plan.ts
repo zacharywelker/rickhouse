@@ -57,6 +57,8 @@ export async function applyPhotoPlan(
   const failed = new Set<"label" | "bottle" | "order">();
   const { expressionId, bottleId } = target;
   const newOwn: number[] = [];
+  /** The ids given to `uploadToBottle`, in order: the plan's layout names them -1, -2, ... */
+  let uploaded: number[] = [];
 
   if (bottleId !== null) {
     for (const photoId of plan.labelToBottle) {
@@ -91,26 +93,42 @@ export async function applyPhotoPlan(
     body.append("bottleOnly", "1");
     const answer = await deps.post(`/api/bottles/${bottleId}/images`, body);
     if (!answer.ok) failed.add("bottle");
-    newOwn.push(...(answer.imageIds ?? []));
+    uploaded = answer.imageIds ?? [];
+    newOwn.push(...uploaded);
   }
 
   if (plan.labelHeroId !== null && !(await deps.setLabelHero(expressionId, plan.labelHeroId).catch((): null => null))?.ok) failed.add("label");
 
   if (bottleId !== null) {
-    // Edit: the plan's layout leaves out photos that had no id yet, so the bottle's new photos go first, as the add page puts them.
+    // Edit: a new photo of the bottle's stands in the plan's layout as a negative own id (-1 for the first upload), which becomes the id it was
+    // given; one the layout does not name goes first, as do photos moved in from the label (the add page puts them first too).
     // Add: the page works the layout out from the ids the images route answered.
+    const named = new Set<number>();
+    const resolved = (plan.layout?.order ?? []).flatMap((ref): PhotoRef[] => {
+      if (ref.kind !== "own" || ref.id >= 0) return [ref];
+      const id = uploaded[-ref.id - 1];
+      if (id === undefined) return [];
+      named.add(id);
+      return [{ kind: "own", id }];
+    });
+    const fresh = new Set([...newOwn.filter((id) => !named.has(id)), ...named]);
     const layout = plan.layout
-      ? { order: [...newOwn.map((id): PhotoRef => ({ kind: "own", id })), ...plan.layout.order], hidden: plan.layout.hidden }
+      ? { order: [...newOwn.filter((id) => !named.has(id)).map((id): PhotoRef => ({ kind: "own", id })), ...resolved], hidden: plan.layout.hidden }
       : target.newLayout?.(newOwn) ?? null;
     if (layout) {
       const order = [...layout.order];
       const hidden = layout.hidden.map((id): PhotoRef => ({ kind: "label", id }));
-      // The layout is written whole, so the vintage photo's row is kept: where it stood (after any photos just added in front), or hidden.
+      // The layout is written whole, so the vintage photo's row is kept: where it stood among the photos that were already there, or hidden.
       const vintage = plan.layout ? target.vintage : null;
       if (vintage) {
         const ref: PhotoRef = { kind: "vintage", id: vintage.id };
         if (vintage.hidden) hidden.push(ref);
-        else order.splice(Math.min(vintage.position + newOwn.length, order.length), 0, ref);
+        else {
+          let seen = 0;
+          let at = order.findIndex((other) => !(other.kind === "own" && fresh.has(other.id)) && seen++ === vintage.position);
+          if (at === -1) at = order.length;
+          order.splice(at, 0, ref);
+        }
       }
       if (!(await deps.saveLayout(bottleId, order, hidden).catch((): null => null))?.ok) failed.add("order");
     }

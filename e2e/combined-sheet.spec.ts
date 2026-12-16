@@ -912,3 +912,26 @@ test("the Add sheet for a chosen label offers the label's older names as Label V
   await page.goto(`/bottles/add?expression=${label.id}&look=new`);
   await expect(page.getByLabel("Label Version").locator("option", { hasText: "Add Old Name" })).toHaveCount(1);
 });
+
+test("a photo added to a bottle that has its own photo and made the hero is the hero after Save", async ({ page }) => {
+  const label = await labelWithBottles(`New hero ${stamp()}`, ["Pick A"]);
+  const id = label.bottleIds[0]!;
+  const file = `e2e-hero-${stamp()}.jpg`;
+  await mkdir(path.join(UPLOADS, "bottles", "thumbs"), { recursive: true });
+  const image = sharp({ create: { width: 700, height: 700, channels: 3, background: { r: 120, g: 30, b: 60 } } }).jpeg();
+  await image.clone().toFile(path.join(UPLOADS, "bottles", file));
+  await image.clone().resize(200).toFile(path.join(UPLOADS, "bottles", "thumbs", file));
+  const [old] = await query<{ id: number }>((sql) => sql`INSERT INTO bottle_images (bottle_id, file_path, thumb_path, is_primary) VALUES (${id}, ${`bottles/${file}`}, ${`bottles/thumbs/${file}`}, true) RETURNING id`);
+  await page.goto(`/bottles/${id}/edit`);
+  await page.getByLabel("Photo files").setInputFiles({ name: "hero.png", mimeType: "image/png", buffer: png });
+  await expect(page.getByRole("img", { name: "Photo 2" })).toBeVisible();
+  await page.getByRole("img", { name: "Photo 2" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Set as hero photo" }).click();
+  await page.getByRole("button", { name: "Save bottle", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/bottles/${id}$`), { timeout: 20_000 });
+  const own = await query<{ id: number }>((sql) => sql`SELECT id FROM bottle_images WHERE bottle_id = ${id} ORDER BY id`);
+  expect(own).toHaveLength(2);
+  const first = await query<{ bottle_image_id: number | null }>((sql) => sql`SELECT bottle_image_id FROM bottle_photo_layout WHERE bottle_id = ${id} ORDER BY position LIMIT 1`);
+  expect(first[0]?.bottle_image_id).toBe(own[1]!.id);
+  expect(own[0]!.id).toBe(old!.id);
+});
