@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import {
+  addColaAction,
   copyColaImageToBottleAction,
   featureColaAction,
   previewColaAction,
@@ -55,6 +56,8 @@ type Props = {
   /** The owner's distilleries whose DSP number matches a COLA's permit, keyed by that permit. */
   distilleryMatches: Record<string, { name: string; slug: string }>;
   className?: string;
+  /** On the data sheet, inside its form: a 13px heading, and the TTB ID box is not a form of its own (a form cannot nest). */
+  sheet?: boolean;
 } & ({ mode: "label"; expressionId: number; brandName: string } | { mode: "bottle"; bottleId: number });
 
 const KEY = "text-[11px] font-semibold uppercase tracking-wide text-muted-foreground";
@@ -71,7 +74,7 @@ const TEXT_LINK = "text-primary hover:underline disabled:opacity-50";
  * label panel can be copied into the bottle's photos.
  */
 export function ColaApprovals(props: Props) {
-  const { colas, lookupEnabled, distilleryMatches, className } = props;
+  const { colas, lookupEnabled, distilleryMatches, className, sheet } = props;
   const router = useRouter();
   const [pending, startTransition] = React.useTransition();
   const [busyKey, setBusyKey] = React.useState<string | null>(null);
@@ -107,7 +110,11 @@ export function ColaApprovals(props: Props) {
     <section className={cn("flex flex-col gap-5", className)}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
         <div>
-          <h2 data-slot="section-title" className="text-xl leading-tight tracking-tight">Label approvals</h2>
+          {sheet ? (
+            <h3 className="text-[13px] font-bold">Label approvals</h3>
+          ) : (
+            <h2 data-slot="section-title" className="text-xl leading-tight tracking-tight">Label approvals</h2>
+          )}
           {labelMode ? (
             <p className="text-sm text-muted-foreground">
               TTB&rsquo;s certificates of label approval, one per proof, size or relabel. Saved as you add them.
@@ -116,7 +123,18 @@ export function ColaApprovals(props: Props) {
         </div>
         {featured ? findOnTtb("Find on TTB") : null}
         {labelMode && !lookupEnabled ? (
-          <AddById expressionId={labelMode.expressionId} label="TTB ID" onDone={setNotice} />
+          sheet ? (
+            <PendingIdField
+              label="TTB ID"
+              onAdd={(ttbId) => {
+                const body = new FormData();
+                body.set("ttbId", ttbId);
+                run("add", () => addColaAction(labelMode.expressionId, IDLE_RESULT, body));
+              }}
+            />
+          ) : (
+            <AddById expressionId={labelMode.expressionId} label="TTB ID" onDone={setNotice} />
+          )
         ) : null}
       </div>
 
