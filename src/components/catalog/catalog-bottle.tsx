@@ -50,6 +50,8 @@ import { ChosenLabel } from "./sheet/chosen-label";
 import { BAR_BUTTON } from "./sheet/styles";
 import { NO_ERRORS, useSaveErrors } from "./sheet/use-save-errors";
 import { EditCatalogBottle, type EditBottle } from "./sheet/edit-catalog-bottle";
+import type { ExistingLabelData } from "./sheet/existing-label-sections";
+import type { TabBottle } from "@/lib/bottles/tab-title";
 import { useLabelSearch } from "./sheet/use-label-search";
 import { PhotoSlot } from "@/components/photos/photo-slot";
 import { inheritedPhotos, layoutFor, planPhotoSave, type SlotPhoto } from "@/lib/photos/photo-slot-model";
@@ -694,8 +696,15 @@ function AddCatalogBottle({
 
 export type { EditBottle };
 
-/** The data sheet for one bottle and its label: the Add page, or (mode "edit") a stored bottle, which has its own component. */
-export function CatalogBottle({ mode, editBottle, ...rest }: React.ComponentProps<typeof AddCatalogBottle> & { mode?: "add" | "edit"; editBottle?: EditBottle }) {
-  if (mode === "edit" && editBottle && rest.initialLabel) return <EditCatalogBottle {...rest} initialLabel={rest.initialLabel} editBottle={editBottle} />;
+/** The data sheet for one bottle and its label: the Add page, or (mode "edit") an existing label, with or without a bottle picked, which has its own component. */
+export function CatalogBottle({ mode, editBottle, bottlesOfLabel, existing, ...rest }: React.ComponentProps<typeof AddCatalogBottle> & {
+  mode?: "add" | "edit";
+  editBottle?: EditBottle | null;
+  bottlesOfLabel?: TabBottle[];
+  existing?: ExistingLabelData;
+}) {
+  if (mode === "edit" && existing && bottlesOfLabel && rest.initialLabel) {
+    return <EditCatalogBottle {...rest} initialLabel={rest.initialLabel} editBottle={editBottle ?? null} bottlesOfLabel={bottlesOfLabel} existing={existing} />;
+  }
   return <AddCatalogBottle {...rest} />;
 }

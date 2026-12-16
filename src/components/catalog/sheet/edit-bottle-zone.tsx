@@ -4,25 +4,38 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { bottleTabTitle, type TabBottle } from "@/lib/bottles/tab-title";
 import { BottleTabs } from "./bottle-tabs";
+import { DELETE_BUTTON } from "./styles";
 import { ZoneHead } from "./zone-head";
 
-/** The bottle zone of the edit sheet: its heading, the label's bottles as tabs (another tab opens that bottle's edit page), and the bottle's rows as the tab's panel. */
+/**
+ * The bottle zone of the edit sheet: its heading, the label's bottles as tabs (another tab opens that bottle's edit page), and the
+ * bottle's rows as the tab's panel. On the label's own page no bottle is picked (`bottleId` null): the tabs lead to the bottles and a
+ * note says so, with no rows and no Delete bottle.
+ */
 export function EditBottleZone({
   bottleId,
   labelId,
   bottles,
+  onDelete,
+  bar,
   children,
 }: {
-  bottleId: number;
+  bottleId: number | null;
   labelId: number;
   bottles: TabBottle[];
-  children: React.ReactNode;
+  onDelete?: () => void;
+  /** The delete confirmation, under the header. */
+  bar?: React.ReactNode;
+  children?: React.ReactNode;
 }) {
   const router = useRouter();
-  const mine = bottles.find((b) => b.id === bottleId) ?? { id: bottleId, pickName: null, barrelNumber: null, batch: null };
+  const mine = bottles.find((b) => b.id === bottleId) ?? { id: bottleId ?? 0, pickName: null, barrelNumber: null, batch: null };
   return (
     <>
-      <ZoneHead title="The Bottle" scope={`Only this bottle: ${bottleTabTitle(mine)}`} />
+      <ZoneHead title="The Bottle" scope={bottleId === null ? "" : `Only this bottle: ${bottleTabTitle(mine)}`}>
+        {bottleId !== null ? <button type="button" className={DELETE_BUTTON} onClick={onDelete}>Delete bottle</button> : null}
+      </ZoneHead>
+      {bar}
       <BottleTabs
         idPrefix="bottle"
         bottles={bottles}
@@ -30,9 +43,13 @@ export function EditBottleZone({
         addHref={`/bottles/add?expression=${labelId}`}
         onSelect={(id) => { if (id !== bottleId) router.push(`/bottles/${id}/edit`); }}
       />
-      <div role="tabpanel" id="bottle-panel" aria-labelledby={`bottle-tab-${bottleId}`} className="flex flex-col gap-6">
-        {children}
-      </div>
+      {bottleId === null ? (
+        <p className="text-[13px] text-muted-foreground">Pick a bottle above to edit it, or add one. You can edit the label on its own.</p>
+      ) : (
+        <div role="tabpanel" id="bottle-panel" aria-labelledby={`bottle-tab-${bottleId}`} className="flex flex-col gap-6">
+          {children}
+        </div>
+      )}
     </>
   );
 }

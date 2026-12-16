@@ -4,7 +4,7 @@ import * as React from "react";
 import { Loader2 } from "lucide-react";
 import type { CatalogLabel } from "@/lib/expressions/catalog";
 import { ChosenLabel } from "./chosen-label";
-import { ZONE_BUTTON } from "./styles";
+import { DELETE_BUTTON, ZONE_BUTTON } from "./styles";
 import { ZoneHead } from "./zone-head";
 
 /**
@@ -24,6 +24,9 @@ export function EditLabelZone({
   fields,
   slot,
   slotFrame,
+  pinnedOpen = false,
+  onDelete,
+  bar,
 }: {
   label: CatalogLabel;
   open: boolean;
@@ -38,6 +41,11 @@ export function EditLabelZone({
   fields: React.ReactNode;
   slot: React.ReactNode;
   slotFrame: { hex: string; dark: boolean };
+  /** The label's own page: always open, so there is no collapse button. */
+  pinnedOpen?: boolean;
+  onDelete: () => void;
+  /** The delete confirmation, under the header. */
+  bar?: React.ReactNode;
 }) {
   const n = label.bottles;
   return (
@@ -48,7 +56,8 @@ export function EditLabelZone({
         edited={edited}
         scope={`Shared by ${n} ${n === 1 ? "bottle. A change here reaches it." : "bottles. A change here reaches all of them."}`}
       >
-        {!open ? (
+        <button type="button" className={DELETE_BUTTON} onClick={onDelete}>Delete label</button>
+        {pinnedOpen ? null : !open ? (
           <button type="button" className={ZONE_BUTTON} onClick={onEdit}>Edit label details</button>
         ) : dirty ? (
           <button type="button" className={ZONE_BUTTON} disabled={busy} onClick={onSaveAndCollapse}>
@@ -58,6 +67,7 @@ export function EditLabelZone({
           <button type="button" className={ZONE_BUTTON} onClick={onCollapse}>Collapse label</button>
         )}
       </ZoneHead>
+      {bar}
       <div className="flex min-w-0 flex-col sm:flex-row sm:gap-3.5">
         <div className="flex min-w-0 flex-1 flex-col gap-6">
           {open ? fields : <ChosenLabel sheet label={label} editing={false} summaryOnly />}

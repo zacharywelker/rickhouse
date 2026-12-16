@@ -5,7 +5,7 @@ import { REFERENCE_OPTION_LOADERS } from "@/lib/admin/registry";
 import { requireSession } from "@/lib/auth";
 import { bottleSuggestions } from "@/lib/bottles/suggestions-query";
 import { bottlePhotosFor } from "@/lib/bottles/photo-layout-store";
-import { colaLookupEnabled } from "@/lib/cola/store";
+import { existingLabelData } from "@/lib/expressions/existing-label-data";
 import { loadCatalogLabel } from "@/lib/expressions/catalog";
 import { expressionFormData } from "@/lib/expressions/form-data";
 import { getBottle, labelBottles, labelDateChoices } from "@/lib/expressions/queries";
@@ -25,12 +25,13 @@ export default async function EditBottlePage({ params }: { params: Promise<{ id:
   const row = await getBottle(bottleId, user.id);
   if (!row) notFound();
 
-  const [{ options, categoryGroups, categoryKinds }, stores, label, photos, siblings] = await Promise.all([
+  const [{ options, categoryGroups, categoryKinds }, stores, label, photos, siblings, existing] = await Promise.all([
     expressionFormData(null, user.id),
     REFERENCE_OPTION_LOADERS.stores(user.id),
     loadCatalogLabel(row.expression.id, user.id),
     bottlePhotosFor(bottleId, user.id),
     labelBottles(row.expression.id, user.id),
+    existingLabelData(row.expression.id, user.id),
   ]);
   if (!label || !photos) notFound();
   const suggestions = await bottleSuggestions(user.id, stores.map((store) => store.label));
@@ -45,7 +46,7 @@ export default async function EditBottlePage({ params }: { params: Promise<{ id:
         bottleOptions={{ storeId: stores }}
         categoryGroups={categoryGroups}
         categoryKinds={categoryKinds}
-        colaLookup={colaLookupEnabled()}
+        colaLookup={existing.colaLookup}
         initialLabel={label}
         editBottle={{
           id: bottleId,
@@ -53,8 +54,9 @@ export default async function EditBottlePage({ params }: { params: Promise<{ id:
           life: { isOpen: bottle.isOpen, fillPct: bottle.fillPct, dateOpened: bottle.dateOpened ?? "" },
           photos: savedSlotPhotos(photos.shown, photos.hidden),
           vintage: vintageCarry(photos.shown, photos.hidden),
-          bottlesOfLabel: siblings,
         }}
+        bottlesOfLabel={siblings}
+        existing={existing}
         suggestions={suggestions}
         releases={await releaseChoices(user.id)}
         labelDates={await labelDateChoices(user.id)}

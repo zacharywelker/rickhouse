@@ -308,3 +308,122 @@ test("Cancel on the edit page returns to the bottle's page", async ({ page }) =>
   await page.getByRole("link", { name: "Cancel" }).click();
   await expect(page).toHaveURL(new RegExp(`/bottles/${id}$`));
 });
+
+// ---------------------------------------------------------------------------
+// Edit label: /expressions/<id>/edit (the label open, no bottle picked), and Delete
+// ---------------------------------------------------------------------------
+
+/** A picture at the sheet's width, for the pull request, when E2E_SHOT_DIR names a folder. */
+async function shot(page: Page, name: string) {
+  if (!process.env.E2E_SHOT_DIR) return;
+  await page.setViewportSize({ width: 864, height: 1000 });
+  await page.screenshot({ path: `${process.env.E2E_SHOT_DIR}/${name}`, fullPage: true });
+}
+const tabsOf = (page: Page) => page.getByRole("tablist", { name: "Bottles of this label" });
+const rowCount = async (table: "bottles" | "expressions", id: number) =>
+  Number((await query<{ n: string }>((sql) => sql`SELECT count(*)::text AS n FROM ${sql(table)} WHERE id = ${id}`))[0]!.n);
+
+test("Edit label opens the label with no bottle selected and lists its bottles as tabs", async ({ page }) => {
+  const label = await labelWithBottles(`Edit page ${stamp()}`, ["Pick A", "Pick B"]);
+  await page.goto(`/expressions/${label.id}/edit`);
+  await expect(page.getByRole("heading", { name: "Edit label" })).toBeVisible();
+  await expect(page.getByText("Shared by 2 bottles. A change here reaches all of them.")).toBeVisible();
+  // The label is open: its fields and the sections below them are there, and it cannot be collapsed.
+  await expect(page.locator("#expression-name")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Other / old names" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Vintages" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Label approvals" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Collapse label|Edit label details/ })).toHaveCount(0);
+  // No bottle is picked: both bottles are tabs, none selected, and there are no bottle rows.
+  await expect(page.getByRole("heading", { name: "The Bottle" })).toBeVisible();
+  await expect(tabsOf(page).getByRole("tab")).toHaveCount(2);
+  await expect(tabsOf(page).getByRole("tab", { selected: true })).toHaveCount(0);
+  await expect(page.getByText("Pick a bottle above to edit it, or add one. You can edit the label on its own.")).toBeVisible();
+  await expect(page.getByLabel("Price", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save label", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Delete bottle" })).toHaveCount(0);
+  await shot(page, "task-10-label-page.png");
+  await tabsOf(page).getByRole("tab", { name: /Pick B/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/bottles/${label.bottleIds[1]}/edit$`));
+});
+
+test("a label with no bottles shows only \"+ Add a bottle of this\" and no Delete bottle", async ({ page }) => {
+  const label = await labelWithBottles(`Edit empty ${stamp()}`, []);
+  await page.goto(`/expressions/${label.id}/edit`);
+  await expect(tabsOf(page).getByRole("tab")).toHaveCount(0);
+  await expect(tabsOf(page).getByRole("link", { name: "+ Add a bottle of this" })).toHaveAttribute("href", `/bottles/add?expression=${label.id}`);
+  await expect(page.getByRole("button", { name: "Delete bottle" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Delete label" })).toBeVisible();
+});
+
+test("an older name added here saves with the label", async ({ page }) => {
+  const label = await labelWithBottles(`Edit names ${stamp()}`, ["Pick A"]);
+  await page.goto(`/expressions/${label.id}/edit`);
+  await page.getByRole("button", { name: "Add an older name" }).click();
+  await page.getByLabel("Name", { exact: true }).last().fill("Old Grand Name");
+  await page.getByRole("button", { name: "Save label", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/expressions/${label.id}$`));
+  const names = await query<{ name: string }>((sql) => sql`SELECT name FROM expression_names WHERE expression_id = ${label.id}`);
+  expect(names.map((n) => n.name)).toEqual(["Old Grand Name"]);
+});
+
+test("a vintage added in the open label saves, and removing one asks first (releaseImpact warning)", async ({ page }) => {
+  const label = await labelWithBottles(`Edit vintages ${stamp()}`, ["Pick A"]);
+  const [release] = await query<{ id: number }>((sql) => sql`INSERT INTO expression_releases (expression_id, name, release_year) VALUES (${label.id}, 'Spring Batch', 2020) RETURNING id`);
+  await query((sql) => sql`UPDATE bottles SET release_id = ${release!.id} WHERE id = ${label.bottleIds[0]!} RETURNING id`);
+  await page.goto(`/expressions/${label.id}/edit`);
+  await page.getByRole("button", { name: "Add a vintage" }).click();
+  await page.getByLabel("Name", { exact: true }).last().fill("Fall Batch");
+  // Removing the vintage a bottle is on asks first; Keep it leaves it.
+  await page.getByRole("button", { name: "Remove Spring Batch" }).click();
+  await expect(page.getByRole("dialog")).toContainText("1 bottle");
+  await page.getByRole("button", { name: "Keep it" }).click();
+  await expect(page.getByRole("button", { name: "Remove Spring Batch" })).toBeVisible();
+  await page.getByRole("button", { name: "Save label", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/expressions/${label.id}$`));
+  const names = await query<{ name: string }>((sql) => sql`SELECT name FROM expression_releases WHERE expression_id = ${label.id} ORDER BY name`);
+  expect(names.map((n) => n.name)).toEqual(["Fall Batch", "Spring Batch"]);
+});
+
+test("Delete label on a label with bottles shows the blocked message and a Close button", async ({ page }) => {
+  const label = await labelWithBottles(`Edit blocked ${stamp()}`, ["Pick A", "Pick B"]);
+  await page.goto(`/expressions/${label.id}/edit`);
+  await page.getByRole("button", { name: "Delete label" }).click();
+  const bar = page.getByRole("alert").filter({ hasText: "This label still has 2 bottles. Move or delete them first." });
+  await expect(bar).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Yes, delete the label" })).toHaveCount(0);
+  await shot(page, "task-10-delete-blocked.png");
+  await bar.getByRole("button", { name: "Close" }).click();
+  await expect(bar).toHaveCount(0);
+  expect(await rowCount("expressions", label.id)).toBe(1);
+});
+
+test("Delete label on an empty label asks, then deletes", async ({ page }) => {
+  const label = await labelWithBottles(`Edit gone ${stamp()}`, []);
+  await page.goto(`/expressions/${label.id}/edit`);
+  await page.getByRole("button", { name: "Delete label" }).click();
+  await expect(page.getByText("Delete this label? This cannot be undone.")).toBeVisible();
+  // Keep it leaves the label alone.
+  await page.getByRole("button", { name: "Keep it" }).click();
+  await expect(page.getByText("Delete this label? This cannot be undone.")).toHaveCount(0);
+  expect(await rowCount("expressions", label.id)).toBe(1);
+  await page.getByRole("button", { name: "Delete label" }).click();
+  await page.getByRole("button", { name: "Yes, delete the label" }).click();
+  await expect(page).toHaveURL(/\/expressions$/);
+  expect(await rowCount("expressions", label.id)).toBe(0);
+});
+
+test("Delete bottle asks with the tasting-notes copy, then deletes and the label stays", async ({ page }) => {
+  const label = await labelWithBottles(`Edit bottle gone ${stamp()}`, ["Pick A", "Pick B"]);
+  const id = label.bottleIds[0]!;
+  await page.goto(`/bottles/${id}/edit`);
+  // Not offered on the label page's no-bottle state, and not on Add.
+  await page.getByRole("button", { name: "Delete bottle" }).click();
+  await expect(page.getByText("Delete Pick A? This removes the bottle and its photos and pour log for good. Its tasting notes stay on the label.")).toBeVisible();
+  await shot(page, "task-10-delete-bottle.png");
+  await page.getByRole("button", { name: "Yes, delete the bottle" }).click();
+  await expect(page).toHaveURL(new RegExp(`/expressions/${label.id}$`));
+  expect(await rowCount("bottles", id)).toBe(0);
+  expect(await rowCount("expressions", label.id)).toBe(1);
+  expect(await rowCount("bottles", label.bottleIds[1]!)).toBe(1);
+});

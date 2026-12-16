@@ -12,22 +12,24 @@ import { PhotoSlot } from "@/components/photos/photo-slot";
 import { BottleFields } from "@/components/expressions/bottle-form";
 import { ExpressionFields, LABEL_FIELDS, initialLabelValues, withLabelChange, type LabelLinks } from "@/components/expressions/expression-form";
 import { serializeLinks } from "@/components/expressions/ordered-picker";
-import type { OpenedLevelValue } from "@/components/bottles/opened-level";
+import { SEALED, type OpenedLevelValue } from "@/components/bottles/opened-level";
 import { BOTTLE_FIELDS } from "@/lib/expressions/bottle-fields";
-import { nameContextFor, type CategoryKind, type LabelDates } from "@/lib/expressions/rules";
+import { nameContextFor, proofSpread, type CategoryKind, type LabelDates } from "@/lib/expressions/rules";
 import { withStatementAge } from "@/lib/expressions/whiskey-age";
 import { withOption } from "@/lib/forms/values";
 import { categoryColor } from "@/lib/bottles/category-palette";
 import type { BottleSuggestions } from "@/lib/bottles/suggestions";
-import type { TabBottle } from "@/lib/bottles/tab-title";
+import { bottleTabTitle, type TabBottle } from "@/lib/bottles/tab-title";
 import { applyPhotoPlan } from "@/lib/photos/apply-plan";
-import { planPhotoSave, type SlotPhoto, type VintageCarry } from "@/lib/photos/photo-slot-model";
+import { inheritedPhotos, planPhotoSave, type SlotPhoto, type VintageCarry } from "@/lib/photos/photo-slot-model";
 import type { CatalogLabel } from "@/lib/expressions/catalog";
 import type { FieldGroup } from "@/db/schema";
 import type { Option } from "@/lib/admin/types";
 import { catalogBottleAction, catalogLabelAction } from "@/app/(app)/bottles/add/actions";
+import { DeleteBar } from "./delete-bar";
 import { EditBottleZone } from "./edit-bottle-zone";
 import { EditLabelZone } from "./edit-label-zone";
+import { ExistingLabelSections, type ExistingLabelData } from "./existing-label-sections";
 import { BAR_BUTTON } from "./styles";
 import { NO_ERRORS, useSaveErrors } from "./use-save-errors";
 
@@ -42,8 +44,6 @@ export type EditBottle = {
   photos: SlotPhoto[];
   /** The bottle's vintage photo in its saved layout, which the slot does not hold but a layout save must keep (`vintageCarry`). */
   vintage: VintageCarry | null;
-  /** The label's bottles, this one included, for the tab strip. */
-  bottlesOfLabel: TabBottle[];
 };
 
 /** What the label and the list pickers hold, as one string, to tell whether the open label differs from what was loaded. */
@@ -57,6 +57,8 @@ const labelLinksInput = (links: LabelLinks) => ({
 });
 
 /**
+ * An existing label's sheet: a stored bottle (`editBottle`), or the label alone (`editBottle` null: the label's own page).
+ *
  * A stored bottle on the data sheet: its label collapsed above it (open on request), its sibling bottles as tabs, the bottle's rows
  * with the fuel gauge, one photo slot, one Save. "Save and collapse label" writes the label alone and stays on the page; the bar's
  * Save writes the bottle (and the label too when its details changed) and photos, then goes to the bottle's page (or reports to the popup).
@@ -72,6 +74,8 @@ export function EditCatalogBottle({
   labelDates,
   title,
   editBottle,
+  bottlesOfLabel,
+  existing,
 }: {
   title?: string;
   labelOptions: Record<string, Option[]>;
@@ -82,8 +86,13 @@ export function EditCatalogBottle({
   suggestions: BottleSuggestions;
   releases: Record<number, Array<{ value: string; label: string }>>;
   labelDates: Record<number, LabelDates>;
-  editBottle: EditBottle;
+  /** Null: the label's own page, open, with no bottle picked and a label-only Save. */
+  editBottle: EditBottle | null;
+  /** The label's bottles, the picked one included, for the tab strip. */
+  bottlesOfLabel: TabBottle[];
+  existing: ExistingLabelData;
 }) {
+  const labelPage = editBottle === null;
   const router = useRouter();
   const popup = usePopup();
   const formRef = React.useRef<HTMLFormElement>(null);
@@ -96,41 +105,53 @@ export function EditCatalogBottle({
 
   // --- The label -----------------------------------------------------------------
   const [label, setLabel] = React.useState(initialLabel);
-  const [labelOpen, setLabelOpen] = React.useState(false);
+  const [labelOpen, setLabelOpen] = React.useState(labelPage);
   const [labelOptionsState, setLabelOptions] = React.useState(labelOptions);
-  const [labelValues, setLabelValues] = React.useState(() => initialFieldValues(LABEL_FIELDS, null));
-  const [labelLinks, setLabelLinks] = React.useState<LabelLinks>({ distilleries: [], mashbills: [], finishes: [], ingredients: [] });
+  const openValues = (): ReturnType<typeof initialFieldValues> => ({
+    ...initialLabelValues(label.values, categoryGroups),
+    ageYearsSource: label.values.ageYearsSource === "derived" ? "derived" : "entered",
+    originCountryManual: label.values.originCountryManual === true,
+    originRegionManual: label.values.originRegionManual === true,
+  });
+  const [labelValues, setLabelValues] = React.useState(() => (labelPage ? openValues() : initialFieldValues(LABEL_FIELDS, null)));
+  const [labelLinks, setLabelLinks] = React.useState<LabelLinks>(() => (labelPage ? label.links : { distilleries: [], mashbills: [], finishes: [], ingredients: [] }));
   // What the open label was when it was opened, to tell whether it has unsaved edits.
-  const [labelBaseline, setLabelBaseline] = React.useState<string | null>(null);
+  const [labelBaseline, setLabelBaseline] = React.useState<string | null>(() => (labelPage ? labelKey(openValues(), label.links) : null));
+  // The older names or vintages were changed (their rows are read from the form when the label is written).
+  const [sectionsEdited, setSectionsEdited] = React.useState(false);
 
   const openLabel = () => {
-    const values = {
-      ...initialLabelValues(label.values, categoryGroups),
-      ageYearsSource: label.values.ageYearsSource === "derived" ? "derived" : "entered",
-      originCountryManual: label.values.originCountryManual === true,
-      originRegionManual: label.values.originRegionManual === true,
-    };
+    const values = openValues();
     setLabelValues(values);
     setLabelLinks(label.links);
     setLabelBaseline(labelKey(values, label.links));
     setLabelOpen(true);
   };
-  const labelDirty = labelOpen && labelBaseline !== null && labelKey(labelValues, labelLinks) !== labelBaseline;
+  const labelDirty = labelOpen && ((labelBaseline !== null && labelKey(labelValues, labelLinks) !== labelBaseline) || sectionsEdited);
+  /** The older names and vintages as the form holds them: sent whenever the label is written, and left out when their sections are not on the page. */
+  const sectionRows = () => {
+    const form = formRef.current ? new FormData(formRef.current) : null;
+    const names = form?.get("otherNames");
+    const vintages = form?.get("releases");
+    return { ...(typeof names === "string" ? { otherNames: names } : {}), ...(typeof vintages === "string" ? { releases: vintages } : {}) };
+  };
 
   // --- The bottle ------------------------------------------------------------------
   const [bottleOptionsState, setBottleOptions] = React.useState(bottleOptions);
   const [bottleValues, setBottleValues] = React.useState<ReturnType<typeof initialFieldValues>>(() => ({
-    ...initialFieldValues(BOTTLE_FIELDS, editBottle.values),
-    ageYearsSource: editBottle.values.ageYearsSource === "derived" ? "derived" : "entered",
+    ...initialFieldValues(BOTTLE_FIELDS, editBottle?.values ?? null),
+    ageYearsSource: editBottle?.values.ageYearsSource === "derived" ? "derived" : "entered",
   }));
-  const [life, setLife] = React.useState(editBottle.life);
+  const [life, setLife] = React.useState(editBottle?.life ?? SEALED);
 
   // --- Photos: the plan is against the photos as the slot started, so changing nothing plans nothing ---------------
-  const [slotPhotos, setSlotPhotos] = React.useState(editBottle.photos);
+  // On the label's own page they are the label's photos, and nothing is a bottle's.
+  const startPhotos = React.useMemo(() => editBottle?.photos ?? inheritedPhotos(initialLabel.photos), [editBottle, initialLabel.photos]);
+  const [slotPhotos, setSlotPhotos] = React.useState(startPhotos);
   const [photosChecking, setPhotosChecking] = React.useState(false);
   const photoPlan = React.useMemo(
-    () => planPhotoSave(editBottle.photos, slotPhotos, { newLabel: false, editing: true, bottleOpen: true }),
-    [editBottle.photos, slotPhotos],
+    () => planPhotoSave(startPhotos, slotPhotos, { newLabel: false, editing: true, bottleOpen: !labelPage }),
+    [startPhotos, slotPhotos, labelPage],
   );
   const labelPhotosChanged = photoPlan.uploadToLabel.length > 0 || photoPlan.removeLabelPhotoIds.length > 0 || photoPlan.labelToBottle.length > 0 || photoPlan.bottleToLabel.length > 0;
   const labelEdited = labelDirty || labelPhotosChanged;
@@ -152,7 +173,7 @@ export function EditCatalogBottle({
   const saveLabelOnly = async () => {
     if (saving || savingLabel) return;
     setSavingLabel(true);
-    const result = await catalogBottleAction({ expressionId: label.id, label: labelValues, links: labelLinksInput(labelLinks), ttbIds: "", bottle: null }).catch((): null => null);
+    const result = await catalogBottleAction({ expressionId: label.id, label: labelValues, links: labelLinksInput(labelLinks), ttbIds: "", ...sectionRows(), bottle: null }).catch((): null => null);
     if (!result || !result.ok) {
       setSavingLabel(false);
       failed(result ? { labelErrors: result.labelErrors, bottleErrors: {}, error: result.error } : null);
@@ -163,19 +184,45 @@ export function EditCatalogBottle({
     setSavingLabel(false);
     setErrors(NO_ERRORS);
     setLabelBaseline(null);
+    setSectionsEdited(false);
     if (fresh) setLabel(fresh);
     setLabelOpen(false);
+    // The older names and vintages are read again, for when the label is opened next.
+    router.refresh();
+  };
+
+  /** The label's own page: the label alone is written, with its photos, and the page goes to the label (or reports to the popup). */
+  const saveLabelPage = async () => {
+    setSaving(true);
+    const result = await catalogBottleAction({ expressionId: label.id, label: labelValues, links: labelLinksInput(labelLinks), ttbIds: "", ...sectionRows(), bottle: null }).catch((): null => null);
+    if (!result || !result.ok) {
+      setSaving(false);
+      failed(result ? { labelErrors: result.labelErrors, bottleErrors: {}, error: result.error } : null);
+      return;
+    }
+    // The label is saved either way; a photo step that failed is said on its page.
+    const applied = await applyPhotoPlan(photoPlan, { expressionId: result.expressionId, bottleId: null });
+    if (popup) {
+      popup.saved({ labelId: result.expressionId });
+      return;
+    }
+    router.push(`/expressions/${result.expressionId}${applied.failed.length ? "?photo=failed" : ""}`);
+    router.refresh();
   };
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    // A submit from a form inside a dialog reaches this one through the portal: it is not this page's Save.
+    if (event.target !== event.currentTarget) return;
     event.preventDefault();
     if (saving || savingLabel || photosChecking) return;
+    if (!editBottle) return saveLabelPage();
     setSaving(true);
     const result = await catalogBottleAction({
       expressionId: label.id,
       bottleId: editBottle.id,
       label: labelDirty ? labelValues : null,
       links: labelDirty ? labelLinksInput(labelLinks) : null,
+      ...(labelDirty ? sectionRows() : {}),
       ttbIds: "",
       bottle: { ...bottleValues, isOpen: life.isOpen, fillPct: String(life.fillPct), dateOpened: life.isOpen ? life.dateOpened : "" },
     }).catch((): null => null);
@@ -215,7 +262,9 @@ export function EditCatalogBottle({
   );
   const open = (name: string) => (labelOpen ? labelValues[name] : label.values[name]);
 
+  const spread = React.useMemo(() => proofSpread(existing.releases.map((release) => release.proof), existing.bottleProofs), [existing]);
   const fields = (
+    <>
     <ExpressionFields
       values={labelValues}
       onChange={(name, value) => setLabelValues((prev) => withLabelChange(prev, name, value, (next) => nameContextFor(next, categoryGroups, categoryKinds)))}
@@ -226,8 +275,31 @@ export function EditCatalogBottle({
       categoryGroups={categoryGroups}
       categoryKinds={categoryKinds}
       errors={errors.label}
+      spread={spread}
     />
+    <ExistingLabelSections
+      data={existing}
+      expressionId={label.id}
+      brandName={label.brand}
+      group={group}
+      labelValues={labelValues}
+      errors={errors.label}
+      onEdit={() => setSectionsEdited(true)}
+    />
+    </>
   );
+
+  // Delete label / Delete bottle: one confirmation bar at a time, under its zone's header.
+  const [asking, setAsking] = React.useState<"label" | "bottle" | null>(null);
+  const keep = () => setAsking(null);
+  const labelBar = asking === "label" ? <DeleteBar target={{ kind: "label", id: label.id, bottles: label.bottles }} onKeep={keep} /> : null;
+  const bottleBar =
+    asking === "bottle" && editBottle ? (
+      <DeleteBar
+        target={{ kind: "bottle", id: editBottle.id, labelId: label.id, title: bottleTabTitle(bottlesOfLabel.find((b) => b.id === editBottle.id) ?? { id: editBottle.id, pickName: null, barrelNumber: null, batch: null }) }}
+        onKeep={keep}
+      />
+    ) : null;
 
   return (
     <SheetLookOnly>
@@ -248,11 +320,14 @@ export function EditCatalogBottle({
           onCollapse={() => setLabelOpen(false)}
           onSaveAndCollapse={saveLabelOnly}
           fields={fields}
-          slot={<PhotoSlot value={slotPhotos} onChange={setSlotPhotos} onCheckingChange={setPhotosChecking} newLabel={false} editing bottleOpen frame={slotFrame} />}
+          slot={<PhotoSlot value={slotPhotos} onChange={setSlotPhotos} onCheckingChange={setPhotosChecking} newLabel={false} editing bottleOpen={!labelPage} frame={slotFrame} />}
           slotFrame={slotFrame}
+          pinnedOpen={labelPage}
+          onDelete={() => setAsking("label")}
+          bar={labelBar}
         />
-        <EditBottleZone bottleId={editBottle.id} labelId={label.id} bottles={editBottle.bottlesOfLabel}>
-          <BottleFields
+        <EditBottleZone bottleId={editBottle?.id ?? null} labelId={label.id} bottles={bottlesOfLabel} onDelete={() => setAsking("bottle")} bar={bottleBar}>
+          {editBottle ? <BottleFields
             values={{ ...bottleValues, expressionId: String(label.id) }}
             releases={releases}
             labelDates={labelDates}
@@ -272,7 +347,7 @@ export function EditCatalogBottle({
             inheritedAged={Boolean(open("isAged"))}
             inheritedGinNas={Boolean(open("isNas"))}
             openedLevel={{ value: life, onChange: setLife, error: errors.bottle.dateOpened ?? errors.bottle.fillPct }}
-          />
+          /> : null}
         </EditBottleZone>
         <div className="order-first sticky top-0 z-30 -mx-1 flex flex-col-reverse gap-2 border-b border-border bg-background/95 px-1 py-2 sm:flex-row sm:items-center sm:justify-between">
           {title ? <h1 className="text-[11px] font-medium uppercase leading-none tracking-[0.06em] text-muted-foreground">{title}</h1> : null}
@@ -281,12 +356,12 @@ export function EditCatalogBottle({
               <Button type="button" variant="outline" onClick={popup.close} className={BAR_BUTTON}>Cancel</Button>
             ) : (
               <Button type="button" variant="outline" asChild className={BAR_BUTTON}>
-                <Link href={`/bottles/${editBottle.id}`}>Cancel</Link>
+                <Link href={editBottle ? `/bottles/${editBottle.id}` : `/expressions/${label.id}`}>Cancel</Link>
               </Button>
             )}
             <Button type="submit" disabled={saving || savingLabel || photosChecking} title={photosChecking ? "Waiting for the photo link to be checked" : undefined} className={BAR_BUTTON}>
               {saving ? <Loader2 className="size-4 animate-spin" /> : null}
-              {labelEdited ? "Save label and bottle" : "Save bottle"}
+              {labelPage ? "Save label" : labelEdited ? "Save label and bottle" : "Save bottle"}
             </Button>
           </div>
         </div>
