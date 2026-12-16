@@ -47,7 +47,7 @@ export function PhotoSlot({
   editing?: boolean;
   /** Editing only: false on the label page with no bottle, where there is no bottle to move a photo to or hide it for. */
   bottleOpen?: boolean;
-  /** A label this bottle is only moving to: nothing that changes the label's photos can be chosen. */
+  /** A bottle is moving to this label (read-only): label photos cannot be moved or removed, and hero, hide and show wait for the save, which writes none of them. */
   labelReadOnly?: boolean;
 }) {
   const [warning, setWarning] = React.useState<string | null>(null);
@@ -172,14 +172,18 @@ export function PhotoSlot({
   const canMove = (photo: SlotPhoto) => (!isStored(photo) || editing === true) && !(editing && bottleOpen === false);
   const canHide = (photo: SlotPhoto) => isInherited(photo) && photo.attach === "label" && bottleOpen !== false;
   const canRemove = (photo: SlotPhoto) => !isStored(photo) || editing === true;
+  // While a bottle moves, nothing is saved for hero, hide or order: they wait for the save.
+  const frozen = labelReadOnly === true;
+  const AFTER_MOVE = "Available after you save the move";
   const touchesLabel = (photo: SlotPhoto) => labelReadOnly === true && photo.attach === "label";
 
   const remove = (photo: SlotPhoto, index: number) =>
     canHide(photo) ? (
       <button
         type="button" aria-label={`Hide photo ${index + 1} for this bottle`}
+        disabled={frozen} title={frozen ? AFTER_MOVE : undefined}
         onClick={(event) => { event.stopPropagation(); onChange((previous) => hidePhoto(previous, photo.id)); }}
-        className="absolute right-0.5 top-0.5 z-10 bg-background/90 p-0.5 text-foreground hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="absolute right-0.5 top-0.5 z-10 bg-background/90 p-0.5 text-foreground hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
       >
         <EyeOff className="size-3" aria-hidden="true" />
       </button>
@@ -250,7 +254,8 @@ export function PhotoSlot({
                       <button
                         type="button" aria-label={`Hidden photo ${n + 1}, show again`}
                         onClick={() => onChange((previous) => showPhoto(previous, photo.id))}
-                        className="inline-flex items-center gap-0.5 text-[10px] underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        disabled={frozen} title={frozen ? AFTER_MOVE : undefined}
+                        className="disabled:opacity-50 inline-flex items-center gap-0.5 text-[10px] underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         <Eye className="size-2.5" aria-hidden="true" />Show
                       </button>
@@ -270,10 +275,10 @@ export function PhotoSlot({
           {menuPhoto ? (
             <>
               {menuPhoto.hidden ? (
-                <ContextMenuItem onSelect={() => onChange((previous) => showPhoto(previous, menuPhoto.id))}>Show again</ContextMenuItem>
+                <ContextMenuItem disabled={frozen} title={frozen ? AFTER_MOVE : undefined} onSelect={() => onChange((previous) => showPhoto(previous, menuPhoto.id))}>Show again</ContextMenuItem>
               ) : (
                 <>
-                  <ContextMenuItem disabled={!heroWouldChange(visible, menuPhoto.id)} onSelect={() => onChange((previous) => makeHero(previous, menuPhoto.id))}>Set as hero photo</ContextMenuItem>
+                  <ContextMenuItem disabled={frozen || !heroWouldChange(visible, menuPhoto.id)} title={frozen ? AFTER_MOVE : undefined} onSelect={() => onChange((previous) => makeHero(previous, menuPhoto.id))}>Set as hero photo</ContextMenuItem>
                   {canMove(menuPhoto) ? (
                     <ContextMenuItem
                       disabled={touchesLabel(menuPhoto) || (menuPhoto.attach === "bottle" && labelReadOnly === true)}
@@ -281,7 +286,7 @@ export function PhotoSlot({
                     >{menuPhoto.attach === "label" ? "To bottle" : "To label"}</ContextMenuItem>
                   ) : null}
                   {canHide(menuPhoto) && menuPhoto.attach === "label" ? (
-                    <ContextMenuItem danger onSelect={() => onChange((previous) => hidePhoto(previous, menuPhoto.id))}>Hide for this bottle</ContextMenuItem>
+                    <ContextMenuItem danger disabled={frozen} title={frozen ? AFTER_MOVE : undefined} onSelect={() => onChange((previous) => hidePhoto(previous, menuPhoto.id))}>Hide for this bottle</ContextMenuItem>
                   ) : null}
                   {canRemove(menuPhoto) ? (
                     <ContextMenuItem danger disabled={touchesLabel(menuPhoto)} onSelect={() => { onChange((previous) => removePhoto(previous, menuPhoto.id, ctx)); setWarning(null); }}>Remove</ContextMenuItem>

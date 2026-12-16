@@ -167,9 +167,11 @@ export function EditCatalogBottle({
   });
   const moving = move.moving;
   const undoMove = () => {
-    if (before.current) {
-      setSlotPhotos(before.current.slotPhotos);
-      setBottleValues(before.current.bottleValues);
+    const snap = before.current;
+    if (snap) {
+      // Only what the move changed comes back: the label's photos dropped at the start, and the version and vintage. Edits made since stay.
+      setSlotPhotos((prev) => [...prev.filter(isOwnPhoto), ...snap.slotPhotos.filter((photo) => !isOwnPhoto(photo))]);
+      setBottleValues((prev) => ({ ...prev, expressionNameId: snap.bottleValues.expressionNameId ?? "", releaseId: snap.bottleValues.releaseId ?? "" }));
     }
     before.current = null;
     setErrors(NO_ERRORS);

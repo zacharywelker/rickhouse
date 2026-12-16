@@ -492,6 +492,8 @@ async function startMove(page: Page, bottleId: number, target: string) {
   await page.getByRole("button", { name: "Change label" }).click();
   await page.getByRole("combobox", { name: "Find the label" }).fill(target);
   await page.getByRole("option", { name: new RegExp(target) }).first().click();
+  // The target loads after the click: what is typed before the banner is not "after Change label".
+  await expect(page.getByText(/^Moving this bottle from/)).toBeVisible();
 }
 
 test("Change label opens the search, picking another label shows the move banner and Move and save bottle", async ({ page }) => {
@@ -568,8 +570,43 @@ test("label photos are read-only while moving", async ({ page }) => {
   await page.getByRole("img", { name: "Photo 2" }).click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: "To bottle" })).toBeDisabled();
   await expect(page.getByRole("menuitem", { name: "Remove" })).toBeDisabled();
-  await expect(page.getByRole("menuitem", { name: "Set as hero photo" })).toBeEnabled();
-  await expect(page.getByRole("menuitem", { name: "Hide for this bottle" })).toBeEnabled();
+  // Hero, hide and order are not saved by a move, so they wait for the save.
+  for (const item of ["Set as hero photo", "Hide for this bottle"]) {
+    await expect(page.getByRole("menuitem", { name: item })).toBeDisabled();
+    await expect(page.getByRole("menuitem", { name: item })).toHaveAttribute("title", "Available after you save the move");
+  }
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Hide photo 2 for this bottle" })).toBeDisabled();
+});
+
+test("Undo move keeps what was edited after Change label, and puts the label's photos back", async ({ page }) => {
+  const from = await labelWithBottles(`Keep edits ${stamp()}`, ["Pick A"], 2);
+  const target = `Keep Edits Target ${stamp()}`;
+  await labelWithBottles(target, ["Rye One"], 1);
+  await startMove(page, from.bottleIds[0]!, target);
+  await page.getByLabel("Price", { exact: true }).fill("88.25");
+  await page.getByRole("button", { name: "Undo move" }).click();
+  await expect(page.getByText(/^Moving this bottle from/)).toHaveCount(0);
+  await expect(page.getByLabel("Price", { exact: true })).toHaveValue("88.25");
+  // The old label's two photos are back in the slot.
+  await expect(page.getByRole("img", { name: "Photo 2" })).toBeVisible();
+});
+
+test("moving a bottle that has a vintage saves it with no vintage and no layout of the old one", async ({ page }) => {
+  const from = await labelWithBottles(`Vint from ${stamp()}`, ["Pick A"], 2);
+  const target = `Vint Target ${stamp()}`;
+  await labelWithBottles(target, ["Rye One"], 1);
+  const id = from.bottleIds[0]!;
+  const [photo] = await query<{ file_path: string; thumb_path: string }>((sql) => sql`SELECT file_path, thumb_path FROM expression_photos WHERE id = ${from.photoIds[0]!}`);
+  const [release] = await query<{ id: number }>((sql) => sql`
+    INSERT INTO expression_releases (expression_id, name, photo_path, photo_thumb_path) VALUES (${from.id}, 'Batch V', ${photo!.file_path}, ${photo!.thumb_path}) RETURNING id`);
+  await query((sql) => sql`UPDATE bottles SET release_id = ${release!.id} WHERE id = ${id}`);
+  await query((sql) => sql`INSERT INTO bottle_photo_layout (bottle_id, release_id, position, hidden) VALUES (${id}, ${release!.id}, 0, false)`);
+  await startMove(page, id, target);
+  await page.getByRole("button", { name: "Move and save bottle", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/bottles/${id}$`), { timeout: 20_000 });
+  expect((await query<{ release_id: number | null }>((sql) => sql`SELECT release_id FROM bottles WHERE id = ${id}`))[0]!.release_id).toBeNull();
+  expect(await query((sql) => sql`SELECT 1 FROM bottle_photo_layout WHERE bottle_id = ${id} AND release_id IS NOT NULL`)).toHaveLength(0);
 });
 
 test("moving a bottle leaves the old label's photos, files and other bottles alone, and the bottle shows the new label's photos", async ({ page }) => {
