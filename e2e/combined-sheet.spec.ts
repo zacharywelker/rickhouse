@@ -788,3 +788,60 @@ test("on the add page the one photo slot is in the label zone, for a chosen labe
   await expect(page.getByRole("heading", { name: "The Bottle" })).toBeVisible();
   await slotIsInLabelZone(page);
 });
+
+// ---------------------------------------------------------------------------
+// Change label with unsaved label edits: asks before the move starts
+// ---------------------------------------------------------------------------
+
+async function editProofThenChangeLabel(page: Page, stampName: string) {
+  const from = await labelWithBottles(`${stampName} ${stamp()}`, ["Pick A"]);
+  const target = `${stampName} Target ${stamp()}`;
+  await labelWithBottles(target, ["Rye One"]);
+  await page.goto(`/bottles/${from.bottleIds[0]}/edit`);
+  await page.getByRole("button", { name: "Edit label details" }).click();
+  await page.getByLabel("Proof", { exact: true }).first().fill("77");
+  await page.getByRole("button", { name: "Change label" }).click();
+  return { from, target };
+}
+
+test("Change label with an edited label asks first; Stay keeps the edit and starts no move", async ({ page }) => {
+  await editProofThenChangeLabel(page, "Cl stay");
+  const prompt = page.getByRole("alertdialog");
+  await expect(prompt).toBeVisible();
+  await expect(prompt.getByRole("button", { name: "Save label and continue" })).toBeVisible();
+  await expect(prompt.getByRole("button", { name: "Discard and continue" })).toBeVisible();
+  await prompt.getByRole("button", { name: "Stay" }).click();
+  await expect(prompt).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Find the label" })).toHaveCount(0);
+  await expect(page.getByLabel("Proof", { exact: true }).first()).toHaveValue(/^77/);
+});
+
+test("Change label, Discard and continue drops the label edit and starts the move", async ({ page }) => {
+  const { from, target } = await editProofThenChangeLabel(page, "Cl discard");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Discard and continue" }).click();
+  await page.getByRole("combobox", { name: "Find the label" }).fill(target);
+  await page.getByRole("option", { name: new RegExp(target) }).first().click();
+  await expect(page.getByText(/^Moving this bottle from/)).toBeVisible();
+  // Undo goes back to the label as stored: the dropped edit does not come back.
+  await page.getByRole("button", { name: "Undo move" }).click();
+  await page.getByRole("button", { name: "Edit label details" }).click();
+  await expect(page.getByLabel("Proof", { exact: true }).first()).toHaveValue("90");
+  expect(await proofOf(from.id)).toBe(90);
+});
+
+test("Change label, Save label and continue saves the label's proof, then the move starts", async ({ page }) => {
+  const { from, target } = await editProofThenChangeLabel(page, "Cl save");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Save label and continue" }).click();
+  await page.getByRole("combobox", { name: "Find the label" }).fill(target);
+  await page.getByRole("option", { name: new RegExp(target) }).first().click();
+  await expect(page.getByText(/^Moving this bottle from/)).toBeVisible();
+  expect(await proofOf(from.id)).toBe(77);
+});
+
+test("Change label with a clean label starts the move at once", async ({ page }) => {
+  const from = await labelWithBottles(`Cl clean ${stamp()}`, ["Pick A"]);
+  await page.goto(`/bottles/${from.bottleIds[0]}/edit`);
+  await page.getByRole("button", { name: "Change label" }).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Find the label" })).toBeVisible();
+});

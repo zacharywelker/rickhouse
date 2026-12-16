@@ -217,14 +217,14 @@ export function EditCatalogBottle({
   };
 
   /** "Save and collapse label": the label alone is written, the bottle's edits stay on the page. A failure leaves the label open with its errors. */
-  const saveLabelOnly = async () => {
-    if (saving || savingLabel) return;
+  const saveLabelOnly = async (): Promise<boolean> => {
+    if (saving || savingLabel) return false;
     setSavingLabel(true);
     const result = await catalogBottleAction({ expressionId: label.id, label: labelValues, links: labelLinksInput(labelLinks), ttbIds: "", ...sectionRows(), bottle: null }).catch((): null => null);
     if (!result || !result.ok) {
       setSavingLabel(false);
       failed(result ? { labelErrors: result.labelErrors, bottleErrors: {}, error: result.error } : null);
-      return;
+      return false;
     }
     // The summary shows the label as it is now stored.
     const fresh = await catalogLabelAction(label.id).catch((): null => null);
@@ -236,7 +236,27 @@ export function EditCatalogBottle({
     setLabelOpen(false);
     // The older names and vintages are read again, for when the label is opened next.
     router.refresh();
+    return true;
   };
+
+  // Change label with the label edited (or its photos changed) asks first: a move saves none of it. Staged label photos cannot be written on
+  // their own, so with those the choice is only to discard or stay; typed label values can be saved first, through the same label save.
+  const { guard: guardLabelEdits, prompt: labelEditsPrompt } = useUnsavedGuard(
+    labelEdited,
+    async (go) => { if (await saveLabelOnly()) go(); },
+    {
+      message: "The label has changes that are not saved. Moving the bottle does not save them.",
+      save: labelPhotosChanged ? null : "Save label and continue",
+      discard: "Discard and continue",
+      onDiscard: () => {
+        setLabelOpen(false);
+        setLabelBaseline(null);
+        setSectionsEdited(false);
+        setErrors(NO_ERRORS);
+        setSlotPhotos((prev) => [...prev.filter(isOwnPhoto), ...startPhotos.filter((photo) => !isOwnPhoto(photo))]);
+      },
+    },
+  );
 
   /** The label's own page: the label alone is written, with its photos, and the page goes to the label (or reports to the popup). */
   const saveLabelPage = async (then: (() => void) | null) => {
@@ -412,8 +432,8 @@ export function EditCatalogBottle({
           moving={moving !== null}
           guard={guard}
           onDelete={() => { move.closePanel(); setAsking("bottle"); }}
-          onChangeLabel={() => { setAsking(null); move.togglePanel(); }}
-          bar={bottleBar ?? unsavedPrompt}
+          onChangeLabel={() => { setAsking(null); guardLabelEdits(() => move.togglePanel()); }}
+          bar={bottleBar ?? labelEditsPrompt ?? unsavedPrompt}
         >
           {editBottle ? <BottleFields
             values={{ ...bottleValues, expressionId: String(shown.id) }}
