@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { openedUpdate, type OpenedState, settleNewBottleOpen, untickOpened } from "../opened-rules";
+import { openedUpdate, type OpenedState, settleEditedBottleOpen, settleNewBottleOpen, untickOpened } from "../opened-rules";
 
 const TODAY = "2026-10-08";
 const open: OpenedState = { isOpen: true, dateOpened: "2026-09-14", dateKilled: null, status: "open", fillPct: 60 };
@@ -131,5 +131,48 @@ describe("settleNewBottleOpen", () => {
       status: "sampled",
       dateOpened: "2026-06-01",
     });
+  });
+});
+
+describe("settleEditedBottleOpen", () => {
+  it("opening an owned bottle stamps today and sets status open", () => {
+    expect(settleEditedBottleOpen(sealed, { ...sealed, isOpen: true }, TODAY)).toEqual({
+      ...sealed, isOpen: true, status: "open", dateOpened: TODAY,
+    });
+  });
+
+  it("a fill under 100 opens the bottle", () => {
+    expect(settleEditedBottleOpen(sealed, { ...sealed, fillPct: 40 }, TODAY)).toEqual({
+      ...sealed, isOpen: true, fillPct: 40, status: "open", dateOpened: TODAY,
+    });
+  });
+
+  it("unticking Opened reseals to 100 and keeps the date opened", () => {
+    expect(settleEditedBottleOpen(open, { ...open, isOpen: false, dateOpened: null }, TODAY)).toEqual({
+      ...open, isOpen: false, fillPct: 100, status: "owned",
+    });
+  });
+
+  it("a bottle already opened keeps its original date", () => {
+    expect(settleEditedBottleOpen(open, { ...open, fillPct: 30, dateOpened: null }, TODAY)).toEqual({
+      ...open, fillPct: 30,
+    });
+    const withoutDate = { ...open, dateOpened: null };
+    expect(settleEditedBottleOpen(withoutDate, { ...withoutDate, fillPct: 30 }, TODAY)).toEqual({
+      ...withoutDate, fillPct: 30,
+    });
+  });
+
+  it("a date typed for an open bottle replaces its stored date", () => {
+    expect(settleEditedBottleOpen(open, { ...open, dateOpened: "2026-09-20" }, TODAY)).toEqual({
+      ...open, dateOpened: "2026-09-20",
+    });
+  });
+
+  it("a killed or sold status is never changed by the gauge", () => {
+    for (const status of ["killed", "sold"]) {
+      const previous = { ...sealed, status };
+      expect(settleEditedBottleOpen(previous, { ...previous, fillPct: 40 }, TODAY)).toMatchObject({ status });
+    }
   });
 });

@@ -29,10 +29,17 @@ function snapshot(): boolean {
   return override ?? stored();
 }
 
+/** A page with no old form (the edit page) says so for everything inside it, whatever the stored value or `?look=old` say. */
+const Forced = React.createContext(false);
+export function SheetLookOnly({ children }: { children: React.ReactNode }) {
+  return <Forced.Provider value>{children}</Forced.Provider>;
+}
+
 /** While any data-sheet form is mounted, <html> says so, so the popovers, menus and dialogs that render outside the form (in a portal) can be drawn to match (globals.css, `[data-look="new"]`). */
 let mounted = 0;
 export function useNewLook(): boolean {
-  const on = React.useSyncExternalStore(() => () => {}, snapshot, () => true);
+  const forced = React.useContext(Forced);
+  const on = React.useSyncExternalStore(() => () => {}, snapshot, () => true) || forced;
   React.useEffect(() => {
     if (!on) return;
     mounted += 1;

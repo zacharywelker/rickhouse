@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import postgres from "postgres";
 import { resetDatabase } from "./support/db";
 import { signIn } from "./support/auth";
 import { assertThrowawayDatabase } from "./support/tournament-field";
@@ -10,6 +11,16 @@ test.beforeAll(async () => {
   assertThrowawayDatabase();
   await resetDatabase();
 });
+
+/** A fact set straight in the database, where the test is about what a save leaves alone, not about typing it. */
+async function sql(run: (db: postgres.Sql) => Promise<unknown>) {
+  const db = postgres(process.env.DATABASE_URL!, { max: 1, onnotice: () => {} });
+  try {
+    await run(db);
+  } finally {
+    await db.end();
+  }
+}
 
 test.beforeEach(async ({ page }) => {
   await signIn(page);
@@ -26,7 +37,7 @@ test("the bottle form is rows of chips with a More line", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Unique specs", exact: true })).toBeVisible();
 });
 
-test("a price typed in the new look saves and opens the same in the old look", async ({ page }) => {
+test("a price typed on the sheet saves and reads back the same", async ({ page }) => {
   await page.goto("/bottles/1/edit?look=new");
   // An unset fact is a dashed + chip; it opens its input on click.
   const addPrice = page.getByRole("button", { name: "Add Price", exact: true });
@@ -34,9 +45,9 @@ test("a price typed in the new look saves and opens the same in the old look", a
   await page.getByLabel("Price", { exact: true }).fill("71.5");
   await page.getByRole("button", { name: "Save bottle", exact: true }).click();
   await page.waitForURL((url) => !url.pathname.endsWith("/edit"));
-  await page.goto("/bottles/1/edit?look=old");
+  await page.goto("/bottles/1/edit?look=new");
   // Typed as 71.5 and shown as typed.
-  await expect(page.getByLabel("Price Paid", { exact: true })).toHaveValue("71.5");
+  await expect(page.getByLabel("Price", { exact: true })).toHaveValue("71.5");
 });
 
 test("More opens a row, and a row with a value is already open", async ({ page }) => {
@@ -71,10 +82,15 @@ test("Save is pinned at the top", async ({ page }) => {
   expect(after?.y ?? -1).toBeGreaterThanOrEqual(0);
 });
 
-test("the old forms are still there behind ?look=old, and the new look is the default", async ({ page }) => {
+test("the old form is still there behind ?look=old on /bottles/new, the edit page is always the sheet, and the new look is the default", async ({ page }) => {
+  await page.goto("/bottles/new?look=old");
+  await expect(page.getByRole("heading", { name: "Add a bottle" })).toBeVisible();
+  await expect(page.getByLabel("Price Paid", { exact: true })).toBeVisible();
+  // The edit page has no old form: ?look=old still gives the sheet.
   await page.goto("/bottles/1/edit?look=old");
   await expect(page.getByRole("heading", { name: "Edit bottle" })).toBeVisible();
-  await expect(page.getByLabel("Price Paid", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "The Bottle" })).toBeVisible();
+  await expect(page.getByLabel("Price Paid", { exact: true })).toHaveCount(0);
   await page.goto("/bottles/1/edit?look=new");
   await expect(page.locator("html")).toHaveAttribute("data-look", "new");
   await expect(page.getByRole("button", { name: "Back to the old look" })).toHaveCount(0);
@@ -102,25 +118,19 @@ test("the Add bottle page takes the new look: a chosen label's bottle is rows, S
 
 test("an override that only lives in a closed row survives an unrelated save", async ({ page }) => {
   // Months alone (no years) used to leave "This bottle differs" closed, and a closed row is not posted.
-  await page.goto("/bottles/1/edit?look=old");
-  await page.locator('input[name="ageMonths"]').fill("7");
-  await page.getByRole("button", { name: "Save bottle", exact: true }).click();
-  await page.waitForURL((url) => !url.pathname.endsWith("/edit"));
+  await sql((db) => db`UPDATE bottles SET age_months = 7 WHERE id = 1`);
   await page.goto("/bottles/1/edit?look=new");
   await expect(page.locator("html")).toHaveAttribute("data-look", "new");
   await expect(page.locator('input[name="ageMonths"]')).toHaveValue("7");
   await page.getByRole("button", { name: "Save bottle", exact: true }).click();
   await page.waitForURL((url) => !url.pathname.endsWith("/edit"));
-  await page.goto("/bottles/1/edit?look=old");
+  await page.goto("/bottles/1/edit?look=new");
   await expect(page.locator('input[name="ageMonths"]')).toHaveValue("7");
 });
 
 test("text chips offer the history suggestions", async ({ page }) => {
-  // Seed a location through the old look, so there is history to suggest.
-  await page.goto("/bottles/1/edit?look=old");
-  await page.locator('input[name="location"]').fill("Basement shelf 3");
-  await page.getByRole("button", { name: "Save bottle", exact: true }).click();
-  await page.waitForURL((url) => !url.pathname.endsWith("/edit"));
+  // Seed a location, so there is history to suggest.
+  await sql((db) => db`UPDATE bottles SET location = 'Basement shelf 3' WHERE id = 1`);
   await page.goto("/bottles/1/edit?look=new");
   await expect(page.locator("html")).toHaveAttribute("data-look", "new");
   await expect(page.locator('input[name="location"]')).toHaveAttribute("list", /suggestions$/);
@@ -137,14 +147,16 @@ test("the one-page Add bottle in the new look: search first, then a numbered she
   const search = page.getByRole("combobox", { name: "Find the label" });
   await search.fill("Zzz Not A Real Label");
   await page.getByRole("option", { name: /^New label/ }).click();
-  await expect(page.getByRole("heading", { level: 2, name: /The Label.*new, from/ })).toBeVisible();
+  // The zone heading is the edit sheet's; the note about the new label is its scope line, with "Back to search".
+  await expect(page.getByRole("heading", { level: 2, name: "The Label", exact: true })).toBeVisible();
+  await expect(page.getByText(/new, from/)).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: /The Bottle/ })).toBeVisible();
   const save = page.getByRole("button", { name: "Save label and bottle", exact: true });
   await expect(save).toBeVisible();
   // The title and Save share the pinned bar.
   const [h1, button] = [await page.getByRole("heading", { level: 1 }).boundingBox(), await save.boundingBox()];
   expect(Math.abs((h1?.y ?? 0) - (button?.y ?? 999))).toBeLessThan(40);
-  // "Back to search" is in the heading and returns to the search box.
+  // "Back to search" is in the scope line and returns to the search box.
   await page.getByRole("button", { name: "Back to search", exact: true }).click();
   await expect(search).toBeVisible();
   // The old look is untouched: the numbered headings and the trying-out note.
@@ -155,6 +167,6 @@ test("the one-page Add bottle in the new look: search first, then a numbered she
 test("the vintages editor says what a blank box uses, and the bottle's section is Which one", async ({ page }) => {
   await page.goto("/expressions/1/edit?look=old");
   await expect(page.getByText(/A blank box uses the label's: .*proof/)).toBeVisible();
-  await page.goto("/bottles/1/edit?look=old");
-  await expect(page.getByRole("heading", { name: "Which one" })).toBeVisible();
+  await page.goto("/bottles/1/edit?look=new");
+  await expect(page.getByText("Which one", { exact: true }).first()).toBeVisible();
 });

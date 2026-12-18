@@ -214,6 +214,21 @@ test("Expand in the Bottles-only view opens the bottle's edit page", async ({ pa
   await expect(popup(page).getByRole("button", { name: "Save bottle" })).toBeVisible();
 });
 
+test("bulk editor popup: editing a bottle and saving reports to the popup", async ({ page }) => {
+  const ids = await idsOf("Quillon");
+  await only(page, "Bottles");
+  await chooseFromMenu(page, "Quillon", "Expand record");
+  await expect(page).toHaveURL(new RegExp(`/bottles/${ids.bottle}/edit`));
+  await popup(page).getByRole("button", { name: "Notes", exact: true }).click();
+  await popup(page).locator('textarea[name="notes"]').fill("popup edit");
+  await popup(page).getByRole("button", { name: "Save bottle" }).click();
+  // The save is reported to the popup: it closes and the sheet stays, no navigation to the bottle's page.
+  await expect(popup(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/bulk-editor$/);
+  const [saved] = await query<{ notes: string }>((sql) => sql`SELECT notes FROM bottles WHERE id = ${ids.bottle}`);
+  expect(saved!.notes).toBe("popup edit");
+});
+
 test("Expand in the Both view opens the label, then the bottle, and saving both closes the popup with both changes kept", async ({ page }) => {
   const ids = await idsOf("Tamsin");
   await chooseFromMenu(page, "Tamsin", "Expand record");
@@ -223,7 +238,9 @@ test("Expand in the Both view opens the label, then the bottle, and saving both 
   await popup(page).getByRole("button", { name: "Save Label" }).click();
   await expect(popup(page)).toContainText("Step 2 of 2");
   await expect(page).toHaveURL(new RegExp(`/bottles/${ids.bottle}/edit`));
-  await popup(page).locator("textarea").first().fill("expanded");
+  // The bottle's page is the sheet: Notes is a row opened from the More line.
+  await popup(page).getByRole("button", { name: "Notes", exact: true }).click();
+  await popup(page).locator('textarea[name="notes"]').fill("expanded");
   await popup(page).getByRole("button", { name: "Save bottle" }).click();
   await expect(popup(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/bulk-editor$/);
@@ -457,9 +474,9 @@ test("a popup opened and closed without touching anything closes at once", async
 });
 
 /** Deleting from inside the popup: the popup closes and the sheet is back, without the row, rather than leaving for the list page. */
-async function confirmDeleteInPopup(page: Page, what: "label") {
-  await popup(page).getByRole("button", { name: "Delete", exact: true }).click();
-  await page.getByRole("dialog").filter({ hasText: `Delete this ${what}?` }).getByRole("button", { name: "Delete", exact: true }).click();
+async function confirmDeleteInPopup(page: Page) {
+  await popup(page).getByRole("button", { name: "Delete label", exact: true }).click();
+  await popup(page).getByRole("button", { name: "Yes, delete the label", exact: true }).click();
 }
 
 test("deleting a label from its Expand popup closes the popup, returns to the sheet and the row is gone", async ({ page }) => {
@@ -472,9 +489,35 @@ test("deleting a label from its Expand popup closes the popup, returns to the sh
   await slow(rowOf(page, "Ostrava Gone")).toHaveCount(1);
   await chooseFromMenu(page, "Ostrava Gone", "Expand record");
   await slow(popup(page)).toBeVisible();
-  await confirmDeleteInPopup(page, "label");
+  await confirmDeleteInPopup(page);
   await slow(page).toHaveURL(/\/bulk-editor$/);
   await slow(popup(page)).toHaveCount(0);
   await slow(rowOf(page, "Ostrava Gone")).toHaveCount(0);
   expect((await counts("Ostrava Gone")).labels).toBe(0);
+});
+
+test("Save and switch in the popup tells the sheet: after the popup closes the row shows the saved price", async ({ page }) => {
+  // Two bottles on one label, so the popup has tabs.
+  await query((sql) => sql`UPDATE bottles SET pick_name = 'Ravenel A' WHERE expression_id = (SELECT id FROM expressions WHERE name = 'Ravenel')`);
+  await query((sql) => sql`INSERT INTO bottles (expression_id, owner_id, pick_name) SELECT b.expression_id, b.owner_id, 'Ravenel B' FROM bottles b JOIN expressions e ON e.id = b.expression_id WHERE e.name = 'Ravenel' LIMIT 1`);
+  await page.reload();
+  await slow(sheet(page)).toBeVisible();
+  await only(page, "Bottles");
+  const names = await sheet(page).locator("thead tr:last-child th").allTextContents();
+  const price = names.findIndex((name) => name.trim() === "Price paid");
+  expect(price, 'no "Price paid" column').toBeGreaterThanOrEqual(0);
+  await chooseFromMenu(page, "Ravenel", "Expand record");
+  await slow(popup(page).getByRole("button", { name: "Save bottle" })).toBeVisible();
+  await popup(page).getByRole("button", { name: "Add Price" }).click();
+  await popup(page).getByLabel("Price", { exact: true }).fill("7771");
+  await popup(page).getByRole("tab", { name: /Ravenel B/ }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Save and switch" }).click();
+  await slow(popup(page).getByRole("tab", { name: /Ravenel B/ })).toHaveAttribute("aria-selected", "true");
+  // Close the popup (nothing typed): the sheet behind has to show the first bottle's new price.
+  // Cancel steps back through the popup's history (the first bottle's page, then the sheet).
+  await popup(page).getByRole("button", { name: "Cancel" }).click();
+  await slow(popup(page).getByRole("tab", { name: /Ravenel A/ })).toHaveAttribute("aria-selected", "true");
+  await popup(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(popup(page)).toHaveCount(0);
+  await slow(rowOf(page, "Ravenel").first().locator("td").nth(price)).toContainText("7,771");
 });

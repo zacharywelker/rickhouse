@@ -1,10 +1,8 @@
 "use client";
 
-import { formatSize } from "@/lib/expressions/sizes";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { useNewLook } from "@/components/sheet/use-new-look";
-import { SheetRow } from "@/components/sheet/sheet-row";
 import { BARE_INPUT, CHIP, CHIP_LABEL } from "@/components/sheet/chip-styles";
 import Link from "next/link";
 import Image from "next/image";
@@ -14,7 +12,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Section, SectionContent, SectionDescription, SectionHeader, SectionTitle } from "@/components/ui/section";
-import { Inferred } from "@/components/ui/inferred";
 import { initialFieldValues } from "@/components/forms/field";
 import { usePopup } from "@/components/popup/popup";
 import { usePrefill } from "@/components/popup/use-prefill";
@@ -35,27 +32,35 @@ import { RowListEditor } from "@/components/expressions/row-list-editor";
 import { VintageDefaultsNote } from "@/components/expressions/vintage-defaults-note";
 import { serializeLinks } from "@/components/expressions/ordered-picker";
 import { BOTTLE_FIELDS } from "@/lib/expressions/bottle-fields";
-import { unshownErrors, type FieldError } from "@/lib/forms/unshown-errors";
 import { guessNewLabel } from "@/lib/expressions/label-search";
 import { withStatementAge } from "@/lib/expressions/whiskey-age";
 import { withOption } from "@/lib/forms/values";
 import { nameContextFor, type CategoryKind, type LabelDates } from "@/lib/expressions/rules";
-import { formatNumeric } from "@/lib/utils";
 import type { BottleSuggestions } from "@/lib/bottles/suggestions";
 import type { FieldGroup } from "@/db/schema";
 import type { Option } from "@/lib/admin/types";
 import {
   catalogBottleAction,
-  catalogLabelAction,
-  searchCatalogLabelsAction,
+  moveTargetAction,
   type CatalogHit,
-  type CatalogSearch,
 } from "@/app/(app)/bottles/add/actions";
 import type { CatalogLabel } from "@/lib/expressions/catalog";
 import { LabelSearchBox } from "./label-search-box";
+import { ChosenLabel } from "./sheet/chosen-label";
+import { BAR_BUTTON, ZONE_BUTTON } from "./sheet/styles";
+import { ZoneHead } from "./sheet/zone-head";
+import { LabelZoneBody } from "./sheet/edit-label-zone";
+import { NO_ERRORS, useSaveErrors } from "./sheet/use-save-errors";
+import { EditCatalogBottle, type EditBottle } from "./sheet/edit-catalog-bottle";
+import type { ExistingLabelData } from "./sheet/existing-label-sections";
+import type { TabBottle } from "@/lib/bottles/tab-title";
+import { useLabelSearch } from "./sheet/use-label-search";
+import { BottleTabs } from "./sheet/bottle-tabs";
+import { photosKey, useUnsavedGuard, valuesKey } from "./sheet/use-unsaved-guard";
 import { PhotoSlot } from "@/components/photos/photo-slot";
-import { bottlePhotos, inheritedPhotos, labelPhotos, layoutFor, type SlotPhoto } from "@/lib/photos/photo-slot-model";
-import { saveBottlePhotoLayoutAction } from "@/app/(app)/bottles/photo-layout-actions";
+import { inheritedPhotos, layoutFor, planPhotoSave, type SlotPhoto } from "@/lib/photos/photo-slot-model";
+import { applyPhotoPlan } from "@/lib/photos/apply-plan";
+import type { PhotoRef } from "@/lib/bottles/photo-layout";
 import { categoryColor } from "@/lib/bottles/category-palette";
 
 /** The first half of the page: still looking, a label chosen, or a new one being written. */
@@ -66,14 +71,6 @@ type Phase =
 
 type Staged = { file: File; url: string };
 
-const NO_ERRORS = {
-  label: {} as Record<string, string>,
-  bottle: {} as Record<string, string>,
-  message: null as string | null,
-  /** Whether the message has been checked against what the page drew (see the effect in the form). */
-  checked: true,
-};
-
 /**
  * The search-first Add bottle page (switched on per account in
  * Configuration). One page per physical bottle: find the label or start one,
@@ -83,7 +80,7 @@ const NO_ERRORS = {
 /** The key a new label's typed vintages are offered to the bottle under: it has no id yet. */
 const NEW_LABEL = -1;
 
-export function CatalogBottle({
+function AddCatalogBottle({
   labelOptions,
   bottleOptions,
   categoryGroups,
@@ -92,10 +89,14 @@ export function CatalogBottle({
   initialLabel,
   suggestions,
   releases,
+  labelVersions,
   labelDates,
   title,
   note,
+  bottlesOfLabel = [],
 }: {
+  /** The label's bottles as the tab strip lists them, when the page opened with the label chosen (a label picked here brings its own). */
+  bottlesOfLabel?: TabBottle[];
   /** The page title and the "trying this out" note: the form draws them, since the new look puts the title in the pinned bar. */
   title?: string;
   note?: React.ReactNode;
@@ -109,6 +110,8 @@ export function CatalogBottle({
   suggestions: BottleSuggestions;
   /** Each label's vintages (by label id), for the Release choice. */
   releases: Record<number, Array<{ value: string; label: string }>>;
+  /** Each label's older names (by label id), for the Label Version choice. */
+  labelVersions?: Record<number, Array<{ value: string; label: string }>>;
   /** Each label's dates (by label id), which the bottle goes by unless it has its own. */
   labelDates: Record<number, LabelDates>;
 }) {
@@ -121,43 +124,12 @@ export function CatalogBottle({
     initialLabel ? { kind: "existing", label: initialLabel, editing: false } : { kind: "search" },
   );
 
-  const [errors, setErrors] = React.useState(NO_ERRORS);
-
-  // A failed save points at highlighted fields; any error the page did not draw (a field hidden for this
-  // category, or one with no error slot) is named in the message instead of leaving it pointing at nothing.
-  React.useEffect(() => {
-    if (errors.checked || !errors.message) return;
-    const drawn = [...(formRef.current?.querySelectorAll<HTMLElement>("[role=alert]") ?? [])].map((el) => el.textContent?.trim() ?? "");
-    const named = (errs: Record<string, string>, fields: { name: string; label?: string }[]): FieldError[] =>
-      Object.entries(errs).map(([key, message]) => ({ key, message, label: fields.find((f) => f.name === key)?.label ?? key }));
-    const unshown = unshownErrors([...named(errors.label, LABEL_FIELDS), ...named(errors.bottle, BOTTLE_FIELDS)], drawn);
-    setErrors({ ...errors, checked: true, message: unshown.length > 0 ? `${errors.message} Also check: ${unshown.join("; ")}` : errors.message });
-  }, [errors]);
+  const [errors, setErrors] = useSaveErrors(formRef);
+  const [tabBottles, setTabBottles] = React.useState(bottlesOfLabel);
 
   // --- Search -------------------------------------------------------------
-  const [query, setQuery] = React.useState("");
-  const [categoryId, setCategoryId] = React.useState<number | null>(null);
-  // Each answer remembers what it answered, so a slower, older one never
-  // replaces a newer one, and "searching" is simply "not answered yet".
-  const [answer, setAnswer] = React.useState<{ key: string; search: CatalogSearch } | null>(null);
+  const { query, setQuery, categoryId, setCategoryId, search, searching } = useLabelSearch(phase.kind === "search");
   const [picking, setPicking] = React.useState(false);
-  const searchKey = `${categoryId ?? ""}|${query}`;
-  const search = answer?.search ?? null;
-  const searching = phase.kind === "search" && answer?.key !== searchKey;
-
-  React.useEffect(() => {
-    if (phase.kind !== "search") return;
-    const key = `${categoryId ?? ""}|${query}`;
-    let superseded = false;
-    const timer = window.setTimeout(async () => {
-      const result = await searchCatalogLabelsAction(query, categoryId).catch(() => null);
-      if (result && !superseded) setAnswer({ key, search: result });
-    }, 120);
-    return () => {
-      superseded = true;
-      window.clearTimeout(timer);
-    };
-  }, [query, categoryId, phase.kind]);
 
   // --- The label ------------------------------------------------------------
   const [labelOptionsState, setLabelOptions] = React.useState(labelOptions);
@@ -204,7 +176,8 @@ export function CatalogBottle({
 
   const pick = async (hit: CatalogHit) => {
     setPicking(true);
-    const label = await catalogLabelAction(hit.id).catch(() => null);
+    const target = await moveTargetAction(hit.id).catch((): null => null);
+    const label = target?.label ?? null;
     setPicking(false);
     if (!label) {
       setErrors({ ...NO_ERRORS, message: "That label is gone. Search for it again." });
@@ -216,7 +189,8 @@ export function CatalogBottle({
     setSlotPhotos(inheritedPhotos(label.photos));
     // A release chosen under a previously picked label is not this label's.
     // A label that is always single barrel starts the bottle with its own Single Barrel ticked.
-    setBottleValues((prev) => ({ ...prev, releaseId: "", isSingleBarrel: label.values.alwaysSingleBarrel === true }));
+    setBottleValues((prev) => ({ ...prev, releaseId: "", expressionNameId: "", isSingleBarrel: label.values.alwaysSingleBarrel === true }));
+    setTabBottles(target?.bottles ?? []);
     setPhase({ kind: "existing", label, editing: false });
   };
 
@@ -244,6 +218,7 @@ export function CatalogBottle({
     setSlotPhotos([]);
     setColaKey((key) => key + 1);
     setVintageRows([]);
+    setBottleValues((prev) => ({ ...prev, releaseId: "", expressionNameId: "" }));
     focusLater(values.brandId ? "expression-name" : "expression-brandId");
     setErrors(NO_ERRORS);
     setPhase({ kind: "new" });
@@ -259,8 +234,9 @@ export function CatalogBottle({
     focusLater("search");
     setErrors(NO_ERRORS);
     setSlotPhotos([]);
-    // The vintages typed for a label that was dropped go with it.
+    // The vintages typed for a label that was dropped go with it, and so do the version and vintage chosen under it.
     setVintageRows([]);
+    setBottleValues((prev) => ({ ...prev, releaseId: "", expressionNameId: "" }));
     setPhase({ kind: "search" });
   };
 
@@ -334,8 +310,24 @@ export function CatalogBottle({
   const [saving, setSaving] = React.useState(false);
   const sheetLook = useNewLook();
 
+  // --- Unsaved changes: clicking a bottle's tab asks first (dirty: differs from the empty bottle the page opened with) ---
+  const stateKey = valuesKey([bottleValues, life]) + photosKey(slotPhotos);
+  const openedWith = React.useRef(stateKey);
+  // A label picked here resets what the bottle starts from (its photos, its single-barrel tick): that is the baseline, not a change.
+  // Only a different label (or search/new) is a different bottle form: opening or closing this label's own form is not.
+  const formId = phase.kind === "existing" ? `label-${phase.label.id}` : phase.kind;
+  React.useEffect(() => { openedWith.current = stateKey; }, [formId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dirty = phase.kind === "existing" && (phase.editing || stateKey !== openedWith.current);
+  const afterSave = React.useRef<(() => void) | null>(null);
+  const { guard, prompt: unsavedPrompt } = useUnsavedGuard(dirty, (go) => {
+    afterSave.current = go;
+    formRef.current?.requestSubmit();
+  });
+
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const then = afterSave.current;
+    afterSave.current = null;
     if (phase.kind === "search" || saving || photosChecking) return;
 
     const writesLabel = phase.kind === "new" || phase.editing;
@@ -369,55 +361,48 @@ export function CatalogBottle({
       return;
     }
 
+    // This page always sends a bottle, so one comes back; the action's label-only answer has no bottle to attach photos to.
+    const savedBottleId = result.bottleId;
+    if (savedBottleId === null) {
+      setSaving(false);
+      return;
+    }
     // Photos go up once the bottle exists, through the photo routes. The bottle is saved either way; a failed upload is said on
     // its page, not lost.
     let photosFailed = false;
     const params = new URLSearchParams();
-    type Answer = { ok: boolean; imageIds?: number[] };
-    const postForAnswer = (url: string, body: FormData): Promise<Answer> =>
-      // A reply that is not JSON (an HTML size rejection, a gateway error) is a failed upload, not an exception: the bottle is already saved.
-      fetch(url, { method: "POST", body }).then((response) => response.json() as Promise<Answer>).catch((): Answer => ({ ok: false }));
+    /** A reply that is not JSON (an HTML size rejection, a gateway error) is a failed upload, not an exception: the bottle is already saved. */
+    const postForAnswer = (url: string, body: FormData): Promise<{ ok: boolean; imageIds?: number[] }> =>
+      fetch(url, { method: "POST", body }).then((response) => response.json() as Promise<{ ok: boolean; imageIds?: number[] }>).catch(() => ({ ok: false }));
     const post = (url: string, body: FormData) => postForAnswer(url, body).then((answer) => answer.ok);
-    /** A photo added on this page, as the form field the route reads: a file or a staged link. A photo the label already has is never sent. */
-    const attachPhoto = (body: FormData, field: string, photo: SlotPhoto) => {
-      if (photo.source.kind === "file") body.append(field, photo.source.file);
-      else if (photo.source.kind === "staged") body.append("staged", photo.source.token);
-    };
     if (sheetLook) {
-      // The slot: each photo goes where its tag says. The label's first, one at a time and in list order, so the bottle's never
-      // become the label's by default. The route makes the newest photo the label's hero unless told otherwise, so only a
-      // photo the person made the hero says `hero=1`; the rest say `hero=0` (the first of them still becomes the hero of a
-      // label that has none).
-      for (const photo of labelPhotos(slotPhotos)) {
-        const body = new FormData();
-        attachPhoto(body, "photo", photo);
-        body.append("hero", photo.hero ? "1" : "0");
-        if (!(await post(`/api/expressions/${result.expressionId}/photo`, body))) params.set("labelPhoto", "failed");
-      }
-      const forBottle = bottlePhotos(slotPhotos);
-      let imageIds: number[] = [];
-      if (forBottle.length > 0) {
-        const body = new FormData();
-        for (const photo of forBottle) attachPhoto(body, "images", photo);
-        // "Attach to this bottle only": the label does not also take the first one.
-        body.append("bottleOnly", "1");
-        const answer = await postForAnswer(`/api/bottles/${result.bottleId}/images`, body);
-        photosFailed = !answer.ok;
-        imageIds = answer.imageIds ?? [];
-      }
-      // On a chosen label the person may have hidden some of its photos or put one first. That is saved once, and only when something
-      // changed: a bottle left as it was keeps the default order (its own photos, then the label's).
-      if (phase.kind === "existing") {
-        const layout = layoutFor(slotPhotos, imageIds, phase.label.photos.map((labelPhoto) => labelPhoto.id));
-        if (layout && !(await saveBottlePhotoLayoutAction(result.bottleId, layout.order, layout.hidden.map((id) => ({ kind: "label" as const, id })))).ok) params.set("photoOrder", "failed");
-      }
+      // The slot: each photo goes where its tag says (see applyPhotoPlan). On a chosen label the person may have hidden some of its
+      // photos or put one first. That is saved once, and only when something changed: a bottle left as it was keeps the default
+      // order (its own photos, then the label's).
+      const plan = planPhotoSave([], slotPhotos, { newLabel: phase.kind === "new", editing: false, bottleOpen: false });
+      const inheritedOrder = phase.kind === "existing" ? phase.label.photos.map((labelPhoto) => labelPhoto.id) : [];
+      const applied = await applyPhotoPlan(plan, {
+        expressionId: result.expressionId,
+        bottleId: savedBottleId,
+        newLayout: phase.kind === "existing"
+          ? (imageIds, labelIds) => {
+              // A photo added for the label stands in the bottle's order by the id the label route gave it.
+              const added = new Map<string, PhotoRef>();
+              plan.uploadToLabel.forEach((item, index) => { const id = labelIds[index]; if (id !== undefined) added.set(item.id, { kind: "label", id }); });
+              return layoutFor(slotPhotos, imageIds, inheritedOrder, undefined, added);
+            }
+          : undefined,
+      });
+      if (applied.failed.includes("label")) params.set("labelPhoto", "failed");
+      if (applied.failed.includes("bottle")) photosFailed = true;
+      if (applied.failed.includes("order")) params.set("photoOrder", "failed");
     } else {
       const link = photoLink.trim();
       if (photos.length > 0 || link !== "") {
         const body = new FormData();
         for (const photo of photos) body.append("images", photo.file);
         if (link !== "") body.append("imageUrl", link);
-        photosFailed = !(await post(`/api/bottles/${result.bottleId}/images`, body));
+        photosFailed = !(await post(`/api/bottles/${savedBottleId}/images`, body));
       }
       if (phase.kind === "new" && (labelPhotoFile || labelPhotoLink.trim())) {
         const body = new FormData();
@@ -428,12 +413,18 @@ export function CatalogBottle({
     }
     if (photosFailed) params.set("photos", "failed");
 
-    // In the bulk editor's popup the save is reported to it (an upload that failed is not shown there; the bottle's page says so).
-    if (popup) {
-      popup.saved({ labelId: result.expressionId, bottleId: result.bottleId });
+    // Save and switch: saved, so on to the tab that was clicked.
+    if (then) {
+      popup?.saved({ labelId: result.expressionId, bottleId: savedBottleId }, { stay: true });
+      then();
       return;
     }
-    router.push(`/bottles/${result.bottleId}${params.size ? `?${params}` : ""}`);
+    // In the bulk editor's popup the save is reported to it (an upload that failed is not shown there; the bottle's page says so).
+    if (popup) {
+      popup.saved({ labelId: result.expressionId, bottleId: savedBottleId });
+      return;
+    }
+    router.push(`/bottles/${savedBottleId}${params.size ? `?${params}` : ""}`);
     router.refresh();
   };
 
@@ -449,13 +440,95 @@ export function CatalogBottle({
   const backToSearchLink = (
     <button type="button" onClick={backToSearch} className="text-foreground underline underline-offset-2 hover:no-underline">Back to search</button>
   );
-  const newLabelSub = (
+  const newLabelScope = (
     <>
-      · {query.trim() !== "" ? <>new, from &ldquo;{query.trim()}&rdquo;</> : "a blank label"}
+      {query.trim() !== "" ? <>new, from &ldquo;{query.trim()}&rdquo;</> : "a blank label"}
       {query.trim() !== "" && guess.brandId === null && !search?.code ? " (no brand on file matched, so choose or create it below)" : null}
       {" · "}{backToSearchLink}
     </>
   );
+
+  const labelFields = phase.kind === "new" || (phase.kind === "existing" && phase.editing) ? (
+      <div className={cn("flex flex-col gap-6", !sheetLook && "border-l-2 border-border pl-4 sm:pl-6")}>
+        <ExpressionFields
+          values={labelValues}
+          onChange={(name, value) =>
+            setLabelValues((prev) =>
+              withLabelChange(prev, name, value, (next) => nameContextFor(next, categoryGroups, categoryKinds)),
+            )
+          }
+          links={labelLinks}
+          onLinksChange={setLabelLinks}
+          options={labelOptionsState}
+          onOptionCreated={(name, option) => setLabelOptions((prev) => withOption(prev, name, option))}
+          categoryGroups={categoryGroups}
+          categoryKinds={categoryKinds}
+          errors={errors.label}
+          photoSlot={phase.kind === "new" && !sheetLook ? (
+              <PhotoBox file={labelPhotoFile} link={labelPhotoLink} onFile={setLabelPhotoFile} onLink={setLabelPhotoLink} />
+            ) : undefined}
+        />
+        {hasVintages ? (
+          <Section>
+            <SectionHeader>
+              <SectionTitle>Vintages</SectionTitle>
+              <SectionDescription>
+                Batches or yearly editions of this label, if it has them. The bottle below can say which one it is, and takes
+                its proof, age and MSRP unless the bottle says otherwise.
+              </SectionDescription>
+            </SectionHeader>
+            <SectionContent>
+              <RowListEditor
+                name="releases"
+                idPrefix="catalog-vintage"
+                addLabel="Add a vintage"
+                columns={RELEASE_COLUMNS}
+                sheet={sheetLook}
+                sheetBreakAfter="proof"
+                // The editor starts from what is held here, so it shows the same rows that would be saved if it is unmounted
+                // (the category switched to vodka and back) and mounted again.
+                initialRows={vintageRows}
+                toText={(rows) => JSON.stringify(rows)}
+                onChange={setVintageRows}
+                {...(errors.label.releases ? { error: errors.label.releases } : {})}
+              />
+              <VintageDefaultsNote label={labelValues} />
+            </SectionContent>
+          </Section>
+        ) : null}
+        {phase.kind === "new" ? (
+          <PendingColas
+            key={colaKey}
+            className="border-t border-foreground pt-3"
+            brandName={labelOptionsState.brandId?.find((o) => String(o.value) === String(labelValues.brandId))?.label ?? ""}
+            labelName={typeof labelValues.name === "string" ? labelValues.name : ""}
+            distilleryIds={labelLinks.distilleries.map((row) => row.id).filter((id) => id > 0)}
+            lookupEnabled={colaLookup}
+            initialTtbIds={pendingTtb}
+          />
+        ) : null}
+      </div>
+  ) : null;
+
+  const slotFrame = categoryColor(
+    (phase.kind === "existing" ? phase.label.category : labelOptionsState.categoryId?.find((option) => option.value === Number(labelValues.categoryId))?.label) ?? "",
+  );
+  // The one photo slot, in the label zone's right-hand column. A new label's photos go with the new label.
+  const slot = <PhotoSlot value={slotPhotos} onChange={setSlotPhotos} onCheckingChange={setPhotosChecking} newLabel={phase.kind === "new"} frame={slotFrame} />;
+  const labelScope = phase.kind === "new" ? newLabelScope : phase.kind === "existing" ? (
+    <>
+      {phase.editing
+        ? "Changes here are saved to the label with this bottle, and reach every bottle of it. "
+        : phase.label.bottles === 0 ? "None of this label on your shelf yet. " : `You have ${phase.label.bottles === 1 ? "1 bottle" : `${phase.label.bottles} bottles`} of this. `}
+      <Link href={`/expressions/${phase.label.id}`} className="text-foreground underline underline-offset-2 hover:no-underline" target="_blank">Open the label</Link>
+    </>
+  ) : null;
+  const labelActions = phase.kind === "existing" ? (
+    <>
+      <button type="button" className={ZONE_BUTTON} onClick={phase.editing ? () => setPhase({ ...phase, editing: false }) : () => editChosen(phase.label)}>{phase.editing ? "Keep the label as it was" : "Edit label details"}</button>
+      <button type="button" className={ZONE_BUTTON} onClick={backToSearch}>Choose another</button>
+    </>
+  ) : null;
 
   return (
     <>
@@ -466,8 +539,17 @@ export function CatalogBottle({
       </div>
     ) : null}
     <form ref={formRef} onSubmit={submit} className={cn("flex flex-col", sheetLook ? "-mt-4 gap-5" : "gap-8")} noValidate>
+      {sheetLook && phase.kind !== "search" ? (
+        <>
+          <ZoneHead first title="The Label" scope={labelScope}>{labelActions}</ZoneHead>
+          <LabelZoneBody slot={slot} slotFrame={slotFrame}>
+            {phase.kind === "existing" && !phase.editing ? <ChosenLabel sheet summaryOnly label={phase.label} editing={false} /> : null}
+            {labelFields}
+          </LabelZoneBody>
+        </>
+      ) : (
       <Section>
-        {sheetLook ? sheetHeading("The Label", phase.kind === "new" ? newLabelSub : undefined) : (
+        {sheetLook ? sheetHeading("The Label") : (
         <SectionHeader>
           <SectionTitle>
             <span className="mr-2 tabular-nums text-muted-foreground">1</span>The label
@@ -530,73 +612,9 @@ export function CatalogBottle({
           ) : null}
         </SectionContent>
       </Section>
+      )}
 
-      {phase.kind === "new" || (phase.kind === "existing" && phase.editing) ? (
-        <div className={cn("flex flex-col gap-6", !sheetLook && "border-l-2 border-border pl-4 sm:pl-6")}>
-          <ExpressionFields
-            values={labelValues}
-            onChange={(name, value) =>
-              setLabelValues((prev) =>
-                withLabelChange(prev, name, value, (next) => nameContextFor(next, categoryGroups, categoryKinds)),
-              )
-            }
-            links={labelLinks}
-            onLinksChange={setLabelLinks}
-            options={labelOptionsState}
-            onOptionCreated={(name, option) => setLabelOptions((prev) => withOption(prev, name, option))}
-            categoryGroups={categoryGroups}
-            categoryKinds={categoryKinds}
-            errors={errors.label}
-            photoSlot={phase.kind === "new" ? sheetLook ? (
-              <PhotoSlot value={slotPhotos} onChange={setSlotPhotos} onCheckingChange={setPhotosChecking} newLabel frame={categoryColor(labelOptionsState.categoryId?.find((option) => option.value === Number(labelValues.categoryId))?.label ?? "")} />
-            ) : <PhotoBox
-              file={labelPhotoFile}
-              link={labelPhotoLink}
-              onFile={setLabelPhotoFile}
-              onLink={setLabelPhotoLink}
-            /> : undefined}
-          />
-          {hasVintages ? (
-            <Section>
-              <SectionHeader>
-                <SectionTitle>Vintages</SectionTitle>
-                <SectionDescription>
-                  Batches or yearly editions of this label, if it has them. The bottle below can say which one it is, and takes
-                  its proof, age and MSRP unless the bottle says otherwise.
-                </SectionDescription>
-              </SectionHeader>
-              <SectionContent>
-                <RowListEditor
-                  name="releases"
-                  idPrefix="catalog-vintage"
-                  addLabel="Add a vintage"
-                  columns={RELEASE_COLUMNS}
-                  sheet={sheetLook}
-                  sheetBreakAfter="proof"
-                  // The editor starts from what is held here, so it shows the same rows that would be saved if it is unmounted
-                  // (the category switched to vodka and back) and mounted again.
-                  initialRows={vintageRows}
-                  toText={(rows) => JSON.stringify(rows)}
-                  onChange={setVintageRows}
-                  {...(errors.label.releases ? { error: errors.label.releases } : {})}
-                />
-                <VintageDefaultsNote label={labelValues} />
-              </SectionContent>
-            </Section>
-          ) : null}
-          {phase.kind === "new" ? (
-            <PendingColas
-              key={colaKey}
-              className="border-t border-foreground pt-3"
-              brandName={labelOptionsState.brandId?.find((o) => String(o.value) === String(labelValues.brandId))?.label ?? ""}
-              labelName={typeof labelValues.name === "string" ? labelValues.name : ""}
-              distilleryIds={labelLinks.distilleries.map((row) => row.id).filter((id) => id > 0)}
-              lookupEnabled={colaLookup}
-              initialTtbIds={pendingTtb}
-            />
-          ) : null}
-        </div>
-      ) : null}
+      {sheetLook && phase.kind !== "search" ? null : labelFields}
 
       {phase.kind === "search" ? (
         sheetLook ? <h2 className="text-base font-semibold leading-tight text-muted-foreground">The Bottle</h2> : (
@@ -607,15 +625,29 @@ export function CatalogBottle({
       ) : (
         <>
           <div className="flex flex-col gap-6">
-            {sheetLook ? sheetHeading("The Bottle", undefined, "pt-4") : (
+            {sheetLook ? <ZoneHead title="The Bottle" scope="Only this bottle. Not saved yet." /> : (
               <h2 className="text-2xl leading-tight tracking-tight">
                 <span className="mr-2 tabular-nums text-muted-foreground">2</span>The bottle in your hand
               </h2>
             )}
+            {sheetLook && phase.kind === "existing" ? (
+              <>
+                {unsavedPrompt}
+                <BottleTabs
+                  idPrefix="bottle"
+                  bottles={tabBottles}
+                  selected="new"
+                  addHref={null}
+                  onSelect={(id) => guard(() => router.push(`/bottles/${id}/edit`))}
+                />
+              </>
+            ) : null}
+            <div role={sheetLook && phase.kind === "existing" ? "tabpanel" : undefined} id={sheetLook && phase.kind === "existing" ? "bottle-panel" : undefined} aria-labelledby={sheetLook && phase.kind === "existing" ? "bottle-tab-new" : undefined} className="flex flex-col gap-6">
             <BottleFields
               // The label is chosen above, not a field here, so the release list is keyed by it.
               values={phase.kind === "existing" ? { ...bottleValues, expressionId: String(phase.label.id) } : { ...bottleValues, expressionId: String(NEW_LABEL) }}
               releases={phase.kind === "new" ? { [NEW_LABEL]: vintageNames.map((name) => ({ value: name, label: name })) } : releases}
+              labelVersions={labelVersions}
               labelDates={labelDates}
               onChange={(name, value) => setBottleValues((prev) => {
                 const next = { ...prev, [name]: value };
@@ -634,21 +666,10 @@ export function CatalogBottle({
               inheritedGinNas={Boolean(labelValues.isNas ?? (phase.kind === "existing" ? phase.label.values.isNas : false))}
               openedLevel={{ value: life, onChange: setLife, error: errors.bottle.dateOpened ?? errors.bottle.fillPct }}
             />
+            </div>
           </div>
 
-          {sheetLook ? (
-            // A new label's photos are all in the one slot beside its form; a chosen label has no label form, so the slot is here.
-            phase.kind === "new" ? null : (
-              <Section>
-                <SectionHeader>
-                  <SectionTitle>Photos</SectionTitle>
-                </SectionHeader>
-                <SectionContent>
-                  <PhotoSlot value={slotPhotos} onChange={setSlotPhotos} onCheckingChange={setPhotosChecking} newLabel={false} frame={categoryColor(phase.kind === "existing" ? phase.label.category ?? "" : "")} />
-                </SectionContent>
-              </Section>
-            )
-          ) : (
+          {sheetLook ? null : (
           <Section>
             <SectionHeader>
               <SectionTitle>Bottle photos</SectionTitle>
@@ -748,128 +769,16 @@ export function CatalogBottle({
   );
 }
 
-/** The title bar's buttons in the sheet's measure: 25px, 12px type, like a chip. */
-const BAR_BUTTON = "h-[25px] px-3 text-[12px]";
+export type { EditBottle };
 
-/** A chosen label, read back so you can see it is the right one before going on. */
-function ChosenLabel({
-  label,
-  editing,
-  onChange,
-  onEdit,
-  onStopEditing,
-  sheet = false,
-}: {
-  sheet?: boolean;
-  label: CatalogLabel;
-  editing: boolean;
-  onChange: () => void;
-  onEdit: () => void;
-  onStopEditing: () => void;
+/** The data sheet for one bottle and its label: the Add page, or (mode "edit") an existing label, with or without a bottle picked, which has its own component. */
+export function CatalogBottle({ mode, editBottle, existing, ...rest }: React.ComponentProps<typeof AddCatalogBottle> & {
+  mode?: "add" | "edit";
+  editBottle?: EditBottle | null;
+  existing?: ExistingLabelData;
 }) {
-  const specs = [
-    label.category,
-    label.proof ? `${formatNumeric(label.proof)} proof` : null,
-    label.age,
-    formatSize(label.sizeMl),
-  ].filter(Boolean);
-
-  if (sheet) {
-    // The data-sheet look: the same rows as the form below it, read only. The label's name, its specs as chips, the buttons as chips.
-    const readChip = "inline-flex h-[25px] items-center whitespace-nowrap border border-foreground bg-card px-2 text-[12px] leading-none";
-    const buttonChip = "inline-flex h-[25px] items-center whitespace-nowrap border border-foreground bg-card px-2 text-[12px] font-semibold leading-none hover:bg-foreground hover:text-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-    return (
-      <div className="flex flex-col border-t-2 border-foreground pt-2">
-        <SheetRow label="Label">
-          <span className="text-[13px] font-semibold">{label.brand} {label.name}</span>
-          {specs.map((spec) => <span key={String(spec)} className={readChip}>{spec}</span>)}
-          <span className="ml-auto flex flex-wrap gap-1.5">
-            <button type="button" className={buttonChip} onClick={editing ? onStopEditing : onEdit}>{editing ? "Keep the label as it was" : "Edit label details"}</button>
-            <button type="button" className={buttonChip} onClick={onChange}>Choose another</button>
-          </span>
-        </SheetRow>
-        {!editing && label.distilleries.length > 0 ? (
-          <SheetRow label="Distilled by">
-            <span className="text-[12px]">
-              {label.distilleries.map((d, i) => (
-                <React.Fragment key={d.name}>{i > 0 ? ", " : null}{d.inferred ? <Inferred>{d.name}</Inferred> : d.name}</React.Fragment>
-              ))}
-            </span>
-          </SheetRow>
-        ) : null}
-        {!editing && label.mashbills.length > 0 ? <SheetRow label="Mashbill"><span className="text-[12px]">{label.mashbills.join("; ")}</span></SheetRow> : null}
-        {!editing && label.finishes.length > 0 ? <SheetRow label="Finish"><span className="text-[12px]">{label.finishes.join(", ")}</span></SheetRow> : null}
-        <p className="py-[7px] text-[12px] text-muted-foreground">
-          {editing
-            ? "Changes here are saved to the label with this bottle, and reach every bottle of it. "
-            : label.bottles === 0
-              ? "None of this label on your shelf yet. "
-              : `You have ${label.bottles === 1 ? "1 bottle" : `${label.bottles} bottles`} of this. `}
-          <Link href={`/expressions/${label.id}`} className="text-foreground underline underline-offset-2 hover:no-underline" target="_blank">Open the label</Link>
-        </p>
-      </div>
-    );
+  if (mode === "edit" && existing && rest.bottlesOfLabel && rest.initialLabel) {
+    return <EditCatalogBottle {...rest} initialLabel={rest.initialLabel} editBottle={editBottle ?? null} bottlesOfLabel={rest.bottlesOfLabel} existing={existing} />;
   }
-
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-xl">
-            {label.brand} <span className="text-accent">{label.name}</span>
-          </p>
-          <p className="text-sm text-muted-foreground">{specs.join(" · ")}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={editing ? onStopEditing : onEdit}>
-            {editing ? "Keep the label as it was" : "Edit label details"}
-          </Button>
-          <Button type="button" variant="outline" size="sm" onClick={onChange}>
-            Choose another
-          </Button>
-        </div>
-      </div>
-      {!editing ? (
-        <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
-          {label.distilleries.length > 0 ? (
-            <div>
-              <dt className="text-xs uppercase tracking-wide text-muted-foreground">Distilleries</dt>
-              <dd>
-                {label.distilleries.map((d, i) => (
-                  <React.Fragment key={d.name}>
-                    {i > 0 ? ", " : null}
-                    {d.inferred ? <Inferred>{d.name}</Inferred> : d.name}
-                  </React.Fragment>
-                ))}
-              </dd>
-            </div>
-          ) : null}
-          {label.mashbills.length > 0 ? (
-            <div>
-              <dt className="text-xs uppercase tracking-wide text-muted-foreground">Mashbills</dt>
-              <dd>{label.mashbills.join("; ")}</dd>
-            </div>
-          ) : null}
-          {label.finishes.length > 0 ? (
-            <div>
-              <dt className="text-xs uppercase tracking-wide text-muted-foreground">Finishes</dt>
-              <dd>{label.finishes.join(", ")}</dd>
-            </div>
-          ) : null}
-        </dl>
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          Changes here are saved to the label with this bottle, and reach every bottle of it.
-        </p>
-      )}
-      <p className="text-sm text-muted-foreground">
-        {label.bottles === 0
-          ? "None of this label on your shelf yet."
-          : `You have ${label.bottles === 1 ? "1 bottle" : `${label.bottles} bottles`} of this. `}
-        <Link href={`/expressions/${label.id}`} className="text-primary underline underline-offset-2 hover:no-underline" target="_blank">
-          Open the label
-        </Link>
-      </p>
-    </div>
-  );
+  return <AddCatalogBottle {...rest} />;
 }

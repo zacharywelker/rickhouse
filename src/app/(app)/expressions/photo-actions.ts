@@ -1,9 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { bottleImages, bottles, expressions } from "@/db/schema";
+import { bottleImages, bottles, expressionPhotos, expressions } from "@/db/schema";
+import { deleteBottleImageAction } from "@/app/(app)/bottles/actions";
 import { requireSession } from "@/lib/auth";
 import { listLabelPhotos, removeLabelPhoto, setLabelHero, addLabelPhoto } from "@/lib/expressions/label-photos";
 import { mapDbError } from "@/lib/db-errors";
@@ -17,7 +18,10 @@ async function copyStored(relative: string) {
 }
 
 /** Makes one of a bottle's photos the hero of its label: a copy joins the label's gallery and the old hero stays in it. */
-export async function setLabelPhotoFromBottleImageAction(imageId: number): Promise<ActionResult> {
+export async function setLabelPhotoFromBottleImageAction(
+  imageId: number,
+  options: { hero?: boolean; removeFromBottle?: boolean } = {},
+): Promise<ActionResult> {
   const user = await requireSession();
   try {
     const [row] = await db
@@ -29,7 +33,7 @@ export async function setLabelPhotoFromBottleImageAction(imageId: number): Promi
     if (!row) return { ok: false, error: "That image is already gone." };
 
     const stored = await copyStored(row.filePath);
-    const added = await addLabelPhoto(user.id, row.expressionId, stored, { hero: true });
+    const added = await addLabelPhoto(user.id, row.expressionId, stored, { hero: options.hero ?? true });
     if (!added) {
       await deleteStoredImage(stored.filePath, stored.thumbPath);
       return { ok: false, error: "That label is gone." };
@@ -37,7 +41,23 @@ export async function setLabelPhotoFromBottleImageAction(imageId: number): Promi
 
     revalidatePath(`/expressions/${row.expressionId}`);
     revalidatePath(`/bottles/${row.bottleId}`);
-    return { ok: true, message: "Now the label's photo." };
+    // A move: the copy is the label's now, so the bottle's own photo goes. If it cannot go, the copy is taken back out
+    // (compensating, as the two writes are separate transactions), so the photo is never on both sides.
+    if (options.removeFromBottle) {
+      const deleted = await deleteBottleImageAction(imageId).catch((): null => null);
+      // The delete removes the row before its later steps, so a failure can come after the row is gone. Then the copy is the only
+      // photo left: keep it and answer ok (the move happened).
+      if (!deleted?.ok && (await db.$count(bottleImages, eq(bottleImages.id, imageId)).catch(() => 1)) === 0) {
+        return { ok: true, message: "Now the label's photo.", labelPhotoId: added.id };
+      }
+      if (!deleted?.ok) {
+        const undone = await removeLabelPhoto(user.id, row.expressionId, added.id).catch((): null => null);
+        if (undone?.orphan) await deleteStoredImage(undone.orphan.filePath, undone.orphan.thumbPath);
+        return { ok: false, error: deleted && !deleted.ok ? deleted.error : "Could not move that photo." };
+      }
+      return { ...deleted, labelPhotoId: added.id };
+    }
+    return { ok: true, message: "Now the label's photo.", labelPhotoId: added.id };
   } catch (error: unknown) {
     return mapDbError(error, { singular: "Image" });
   }
@@ -75,5 +95,59 @@ export async function setLabelHeroAction(expressionId: number, photoId: number):
     return { ok: true, message: "Hero photo set." };
   } catch (error: unknown) {
     return mapDbError(error, { singular: "Label" });
+  }
+}
+
+/**
+ * Moves one of a bottle's label's photos onto the bottle: a copy becomes the bottle's newest photo (its `imageId` is answered), then
+ * the label's photo goes, and its file with it once nothing else names it.
+ */
+export async function moveLabelPhotoToBottleAction(bottleId: number, labelPhotoId: number): Promise<ActionResult> {
+  const user = await requireSession();
+  try {
+    const [row] = await db
+      .select({ filePath: expressionPhotos.filePath, expressionId: expressionPhotos.expressionId })
+      .from(expressionPhotos)
+      .innerJoin(bottles, eq(bottles.expressionId, expressionPhotos.expressionId))
+      .where(and(eq(expressionPhotos.id, labelPhotoId), eq(bottles.id, bottleId), eq(bottles.ownerId, user.id)))
+      .limit(1);
+    if (!row) return { ok: false, error: "That photo is gone." };
+
+    const stored = await copyStored(row.filePath);
+    const [existing] = await db
+      .select({ count: sql<number>`count(*)::int`, maxOrder: sql<number>`coalesce(max(${bottleImages.sortOrder}), -1)::int` })
+      .from(bottleImages)
+      .where(eq(bottleImages.bottleId, bottleId));
+    const isFirst = (existing?.count ?? 0) === 0;
+    let image: { id: number } | undefined;
+    try {
+      [image] = await db.insert(bottleImages).values({
+        bottleId,
+        filePath: stored.filePath,
+        thumbPath: stored.thumbPath,
+        isCutout: stored.isCutout,
+        isPrimary: isFirst,
+        kind: isFirst ? "catalog" : "life",
+        sortOrder: (existing?.maxOrder ?? -1) + 1,
+      }).returning({ id: bottleImages.id });
+    } catch (error: unknown) {
+      await deleteStoredImage(stored.filePath, stored.thumbPath);
+      throw error;
+    }
+
+    // The removal has its own transaction, so a failure here is undone by deleting the new row and its copied file: the photo
+    // stays on the label only.
+    const removed = await removeLabelPhoto(user.id, row.expressionId, labelPhotoId).catch((): null => null);
+    if (!removed) {
+      await db.delete(bottleImages).where(eq(bottleImages.id, image!.id)).catch(() => {});
+      await deleteStoredImage(stored.filePath, stored.thumbPath);
+      return { ok: false, error: "Could not move that photo." };
+    }
+    if (removed.orphan) await deleteStoredImage(removed.orphan.filePath, removed.orphan.thumbPath);
+    revalidatePath(`/expressions/${row.expressionId}`);
+    revalidatePath(`/bottles/${bottleId}`);
+    return { ok: true, message: "Now the bottle's photo.", imageId: image!.id };
+  } catch (error: unknown) {
+    return mapDbError(error, { singular: "Photo" });
   }
 }

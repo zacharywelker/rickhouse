@@ -327,3 +327,11 @@ test("free-text fields offer past entries", async ({ page }) => {
   await page.getByLabel("Private Selection").check();
   expect(await suggested(page, "pickedBy")).toContain(picker);
 });
+
+test("search-first still recognises brand, spirit and distillery from the typed name", async ({ page }) => {
+  await page.goto("/bottles/add");
+  const search = page.getByRole("combobox", { name: "Find the label" });
+  await search.fill("pursuit double oak bourbon");
+  // Nothing on file is called that, so the new-label row reads what the typed name was taken to be.
+  await expect(page.getByRole("option", { name: "New label: Pursuit Spirits · Double Oak" })).toBeVisible();
+});

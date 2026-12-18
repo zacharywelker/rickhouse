@@ -50,6 +50,8 @@ async function pickFrom(page: Page, comboboxName: string, search: string) {
   await page.locator("[cmdk-input]").fill(search);
   await page.locator(EXISTING_OPTION).filter({ has: page.getByText(search, { exact: true }) }).first().click();
 }
+// On the data sheet (the label's edit page) a finish is a table row and its pairs sit in the next one, so the row is found by its share boxes.
+const pairRow = (page: Page, name: string): Locator => page.locator("li, tr").filter({ has: page.getByLabel(new RegExp(`^Share of ${name} on `)) });
 const finishRow = (page: Page, name: string): Locator => page.locator("li").filter({ has: page.getByRole("button", { name: `Remove ${name}`, exact: true }) });
 
 async function buildBlueNote(page: Page, name: string) {
@@ -99,9 +101,11 @@ test("builds the Blue Note Special Reserve from empty, saves it, and reopens it 
   await page.goto(`/expressions/${id}/edit`);
   await expect(page.getByRole("status").filter({ hasText: "Total of the blend" })).toContainText("100% ✓");
   for (const { finish, lines } of COMPONENTS) {
-    const row = finishRow(page, finish);
+    const row = pairRow(page, finish);
     for (const [index, [mashbill, share]] of lines.entries()) {
-      await expect(row.getByLabel("Mashbill", { exact: true }).nth(index)).toHaveValue(await row.getByLabel("Mashbill", { exact: true }).nth(index).locator("option", { hasText: mashbill }).getAttribute("value") ?? "");
+      // By id: on the sheet the select's label wraps it, so its name is not just "Mashbill".
+      const select = row.locator('select[id*="-mashbill-"]').nth(index);
+      await expect(select).toHaveValue(await select.locator("option", { hasText: mashbill }).getAttribute("value") ?? "");
       await expect(row.getByLabel(/^Share of /).nth(index)).toHaveValue(String(share));
     }
   }
@@ -144,7 +148,7 @@ test("pairs survive a category change that hides the finishes field", async ({ p
   await page.goto(`/expressions/${id}/edit`);
   await pickFrom(page, "Category", "Vodka");
   await expect(page.getByRole("group", { name: "Finishes" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Save Label", exact: true }).click();
+  await page.getByRole("button", { name: "Save label", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/expressions/${id}$`));
 
   const db = sql();

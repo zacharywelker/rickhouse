@@ -37,10 +37,12 @@ test("a label that is not always single barrel does not start a bottle ticked", 
 
 test("ticking Always Single Barrel on a label shows it in the list and starts a new bottle ticked", async ({ page }) => {
   await page.goto(`/expressions/${labelId}/edit`);
+  // On the sheet the box is a pill: the checkbox itself is visually hidden, so the pill's label is what is clicked.
   const tick = page.getByLabel("Always Single Barrel");
   await expect(tick).not.toBeChecked();
-  await tick.check();
-  await page.getByRole("button", { name: "Save Label" }).click();
+  await page.locator('label[for="expression-alwaysSingleBarrel"]').click();
+  await expect(tick).toBeChecked();
+  await page.getByRole("button", { name: "Save label", exact: true }).click();
   await expect(page).toHaveURL(/\/expressions\/\d+$/);
 
   await page.goto("/expressions?q=Double+Oak+Spirit");

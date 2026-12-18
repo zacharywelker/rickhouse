@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, asc as sqlAsc, desc, desc as sqlDesc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
+import type { TabBottle } from "@/lib/bottles/tab-title";
 import { describeMashbill, mashbillTitle } from "@/lib/mashbills";
 import { shareText } from "./links";
 import { categoryKinds, type CategoryKind, type LabelDates } from "./rules";
@@ -794,6 +795,22 @@ export async function labelBottleProofs(expressionId: number, ownerId: number): 
     .leftJoin(expressionReleases, eq(expressionReleases.id, bottles.releaseId))
     .where(and(eq(bottles.expressionId, expressionId), eq(bottles.ownerId, ownerId)));
   return rows.map((row) => row.proof).filter((proof): proof is string => proof !== null);
+}
+
+export async function labelBottles(expressionId: number, ownerId: number): Promise<TabBottle[]> {
+  return db
+    .select({
+      id: bottles.id,
+      pickName: bottles.pickName,
+      barrelNumber: bottles.barrelNumber,
+      batch: bottles.batch,
+      storeName: stores.name,
+      pricePaid: bottles.pricePaid,
+    })
+    .from(bottles)
+    .leftJoin(stores, eq(bottles.storeId, stores.id))
+    .where(and(eq(bottles.expressionId, expressionId), eq(bottles.ownerId, ownerId)))
+    .orderBy(desc(bottles.id));
 }
 
 /** The dates a bottle inherits from its label, by label id: only labels with a date appear. */

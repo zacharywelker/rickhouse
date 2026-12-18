@@ -16,6 +16,7 @@ describe.skipIf(!url)("relabeling a bottle against a real database", () => {
   let state: typeof import("../state");
   let actions: typeof import("@/app/(app)/bottles/actions");
   let rows: typeof import("@/lib/bulk-editor/rows");
+  let relabel: typeof import("../relabel");
 
   beforeAll(async () => {
     m = await connect();
@@ -27,6 +28,7 @@ describe.skipIf(!url)("relabeling a bottle against a real database", () => {
     state = await import("../state");
     actions = await import("@/app/(app)/bottles/actions");
     rows = await import("@/lib/bulk-editor/rows");
+    relabel = await import("../relabel");
   });
 
   afterAll(async () => {
@@ -157,5 +159,39 @@ describe.skipIf(!url)("relabeling a bottle against a real database", () => {
     expect(await labelOf("bottles", theirs.bottle)).toBe(theirLabel);
     expect(await labelOf("tasting_notes", theirs.tasting)).toBe(theirLabel);
     expect(await labelOf("tournament_entries", theirs.entry)).toBe(theirLabel);
+  });
+  it("moving a bottle drops layout rows that point at the old label's photos and old vintage, and keeps its own images", async () => {
+    const { db } = await import("@/db");
+    const photo = (label: number) =>
+      m.sql<{ id: number }>(`INSERT INTO expression_photos (expression_id, file_path, thumb_path) VALUES ($1, 'p.jpg', 't.jpg') RETURNING id`, label).then((r) => r[0]!.id);
+    const release = (label: number, name: string) =>
+      m.sql<{ id: number }>(`INSERT INTO expression_releases (expression_id, name, photo_path, photo_thumb_path) VALUES ($1, $2, 'r.jpg', 'rt.jpg') RETURNING id`, label, name).then((r) => r[0]!.id);
+    const from = await fx.mkLabel(owner, cat.whiskey, "From H");
+    const to = await fx.mkLabel(owner, cat.whiskey, "To H");
+    const [oldPhoto, newPhoto, oldRelease, newRelease] = [await photo(from), await photo(to), await release(from, "Old"), await release(to, "New")];
+    const bottle = await fx.mkBottle(owner, from);
+    await m.sql(`UPDATE bottles SET release_id = $1 WHERE id = $2`, oldRelease, bottle);
+    const [own] = await m.sql<{ id: number }>(`INSERT INTO bottle_images (bottle_id, file_path, thumb_path) VALUES ($1, 'o.jpg', 'ot.jpg') RETURNING id`, bottle);
+    const lay = (col: string, id: number, pos: number) => m.sql(`INSERT INTO bottle_photo_layout (bottle_id, ${col}, position) VALUES ($1, $2, $3)`, bottle, id, pos);
+    await lay("bottle_image_id", own!.id, 0);
+    await lay("label_photo_id", oldPhoto, 1);
+    await lay("release_id", oldRelease, 2);
+    const heroBefore = await m.sql(`SELECT * FROM bottle_hero_photo($1)`, bottle);
+
+    await m.sql(`UPDATE bottles SET expression_id = $1, release_id = $2 WHERE id = $3`, to, newRelease, bottle);
+    await lay("label_photo_id", newPhoto, 3);
+    await lay("release_id", newRelease, 4);
+    await db.transaction((tx) => relabel.dropStaleLayout(tx, bottle));
+
+    const left = await m.sql<{ bottle_image_id: number | null; label_photo_id: number | null; release_id: number | null }>(
+      `SELECT bottle_image_id, label_photo_id, release_id FROM bottle_photo_layout WHERE bottle_id = $1 ORDER BY position`, bottle);
+    expect(left).toEqual([
+      { bottle_image_id: own!.id, label_photo_id: null, release_id: null },
+      { bottle_image_id: null, label_photo_id: newPhoto, release_id: null },
+      { bottle_image_id: null, label_photo_id: null, release_id: newRelease },
+    ]);
+    // bottle_hero_photo() answers from the bottle's current label and vintage, so it reads the same with or without the stale rows.
+    expect(heroBefore).toEqual([{ thumb_path: "ot.jpg", is_cutout: null }]);
+    expect(await m.sql(`SELECT * FROM bottle_hero_photo($1)`, bottle)).toEqual(heroBefore);
   });
 });

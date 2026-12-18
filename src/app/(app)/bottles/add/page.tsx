@@ -7,7 +7,8 @@ import { bottleSuggestions } from "@/lib/bottles/suggestions-query";
 import { colaLookupEnabled } from "@/lib/cola/store";
 import { loadCatalogLabel } from "@/lib/expressions/catalog";
 import { expressionFormData } from "@/lib/expressions/form-data";
-import { labelDateChoices } from "@/lib/expressions/queries";
+import { labelBottles, labelDateChoices } from "@/lib/expressions/queries";
+import { labelVersionChoices } from "@/lib/other-names-store";
 import { releaseChoices } from "@/lib/releases-store";
 import { getPreferences } from "@/lib/preferences";
 
@@ -34,6 +35,8 @@ export default async function CatalogBottlePage({
   const suggestions = await bottleSuggestions(user.id, stores.map((store) => store.label));
   // "Add a bottle of this" from a label's page arrives with the label chosen.
   const initialLabel = expression && /^\d+$/.test(expression) ? await loadCatalogLabel(Number(expression), user.id) : null;
+  // Its bottles are the tab strip, with a selected "New bottle" tab after them.
+  const bottlesOfLabel = initialLabel ? await labelBottles(initialLabel.id, user.id) : [];
 
   return (
     <div className="flex flex-col gap-6">
@@ -63,8 +66,10 @@ export default async function CatalogBottlePage({
         categoryKinds={categoryKinds}
         colaLookup={colaLookupEnabled()}
         initialLabel={initialLabel}
+        bottlesOfLabel={bottlesOfLabel}
         suggestions={suggestions}
         releases={await releaseChoices(user.id)}
+        labelVersions={await labelVersionChoices(user.id)}
         labelDates={await labelDateChoices(user.id)}
       />
     </div>
