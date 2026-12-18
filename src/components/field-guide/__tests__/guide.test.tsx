@@ -124,9 +124,8 @@ describe("field guide reading components", () => {
         <GrainRecipe mashbill={{ ...links.mashbills[0]!, grains: [] }} />,
       ),
     );
-    expect(unknown.querySelector('a[href="/mashbills/1"]')!.textContent).toBe(
-      "Mashbill not recorded",
-    );
+    expect(unknown.querySelector('a[href="/mashbills/1"]')!.textContent).toBe("—");
+    expect(unknown.querySelector('a[href="/mashbills/1"]')!.getAttribute("aria-label")).toBe("Mashbill not recorded");
   });
   it("marks inferred recipes with a stripe and one quiet note, never visible words", () => {
     const base = links.mashbills[0]!;

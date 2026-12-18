@@ -79,7 +79,7 @@ function LikeChip({
 function location(d: LinkedEntity) {
   return (
     [d.city, d.state, d.country].filter(Boolean).join(", ") ||
-    "Location not recorded"
+    "—"
   );
 }
 function Source({ d }: { d: LinkedEntity }) {
@@ -103,7 +103,7 @@ function Source({ d }: { d: LinkedEntity }) {
 }
 export function GuideOrigins({ links }: Pick<Props, "links">) {
   if (links.distilleries.length === 0)
-    return <p className="fg-muted">Distillery not recorded</p>;
+    return <p className="fg-muted">Undisclosed</p>;
   if (links.distilleries.length > 1) {
     const places = [
       ...new Set(
@@ -204,8 +204,9 @@ export function GrainRecipe({ mashbill }: { mashbill: LinkedMashbill }) {
           <Link
             href={`/mashbills/${mashbill.id}` as Route}
             className="fg-fact-link"
+            aria-label="Mashbill not recorded"
           >
-            Mashbill not recorded
+            —
           </Link>
         </p>
       ) : null}
@@ -441,11 +442,11 @@ export function GuideComposition(
                       />
                     </>
                   ) : props.fieldGroup === "whiskey" ? (
-                    <p className="fg-muted">Mashbill not recorded</p>
+                    <p className="fg-muted"><span aria-hidden="true">—</span><span className="sr-only">Mashbill not recorded</span></p>
                   ) : null}
                   {multiple && showAge ? (
                     <p className="fg-muted fg-component-age">
-                      Component age not recorded
+                      <span aria-hidden="true">—</span><span className="sr-only">Component age not recorded</span>
                     </p>
                   ) : null}
                 </div>

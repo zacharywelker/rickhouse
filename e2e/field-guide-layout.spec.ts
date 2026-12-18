@@ -29,30 +29,36 @@ type Rect = { x: number; y: number; width: number; height: number };
 /** What a person sees of an element: its text and its controls, not the full width of a block that is mostly empty. */
 const visibleRects = (page: Page, selector: string): Promise<Rect[]> =>
   page.evaluate((sel) => {
-    const el = document.querySelector(sel)!;
     const out: Rect[] = [];
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      if (!n.textContent?.trim()) continue;
-      range.selectNodeContents(n);
-      for (const r of range.getClientRects()) out.push({ x: r.x, y: r.y, width: r.width, height: r.height });
-    }
-    for (const c of el.querySelectorAll("button, a, summary, input")) {
-      const r = c.getBoundingClientRect();
-      out.push({ x: r.x, y: r.y, width: r.width, height: r.height });
+    // Every match: the bottle page renders a second .fg-specs (bond comparison) when the bond stamp is on.
+    for (const el of document.querySelectorAll(sel)) {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (!n.textContent?.trim()) continue;
+        range.selectNodeContents(n);
+        for (const r of range.getClientRects()) out.push({ x: r.x, y: r.y, width: r.width, height: r.height });
+      }
+      for (const c of el.querySelectorAll("button, a, summary, input")) {
+        const r = c.getBoundingClientRect();
+        out.push({ x: r.x, y: r.y, width: r.width, height: r.height });
+      }
     }
     return out.filter((r) => r.width > 0 && r.height > 0);
   }, selector);
 
-/** The stamp's layout square. Its rotated bounding box is bigger than the ink, so measure the box the placer measured. */
-const stampSquare = (stamp: Locator): Promise<Rect> =>
-  stamp.evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    const w = parseFloat(getComputedStyle(el).width);
-    const h = parseFloat(getComputedStyle(el).height);
-    return { x: r.x + r.width / 2 - w / 2, y: r.y + r.height / 2 - h / 2, width: w, height: h };
-  });
+/** The stamp as rendered: getBoundingClientRect includes the rotation (up to 18 degrees), so this is the box a corner can poke out of. Reads until two consecutive reads match, so a re-measure cannot move it mid-test. */
+async function stampBox(stamp: Locator): Promise<Rect> {
+  const read = () => stamp.evaluate((el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; });
+  let prev = await read();
+  for (let i = 0; i < 20; i++) {
+    await stamp.page().waitForTimeout(100);
+    const next = await read();
+    if (JSON.stringify(next) === JSON.stringify(prev)) return next;
+    prev = next;
+  }
+  throw new Error("stamp position never settled");
+}
 
 const touches = (a: Rect, b: Rect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
@@ -68,14 +74,16 @@ for (const width of [864, 1001, 1100, 1440, 1728]) {
     expect(targets[0][1].length).toBeGreaterThan(0);
     expect(targets[1][1].length).toBeGreaterThan(0);
     for (let i = 0; i < count; i++) {
-      const square = await stampSquare(stamps.nth(i));
+      const square = await stampBox(stamps.nth(i));
       for (const [name, rects] of targets) {
-        expect(rects.some((r) => touches(square, r)), `stamp ${i} at ${width}px overlaps the ${name}`).toBe(false);
+        const hit = rects.find((r) => touches(square, r));
+        expect(hit, `stamp ${i} (${await stamps.nth(i).getAttribute("data-stamp-kind")}) at ${width}px overlaps the ${name}: stamp ${JSON.stringify(square)} vs ${JSON.stringify(hit)}`).toBeUndefined();
       }
     }
   });
 }
 
+// in/on/for/with are lowercased too: the owner's Title Case rule treats them as short words, like a, an, and, of, the, to.
 const SMALL = new Set(["a", "an", "and", "of", "the", "to", "in", "on", "for", "with"]);
 /** Title Case or ALL CAPS; small words stay lowercase unless first. Digits, symbols and capitalised words pass. */
 function isTitleCase(heading: string): boolean {
