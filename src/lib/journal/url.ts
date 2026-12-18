@@ -9,6 +9,8 @@ export type JournalUrl = {
   minRating: number;
   flavor: string;
   sel: number | null;
+  /** `pour={bottleId}`: open the writing area with this bottle chosen (the bottle page's Log a tasting). */
+  pour: number | null;
   cmp: number[];
   /** The compare view is open (`compare=1`); it only shows while at least two chosen pours still exist. */
   cv: boolean;
@@ -51,6 +53,7 @@ export function parseJournalUrl(params: URLSearchParams): JournalUrl {
     minRating: minRating === 7 || minRating === 8 || minRating === 9 ? minRating : 0,
     flavor: (params.get("flavor") ?? "").trim(),
     sel: positiveInteger(params.get("sel")),
+    pour: positiveInteger(params.get("pour")),
     cmp,
     cv: params.get("compare") === "1",
   };
@@ -71,6 +74,7 @@ export function journalHref(url: Partial<JournalUrl>): string {
   if (url.minRating !== undefined && url.minRating !== 0) params.set("minRating", String(url.minRating));
   if (flavor) params.set("flavor", flavor);
   if (url.sel !== undefined && url.sel !== null) params.set("sel", String(url.sel));
+  if (url.pour !== undefined && url.pour !== null) params.set("pour", String(url.pour));
   if (url.cmp?.length) params.set("cmp", url.cmp.join(","));
   if (url.cv) params.set("compare", "1");
 

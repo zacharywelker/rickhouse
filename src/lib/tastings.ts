@@ -357,3 +357,9 @@ export async function deleteTastingReturning(ownerId: number, id: number): Promi
 export async function deleteTasting(ownerId: number, id: number): Promise<boolean> {
   return (await deleteTastingReturning(ownerId, id)) !== null;
 }
+
+/** The label and id of one of the owner's bottles, or null when it is not theirs (or does not exist). */
+export async function ownedBottleTarget(ownerId: number, bottleId: number): Promise<{ labelId: number; bottleId: number } | null> {
+  const [row] = await db.select({ labelId: bottles.expressionId }).from(bottles).where(and(eq(bottles.id, bottleId), eq(bottles.ownerId, ownerId))).limit(1);
+  return row ? { labelId: row.labelId, bottleId } : null;
+}

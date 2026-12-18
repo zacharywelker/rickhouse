@@ -10,6 +10,7 @@ const defaults: JournalUrl = {
   minRating: 0,
   flavor: "",
   sel: null,
+  pour: null,
   cmp: [],
   cv: false,
 };
@@ -108,6 +109,7 @@ describe("journalHref", () => {
       minRating: 8,
       flavor: "vanilla/caramel",
       sel: 42,
+      pour: null,
       cmp: [9, 2, 17, 5],
       cv: true,
     };
@@ -134,5 +136,19 @@ describe("paramsFromRecord", () => {
     expect(params.get("sort")).toBe("high");
     expect(params.has("page")).toBe(false);
     expect(params.has("flavor")).toBe(false);
+  });
+});
+
+describe("pour", () => {
+  it("reads a positive integer", () => {
+    expect(parseJournalUrl(new URLSearchParams("pour=7")).pour).toBe(7);
+  });
+  it.each(["abc", "0", "-3", "1.5", ""])("reads %j as null", (pour) => {
+    expect(parseJournalUrl(new URLSearchParams({ pour })).pour).toBeNull();
+  });
+  it("round-trips through journalHref", () => {
+    expect(journalHref({ pour: 7 })).toBe("/journal?pour=7");
+    const [, query] = journalHref({ pour: 7 }).split("?");
+    expect(parseJournalUrl(new URLSearchParams(query)).pour).toBe(7);
   });
 });
