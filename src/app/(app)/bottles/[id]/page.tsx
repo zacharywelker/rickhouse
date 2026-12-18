@@ -183,7 +183,8 @@ export default async function BottlePage({
 
   const [guideShelf, opinion, focusRow, finishNames] = await Promise.all([fieldGuideShelf(user.id), fieldGuideOpinion(user.id, e.id, selection ? undefined : b, e.alwaysSingleBarrel), fieldGuideFocus(user.id, bottleId), fieldGuideFinishNames(user.id)]);
   // This bottle in the same shape as the shelf, so it can be compared even when it is finished.
-  const focus = toCompare(focusRow!);
+  if (!focusRow) notFound();
+  const focus = toCompare(focusRow);
   const pickNames = Object.fromEntries([...links.finishes.map((f) => [`finish:${f.id}`, f.name]), ...links.ingredients.map((i) => [`ingredient:${i.id}`, i.name])]);
   // Every tasting of the label when the pane has a Label | selection switch; otherwise whatever the existing scope rules pick.
   const paneTastings = opinion.notes.map((n) => ({ ...n, rating: n.rating === null ? null : Number(n.rating) }));

@@ -535,8 +535,8 @@ test("comparison: counts match rows, Exact only drops close, Details has mashbil
     const [d] = await sql`insert into distilleries (owner_id,name,slug,state,country) values (${owner!.id},'Compare Distillery','compare-distillery','Kentucky','US') returning id`;
     const grains = async (ownerId: number, rows: [string, number][]) => {
       const [m] = await sql`insert into mashbills (owner_id) values (${ownerId}) returning id`;
-      for (const [i, [grain, percent]] of rows.entries())
-        await sql`insert into mashbill_grains (mashbill_id,grain,percent,position) values (${m!.id},${grain},${percent},${i})`;
+      // One statement: a trigger checks the running total on every insert.
+      await sql`insert into mashbill_grains ${sql(rows.map(([grain, percent], position) => ({ mashbill_id: m!.id, grain, percent, position })))}`;
       return Number(m!.id);
     };
     const exact = await grains(owner!.id, [["Corn", 60], ["Rye", 30], ["Malted Barley", 10]]);

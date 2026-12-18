@@ -73,9 +73,7 @@ export async function fieldGuideOpinion(
 
 /** Batched shelf facts. IDs express a recorded relationship, never a producer inference. */
 export async function fieldGuideShelf(ownerId: number): Promise<ShelfBottle[]> {
-  return shelfRows(ownerId, {
-    onShelfOnly: true,
-  });
+  return shelfRows(ownerId, {});
 }
 
 /** One of the owner's own bottles in the shelf shape, on the shelf or not, so a finished bottle can still be compared. */
@@ -99,7 +97,7 @@ export async function fieldGuideFinishNames(
 
 async function shelfRows(
   ownerId: number,
-  scope: { onShelfOnly: true } | { bottleId: number },
+  scope: { bottleId?: number },
 ): Promise<ShelfBottle[]> {
   const kinds = await categoryKindsById();
   const rows = await db
@@ -176,7 +174,7 @@ async function shelfRows(
       and(
         eq(bottles.ownerId, ownerId),
         eq(expressions.ownerId, ownerId),
-        "bottleId" in scope
+        scope.bottleId !== undefined
           ? eq(bottles.id, scope.bottleId)
           : and(
               inArray(bottles.status, ["owned", "open"]),

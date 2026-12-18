@@ -181,7 +181,7 @@ function Details({
                 <td>{row.b}</td>
                 <td>
                   {v ? (
-                    <span className={`fg-v-${v.tone}`}>
+                    <span>
                       <span aria-hidden>{v.mark}</span> {v.text}
                     </span>
                   ) : null}
@@ -203,7 +203,9 @@ const Items = ({ label, items }: { label: string; items: RowItem[] }) => (
     ) : (
       items.map((i) => (
         <span className="fg-cmp-item" key={i.text}>
-          <span aria-hidden>{i.mark}</span> {i.text}
+          <span aria-hidden>{i.mark}</span>
+          {i.sr ? <span className="sr-only">{i.sr} </span> : " "}
+          {i.text}
         </span>
       ))
     )}
@@ -246,20 +248,20 @@ export function GuideComparison({
     });
   return (
     <section className="fg-comparison" aria-labelledby="guide-comparison-heading">
-      <h2 id="guide-comparison-heading" className="fg-section-heading">
-        Comparison
-        {named ? <small> · {named}</small> : null}
-        <span className="fg-heading-end">
-          <label className="fg-exact">
-            <input
-              type="checkbox"
-              checked={exact}
-              onChange={(e) => onExact?.(e.target.checked)}
-            />{" "}
-            Exact only
-          </label>
-        </span>
-      </h2>
+      <div className="fg-comparison-head">
+        <h2 id="guide-comparison-heading" className="fg-section-heading">
+          Comparison
+          {named ? <small> · {named}</small> : null}
+        </h2>
+        <label className="fg-exact">
+          <input
+            type="checkbox"
+            checked={exact}
+            onChange={(e) => onExact?.(e.target.checked)}
+          />{" "}
+          Exact only
+        </label>
+      </div>
       {list.length === 0 ? (
         <p className="fg-muted">Nothing on your shelf is like this yet.</p>
       ) : (
@@ -318,7 +320,7 @@ export function GuideComparison({
         </ul>
       )}
       {list.length > SHOWN ? (
-        <button type="button" className="fg-cmp-more" onClick={() => setAll(!all)}>
+        <button type="button" className="fg-cmp-more" aria-expanded={all} onClick={() => setAll(!all)}>
           {all ? "Show fewer" : `Show all ${list.length}`}
         </button>
       ) : null}

@@ -91,6 +91,11 @@ describe("likeEntries and rowItems", () => {
   it("reports a proof gap in proof and ABV", () => {
     const r = compareBottles(focus, { ...focus, id: 2, proof: 90 }, { kind: "all" }, false);
     const items = rowItems(focus, { ...focus, id: 2, proof: 90 }, r, { kind: "all" });
-    expect(items.differs.find((i) => i.mark === "▼")!.text).toBe("10° proof · 5% ABV");
+    const gap = items.differs.find((i) => i.mark === "▼")!;
+    expect(gap.text).toBe("10° proof · 5% ABV");
+    expect(gap.sr).toBe("Proof lower");
+    const dear = { ...focus, id: 3, pricePaid: 70 };
+    const p = rowItems(focus, dear, compareBottles(focus, dear, { kind: "all" }, false), { kind: "all" }).differs.find((i) => i.mark === "▲")!;
+    expect(p.sr).toBe("Price higher");
   });
 });

@@ -660,6 +660,20 @@
 .field-guide .fg-fact-list li {
   padding: 3px 0;
 }
+.field-guide .fg-comparison-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  border-bottom: 1px solid var(--foreground);
+}
+.field-guide .fg-comparison-head .fg-section-heading {
+  border-bottom: 0;
+}
+.field-guide .fg-exact {
+  font-size: 12px;
+}
 .field-guide .fg-comparison {
   margin-top: 18px;
 }

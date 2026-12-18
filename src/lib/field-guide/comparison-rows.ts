@@ -101,7 +101,7 @@ export function ageText(age: CompareBottle["ageMonths"]): string | null {
   return age.min === age.max ? one(age.min) : `${one(age.min)} to ${one(age.max)}`;
 }
 
-export type RowItem = { mark: "✓" | "≈" | "≠" | "▲" | "▼"; text: string };
+export type RowItem = { mark: "✓" | "≈" | "≠" | "▲" | "▼"; text: string; /** Spoken in place of the glyph, for a gap whose direction the glyph alone carries. */ sr?: string };
 const num = (n: number) => String(Math.round(n * 100) / 100);
 
 /** What is alike and what differs. A fact that is unknown on either side is in neither list. */
@@ -149,6 +149,7 @@ export function rowItems(
       d.push({
         mark: r.proofDelta > 0 ? "▲" : "▼",
         text: `${num(n)}° proof · ${num(n / 2)}% ABV`,
+        sr: `Proof ${r.proofDelta > 0 ? "higher" : "lower"}`,
       });
     }
   }
@@ -156,6 +157,7 @@ export function rowItems(
     d.push({
       mark: r.priceDelta > 0 ? "▲" : "▼",
       text: formatMoney(String(Math.round(Math.abs(r.priceDelta) * 100) / 100), currency),
+      sr: `Price ${r.priceDelta > 0 ? "higher" : "lower"}`,
     });
   return { alike: a, differs: d };
 }
