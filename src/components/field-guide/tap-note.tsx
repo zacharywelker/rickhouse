@@ -36,14 +36,13 @@ export function TapNote({ note, children, mark = false }: { note: string; childr
       tabIndex={0}
       data-note={note}
       aria-describedby={id}
-      aria-label={children == null ? "Only this bottle" : undefined}
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => setOpen(false)}
       onClick={() => setOpen(true)}
       onFocus={(e) => e.currentTarget.matches(":focus-visible") && setOpen(true)}
       onBlur={() => setOpen(false)}
     >
-      {children}
+      {children ?? <span className="sr-only">Only this bottle</span>}
       {mark ? <span className="fg-asterisk" aria-hidden="true">*</span> : null}
       <span id={id} role="note" className="fg-note-text" hidden={!open}>{note}</span>
     </span>

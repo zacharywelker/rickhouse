@@ -434,14 +434,16 @@ describe("TapNote", () => {
   it("keeps the proof comparison beside the note, never inside it", () => {
     const root = parse(
       renderToStaticMarkup(
-        <span>
+        <div className="fg-specs">
           <GuideFactComparison shelf={[]} proof="112" />
           <TapNote mark note="x">{null}</TapNote>
-        </span>,
+        </div>,
       ),
     );
     expect(root.querySelectorAll("details")).toHaveLength(1);
     expect(root.querySelector(".fg-note")!.querySelector("details")).toBeNull();
     expect(root.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+    expect(root.querySelector(".fg-note .sr-only")!.text).toBe("Only this bottle");
+    expect(root.querySelector(".fg-note")!.getAttribute("aria-label")).toBeNull();
   });
 });
