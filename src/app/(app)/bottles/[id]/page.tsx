@@ -11,7 +11,9 @@ import { overriddenFacts } from "@/lib/field-guide/overrides";
 import { bottleSelection } from "@/lib/field-guide/selection";
 import { summarizeOpinion } from "@/lib/field-guide/model";
 import { Fragment } from "react";
-import { fieldGuideOpinion, fieldGuideShelf } from "@/lib/field-guide/store";
+import { fieldGuideOpinion, fieldGuideShelf, siblingBottles } from "@/lib/field-guide/store";
+import { BottleSwitcher } from "@/components/field-guide/bottle-switcher";
+import { bottleLabels, switcherItems } from "@/lib/field-guide/bottle-names";
 import { STRENGTH_TIER_LABELS, peatKindFor, strengthTier } from "@/lib/expressions/rules";
 import { formatSize } from "@/lib/expressions/sizes";
 import type { Metadata } from "next";
@@ -179,12 +181,14 @@ export default async function BottlePage({
 
   const [guideShelf, opinion] = await Promise.all([fieldGuideShelf(user.id), fieldGuideOpinion(user.id, e.id, b, e.alwaysSingleBarrel)]);
   const yourRating = summarizeOpinion(opinion.notes.filter((n) => n.bottleId === bottleId)).average;
+  const labels = bottleLabels(await siblingBottles(user.id, e.id), new Date().toISOString().slice(0, 10));
+  const switcher = labels.some((l) => l.id === bottleId) ? switcherItems(labels, bottleId) : null;
   const guidePhotos = shownPhotos.map((p) => ({ key: `${p.ref.kind}:${p.ref.id}`, filePath: p.filePath, thumbPath: p.thumbPath, isCutout: p.isCutout, caption: p.caption }));
 
   return (
     <GuideSelectionProvider><FillNudgeProvider><div className="field-guide">
       <BottleStamps stamps={stamps} />
-      <div className="fg-topbar"><p><Link href="/bottles">Collection</Link> · <span className={categoryTextClass(group)}>{row.category.name}</span></p><div className="fg-actions">
+      <div className="fg-topbar"><p><Link href="/bottles">Collection</Link> · <span className={categoryTextClass(group)}>{row.category.name}</span></p>{switcher ? <BottleSwitcher items={switcher.visible} more={switcher.more} selectedId={bottleId} /> : null}<div className="fg-actions">
         <Button variant="outline" asChild><Link href={`/bottles/${bottleId}/edit`}>Edit</Link></Button>
         <Button variant="outline" asChild><Link href={`/bottles/new?duplicate=${bottleId}`}>Duplicate</Link></Button>
         <DeleteBottleButton bottleId={bottleId} name={`${row.brand.name} ${e.name}`} />

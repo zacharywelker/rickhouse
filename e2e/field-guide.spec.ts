@@ -468,3 +468,41 @@ test("difference asterisk opens on click, closes on Escape, and the selection li
   await expect(page.locator(".fg-category")).toHaveText("Bourbon · Private Selection");
   await expect(page.locator(".fg-category")).not.toContainText("Single Barrel");
 });
+
+test("bottle switcher shows three bottles and +N, keeps the current one, and hides for a lone bottle", async ({
+  page,
+}) => {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  const ids: number[] = [];
+  let loneId: number;
+  try {
+    const [current] = await sql`select owner_id, expression_id from bottles where id=${bottleId}`;
+    const [source] = await sql`select brand_id, category_id from expressions where id=${current!.expression_id}`;
+    const makeLabel = async (name: string) =>
+      Number((await sql`insert into expressions (owner_id,brand_id,category_id,name,slug) values (${current!.owner_id},${source!.brand_id},${source!.category_id},${name},${"switch-" + name.toLowerCase().replaceAll(" ", "-")}) returning id`)[0]!.id);
+    const many = await makeLabel("Switch five");
+    for (let n = 1; n <= 5; n++)
+      ids.push(Number((await sql`insert into bottles (owner_id,expression_id,barrel_number) values (${current!.owner_id},${many},${String(n)}) returning id`)[0]!.id));
+    const lone = await makeLabel("Switch one");
+    loneId = Number((await sql`insert into bottles (owner_id,expression_id) values (${current!.owner_id},${lone}) returning id`)[0]!.id);
+  } finally {
+    await sql.end();
+  }
+  await page.setViewportSize({ width: 1100, height: 800 });
+  const last = ids[4]!;
+  await page.goto(`/bottles/${last}`);
+  const switcher = page.getByRole("navigation", { name: "Bottles of this label" });
+  await expect(switcher.locator("a")).toHaveCount(3);
+  await expect(switcher.getByRole("button", { name: "+2" })).toBeVisible();
+  await expect(switcher.locator('a[aria-current="page"]')).toHaveCount(1);
+  expect((await page.locator(".fg-topbar").boundingBox())!.height).toBeLessThanOrEqual(36);
+  await switcher.getByRole("button", { name: "+2" }).click();
+  await page.keyboard.press("Escape");
+  await expect(switcher.getByRole("menu")).toHaveCount(0);
+  await switcher.getByRole("button", { name: "+2" }).click();
+  await switcher.getByRole("menu").locator("a").first().click();
+  await expect(page).toHaveURL(new RegExp(`/bottles/${ids[3]}$`));
+  await expect(switcher.locator('a[aria-current="page"]')).toHaveCount(1);
+  await page.goto(`/bottles/${loneId!}`);
+  await expect(page.getByRole("navigation", { name: "Bottles of this label" })).toHaveCount(0);
+});
