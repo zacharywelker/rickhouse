@@ -303,9 +303,9 @@ export default async function BottlePage({
       </div><aside className="fg-sidebar">
         <section className="fg-ownership"><h2>Your bottle</h2>
           <FillControl key={bottleId} bottleId={bottleId} fillPct={b.fillPct} fieldGroup={group} isOpen={b.isOpen} status={b.status} dateOpened={b.dateOpened} dateKilled={b.dateKilled} compact />
-          <div className="fg-paid"><strong>{b.pricePaid !== null ? formatMoney(b.pricePaid, currency) : "Not recorded"}</strong><span className="fg-muted">paid</span></div>
+          <div className="fg-paid"><strong>{b.pricePaid !== null ? formatMoney(b.pricePaid, currency) : "Not recorded"}</strong></div>
           <p className="fg-muted">MSRP {msrp !== null ? formatMoney(msrp, currency) : "not recorded"}{paidVsMsrp ? ` · ${describeMarkup(paidVsMsrp, currency)}` : ""}</p>
-          <dl className="fg-purchase"><dt>From</dt><dd>{row.store ? <Link href={`/stores/${row.store.slug}` as Route}>{row.store.name}</Link> : "Not recorded"}</dd><dt>Acquired</dt><dd>{b.dateAcquired ? formatDate(b.dateAcquired) : "Not recorded"}</dd><dt>How</dt><dd>{humanise(b.acquisition)}</dd><dt>Lives</dt><dd>{b.location || "Not recorded"}</dd></dl>
+          <dl className="fg-purchase"><div><dt>From</dt><dd>{row.store ? <Link href={`/stores/${row.store.slug}` as Route}>{row.store.name}</Link> : "Not recorded"}</dd></div><div><dt>Acquired</dt><dd>{b.dateAcquired ? formatDate(b.dateAcquired) : "Not recorded"}</dd></div><div><dt>How</dt><dd>{humanise(b.acquisition)}</dd></div><div><dt>Lives</dt><dd>{b.location || "Not recorded"}</dd></div></dl>
         </section>
         <GuidePinnedConnections links={links} shelf={guideShelf} bottleId={bottleId} />
         <GuideOpinion notes={opinion.notes} scope={opinion.scope} />

@@ -163,12 +163,10 @@ test("opened-date tape edits a real date and the full and empty stops confirm li
   page,
 }) => {
   await page.goto(`/bottles/${bottleId}`);
-  await page.getByRole("button", { name: /Change the opened date/ }).click();
-  await page.locator("#date-dateOpened").fill("2026-12-02");
-  await page.getByRole("heading", { name: "Your bottle", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: /Change the opened date/ }),
-  ).toContainText("Dec 2, 2026");
+  const tape = page.getByRole("button", { name: /Change the opened date/ });
+  await tape.click();
+  await page.getByRole("dialog", { name: /Calendar for Opened/ }).getByRole("button", { name: "Today" }).click();
+  await expect(tape).toHaveText(/^Opened [A-Z][a-z]{2} \d{1,2}$/);
   const dial = page.getByRole("slider", { name: "Fill level" });
   await dial.focus();
   await page.keyboard.press("End");

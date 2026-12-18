@@ -27,8 +27,14 @@ import { effectiveBottleStatus, isOnShelf, isSealedBottle } from "@/lib/bottles/
 import { fillReadout, fillStateText } from "@/lib/bottles/fill-state";
 import { untickOpened } from "@/lib/bottles/opened-rules";
 import { cn, formatDate } from "@/lib/utils";
+import { OpenedTape } from "@/components/journal/opened-tape";
 import { FillGauge } from "./fill-gauge";
 import { useFillNudge } from "./fill-nudge";
+import { StatusSegments } from "./status-segments";
+
+/** The compact dial is the shipped 120x72 gauge drawn 104 high; the cluster beneath it is exactly as wide. */
+const COMPACT_HEIGHT = 104;
+const COMPACT_WIDTH = (COMPACT_HEIGHT * 120) / 72;
 
 /**
  * The gauge plus everything that has to happen around it: the open/closed
@@ -227,6 +233,13 @@ export function FillControl({
       });
   }
 
+  /** Sets (or, with "", clears) the opened date from the tape's calendar. */
+  async function saveOpenedDate(value: string, ifCleared?: "keep_open") {
+    const result = await setBottleDateAction(bottleId, "dateOpened", value, ifCleared).catch(() => null);
+    setError(result ? (result.ok ? null : result.error) : "Couldn't save the date. Check the connection and try again.");
+    router.refresh();
+  }
+
   function answerOpened(choice: "keep_open" | "seal") {
     if (choice === "seal") {
       seal();
@@ -243,7 +256,7 @@ export function FillControl({
 
   return (
     <div
-      className={cn("flex flex-col", compact ? "items-start gap-2 pt-2" : "items-center gap-4 border-t border-foreground pt-5")}
+      className={cn("flex flex-col", compact ? "items-center gap-2 pt-2" : "items-center gap-4 border-t border-foreground pt-5")}
       onKeyDown={(event) => {
         if (canUndo && event.key.toLowerCase() === "z" && (event.metaKey || event.ctrlKey) && !event.shiftKey) {
           event.preventDefault();
@@ -258,7 +271,7 @@ export function FillControl({
        * the arrow keys step it, and the slider role gives assistive tech the
        * same control.
        */}
-      <div className="flex flex-col items-center gap-1">
+      <div className="flex flex-col items-center gap-1" style={compact ? { width: COMPACT_WIDTH } : undefined}>
         {nudging ? (
           <div role="status" className="flex w-full items-center justify-between gap-2 border border-foreground px-3 py-2 text-sm">
             <span>How much is left?</span>
@@ -267,11 +280,45 @@ export function FillControl({
             </Button>
           </div>
         ) : null}
-        <FillGauge value={pct} onChange={change} onSettle={settle} fieldGroup={fieldGroup} height={compact ? 72 : 104} label="Fill level" sealed={sealed} className={cn(nudging && "rounded-sm ring-2 ring-ring ring-offset-4")} />
-        <p className="flex h-6 items-center gap-2 text-base font-medium" aria-hidden="true">
-          {fillReadout(pct, sealed)}
-          {saving ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Saving" /> : null}
-        </p>
+        <FillGauge value={pct} onChange={change} onSettle={settle} fieldGroup={fieldGroup} height={compact ? COMPACT_HEIGHT : 104} label="Fill level" sealed={sealed} className={cn(nudging && "rounded-sm ring-2 ring-ring ring-offset-4")} />
+        {compact ? (
+          // One row the width of the dial: level word on its left edge, date on its right. The row is always there, so sealing or finishing never moves the dial.
+          <div className="flex h-6 w-full items-center justify-between gap-2">
+            <p className="flex items-center gap-2 text-base font-medium" aria-hidden="true">
+              {fillReadout(pct, sealed)}
+              {saving ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Saving" /> : null}
+            </p>
+            {killed ? (
+              dateKilled ? (
+                <dl className="text-xs text-muted-foreground">
+                  <EditableDate bottleId={bottleId} field="dateKilled" label="Killed" value={dateKilled} onError={setError} onNeedsChoice={() => {}} />
+                </dl>
+              ) : null
+            ) : opened ? (
+              <OpenedTape
+                openedOn={dateOpened ?? ""}
+                today={new Date().toISOString().slice(0, 10)}
+                onDate={(iso) => void saveOpenedDate(iso)}
+                onUnknown={() => void saveOpenedDate("", "keep_open")}
+                onSeal={() => void toggleOpen(false)}
+              />
+            ) : null}
+          </div>
+        ) : (
+          <p className="flex h-6 items-center gap-2 text-base font-medium" aria-hidden="true">
+            {fillReadout(pct, sealed)}
+            {saving ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Saving" /> : null}
+          </p>
+        )}
+        {compact && (killed || isOnShelf(status as BottleStatus)) ? (
+          <StatusSegments
+            state={killed ? "finished" : opened ? "open" : "sealed"}
+            busy={saving || answering || killing}
+            onSeal={() => { if (killed || opened) void toggleOpen(false); }}
+            onOpen={() => { if (killed || !opened) void toggleOpen(true); }}
+            onFinish={() => { if (!killed) setAskKill(true); }}
+          />
+        ) : null}
         {canUndo && undo ? (
           <button type="button" onClick={undoLevel} className="text-xs text-muted-foreground underline decoration-dotted underline-offset-2 hover:text-foreground">
             Undo · back to {undo.open || undo.pct < 100 ? `${undo.pct}%` : "sealed"}
@@ -286,31 +333,17 @@ export function FillControl({
             Opened
           </Label>
         </div>
-        {compact && !opened && !killed && isOnShelf(status as BottleStatus) ? <button type="button" onClick={() => void toggleOpen(true)} className="w-fit text-xs underline decoration-dotted underline-offset-2">Open bottle</button> : null}
 
-        <dl className="flex flex-col gap-1 text-xs text-muted-foreground">
-          {opened ? (
-            <EditableDate
-              bottleId={bottleId}
-              field="dateOpened"
-              label="Opened"
-              value={dateOpened}
-              onError={setError}
-              onNeedsChoice={() => setAskOpened(true)}
-              tape={compact}
-            />
-          ) : null}
-          {dateKilled ? (
-            <EditableDate
-              bottleId={bottleId}
-              field="dateKilled"
-              label="Killed"
-              value={dateKilled}
-              onError={setError}
-              onNeedsChoice={() => {}}
-            />
-          ) : null}
-        </dl>
+        {compact ? null : (
+          <dl className="flex flex-col gap-1 text-xs text-muted-foreground">
+            {opened ? (
+              <EditableDate bottleId={bottleId} field="dateOpened" label="Opened" value={dateOpened} onError={setError} onNeedsChoice={() => setAskOpened(true)} />
+            ) : null}
+            {dateKilled ? (
+              <EditableDate bottleId={bottleId} field="dateKilled" label="Killed" value={dateKilled} onError={setError} onNeedsChoice={() => {}} />
+            ) : null}
+          </dl>
+        )}
         {error ? (
           <p role="alert" className="text-xs text-destructive">
             {error}
@@ -428,7 +461,6 @@ function EditableDate({
   value,
   onError,
   onNeedsChoice,
-  tape = false,
 }: {
   bottleId: number;
   field: "dateOpened" | "dateKilled";
@@ -439,7 +471,6 @@ function EditableDate({
   onError: (error: string | null) => void;
   /** The server wants to know what to do with the bottle before it drops this date. */
   onNeedsChoice: () => void;
-  tape?: boolean;
 }) {
   const router = useRouter();
   const [editing, setEditing] = React.useState(false);
@@ -447,7 +478,7 @@ function EditableDate({
   if (!editing) {
     return (
       <div className="flex items-center justify-between gap-2">
-        <dt className={cn(tape && "sr-only")}>{label}</dt>
+        <dt>{label}</dt>
         <dd>
           <button
             type="button"
@@ -455,7 +486,7 @@ function EditableDate({
               onError(null);
               setEditing(true);
             }}
-            className={cn("px-1 tabular-nums underline decoration-dotted underline-offset-2", tape ? "-rotate-2 bg-tape-yellow/90 px-2 py-1 text-tape-ink hover:text-tape-ink" : "hover:text-foreground")}
+            className="px-1 tabular-nums underline decoration-dotted underline-offset-2 hover:text-foreground"
             // Not "${label} …": that would collide with the Opened
             // checkbox's own accessible name and make both ambiguous.
             aria-label={
@@ -464,7 +495,7 @@ function EditableDate({
                 : `Add the ${label.toLowerCase()} date`
             }
           >
-            {tape ? `${label} ` : ""}{value ? formatDate(value) : "No date. Add one"}
+            {value ? formatDate(value) : "No date. Add one"}
           </button>
         </dd>
       </div>
@@ -483,11 +514,6 @@ function EditableDate({
           defaultValue={value ?? ""}
           max={new Date().toISOString().slice(0, 10)}
           autoFocus
-          ref={(input) => {
-            if (tape && input) {
-              try { input.showPicker?.(); } catch { /* A browser may require another explicit activation. */ }
-            }
-          }}
           onBlur={(event) => {
             const next = event.target.value;
             setEditing(false);

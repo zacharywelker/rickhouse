@@ -359,19 +359,19 @@
   padding-left: 18px;
 }
 .field-guide .fg-purchase {
-  display: grid;
-  grid-template-columns: 65px 1fr;
-  gap: 5px 8px;
   font-size: 12px;
   margin-top: 10px;
+}
+.field-guide .fg-purchase > div {
+  padding: 6px 0;
+}
+.field-guide .fg-purchase > div + div {
+  border-top: 1px solid var(--border);
 }
 .field-guide .fg-purchase dt {
   color: var(--muted-foreground);
 }
 .field-guide .fg-paid {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
   margin-top: 12px;
 }
 .field-guide .fg-paid strong {
