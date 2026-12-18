@@ -1,124 +1,113 @@
 import { expect, test, type Page } from "@playwright/test";
-import { signIn } from "./support/auth";
+import { PASSWORD, signIn } from "./support/auth";
 import { resetDatabase } from "./support/db";
+import { composerPanel, assertDisposableDatabase, journalSql, seedJournal } from "./support/journal";
 
-// The inline "Add note" dialog left the bottle page (bottle page redesign, Task 9). It was the only thing that started the
-// "How much is left?" prompt, so these specs have no trigger now. Revisit when the owner decides where the nudge starts.
+// "How much is left?" starts in the Journal writing area: a new pour on an owned bottle, until the dial is moved.
 const PROMPT = "How much is left?";
 
-/** Adds a new Pursuit bottle, so a test does not depend on another's outcome. */
-async function addFreshBottle(page: Page) {
-  await page.goto("/bottles/new");
-  await page.getByRole("combobox", { name: "Label" }).click();
-  await page.locator("[cmdk-input]").fill("Double Oak");
-  await page.locator('[cmdk-item]:not([data-value="__create__"])').first().click();
-  await page.getByRole("button", { name: "Add bottle" }).click();
-  await expect(page).toHaveURL(/\/bottles\/\d+$/);
-}
+test.describe.configure({ mode: "serial" });
 
-/** Opens the add-note dialog, writes something, and saves it. */
-async function addNote(page: Page, overall: string) {
-  await page.getByRole("button", { name: "Add note" }).click();
-  await page.getByLabel("Overall").fill(overall);
-  await page.getByRole("button", { name: "Save note" }).click();
-  await expect(page.getByRole("dialog")).toBeHidden();
-}
+test.describe("How much is left? in the Journal", () => {
+  let page: Page;
+  let bottleId: number;
+  let killedId: number;
+  let tastingId: number;
 
-// Specs create real rows; start each file from the seeded baseline.
-test.beforeAll(resetDatabase);
+  test.beforeAll(async ({ browser, playwright, baseURL }) => {
+    assertDisposableDatabase();
+    await resetDatabase();
+    await seedJournal();
+    const api = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { "x-forwarded-for": "198.18.250.7", origin: baseURL ?? "" } });
+    await api.post("/api/auth/sign-in/username", { data: { username: "admin", password: PASSWORD }, timeout: 120_000 });
+    for (const path of ["/bottles", "/journal"]) await api.get(path, { timeout: 180_000 });
+    await api.dispose();
+    bottleId = (await journalSql((sql) => sql<{ id: number }[]>`SELECT id FROM bottles WHERE is_single_barrel ORDER BY id LIMIT 1`))[0]!.id;
+    // A finished bottle of the same label as the single barrel.
+    killedId = (await journalSql((sql) => sql<{ id: number }[]>`
+      INSERT INTO bottles (owner_id, expression_id, release_id, status, fill_pct, is_open)
+      SELECT owner_id, expression_id, release_id, 'killed', 0, true FROM bottles WHERE id = ${bottleId} RETURNING id`))[0]!.id;
+    tastingId = (await journalSql((sql) => sql<{ id: number }[]>`SELECT id FROM tasting_notes WHERE overall = 'Overall 0'`))[0]!.id;
+    page = await (await browser.newContext({ baseURL })).newPage();
+    await signIn(page);
+  });
 
-test.beforeEach(async ({ page }) => {
-  await signIn(page);
-});
+  test.afterAll(async () => { await page.context().close(); });
 
-test.fixme("a new tasting note on an owned bottle asks how much is left", async ({ page }) => {
-  await addFreshBottle(page);
-  await expect(page.getByText(PROMPT)).toBeHidden();
+  const panel = () => composerPanel(page);
+  const dial = () => panel().getByRole("slider", { name: /Fill level/ });
+  const prompt = () => panel().getByText(PROMPT);
+  const level = () => journalSql((sql) => sql<{ fill_pct: number }[]>`SELECT fill_pct FROM bottles WHERE id = ${bottleId}`.then((rows) => rows[0]!.fill_pct));
 
-  await addNote(page, "Caramel and oak.");
-  await expect(page.getByText(PROMPT)).toBeVisible();
-  // No suggested level: the dial is where it was.
-  await expect(page.getByRole("slider", { name: "Fill level" })).toHaveAttribute("aria-valuetext", "Sealed");
-});
+  async function pour(id = bottleId) {
+    await page.goto(`/journal?pour=${id}`);
+    await expect(panel().getByTestId("bottle-chip")).toBeVisible();
+  }
+  async function write(text: string) {
+    await panel().getByRole("button", { name: "+ Nose", exact: true }).click();
+    await panel().getByRole("textbox", { name: "Nose" }).fill(text);
+  }
+  const save = () => panel().getByRole("button", { name: "Save pour", exact: true });
 
-test.fixme("moving the dial from the prompt saves the level and dismisses the prompt", async ({ page }) => {
-  await addFreshBottle(page);
-  await addNote(page, "Baking spice.");
-  await expect(page.getByText(PROMPT)).toBeVisible();
+  test("a new pour on an owned bottle asks how much is left, and suggests no level", async () => {
+    await pour();
+    await expect(prompt()).toBeVisible();
+    await expect(panel().getByTestId("fill-caption")).toHaveCount(0);
+  });
 
-  const gauge = page.getByRole("slider", { name: "Fill level" });
-  await gauge.focus();
-  await page.keyboard.press("ArrowDown");
-  await expect(gauge).toHaveAttribute("aria-valuenow", "95");
-  await expect(page.getByText(PROMPT)).toBeHidden();
+  test("moving the dial dismisses the prompt, and the level saves with the pour", async () => {
+    await pour();
+    await dial().focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(prompt()).toBeHidden();
+    await write("Baking spice.");
+    await save().click();
+    await expect(panel().getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+    expect(await level()).toBeLessThan(100);
+  });
 
-  await page.waitForTimeout(1200);
-  await page.reload();
-  await expect(page.getByRole("slider", { name: "Fill level" })).toHaveAttribute("aria-valuenow", "95");
-});
+  test("a new pour after saving asks again", async () => {
+    await pour();
+    await expect(prompt()).toBeVisible();
+  });
 
-test.fixme("dragging the dial from the prompt does not shift it under the pointer, and dismisses on release", async ({ page }) => {
-  await addFreshBottle(page);
-  await addNote(page, "Toasted vanilla.");
-  await expect(page.getByText(PROMPT)).toBeVisible();
+  test("pressing the dial where it already is leaves the prompt up", async () => {
+    await journalSql((sql) => sql`UPDATE bottles SET fill_pct = 100, is_open = false, date_opened = NULL WHERE id = ${bottleId}`);
+    await pour();
+    await dial().focus();
+    await page.keyboard.press("End"); // already full: no change
+    await expect(dial()).toHaveAttribute("aria-valuenow", "100");
+    await expect(prompt()).toBeVisible();
+  });
 
-  const gauge = page.getByRole("slider", { name: "Fill level" });
-  // Saving the note leaves the page scrolled to the notes, with the dial above the fold: bring it into view before aiming the mouse at it.
-  await gauge.scrollIntoViewIfNeeded();
-  const box = (await gauge.boundingBox())!;
-  const at = (fx: number, fy: number) => [box.x + box.width * fx, box.y + box.height * fy] as const;
+  test("Done dismisses the prompt and leaves the level alone", async () => {
+    await pour();
+    const before = await dial().getAttribute("aria-valuenow");
+    await panel().getByRole("button", { name: "Done", exact: true }).click();
+    await expect(prompt()).toBeHidden();
+    await expect(dial()).toHaveAttribute("aria-valuenow", before!);
+  });
 
-  await page.mouse.move(...at(0.25, 0.55));
-  await page.mouse.down();
-  await expect(gauge).not.toHaveAttribute("aria-valuenow", "100");
-  await page.mouse.move(...at(0.4, 0.3), { steps: 4 });
-  // The gauge reads the pointer against its own rectangle on every move, so it must not jump mid-drag.
-  expect((await gauge.boundingBox())?.y).toBe(box.y);
-  await expect(page.getByText(PROMPT)).toBeVisible();
+  test("Elsewhere is not asked", async () => {
+    await pour();
+    await panel().getByTestId("bottle-chip").click();
+    await page.getByRole("listbox", { name: "Which bottle" }).getByRole("option", { name: /Elsewhere/ }).click();
+    await expect(dial()).toHaveCount(0);
+    await expect(prompt()).toBeHidden();
+  });
 
-  await page.mouse.up();
-  await expect(page.getByText(PROMPT)).toBeHidden();
-});
+  test("editing an existing tasting does not ask", async () => {
+    await page.goto(`/journal?sel=${tastingId}`);
+    await page.getByTestId("pane").getByRole("button", { name: "Edit tasting" }).click();
+    await expect(panel().getByRole("heading", { level: 2 })).toHaveText(/^Editing /);
+    await expect(dial()).toBeVisible();
+    await expect(prompt()).toBeHidden();
+  });
 
-test.fixme("pressing the dial where it already is leaves the prompt up", async ({ page }) => {
-  await addFreshBottle(page);
-  await addNote(page, "Candied orange.");
-  const gauge = page.getByRole("slider", { name: "Fill level" });
-  await gauge.focus();
-  await page.keyboard.press("End"); // already full: no change
-  await expect(page.getByText(PROMPT)).toBeVisible();
-});
-
-test.fixme("Done dismisses the prompt and leaves the level alone", async ({ page }) => {
-  await addFreshBottle(page);
-  await addNote(page, "Dry finish.");
-  await page.getByRole("button", { name: "Done" }).click();
-
-  await expect(page.getByText(PROMPT)).toBeHidden();
-  await expect(page.getByRole("slider", { name: "Fill level" })).toHaveAttribute("aria-valuenow", "100");
-});
-
-test.fixme("editing an existing note does not ask", async ({ page }) => {
-  await addFreshBottle(page);
-  await addNote(page, "First pour.");
-  await page.getByRole("button", { name: "Done" }).click();
-
-  await page.getByRole("button", { name: /^Edit note from/ }).click();
-  await page.getByLabel("Overall").fill("First pour, revised.");
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByRole("dialog")).toBeHidden();
-
-  await expect(page.getByText(PROMPT)).toBeHidden();
-});
-
-test.fixme("a killed bottle is not asked either", async ({ page }) => {
-  await addFreshBottle(page);
-  const gauge = page.getByRole("slider", { name: "Fill level" });
-  await gauge.focus();
-  await page.keyboard.press("Home");
-  await page.getByRole("button", { name: "Mark killed" }).click();
-  await expect(page.getByRole("definition").filter({ hasText: "Killed" })).toBeVisible();
-
-  await addNote(page, "The last of it.");
-  await expect(page.getByText(PROMPT)).toBeHidden();
+  test("a killed bottle is not asked either", async () => {
+    await page.goto(`/journal?pour=${killedId}`);
+    await expect(panel()).toBeVisible();
+    await expect(dial()).toHaveCount(0);
+    await expect(prompt()).toBeHidden();
+  });
 });

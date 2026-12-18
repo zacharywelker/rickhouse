@@ -29,7 +29,6 @@ import { untickOpened } from "@/lib/bottles/opened-rules";
 import { cn, formatDate } from "@/lib/utils";
 import { OpenedTape } from "@/components/journal/opened-tape";
 import { FillGauge } from "./fill-gauge";
-import { useFillNudge } from "./fill-nudge";
 import { StatusSegments } from "./status-segments";
 
 /** The compact dial is the shipped 120x72 gauge drawn 104 high; the cluster beneath it is exactly as wide. */
@@ -74,16 +73,12 @@ export function FillControl({
   const [askSeal, setAskSeal] = React.useState(false);
   // Where the level was before this visit's first change, so one click (or Ctrl/Cmd+Z) puts it back.
   const [undo, setUndo] = React.useState<{ pct: number; open: boolean } | null>(null);
-  const nudge = useFillNudge();
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Set when the level really moved, so letting go of the dial dismisses the nudge only after a change.
-  const moved = React.useRef(false);
   // The last level the server confirmed, and the latest one asked for, so a failed save can put the dial back
   // without undoing a newer drag.
   const saved = React.useRef(fillPct);
   const wanted = React.useRef(fillPct);
   const killed = status === "killed";
-  const nudging = nudge.active && isOnShelf(status as BottleStatus);
   // From the local copies, so the dial un-hatches the moment it is moved.
   const sealed = isSealedBottle({ status: status as BottleStatus, isOpen: open, fillPct: pct });
   // The flag alone misses a bottle whose status says open or whose level is under full; the dial already counts those.
@@ -154,8 +149,6 @@ export function FillControl({
     const value = clampPct(next);
     // Pressing End on a full bottle, or Home on an empty one, moves nothing: no write, no second "mark it killed?".
     if (value === pct) return;
-    // The prompt stays until the dial is let go: removing it mid-drag would shift the dial under the pointer.
-    moved.current = true;
     setUndo((prev) => prev ?? { pct, open: opened });
     setPct(value);
     commit(value);
@@ -170,17 +163,9 @@ export function FillControl({
       seal();
       return;
     }
-    moved.current = false;
-    nudge.dismiss();
     setPct(back.pct);
     // Not "empty, mark it killed?": this is a step back, not a new level.
     commit(back.pct, true);
-  }
-
-  function settle() {
-    if (!moved.current) return;
-    moved.current = false;
-    nudge.dismiss();
   }
 
   async function toggleOpen(next: boolean) {
@@ -214,7 +199,6 @@ export function FillControl({
   function seal() {
     // A level write still waiting out its debounce must not land after the seal.
     if (timer.current) clearTimeout(timer.current);
-    nudge.dismiss();
     setAnswering(true);
     setOpen(false);
     setPct(100);
@@ -263,15 +247,7 @@ export function FillControl({
        * same control.
        */}
       <div className="flex flex-col items-center gap-1" style={{ width: COMPACT_WIDTH }}>
-        {nudging ? (
-          <div role="status" className="flex w-full items-center justify-between gap-2 border border-foreground px-3 py-2 text-sm">
-            <span>How much is left?</span>
-            <Button type="button" size="sm" variant="outline" onClick={nudge.dismiss}>
-              Done
-            </Button>
-          </div>
-        ) : null}
-        <FillGauge value={pct} onChange={change} onSettle={settle} fieldGroup={fieldGroup} height={COMPACT_HEIGHT} label="Fill level" sealed={sealed} className={cn(nudging && "rounded-sm ring-2 ring-ring ring-offset-4")} />
+        <FillGauge value={pct} onChange={change} fieldGroup={fieldGroup} height={COMPACT_HEIGHT} label="Fill level" sealed={sealed} />
         {/* One row the width of the dial: level word on its left edge, date on its right. The row is always there, so sealing or finishing never moves the dial. */}
         <div className="relative flex h-6 w-full items-center justify-between gap-2">
           <p className="flex items-center gap-2 text-base font-medium" aria-hidden="true">

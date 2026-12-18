@@ -67,6 +67,8 @@ export function Composer({ initialTarget }: { initialTarget?: PourTarget } = {})
   const [confirmDel, setConfirmDel] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [focusNonce, setFocusNonce] = useState(0);
+  /** The bottle whose "How much is left?" prompt was answered with Done; a different bottle, or a new pour, asks again. */
+  const [leftDoneFor, setLeftDoneFor] = useState<number | null>(null);
   const request = useRef(0);
   const loadToken = useRef(0);
   const root = useRef<HTMLElement>(null);
@@ -110,6 +112,7 @@ export function Composer({ initialTarget }: { initialTarget?: PourTarget } = {})
   /** Back to an empty writing area: no label, no edit, no prompt. */
   const clear = () => {
     setState(blankComposer());
+    setLeftDoneFor(null);
     setLabel(null);
     setOpened(new Set());
     setDateTouched(false);
@@ -381,6 +384,12 @@ export function Composer({ initialTarget }: { initialTarget?: PourTarget } = {})
               {orig ? (
                 <>
                   <FillDial state={state} orig={orig} group={label.categoryGroup} today={today} change={change} />
+                  {!editing && !state.fillTouched && leftDoneFor !== state.bottleId ? (
+                    <span role="status" className="inline-flex items-center gap-2 text-[12.5px]">
+                      How much is left?
+                      <button type="button" onClick={() => setLeftDoneFor(state.bottleId)} className="text-[11px] underline underline-offset-2 hover:text-foreground">Done</button>
+                    </span>
+                  ) : null}
                   {!state.sealed ? (
                     <OpenedTape
                       openedOn={state.openedOn} today={today}

@@ -32,7 +32,6 @@ import { BottleStamps, StampDesignations, type StampSpec } from "@/components/bo
 import { DeleteBottleButton } from "@/components/bottles/delete-bottle-button";
 import { FavoriteToggle } from "@/components/bottles/favorite-toggle";
 import { FillControl } from "@/components/bottles/fill-control";
-import { FillNudgeProvider } from "@/components/bottles/fill-nudge";
 import { CharLevelSpec, Spec } from "@/components/expressions/label-specs";
 import { ColaApprovals } from "@/components/expressions/cola-approvals";
 import { categoryTextClass } from "@/lib/bottles/category-color";
@@ -193,8 +192,7 @@ export default async function BottlePage({
   const guidePhotos = shownPhotos.map((p) => ({ key: `${p.ref.kind}:${p.ref.id}`, filePath: p.filePath, thumbPath: p.thumbPath, isCutout: p.isCutout, caption: p.caption }));
 
   return (
-    // FillNudgeProvider has no trigger now: the inline tasting form that raised the nudge left this page. The fill-nudge specs are test.fixme until the owner decides where it starts.
-    <GuideSelectionProvider defaultTarget={defaultTarget(focus)}><FillNudgeProvider><div className="field-guide">
+    <GuideSelectionProvider defaultTarget={defaultTarget(focus)}><div className="field-guide">
       <BottleStamps stamps={stamps} />
       <div className="fg-topbar"><p><Link href="/bottles">Collection</Link> · <span className={categoryTextClass(group)}>{row.category.name}</span></p>{switcher ? <BottleSwitcher items={switcher.visible} more={switcher.more} selectedId={bottleId} /> : null}<div className="fg-actions">
         <Button variant="outline" asChild><Link href={`/bottles/${bottleId}/edit`}>Edit</Link></Button>
@@ -316,6 +314,6 @@ export default async function BottlePage({
         </section>
         <JournalPane bottleId={bottleId} label={`${row.brand.name} ${e.name}`} selection={selection} tastings={paneTastings} logHref={journalHref({ pour: bottleId })} />
       </aside></div>
-    </div></FillNudgeProvider></GuideSelectionProvider>
+    </div></GuideSelectionProvider>
   );
 }
