@@ -21,6 +21,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 function shortDate(iso: string | null, today: string): string | null {
   const m = iso?.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!m) return null;
+  if (Number(m[2]) < 1 || Number(m[2]) > 12) return iso;
   const md = `${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}`;
   return m[1] === today.slice(0, 4) ? md : `${md}, ${m[1]}`;
 }
@@ -75,7 +76,7 @@ export function bottleLabels(siblings: SiblingBottle[], today: string): BottleLa
     if (n < 2) return { id: s.id, base: main, main, status: st, groupKey: null };
     const k = (seen.get(key) ?? 0) + 1;
     seen.set(key, k);
-    return { id: s.id, base: main, main: `${main} (${k} of ${n})`, status: st, groupKey: key };
+    return { id: s.id, base: main, main: `${main} (${k} of ${n})`, status: st, groupKey: s.state === "sealed" ? key : null };
   });
 }
 
