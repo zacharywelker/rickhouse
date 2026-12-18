@@ -116,6 +116,16 @@ describe("whole blend matching", () => {
     const o = bottle({ id: 2, components: [comp(1, c), comp(2, a), comp(3, b)] });
     expect(compareBottles(focus, o, all, false).mashbill.verdict).toBe("same");
   });
+  it("an unknown component never makes the blend same", () => {
+    const f = bottle({ components: [comp(1, a), comp(2, null)] });
+    const withB = bottle({ id: 2, components: [comp(1, a), comp(2, b)] });
+    const alone = bottle({ id: 2, components: [comp(1, a)] });
+    expect(compareBottles(f, withB, all, false).mashbill.verdict).toBe("part");
+    expect(compareBottles(f, alone, all, false).mashbill.verdict).toBe("part");
+    expect(compareBottles(focus, focus, all, false).mashbill.verdict).toBe(
+      "same",
+    );
+  });
   it("no recipe data on a side is unknown", () => {
     const o = bottle({ id: 2, components: [comp(1, null)] });
     expect(compareBottles(focus, o, all, false).mashbill.verdict).toBe(
@@ -133,6 +143,11 @@ describe("distillery", () => {
     expect(compareBottles(o, bottle(), all, false).distillery.verdict).toBe(
       "unknown",
     );
+  });
+  it("an unknown distillery never makes the blend same", () => {
+    const f = bottle({ components: [comp(1, null), comp(null, null)] });
+    const o = bottle({ id: 2, components: [comp(1, null), comp(2, null)] });
+    expect(compareBottles(f, o, all, false).distillery.verdict).toBe("part");
   });
   it("same ids is same; some shared is part", () => {
     const f = bottle({ components: [comp(1, null), comp(2, null)] });
@@ -188,6 +203,15 @@ describe("finish, deltas, score", () => {
       false,
     ).finish;
     expect(r).toEqual({ verdict: "part", shared: [1, 3] });
+  });
+  it("finish is unknown when either side has none recorded", () => {
+    const r = compareBottles(
+      bottle({ finishIds: [1] }),
+      bottle({ id: 2, finishIds: [] }),
+      all,
+      false,
+    ).finish;
+    expect(r).toEqual({ verdict: "unknown", shared: [] });
   });
   it("proof and price deltas are other minus focus, null if missing", () => {
     const r = compareBottles(

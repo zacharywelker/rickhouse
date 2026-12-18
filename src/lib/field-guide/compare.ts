@@ -84,6 +84,7 @@ function compareMashbill(
   );
   pairs.sort((x, y) => x.kind - y.kind || x.gap - y.gap);
 
+  // ponytail: greedy can undercount vs a maximum matching; use Hungarian/augmenting paths if blends grow.
   // Greedy one-to-one: each component on either side is used at most once.
   const usedF = new Set<number>();
   const usedO = new Set<number>();
@@ -103,7 +104,9 @@ function compareMashbill(
     verdict = anyClose ? "close" : "same";
   else if (
     matched === of &&
-    focus.components.length === other.components.length
+    focus.components.length === other.components.length &&
+    focus.components.every((c) => c.grains) &&
+    other.components.every((c) => c.grains)
   )
     verdict = anyClose ? "close" : "same";
   else verdict = "part";
@@ -141,7 +144,9 @@ function compareDistillery(
       ? "different"
       : shared === of &&
           (target.kind === "component" ||
-            focus.components.length === other.components.length)
+            (focus.components.length === other.components.length &&
+              focus.components.every((c) => c.distilleryId != null) &&
+              other.components.every((c) => c.distilleryId != null)))
         ? "same"
         : "part";
   return { verdict, shared, of };
@@ -160,7 +165,7 @@ function compareAge(
 }
 
 function compareFinish(a: number[], b: number[]): Comparison["finish"] {
-  if (a.length === 0 && b.length === 0) return { verdict: "unknown", shared: [] };
+  if (a.length === 0 || b.length === 0) return { verdict: "unknown", shared: [] };
   const bs = new Set(b);
   const shared = [...new Set(a)].filter((x) => bs.has(x));
   const verdict: Verdict =
