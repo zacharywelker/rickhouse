@@ -1036,3 +1036,39 @@ test("To bottle on a label photo then Set as hero photo saves the transferred ph
   expect(own).toHaveLength(1);
   expect((await layoutOrder(id))[0]!.bottle_image_id).toBe(own[0]!.id);
 });
+
+test("with a bottle open, a new photo sent To label and made the hero leads the bottle and leaves the label's hero alone", async ({ page }) => {
+  const label = await labelWithBottles(`Label hero bottle ${stamp()}`, ["Pick A"], 1);
+  const id = label.bottleIds[0]!;
+  await ownImage(id, 90);
+  await page.goto(`/bottles/${id}/edit`);
+  await page.getByLabel("Photo files").setInputFiles({ name: "tolabel.png", mimeType: "image/png", buffer: png });
+  await expect(page.getByRole("img", { name: "Photo 2" })).toBeVisible();
+  await page.getByRole("img", { name: "Photo 2" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "To label" }).click();
+  await page.getByRole("img", { name: "Photo 2" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Set as hero photo" }).click();
+  await page.getByRole("button", { name: "Save label and bottle", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/bottles/${id}$`), { timeout: 20_000 });
+  const photos = await query<{ id: number; is_hero: boolean }>((sql) => sql`SELECT id, is_hero FROM expression_photos WHERE expression_id = ${label.id} ORDER BY id`);
+  expect(photos).toHaveLength(2);
+  expect(photos.find((photo) => photo.id === label.photoIds[0])!.is_hero).toBe(true);
+  expect((await layoutOrder(id))[0]!.label_photo_id).toBe(photos.find((photo) => photo.id !== label.photoIds[0])!.id);
+});
+
+test("on the label page, choosing the stored hero again after a new photo keeps the stored hero", async ({ page }) => {
+  const label = await labelWithBottles(`Label hero back ${stamp()}`, ["Pick A"], 1);
+  await page.goto(`/expressions/${label.id}/edit`);
+  await page.getByLabel("Photo files").setInputFiles({ name: "back.png", mimeType: "image/png", buffer: png });
+  await expect(page.getByRole("img", { name: "Photo 2" })).toBeVisible();
+  await page.getByRole("img", { name: "Photo 2" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Set as hero photo" }).click();
+  // The stored photo is second now: choose it again.
+  await page.getByRole("img", { name: "Photo 2" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Set as hero photo" }).click();
+  await page.getByRole("button", { name: /^Save label/ }).first().click();
+  await expect(page).toHaveURL(new RegExp(`/expressions/${label.id}(\\?.*)?$`), { timeout: 20_000 });
+  const photos = await query<{ id: number; is_hero: boolean }>((sql) => sql`SELECT id, is_hero FROM expression_photos WHERE expression_id = ${label.id} ORDER BY id`);
+  expect(photos).toHaveLength(2);
+  expect(photos.find((photo) => photo.is_hero)!.id).toBe(label.photoIds[0]);
+});

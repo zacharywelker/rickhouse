@@ -177,7 +177,7 @@ export type SlotLayout = { order: PhotoRef[]; hidden: number[] };
 export function layoutFor(
   list: readonly SlotPhoto[], imageIds: readonly number[], inheritedOrder: readonly number[], previous?: SlotLayout,
   /** A photo with no image id yet (by slot id) and the placeholder id it stands under in the layout. */
-  placeholders?: ReadonlyMap<string, number>,
+  placeholders?: ReadonlyMap<string, PhotoRef>,
 ): SlotLayout | null {
   const order: PhotoRef[] = [];
   const hidden: number[] = [];
@@ -185,7 +185,7 @@ export function layoutFor(
   for (const photo of list) {
     const stand = placeholders?.get(photo.id);
     if (stand !== undefined) {
-      order.push({ kind: "own", id: stand });
+      order.push(stand);
     } else if (photo.source.kind === "label") {
       if (photo.hidden) hidden.push(photo.source.photoId);
       else order.push({ kind: "label", id: photo.source.photoId });
@@ -248,19 +248,23 @@ export function planPhotoSave(original: SlotPhoto[], current: SlotPhoto[], ctx: 
 
   const previous = original.filter((item) => retained.has(item.id));
   if (ctx.bottleOpen) {
-    // A transfer needs its destination ID before it can appear in a layout. A new photo of the bottle's has none yet either, so it stands
-    // in the layout as a placeholder own ref with a negative id (-1 for the first of `uploadToBottle`), which applyPhotoPlan resolves to the
-    // id the upload is given. Unplaced, a new own photo comes after the stored own photos, so that is the order that plans no layout.
+    // A transfer needs its destination ID before it can appear in a layout. A new photo has none yet either, so it stands in the layout as a
+    // placeholder ref with a negative id: own refs -1, -2, ... for the photos moved in from the label and then the uploads for the bottle, and
+    // label refs -1, -2, ... for the uploads for the label. applyPhotoPlan resolves them to the ids it was given. Unplaced, a new own photo
+    // comes after the stored own photos (after every placed photo with a saved layout) and a new label photo after the label's.
     const empty: SlotLayout = { order: [], hidden: [] };
     const stored = layoutFor(previous, [], [], empty) ?? empty;
-    // Photos moved in from the label come first (applyPhotoPlan moves them before it uploads), in the order they were stored.
-    const standIn = new Map<string, number>();
-    for (const item of original) if (item.source.kind === "label" && plan.labelToBottle.includes(item.source.photoId)) standIn.set(item.id, -(standIn.size + 1));
-    for (const item of plan.uploadToBottle) standIn.set(item.id, -(standIn.size + 1));
-    const fresh = [...standIn.values()].map((id): PhotoRef => ({ kind: "own", id }));
-    // Unplaced, they land after the own photos by default, or after every placed photo once the bottle has a saved layout.
+    const standIn = new Map<string, PhotoRef>();
+    const own = (): PhotoRef => ({ kind: "own", id: -(standIn.size + 1) });
+    for (const item of original) if (item.source.kind === "label" && plan.labelToBottle.includes(item.source.photoId)) standIn.set(item.id, own());
+    for (const item of plan.uploadToBottle) standIn.set(item.id, own());
+    const freshOwn = [...standIn.values()];
+    plan.uploadToLabel.forEach((item, index) => standIn.set(item.id, { kind: "label", id: -(index + 1) }));
+    const freshLabel = plan.uploadToLabel.map((_, index): PhotoRef => ({ kind: "label", id: -(index + 1) }));
+    // With a bottle open the label's hero is the label page's to change: Set as hero here orders this bottle's photos.
+    plan.uploadToLabel = plan.uploadToLabel.map((item) => { const { hero: _hero, ...rest } = item; return rest; });
     const at = ctx.savedLayout ? stored.order.length : stored.order.map((ref) => ref.kind).lastIndexOf("own") + 1;
-    const baseline: SlotLayout = { order: [...stored.order.slice(0, at), ...fresh, ...stored.order.slice(at)], hidden: stored.hidden };
+    const baseline: SlotLayout = { order: [...stored.order.slice(0, at), ...freshOwn, ...stored.order.slice(at), ...freshLabel], hidden: stored.hidden };
     plan.layout = layoutFor(current.filter((item) => retained.has(item.id) || standIn.has(item.id)), [], [], baseline, standIn);
   } else {
     const previousHero = previous.find((item) => item.source.kind === "label" && !item.hidden);
@@ -268,6 +272,8 @@ export function planPhotoSave(original: SlotPhoto[], current: SlotPhoto[], ctx: 
     if (nextHero?.source.kind === "label" && nextHero.id !== previousHero?.id) {
       plan.labelHeroId = nextHero.source.photoId;
     }
+    // A new photo is the label's hero only if it is the first label photo in the end (the stored hero chosen again takes it back).
+    plan.uploadToLabel = plan.uploadToLabel.map((item) => (item.hero && item.id !== nextHero?.id ? { ...item, hero: undefined } : item));
   }
   return plan;
 }

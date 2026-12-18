@@ -66,6 +66,17 @@ describe("photo slot model", () => {
     expect(result.find((item) => item.id === "b")?.hero).toBe(true);
   });
 
+  it("on the label's own page, choosing the stored hero again after a new photo does not promote the new photo", () => {
+    const stored = inheritedPhotos([{ id: 10, filePath: "l10.jpg", thumbPath: null }]);
+    const upload: SlotPhoto = { id: "new", source: { kind: "file", file: new File(["x"], "n.jpg") }, previewUrl: "/p", attach: "label" };
+    const ctx = { newLabel: false, editing: true, bottleOpen: false };
+    const promoted = planPhotoSave(stored, makeHero([...stored, upload], "new"), ctx);
+    expect(promoted.uploadToLabel.map((item) => item.hero)).toEqual([true]);
+    const back = planPhotoSave(stored, makeHero(makeHero([...stored, upload], "new"), "label-10"), ctx);
+    expect(back.labelHeroId).toBeNull();
+    expect(back.uploadToLabel.map((item) => item.hero)).toEqual([undefined]);
+  });
+
   it("makeHero on a bottle photo does not change its tag", () => {
     const result = makeHero(photos(), "c");
     expect(result.find((item) => item.id === "c")).toEqual({ ...photo("c"), hero: true });
@@ -448,6 +459,18 @@ describe("vintageCarry", () => {
       const moved = setAttach(addPhoto(one, upload, editBottle), "label-10", "bottle", editBottle);
       const plan = planPhotoSave(one, makeHero(moved, "new"), editBottle);
       expect(plan.layout?.order).toEqual([{ kind: "own", id: -2 }, { kind: "own", id: 10 }, { kind: "own", id: -1 }, { kind: "label", id: 11 }]);
+    });
+
+    it("with a bottle open, a new photo sent To label and made the hero leads the bottle's order and does not change the label's hero", () => {
+      const labelUpload = (list: SlotPhoto[]) => setAttach(list, "new", "label", editBottle);
+      const one = storedSlotPhotos(label, [{ id: 10, filePath: "b10.jpg", thumbPath: null }]);
+      const current = makeHero(labelUpload(addPhoto(one, upload, editBottle)), "new");
+      const plan = planPhotoSave(one, current, editBottle);
+      expect(plan.uploadToLabel.map((item) => item.hero)).toEqual([undefined]);
+      expect(plan.labelHeroId).toBeNull();
+      expect(plan.layout?.order).toEqual([{ kind: "label", id: -1 }, { kind: "own", id: 10 }, { kind: "label", id: 10 }, { kind: "label", id: 11 }]);
+      // Left at the end (where an unplaced label photo lands) it needs no layout.
+      expect(planPhotoSave(one, labelUpload([...one, upload]), editBottle).layout).toBeNull();
     });
 
     it("a new photo moved ahead of one of two own photos plans where it stands", () => {

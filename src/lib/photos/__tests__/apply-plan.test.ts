@@ -105,6 +105,16 @@ describe("applyPhotoPlan", () => {
     expect(deps.saveLayout).toHaveBeenCalledWith(9, [{ kind: "own", id: 50 }, { kind: "own", id: 101 }], []);
   });
 
+  it("a label photo uploaded for a bottle's layout is named by a label placeholder and resolved to the id the label route answered", async () => {
+    const { deps } = fakes({ post: vi.fn(async () => ({ ok: true, photoId: 77 })) });
+    const plan: PhotoPlan = { ...emptyPlan(), uploadToLabel: [file("l", "label")], layout: { order: [{ kind: "label", id: -1 }, { kind: "own", id: 50 }], hidden: [] } };
+    await applyPhotoPlan(plan, target, deps);
+    expect(deps.saveLayout).toHaveBeenCalledWith(9, [{ kind: "label", id: 77 }, { kind: "own", id: 50 }], []);
+    const { deps: failed } = fakes({ post: vi.fn(async () => ({ ok: false })) });
+    await applyPhotoPlan(plan, target, failed);
+    expect(failed.saveLayout).toHaveBeenCalledWith(9, [{ kind: "own", id: 50 }], []);
+  });
+
   it("a null layout saves nothing, and the add page's newLayout is asked with the new ids", async () => {
     const { deps } = fakes();
     await applyPhotoPlan({ ...emptyPlan(), uploadToBottle: [file("b", "bottle")] }, target, deps);

@@ -5,7 +5,7 @@ import { deleteBottleImageAction } from "@/app/(app)/bottles/actions";
 import { saveBottlePhotoLayoutAction } from "@/app/(app)/bottles/photo-layout-actions";
 import type { PhotoPlan, SlotLayout, SlotPhoto, VintageCarry } from "./photo-slot-model";
 
-type Answer = { ok: boolean; imageIds?: number[] };
+type Answer = { ok: boolean; imageIds?: number[]; /** The id of the label photo the label route made. */ photoId?: number };
 
 /** The routes and actions a plan calls, so a test can stand in for them. */
 export type PhotoDeps = {
@@ -61,6 +61,8 @@ export async function applyPhotoPlan(
   const moved: Array<number | undefined> = [];
   /** The ids given to `uploadToBottle`, in order. The plan's layout names the moved photos, then the uploads, -1, -2, ... */
   let uploaded: number[] = [];
+  /** The ids the label route gave `uploadToLabel`, in order (undefined where an upload failed): the layout names them label -1, -2, ... */
+  const labelUploaded: Array<number | undefined> = [];
 
   if (bottleId !== null) {
     for (const photoId of plan.labelToBottle) {
@@ -90,7 +92,9 @@ export async function applyPhotoPlan(
     const body = new FormData();
     attach(body, "photo", photo);
     body.append("hero", photo.hero ? "1" : "0");
-    if (!(await deps.post(`/api/expressions/${expressionId}/photo`, body)).ok) failed.add("label");
+    const answer = await deps.post(`/api/expressions/${expressionId}/photo`, body);
+    if (!answer.ok) failed.add("label");
+    labelUploaded.push(answer.ok ? answer.photoId : undefined);
   }
   if (bottleId !== null && plan.uploadToBottle.length > 0) {
     const body = new FormData();
@@ -110,7 +114,14 @@ export async function applyPhotoPlan(
     // given; one the layout does not name goes first, as do photos moved in from the label (the add page puts them first too).
     // Add: the page works the layout out from the ids the images route answered.
     const named = new Set<number>();
+    const freshLabel = new Set<number>();
     const resolved = (plan.layout?.order ?? []).flatMap((ref): PhotoRef[] => {
+      if (ref.kind === "label" && ref.id < 0) {
+        const id = labelUploaded[-ref.id - 1];
+        if (id === undefined) return [];
+        freshLabel.add(id);
+        return [{ kind: "label", id }];
+      }
       if (ref.kind !== "own" || ref.id >= 0) return [ref];
       const id = [...moved, ...uploaded][-ref.id - 1];
       if (id === undefined) return [];
@@ -131,7 +142,7 @@ export async function applyPhotoPlan(
         if (vintage.hidden) hidden.push(ref);
         else {
           let seen = 0;
-          let at = order.findIndex((other) => !(other.kind === "own" && fresh.has(other.id)) && seen++ === vintage.position);
+          let at = order.findIndex((other) => !((other.kind === "own" && fresh.has(other.id)) || (other.kind === "label" && freshLabel.has(other.id))) && seen++ === vintage.position);
           if (at === -1) at = order.length;
           order.splice(at, 0, ref);
         }
