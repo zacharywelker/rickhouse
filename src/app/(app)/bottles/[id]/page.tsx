@@ -193,6 +193,7 @@ export default async function BottlePage({
   const guidePhotos = shownPhotos.map((p) => ({ key: `${p.ref.kind}:${p.ref.id}`, filePath: p.filePath, thumbPath: p.thumbPath, isCutout: p.isCutout, caption: p.caption }));
 
   return (
+    // FillNudgeProvider has no trigger now: the inline tasting form that raised the nudge left this page. The fill-nudge specs are test.fixme until the owner decides where it starts.
     <GuideSelectionProvider defaultTarget={defaultTarget(focus)}><FillNudgeProvider><div className="field-guide">
       <BottleStamps stamps={stamps} />
       <div className="fg-topbar"><p><Link href="/bottles">Collection</Link> · <span className={categoryTextClass(group)}>{row.category.name}</span></p>{switcher ? <BottleSwitcher items={switcher.visible} more={switcher.more} selectedId={bottleId} /> : null}<div className="fg-actions">
@@ -310,7 +311,7 @@ export default async function BottlePage({
 
       </div><aside className="fg-sidebar">
         <section className="fg-ownership"><h2>Your Bottle</h2>
-          <FillControl key={bottleId} bottleId={bottleId} fillPct={b.fillPct} fieldGroup={group} isOpen={b.isOpen} status={b.status} dateOpened={b.dateOpened} dateKilled={b.dateKilled} compact />
+          <FillControl key={bottleId} bottleId={bottleId} fillPct={b.fillPct} fieldGroup={group} isOpen={b.isOpen} status={b.status} dateOpened={b.dateOpened} dateKilled={b.dateKilled} />
           <div className="fg-paid"><strong>{b.pricePaid !== null ? formatMoney(b.pricePaid, currency) : "—"}</strong></div>
           <p className="fg-muted">MSRP {msrp !== null ? formatMoney(msrp, currency) : "—"}{paidVsMsrp ? ` · ${describeMarkup(paidVsMsrp, currency)}` : ""}</p>
           <dl className="fg-purchase"><div><dt>From</dt><dd>{row.store ? <Link href={`/stores/${row.store.slug}` as Route}>{row.store.name}</Link> : "—"}</dd></div><div><dt>Acquired</dt><dd>{b.dateAcquired ? formatDate(b.dateAcquired) : "—"}</dd></div><div><dt>How</dt><dd>{humanise(b.acquisition)}</dd></div><div><dt>Lives</dt><dd>{b.location || "—"}</dd></div></dl>

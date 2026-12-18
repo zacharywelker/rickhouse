@@ -9,11 +9,11 @@ import { mapDbError } from "@/lib/db-errors";
 import { deleteStoredImage, duplicateBottleImage } from "@/lib/images";
 import type { ActionResult } from "@/lib/admin/types";
 import { settleNewBottleOpen } from "@/lib/bottles/opened-rules";
-import { addTastingNote, deleteTastingNote, ownedBottle, ownsBottle, setFill, updateBottle, updateTastingNote } from "@/lib/bottles/state";
+import { ownedBottle, ownsBottle, setFill, updateBottle } from "@/lib/bottles/state";
 import { movesHistory } from "@/lib/bottles/relabel";
 import { settleLabelChoices } from "@/lib/expressions/label-choices";
 import { z } from "zod";
-import { bottleSchema, bottleStateSchema, tastingNoteSchema } from "@/lib/expressions/schema";
+import { bottleSchema, bottleStateSchema } from "@/lib/expressions/schema";
 import { bottleSpiritForExpression } from "@/lib/expressions/queries";
 import { withBottleSpiritFacts } from "@/lib/expressions/spirit-details";
 
@@ -231,46 +231,6 @@ export async function reorderBottleImagesAction(bottleId: number, orderedIds: nu
     return { ok: true, message: "Order saved." };
   } catch (error: unknown) {
     return mapDbError(error, { singular: "Image" });
-  }
-}
-
-// ------------------------------------------------------------
-// Tasting notes
-// ------------------------------------------------------------
-
-export async function saveTastingNoteAction(
-  bottleId: number,
-  noteId: number | null,
-  _prev: ActionResult,
-  formData: FormData,
-): Promise<ActionResult> {
-  const user = await requireSession();
-
-  const parsed = tastingNoteSchema.safeParse(Object.fromEntries(formData.entries()));
-  if (!parsed.success) return invalid(parsed.error.issues);
-
-  try {
-    const saved =
-      noteId === null
-        ? (await addTastingNote(bottleId, user.id, parsed.data)) !== null
-        : await updateTastingNote(bottleId, noteId, user.id, parsed.data);
-    if (!saved) return { ok: false, error: noteId === null ? "That bottle is gone." : "That note is gone." };
-    revalidatePath(`/bottles/${bottleId}`);
-    revalidatePath("/bottles");
-    return { ok: true, message: noteId === null ? "Note added." : "Note saved." };
-  } catch (error: unknown) {
-    return mapDbError(error, { singular: "Tasting note" });
-  }
-}
-
-export async function deleteTastingNoteAction(bottleId: number, noteId: number): Promise<ActionResult> {
-  const user = await requireSession();
-  try {
-    if (!(await deleteTastingNote(bottleId, noteId, user.id))) return { ok: false, error: "That note is gone." };
-    revalidatePath(`/bottles/${bottleId}`);
-    return { ok: true, message: "Note deleted." };
-  } catch (error: unknown) {
-    return mapDbError(error, { singular: "Tasting note" });
   }
 }
 

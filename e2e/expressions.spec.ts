@@ -158,17 +158,25 @@ async function openFirstBottle(page: Page) {
   await expect(page).toHaveURL(/\/bottles\/\d+$/);
 }
 
-test("uploads a photo and makes it the hero", async ({ page }) => {
+test("uploads a photo and makes it the main photo", async ({ page }) => {
   await openFirstBottle(page);
-  await page
-    .getByLabel("Add photos")
-    .setInputFiles(path.join(process.cwd(), "e2e/fixtures/bottle.jpg"));
+  // The Add photo dialog takes the file, then asks where it belongs; Bottle keeps it on this bottle.
+  await page.locator(".fg-gallery").getByRole("button", { name: "Add photo", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: /Add Photo/ });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("Choose photos").setInputFiles(path.join(process.cwd(), "e2e/fixtures/bottle.jpg"));
+  await dialog.getByRole("button", { name: "Bottle", exact: true }).click();
+  await expect(dialog.getByText("1 photo added to the bottle.")).toBeVisible({ timeout: 15000 });
+  await page.keyboard.press("Escape");
 
-  const gallery = page.getByRole("listitem").filter({ has: page.getByText("Hero") });
-  await expect(gallery.first()).toBeVisible({ timeout: 15000 });
+  // A bottle with no photo of its own shows the new one as its main photo, and Manage photos says so.
+  await page.reload();
+  await page.getByRole("button", { name: "Manage photos", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Manage photos" }).getByText("Main", { exact: true }).first()).toBeVisible({ timeout: 15000 });
+  await page.keyboard.press("Escape");
 
   // The stored image is served back through the authenticated route.
-  const img = page.locator('img[src^="/api/images/"]').first();
+  const img = page.locator('.fg-gallery img[src^="/api/images/"]').first();
   await expect(img).toBeVisible();
   const src = await img.getAttribute("src");
   const response = await page.request.get(src!);

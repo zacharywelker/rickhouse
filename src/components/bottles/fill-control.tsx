@@ -4,8 +4,6 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
 import {
   Dialog,
   DialogClose,
@@ -37,8 +35,8 @@ const COMPACT_HEIGHT = 104;
 const COMPACT_WIDTH = (COMPACT_HEIGHT * 120) / 72;
 
 /**
- * The gauge plus everything that has to happen around it: the open/closed
- * toggle and the prompt that appears when a bottle reaches empty.
+ * The gauge plus everything that has to happen around it: the Sealed, Open and
+ * Finished segments and the prompt that appears when a bottle reaches empty.
  *
  * Writes are debounced, because dragging the gauge produces a value on every
  * pointer move and each one would otherwise be a round trip.
@@ -51,7 +49,6 @@ export function FillControl({
   status,
   dateOpened,
   dateKilled,
-  compact = false,
 }: {
   bottleId: number;
   fillPct: number;
@@ -60,17 +57,16 @@ export function FillControl({
   status: string;
   dateOpened: string | null;
   dateKilled: string | null;
-  compact?: boolean;
 }) {
   const router = useRouter();
   const [pct, setPct] = React.useState(fillPct);
   const [open, setOpen] = React.useState(isOpen);
   const [saving, setSaving] = React.useState(false);
   const [askKill, setAskKill] = React.useState(false);
+  // The level when the kill question was asked, so the wording holds while the dialog closes and the level goes to zero.
+  const [killFrom, setKillFrom] = React.useState(0);
   const [error, setError] = React.useState<string | null>(null);
   const [killing, setKilling] = React.useState(false);
-  // Clearing the opened date of an open bottle asks what to do with it, as the phone does.
-  const [askOpened, setAskOpened] = React.useState(false);
   const [answering, setAnswering] = React.useState(false);
   // Unticking Opened on a bottle under full asks first, since sealing puts the level back to full.
   const [askSeal, setAskSeal] = React.useState(false);
@@ -110,6 +106,11 @@ export function FillControl({
     saved.current = fillPct;
   }, [fillPct]);
 
+  function askToKill(from: number) {
+    setKillFrom(from);
+    setAskKill(true);
+  }
+
   const commit = React.useCallback(
     (next: number, quiet = false) => {
       wanted.current = next;
@@ -129,7 +130,10 @@ export function FillControl({
           router.refresh();
           // Reaching empty is the moment to ask, not on every drag frame.
           if (wanted.current === next && !killed && !quiet) {
-            if (next === 0) setAskKill(true);
+            if (next === 0) {
+              setKillFrom(0);
+              setAskKill(true);
+            }
             if (next === 100) setAskSeal(true);
           }
           return;
@@ -220,7 +224,6 @@ export function FillControl({
       .then((result) => {
         setAnswering(false);
         setAskSeal(false);
-        setAskOpened(false);
         if (result?.ok) {
           saved.current = 100;
           setError(null);
@@ -240,23 +243,9 @@ export function FillControl({
     router.refresh();
   }
 
-  function answerOpened(choice: "keep_open" | "seal") {
-    if (choice === "seal") {
-      seal();
-      return;
-    }
-    setAnswering(true);
-    void setBottleDateAction(bottleId, "dateOpened", "", choice).then((result) => {
-      setAnswering(false);
-      setAskOpened(false);
-      setError(result.ok ? null : result.error);
-      router.refresh();
-    });
-  }
-
   return (
     <div
-      className={cn("flex flex-col", compact ? "items-center gap-2 pt-2" : "items-center gap-4 border-t border-foreground pt-5")}
+      className="flex flex-col items-center gap-2 pt-2"
       onKeyDown={(event) => {
         if (canUndo && event.key.toLowerCase() === "z" && (event.metaKey || event.ctrlKey) && !event.shiftKey) {
           event.preventDefault();
@@ -271,7 +260,7 @@ export function FillControl({
        * the arrow keys step it, and the slider role gives assistive tech the
        * same control.
        */}
-      <div className="flex flex-col items-center gap-1" style={compact ? { width: COMPACT_WIDTH } : undefined}>
+      <div className="flex flex-col items-center gap-1" style={{ width: COMPACT_WIDTH }}>
         {nudging ? (
           <div role="status" className="flex w-full items-center justify-between gap-2 border border-foreground px-3 py-2 text-sm">
             <span>How much is left?</span>
@@ -280,44 +269,39 @@ export function FillControl({
             </Button>
           </div>
         ) : null}
-        <FillGauge value={pct} onChange={change} onSettle={settle} fieldGroup={fieldGroup} height={compact ? COMPACT_HEIGHT : 104} label="Fill level" sealed={sealed} className={cn(nudging && "rounded-sm ring-2 ring-ring ring-offset-4")} />
-        {compact ? (
-          // One row the width of the dial: level word on its left edge, date on its right. The row is always there, so sealing or finishing never moves the dial.
-          <div className="relative flex h-6 w-full items-center justify-between gap-2">
-            <p className="flex items-center gap-2 text-base font-medium" aria-hidden="true">
-              {fillReadout(pct, sealed)}
-              {saving ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Saving" /> : null}
-            </p>
-            {killed ? (
-              dateKilled ? (
-                <dl className="text-xs text-muted-foreground">
-                  <EditableDate bottleId={bottleId} field="dateKilled" label="Killed" value={dateKilled} onError={setError} inline />
-                </dl>
-              ) : null
-            ) : opened ? (
-              <OpenedTape
-                align="end"
-                openedOn={dateOpened ?? ""}
-                today={new Date().toISOString().slice(0, 10)}
-                onDate={(iso) => void saveOpenedDate(iso)}
-                onUnknown={() => void saveOpenedDate("", "keep_open")}
-                onSeal={() => void toggleOpen(false)}
-              />
-            ) : null}
-          </div>
-        ) : (
-          <p className="flex h-6 items-center gap-2 text-base font-medium" aria-hidden="true">
+        <FillGauge value={pct} onChange={change} onSettle={settle} fieldGroup={fieldGroup} height={COMPACT_HEIGHT} label="Fill level" sealed={sealed} className={cn(nudging && "rounded-sm ring-2 ring-ring ring-offset-4")} />
+        {/* One row the width of the dial: level word on its left edge, date on its right. The row is always there, so sealing or finishing never moves the dial. */}
+        <div className="relative flex h-6 w-full items-center justify-between gap-2">
+          <p className="flex items-center gap-2 text-base font-medium" aria-hidden="true">
             {fillReadout(pct, sealed)}
             {saving ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Saving" /> : null}
           </p>
-        )}
-        {compact && (killed || isOnShelf(status as BottleStatus)) ? (
+          {killed ? (
+            dateKilled ? (
+              <dl className="text-xs text-muted-foreground">
+                <EditableDate bottleId={bottleId} field="dateKilled" label="Killed" value={dateKilled} onError={setError} inline />
+              </dl>
+            ) : null
+          ) : opened ? (
+            <OpenedTape
+              align="end"
+              openedOn={dateOpened ?? ""}
+              today={new Date().toISOString().slice(0, 10)}
+              onDate={(iso) => void saveOpenedDate(iso)}
+              onUnknown={() => void saveOpenedDate("", "keep_open")}
+              onSeal={() => void toggleOpen(false)}
+            />
+          ) : null}
+        </div>
+        {killed || isOnShelf(status as BottleStatus) ? (
           <StatusSegments
             state={killed ? "finished" : opened ? "open" : "sealed"}
             busy={saving || answering || killing}
-            onSeal={() => { if (killed || opened) void toggleOpen(false); }}
-            onOpen={() => { if (killed || !opened) void toggleOpen(true); }}
-            onFinish={() => { if (!killed) setAskKill(true); }}
+            // A finished bottle is not reopened from here (nothing but the level or the edit page brings one back), so its other two segments are off.
+            locked={killed}
+            onSeal={() => { if (opened) void toggleOpen(false); }}
+            onOpen={() => { if (!opened) void toggleOpen(true); }}
+            onFinish={() => { if (!killed) askToKill(pct); }}
           />
         ) : null}
         {canUndo && undo ? (
@@ -328,59 +312,12 @@ export function FillControl({
       </div>
 
       <div className="flex w-full flex-col gap-3">
-        <div className={cn("flex items-center gap-2", compact && "hidden")}>
-          <Checkbox id="is-open" checked={opened} onCheckedChange={(c) => void toggleOpen(c === true)} />
-          <Label htmlFor="is-open" className="cursor-pointer text-foreground">
-            Opened
-          </Label>
-        </div>
-
-        {compact ? null : (
-          <dl className="flex flex-col gap-1 text-xs text-muted-foreground">
-            {opened ? (
-              <EditableDate bottleId={bottleId} field="dateOpened" label="Opened" value={dateOpened} onError={setError} onNeedsChoice={() => setAskOpened(true)} />
-            ) : null}
-            {dateKilled ? (
-              <EditableDate bottleId={bottleId} field="dateKilled" label="Killed" value={dateKilled} onError={setError} />
-            ) : null}
-          </dl>
-        )}
         {error ? (
           <p role="alert" className="text-xs text-destructive">
             {error}
           </p>
         ) : null}
       </div>
-
-      <Dialog open={askOpened} onOpenChange={setAskOpened}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Keep the bottle open or mark it sealed?</DialogTitle>
-            <DialogDescription>
-              You cleared the date it was opened. It is at about {pct}%. Marking it sealed sets the level back to full.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button type="button" variant="outline" disabled={answering}>
-                Keep the date
-              </Button>
-            </DialogClose>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={answering}
-              onClick={() => answerOpened("seal")}
-            >
-              Mark it sealed
-            </Button>
-            <Button type="button" disabled={answering} onClick={() => answerOpened("keep_open")}>
-              {answering ? <Loader2 className="size-4 animate-spin" /> : null}
-              Keep it open, no date
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       <Dialog open={askSeal} onOpenChange={setAskSeal}>
         <DialogContent className="max-w-md">
@@ -407,17 +344,18 @@ export function FillControl({
       <Dialog open={askKill} onOpenChange={setAskKill}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>That one&rsquo;s empty. Mark it killed?</DialogTitle>
+            <DialogTitle>{killFrom === 0 ? "That one\u2019s empty. Mark it killed?" : "Mark it finished?"}</DialogTitle>
             <DialogDescription>
-              Killing it records today&rsquo;s date and sets the status, so it stays in the collection as something you
-              finished rather than something you still have.
+              {killFrom === 0 ? "Killing it" : "Finishing it sets the level to empty and"} records today&rsquo;s date and
+              sets the status, so it stays in the collection as something you finished rather than something you still
+              have.
             </DialogDescription>
           </DialogHeader>
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="outline" disabled={killing}>
-                Leave it empty
+                {killFrom === 0 ? "Leave it empty" : "Cancel"}
               </Button>
             </DialogClose>
             <Button
@@ -461,7 +399,6 @@ function EditableDate({
   label,
   value,
   onError,
-  onNeedsChoice,
   inline = false,
 }: {
   bottleId: number;
@@ -471,8 +408,6 @@ function EditableDate({
   value: string | null;
   /** Reports a failed save, or null to clear it; FillControl shows the message. */
   onError: (error: string | null) => void;
-  /** The server wants to know what to do with the bottle before it drops this date. */
-  onNeedsChoice?: () => void;
   /** Fits the row beside the dial: the label is read, not shown, and editing overlays the row instead of widening it. */
   inline?: boolean;
 }) {
@@ -538,11 +473,6 @@ function EditableDate({
             event.preventDefault();
             setEditing(false);
             void setBottleDateAction(bottleId, field, "").then((result) => {
-              if (!result.ok && result.needsChoice) {
-                onError(null);
-                onNeedsChoice?.();
-                return;
-              }
               onError(result.ok ? null : result.error);
               router.refresh();
             });
