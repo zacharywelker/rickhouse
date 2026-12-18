@@ -46,7 +46,7 @@ async function loadPhotos(tx: Tx | typeof db, bottleId: number, expressionId: nu
  * The photos of the owner's bottle in its order, and the label and vintage photos it hides: its own photos, then its vintage's (when
  * the bottle is from a vintage that has a photo), then its label's, unless the person chose another order. Null: not the owner's bottle.
  */
-export async function bottlePhotosFor(bottleId: number, ownerId: number): Promise<{ shown: BottlePhoto[]; hidden: BottlePhoto[] } | null> {
+export async function bottlePhotosFor(bottleId: number, ownerId: number): Promise<{ shown: BottlePhoto[]; hidden: BottlePhoto[]; /** The bottle has layout rows: a photo added later comes after every placed one. */ savedLayout: boolean } | null> {
   const [bottle] = await db
     .select({ expressionId: bottles.expressionId, releaseId: bottles.releaseId })
     .from(bottles)
@@ -73,7 +73,7 @@ export async function bottlePhotosFor(bottleId: number, ownerId: number): Promis
   const vintage: VintageItem | null = release
     ? { id: release.id, name: releaseLabel({ name: release.name, releaseYear: release.releaseYear }), filePath: release.filePath, thumbPath: release.thumbPath, isCutout: release.isCutout }
     : null;
-  return orderBottlePhotos(ownPhotos, labelPhotos, layoutRows, vintage);
+  return { ...orderBottlePhotos(ownPhotos, labelPhotos, layoutRows, vintage), savedLayout: layoutRows.length > 0 };
 }
 
 /**

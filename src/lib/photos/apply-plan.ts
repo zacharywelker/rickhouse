@@ -57,7 +57,9 @@ export async function applyPhotoPlan(
   const failed = new Set<"label" | "bottle" | "order">();
   const { expressionId, bottleId } = target;
   const newOwn: number[] = [];
-  /** The ids given to `uploadToBottle`, in order: the plan's layout names them -1, -2, ... */
+  /** The image ids made for photos moved in from the label (undefined where the move failed), in `labelToBottle` order. */
+  const moved: Array<number | undefined> = [];
+  /** The ids given to `uploadToBottle`, in order. The plan's layout names the moved photos, then the uploads, -1, -2, ... */
   let uploaded: number[] = [];
 
   if (bottleId !== null) {
@@ -65,7 +67,11 @@ export async function applyPhotoPlan(
       const result = await deps.moveLabelPhotoToBottle(bottleId, photoId).catch((): null => null);
       if (result?.ok) {
         if (result.imageId !== undefined) newOwn.push(result.imageId);
-      } else failed.add("bottle");
+        moved.push(result.imageId);
+      } else {
+        failed.add("bottle");
+        moved.push(undefined);
+      }
     }
   }
   for (const imageId of plan.bottleToLabel) {
@@ -106,7 +112,7 @@ export async function applyPhotoPlan(
     const named = new Set<number>();
     const resolved = (plan.layout?.order ?? []).flatMap((ref): PhotoRef[] => {
       if (ref.kind !== "own" || ref.id >= 0) return [ref];
-      const id = uploaded[-ref.id - 1];
+      const id = [...moved, ...uploaded][-ref.id - 1];
       if (id === undefined) return [];
       named.add(id);
       return [{ kind: "own", id }];

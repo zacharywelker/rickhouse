@@ -49,6 +49,8 @@ export type EditBottle = {
   photos: SlotPhoto[];
   /** The bottle's vintage photo in its saved layout, which the slot does not hold but a layout save must keep (`vintageCarry`). */
   vintage: VintageCarry | null;
+  /** The bottle has layout rows, so a photo added now comes after every placed one (`bottlePhotosFor`). */
+  savedLayout?: boolean;
 };
 
 /** What the label and the list pickers hold, as one string, to tell whether the open label differs from what was loaded. */
@@ -189,8 +191,8 @@ export function EditCatalogBottle({
         // no layout (the server clears the old label's rows; the default order is the bottle's own photos, then the label's).
         // Planned the other way, the old label's photos would look removed and be deleted for every bottle that shares them.
         ? planMovePhotos(startPhotos, slotPhotos)
-        : planPhotoSave(startPhotos, slotPhotos, { newLabel: false, editing: true, bottleOpen: !labelPage }),
-    [startPhotos, slotPhotos, labelPage, moving],
+        : planPhotoSave(startPhotos, slotPhotos, { newLabel: false, editing: true, bottleOpen: !labelPage, savedLayout: editBottle?.savedLayout }),
+    [startPhotos, slotPhotos, labelPage, moving, editBottle?.savedLayout],
   );
   const labelPhotosChanged = photoPlan.uploadToLabel.length > 0 || photoPlan.removeLabelPhotoIds.length > 0 || photoPlan.labelToBottle.length > 0 || photoPlan.bottleToLabel.length > 0;
   const labelEdited = !moving && (labelDirty || labelPhotosChanged);

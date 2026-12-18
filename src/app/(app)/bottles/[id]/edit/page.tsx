@@ -55,6 +55,7 @@ export default async function EditBottlePage({ params }: { params: Promise<{ id:
           life: { isOpen: bottle.isOpen, fillPct: bottle.fillPct, dateOpened: bottle.dateOpened ?? "" },
           photos: savedSlotPhotos(photos.shown, photos.hidden),
           vintage: vintageCarry(photos.shown, photos.hidden),
+          savedLayout: photos.savedLayout,
         }}
         bottlesOfLabel={siblings}
         existing={existing}

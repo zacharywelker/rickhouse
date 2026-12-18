@@ -90,6 +90,21 @@ describe("applyPhotoPlan", () => {
     expect(deps.saveLayout).toHaveBeenCalledWith(9, [{ kind: "own", id: 50 }], []);
   });
 
+  it("a photo moved in from the label is named in the layout by a placeholder, numbered before the uploads", async () => {
+    const { deps } = fakes({ post: vi.fn(async () => ({ ok: true, imageIds: [101] })) });
+    const plan: PhotoPlan = { ...emptyPlan(), labelToBottle: [1], uploadToBottle: [file("b", "bottle")], layout: { order: [{ kind: "own", id: -1 }, { kind: "own", id: 50 }, { kind: "own", id: -2 }], hidden: [] } };
+    await applyPhotoPlan(plan, target, deps);
+    expect(deps.saveLayout).toHaveBeenCalledWith(9, [{ kind: "own", id: 100 }, { kind: "own", id: 50 }, { kind: "own", id: 101 }], []);
+  });
+
+  it("a move that failed leaves its placeholder out of the layout, and the upload keeps its own number", async () => {
+    const { deps } = fakes({ moveLabelPhotoToBottle: vi.fn(async () => ({ ok: false, error: "no" }) as ActionResult), post: vi.fn(async () => ({ ok: true, imageIds: [101] })) });
+    const plan: PhotoPlan = { ...emptyPlan(), labelToBottle: [1], uploadToBottle: [file("b", "bottle")], layout: { order: [{ kind: "own", id: -1 }, { kind: "own", id: 50 }, { kind: "own", id: -2 }], hidden: [] } };
+    const result = await applyPhotoPlan(plan, target, deps);
+    expect(result.failed).toContain("bottle");
+    expect(deps.saveLayout).toHaveBeenCalledWith(9, [{ kind: "own", id: 50 }, { kind: "own", id: 101 }], []);
+  });
+
   it("a null layout saves nothing, and the add page's newLayout is asked with the new ids", async () => {
     const { deps } = fakes();
     await applyPhotoPlan({ ...emptyPlan(), uploadToBottle: [file("b", "bottle")] }, target, deps);

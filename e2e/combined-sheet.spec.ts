@@ -985,3 +985,47 @@ test("a new label started after choosing another label's version does not keep t
   expect(rows).toHaveLength(1);
   expect(rows[0]!.expression_name_id).toBeNull();
 });
+
+async function ownImage(bottleId: number, tint: number): Promise<number> {
+  const file = `e2e-own-${stamp()}-${tint}.jpg`;
+  await mkdir(path.join(UPLOADS, "bottles", "thumbs"), { recursive: true });
+  const image = sharp({ create: { width: 700, height: 700, channels: 3, background: { r: tint, g: 90, b: 160 } } }).jpeg();
+  await image.clone().toFile(path.join(UPLOADS, "bottles", file));
+  await image.clone().resize(200).toFile(path.join(UPLOADS, "bottles", "thumbs", file));
+  const [row] = await query<{ id: number }>((sql) => sql`INSERT INTO bottle_images (bottle_id, file_path, thumb_path, is_primary) VALUES (${bottleId}, ${`bottles/${file}`}, ${`bottles/thumbs/${file}`}, false) RETURNING id`);
+  return row!.id;
+}
+const layoutOrder = (bottleId: number) =>
+  query<{ bottle_image_id: number | null; label_photo_id: number | null }>((sql) => sql`SELECT bottle_image_id, label_photo_id FROM bottle_photo_layout WHERE bottle_id = ${bottleId} ORDER BY position`);
+
+test("with a saved layout a new photo shown before the label's photos is saved there, not appended after them", async ({ page }) => {
+  const label = await labelWithBottles(`Saved layout ${stamp()}`, ["Pick A"], 1);
+  const id = label.bottleIds[0]!;
+  const old = await ownImage(id, 40);
+  await query((sql) => sql`INSERT INTO bottle_photo_layout (bottle_id, bottle_image_id, position, hidden) VALUES (${id}, ${old}, 0, false)`);
+  await query((sql) => sql`INSERT INTO bottle_photo_layout (bottle_id, label_photo_id, position, hidden) VALUES (${id}, ${label.photoIds[0]!}, 1, false)`);
+  await page.goto(`/bottles/${id}/edit`);
+  await page.getByLabel("Photo files").setInputFiles({ name: "mid.png", mimeType: "image/png", buffer: png });
+  await expect(page.getByRole("img", { name: "Photo 2" })).toBeVisible();
+  await page.getByRole("button", { name: "Save bottle", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/bottles/${id}$`), { timeout: 20_000 });
+  const added = (await query<{ id: number }>((sql) => sql`SELECT id FROM bottle_images WHERE bottle_id = ${id} AND id <> ${old}`))[0]!.id;
+  expect((await layoutOrder(id)).map((row) => row.bottle_image_id ?? `label${row.label_photo_id}`)).toEqual([old, added, `label${label.photoIds[0]}`]);
+});
+
+test("To bottle on a label photo then Set as hero photo saves the transferred photo as the bottle's first", async ({ page }) => {
+  const label = await labelWithBottles(`Transfer hero ${stamp()}`, ["Pick A"], 2);
+  const id = label.bottleIds[0]!;
+  const old = await ownImage(id, 200);
+  await page.goto(`/bottles/${id}/edit`);
+  // The slot lists the bottle's own photo, then the label's two.
+  await page.getByRole("img", { name: "Photo 2" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "To bottle" }).click();
+  await page.getByRole("img", { name: "Photo 2" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Set as hero photo" }).click();
+  await page.getByRole("button", { name: "Save label and bottle", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/bottles/${id}$`), { timeout: 20_000 });
+  const own = await query<{ id: number }>((sql) => sql`SELECT id FROM bottle_images WHERE bottle_id = ${id} AND id <> ${old}`);
+  expect(own).toHaveLength(1);
+  expect((await layoutOrder(id))[0]!.bottle_image_id).toBe(own[0]!.id);
+});

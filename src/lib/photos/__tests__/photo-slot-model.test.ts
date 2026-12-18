@@ -327,7 +327,8 @@ describe("planPhotoSave", () => {
     const current = [retainedLabel!, movedLabel!, bottleImage!];
     const plan = planPhotoSave(original, current, editBottle);
     expect(plan.labelToBottle).toEqual([10]);
-    expect(plan.layout).toEqual({ order: [{ kind: "label", id: 11 }, { kind: "own", id: 10 }], hidden: [] });
+    // The moved photo stands where it was put, as a placeholder for the image it becomes.
+    expect(plan.layout).toEqual({ order: [{ kind: "label", id: 11 }, { kind: "own", id: -1 }, { kind: "own", id: 10 }], hidden: [] });
   });
 
   it("To label on a bottle image plans bottleToLabel", () => {
@@ -422,6 +423,31 @@ describe("vintageCarry", () => {
       // Nor when the bottle has no photo of its own yet.
       const labelOnly = storedSlotPhotos(label, []);
       expect(planPhotoSave(labelOnly, addPhoto(labelOnly, upload, editBottle), editBottle).layout).toBeNull();
+    });
+
+    it("with a saved layout a new photo lands after every placed photo, so one shown before a label photo plans a layout", () => {
+      const saved = { ...editBottle, savedLayout: true };
+      const one = storedSlotPhotos(label, [{ id: 10, filePath: "b10.jpg", thumbPath: null }]);
+      const middle = addPhoto(one, upload, saved);
+      expect(planPhotoSave(one, middle, saved).layout?.order).toEqual([{ kind: "own", id: 10 }, NEW, { kind: "label", id: 10 }, { kind: "label", id: 11 }]);
+      // Last, it is where an unplaced photo ends up: nothing to write. Without a saved layout the default order puts it before the label's.
+      expect(planPhotoSave(one, [...one, upload], saved).layout).toBeNull();
+      expect(planPhotoSave(one, middle, { ...editBottle, savedLayout: false }).layout).toBeNull();
+    });
+
+    it("a label photo moved To bottle and made the hero plans a layout with a placeholder for the image it becomes", () => {
+      const one = storedSlotPhotos(label, [{ id: 10, filePath: "b10.jpg", thumbPath: null }]);
+      const moved = setAttach(one, "label-10", "bottle", editBottle);
+      expect(planPhotoSave(one, moved, editBottle).layout).toBeNull();
+      const hero = makeHero(moved, "label-10");
+      expect(planPhotoSave(one, hero, editBottle).layout?.order).toEqual([NEW, { kind: "own", id: 10 }, { kind: "label", id: 11 }]);
+    });
+
+    it("transferred photos are numbered before uploads, as applyPhotoPlan makes them", () => {
+      const one = storedSlotPhotos(label, [{ id: 10, filePath: "b10.jpg", thumbPath: null }]);
+      const moved = setAttach(addPhoto(one, upload, editBottle), "label-10", "bottle", editBottle);
+      const plan = planPhotoSave(one, makeHero(moved, "new"), editBottle);
+      expect(plan.layout?.order).toEqual([{ kind: "own", id: -2 }, { kind: "own", id: 10 }, { kind: "own", id: -1 }, { kind: "label", id: 11 }]);
     });
 
     it("a new photo moved ahead of one of two own photos plans where it stands", () => {
