@@ -201,14 +201,17 @@
 .field-guide .fg-grain-bar > span {
   flex-shrink: 1;
 }
-.field-guide .fg-inferred .fg-grain-bar > span {
+.field-guide .fg-grain-bar.fg-inferred > span:not(.fg-unknown-grain) {
   background-image: repeating-linear-gradient(
     135deg,
     transparent 0,
     transparent 3px,
-    var(--background) 3px,
-    var(--background) 4px
+    color-mix(in srgb, var(--background) 55%, transparent) 3px,
+    color-mix(in srgb, var(--background) 55%, transparent) 4px
   ) !important;
+}
+.field-guide .fg-note:has(> .fg-grain-bar) {
+  display: block;
 }
 .field-guide .fg-unknown-grain {
   background: repeating-linear-gradient(

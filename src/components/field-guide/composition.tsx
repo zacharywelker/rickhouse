@@ -14,6 +14,7 @@ import {
   mashbillHoverKey,
   type ShelfBottle,
   type AgeComparison,
+  isInferredRecipe,
 } from "@/lib/field-guide/model";
 import type { CompareBottle, CompareTarget } from "@/lib/field-guide/compare";
 import {
@@ -23,6 +24,7 @@ import {
   type SelectionPick,
 } from "@/lib/field-guide/comparison-rows";
 import { useGuideSelection } from "./selection";
+import { TapNote } from "./tap-note";
 import type { FieldGroup } from "@/db/schema";
 
 type Links = Awaited<ReturnType<typeof expressionLinks>>;
@@ -89,12 +91,12 @@ function Source({ d }: { d: LinkedEntity }) {
         <strong>{d.name}</strong>
       )}
       <p className="fg-muted">
-        {location(d)}
-        {d.inferred
-          ? " · inferred producer"
-          : d.undisclosed
-            ? " · undisclosed"
-            : ""}
+        {d.inferred ? (
+          <TapNote note="Producer identified from outside the label">{location(d)}</TapNote>
+        ) : (
+          location(d)
+        )}
+        {d.undisclosed && !d.inferred ? " · undisclosed" : ""}
       </p>
     </div>
   );
@@ -133,8 +135,29 @@ export function GuideOrigins({ links }: Pick<Props, "links">) {
 export function GrainRecipe({ mashbill }: { mashbill: LinkedMashbill }) {
   const grains = orderGrains(mashbill.grains ?? []);
   const total = sumGrains(grains);
+  const inferred = isInferredRecipe(mashbill);
+  const bar = (
+    <div
+      className={inferred ? "fg-grain-bar fg-inferred" : "fg-grain-bar"}
+      role="img"
+      aria-label={mashbill.recipe}
+    >
+      {grains.map((g) => (
+        <span
+          key={g.grain}
+          style={{
+            width: `${Number(g.percent)}%`,
+            background: ingredientColor(g.grain),
+          }}
+        />
+      ))}
+      {mashbill.isPartial && total < 100 ? (
+        <span className="fg-unknown-grain" style={{ width: `${100 - total}%` }} />
+      ) : null}
+    </div>
+  );
   return (
-    <div className={mashbill.isSecret ? "fg-recipe fg-inferred" : "fg-recipe"}>
+    <div className="fg-recipe">
       {mashbill.isSecret || mashbill.isGeneric ? (
         <p>
           <Link
@@ -147,31 +170,16 @@ export function GrainRecipe({ mashbill }: { mashbill: LinkedMashbill }) {
       ) : null}
       {mashbill.isSecret ? (
         <p className="fg-muted">
-          Secret recipe
-          {grains.length
-            ? " · proportions inferred"
-            : " · proportions undisclosed"}
+          Secret recipe{grains.length ? "" : " · proportions undisclosed"}
         </p>
       ) : null}
       {grains.length > 0 ? (
         <>
-          <div className="fg-grain-bar" role="img" aria-label={mashbill.recipe}>
-            {grains.map((g) => (
-              <span
-                key={g.grain}
-                style={{
-                  width: `${Number(g.percent)}%`,
-                  background: ingredientColor(g.grain),
-                }}
-              />
-            ))}
-            {mashbill.isPartial && total < 100 ? (
-              <span
-                className="fg-unknown-grain"
-                style={{ width: `${100 - total}%` }}
-              />
-            ) : null}
-          </div>
+          {inferred ? (
+            <TapNote note="Not stated outright; inferred from what is known">{bar}</TapNote>
+          ) : (
+            bar
+          )}
           <Link
             href={`/mashbills/${mashbill.id}` as Route}
             className="fg-grain-labels fg-fact-link"
@@ -321,7 +329,7 @@ export function GuideComposition(
   const ageBlock = showAge ? (
     <div className={`fg-age ${compare.picked(agePick) ? "fg-sel" : ""}`}>
       <span className="fg-caption">Age</span>
-      <div>{age || "Not recorded"}</div>
+      <div>{age || "—"}</div>
       {compare.enabled ? (
         <LikeChip
           n={compare.count(sel.defaultTarget, agePick)}

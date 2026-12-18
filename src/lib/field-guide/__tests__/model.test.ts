@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   comparisonAge,
+  isInferredRecipe,
   mashbillHoverKey,
   opinionScope,
   shelfMatches,
@@ -178,5 +179,14 @@ describe("age comparisons across spirit types", () => {
     );
     expect(comparisonAge(facts, "other", "rum")?.key).toBe("recorded:72:0");
     expect(comparisonAge({ ...facts, isNas: true }, "gin", "gin")).toBeNull();
+  });
+});
+
+describe("isInferredRecipe", () => {
+  it("is true for any of secret, generic or partial", () => {
+    expect(isInferredRecipe({})).toBe(false);
+    expect(isInferredRecipe({ isSecret: true })).toBe(true);
+    expect(isInferredRecipe({ isGeneric: true })).toBe(true);
+    expect(isInferredRecipe({ isPartial: true })).toBe(true);
   });
 });

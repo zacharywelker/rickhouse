@@ -114,7 +114,6 @@ describe("field guide reading components", () => {
       />,
     );
     expect(secret).toContain("Secret #2");
-    expect(secret).toContain("proportions inferred");
     const partial = parse(
       renderToStaticMarkup(<GrainRecipe mashbill={links.mashbills[1]!} />),
     );
@@ -128,6 +127,22 @@ describe("field guide reading components", () => {
     expect(unknown.querySelector('a[href="/mashbills/1"]')!.textContent).toBe(
       "Mashbill not recorded",
     );
+  });
+  it("marks inferred recipes with a stripe and one quiet note, never visible words", () => {
+    const base = links.mashbills[0]!;
+    const visible = (html: string) =>
+      html.replace(/<span id="[^"]*" role="note"[^>]*>.*?<\/span>/g, "").replace(/ data-note="[^"]*"/g, "").replace(/ class="[^"]*"/g, "");
+    for (const flag of [{ isSecret: true }, { isGeneric: true }, { isPartial: true }]) {
+      const html = renderToStaticMarkup(<GrainRecipe mashbill={{ ...base, ...flag }} />);
+      const root = parse(html);
+      expect(root.querySelectorAll(".fg-grain-bar.fg-inferred").length).toBe(1);
+      expect(root.querySelectorAll('[role="note"]')).toHaveLength(1);
+      expect(root.querySelectorAll('.fg-note[tabindex="0"]')).toHaveLength(1);
+      expect(visible(html).toLowerCase()).not.toContain("inferred");
+    }
+    const plain = renderToStaticMarkup(<GrainRecipe mashbill={base} />);
+    expect(plain).not.toContain("fg-inferred");
+    expect(plain).not.toContain("role=\"note\"");
   });
   it("keeps finish pairs on their component and never assigns label age to components", () => {
     const root = parse(
