@@ -543,21 +543,22 @@ test("comparison: counts match rows, Exact only drops close, Details has mashbil
     const near = await grains(owner!.id, [["Corn", 59], ["Rye", 31], ["Malted Barley", 10]]);
     const far = await grains(owner!.id, [["Corn", 100]]);
     const [port] = await sql`insert into finishes (owner_id,name,slug,finish_type) values (${owner!.id},'Compare Port','compare-port','fortified') returning id`;
-    const make = async (ownerId: number, brandId: number, name: string, mashbillId: number | null, age: number | null, finishId: number | null) => {
+    const make = async (ownerId: number, brandId: number, distilleryId: number, name: string, mashbillId: number | null, age: number | null, finishId: number | null) => {
       const [label] = await sql`insert into expressions (owner_id,brand_id,category_id,name,slug,proof,age_years,size_ml) values (${ownerId},${brandId},${category!.id},${name},${"cmp-" + name.toLowerCase().replaceAll(" ", "-")},100,${age},750) returning id`;
-      await sql`insert into expression_distilleries (expression_id,distillery_id,position) values (${label!.id},${d!.id},0)`;
+      await sql`insert into expression_distilleries (expression_id,distillery_id,position) values (${label!.id},${distilleryId},0)`;
       if (mashbillId) await sql`insert into expression_mashbills (expression_id,mashbill_id,position) values (${label!.id},${mashbillId},0)`;
       if (finishId) await sql`insert into expression_finishes (expression_id,finish_id,months,position) values (${label!.id},${finishId},6,0)`;
       const [b] = await sql`insert into bottles (owner_id,expression_id) values (${ownerId},${label!.id}) returning id`;
       return Number(b!.id);
     };
-    const focusId = await make(owner!.id, brand!.id, "Focus Bottle", exact, 6, port!.id);
-    await make(owner!.id, brand!.id, "Same Bottle", exact, 6, port!.id);
-    await make(owner!.id, brand!.id, "Close Bottle", near, 7, null);
-    await make(owner!.id, brand!.id, "Far Bottle", far, 12, null);
-    await make(owner!.id, brand!.id, "Blank Bottle", null, null, null);
+    const focusId = await make(owner!.id, brand!.id, d!.id, "Focus Bottle", exact, 6, port!.id);
+    await make(owner!.id, brand!.id, d!.id, "Same Bottle", exact, 6, port!.id);
+    await make(owner!.id, brand!.id, d!.id, "Close Bottle", near, 7, null);
+    await make(owner!.id, brand!.id, d!.id, "Far Bottle", far, 12, null);
+    await make(owner!.id, brand!.id, d!.id, "Blank Bottle", null, null, null);
     const [foreign] = await sql`insert into brands (owner_id,name,slug) values (${other!.id},'Foreign Compare','foreign-compare') returning id`;
-    await make(other!.id, foreign!.id, "Foreign Match", await grains(other!.id, [["Corn", 60], ["Rye", 30], ["Malted Barley", 10]]), 6, null);
+    const [foreignD] = await sql`insert into distilleries (owner_id,name,slug,state,country) values (${other!.id},'Foreign Distillery','foreign-distillery','Kentucky','US') returning id`;
+    await make(other!.id, foreign!.id, foreignD!.id, "Foreign Match", await grains(other!.id, [["Corn", 60], ["Rye", 30], ["Malted Barley", 10]]), 6, null);
 
     await page.goto(`/bottles/${focusId}`);
     const comparison = page.locator(".fg-comparison");
