@@ -501,7 +501,8 @@ test("bottle switcher shows three bottles and +N, keeps the current one, and hid
   await expect(switcher.getByRole("menu")).toHaveCount(0);
   await switcher.getByRole("button", { name: "+2" }).click();
   await switcher.getByRole("menu").locator("a").first().click();
-  await expect(page).toHaveURL(new RegExp(`/bottles/${ids[3]}$`));
+  // The selected bottle swaps into the last visible slot, so the menu holds ids[2] and ids[3].
+  await expect(page).toHaveURL(new RegExp(`/bottles/${ids[2]}$`));
   await expect(switcher.locator('a[aria-current="page"]')).toHaveCount(1);
   await page.goto(`/bottles/${loneId!}`);
   await expect(page.getByRole("navigation", { name: "Bottles of this label" })).toHaveCount(0);

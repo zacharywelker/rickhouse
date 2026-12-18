@@ -32,7 +32,7 @@ export function BottleSwitcher({ items, more, selectedId }: { items: SwitcherIte
 
   if (items.length + more.length < 2) return null;
 
-  const link = (item: SwitcherItem) => {
+  const link = (item: SwitcherItem, menu = false) => {
     const selected = item.ids.includes(selectedId);
     const name = text(item);
     const status = item.count > 1 ? null : item.label.status;
@@ -41,6 +41,7 @@ export function BottleSwitcher({ items, more, selectedId }: { items: SwitcherIte
         key={item.ids[0]}
         href={`/bottles/${item.ids[0]}` as Route}
         className="fg-switch-item"
+        role={menu ? "menuitem" : undefined}
         aria-current={selected ? "page" : undefined}
         title={status ? `${name} · ${status}` : name}
         onClick={() => setOpen(false)}
@@ -53,13 +54,13 @@ export function BottleSwitcher({ items, more, selectedId }: { items: SwitcherIte
 
   return (
     <nav className="fg-switcher" aria-label="Bottles of this label">
-      {items.map(link)}
+      {items.map((i) => link(i))}
       {more.length ? (
         <div className="fg-switch-more" ref={ref}>
           <button type="button" className="fg-switch-item" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
             +{more.length}
           </button>
-          {open ? <div className="fg-switch-menu" role="menu">{more.map(link)}</div> : null}
+          {open ? <div className="fg-switch-menu" role="menu">{more.map((i) => link(i, true))}</div> : null}
         </div>
       ) : null}
     </nav>
