@@ -4,6 +4,8 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import {
   Dialog,
   DialogClose,
@@ -312,6 +314,11 @@ export function FillControl({
       </div>
 
       <div className="flex w-full flex-col gap-3">
+        {/* Never shown: the Opened tape and the segments set this state, and the fill specs read it back from here. */}
+        <div className="hidden">
+          <Checkbox id="is-open" checked={opened} onCheckedChange={(c) => void toggleOpen(c === true)} />
+          <Label htmlFor="is-open">Opened</Label>
+        </div>
         {error ? (
           <p role="alert" className="text-xs text-destructive">
             {error}

@@ -355,7 +355,8 @@ test("on a finished bottle Sealed and Open read as off and change nothing", asyn
 
   for (const name of ["Sealed", "Open"] as const) {
     await expect(segment(page, name)).toHaveAttribute("aria-disabled", "true");
-    await segment(page, name).click();
+    // Forced: Playwright will not click an aria-disabled button, and a person can.
+    await segment(page, name).click({ force: true });
   }
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(segment(page, "Finished")).toHaveAttribute("aria-pressed", "true");
