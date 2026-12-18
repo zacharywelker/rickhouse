@@ -7,7 +7,7 @@ import { bottles, expressionReleases, expressions } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import { mapDbError } from "@/lib/db-errors";
 import { bottleSchema, bottleStateSchema, expressionSchema } from "@/lib/expressions/schema";
-import { settleEditedBottleOpen, settleNewBottleOpen } from "@/lib/bottles/opened-rules";
+import { bottleLifecycleDateError, settleEditedBottleOpen, settleNewBottleOpen } from "@/lib/bottles/opened-rules";
 import { dropStaleLayout, movesHistory } from "@/lib/bottles/relabel";
 import { ownedBottle } from "@/lib/bottles/state";
 import { searchLabels, type CategoryFacet, type HitGroup, type TypedCode } from "@/lib/expressions/label-search";
@@ -235,6 +235,9 @@ export async function catalogBottleAction(input: CatalogInput): Promise<CatalogR
       }
       // The open rules read the stored state; a bottle that is sold, killed, sampled, traded or wished for keeps what was typed, except that a blank Opened on keeps the stored date.
       const settled = stored.status === "owned" || stored.status === "open" ? settleEditedBottleOpen(stored, open, day) : { ...open, dateOpened: open.dateOpened ?? stored.dateOpened };
+      // The sheet does not submit the killed date, so the stored one is checked against the date opened that is about to be saved.
+      const dates = bottleLifecycleDateError({ dateOpened: settled.dateOpened ?? null, dateKilled: stored.dateKilled ?? null }, day);
+      if (dates) throw new DateRejected(dates.message);
       // A moved bottle takes its tastings and tournament entries with it, in the same statement (composite keys).
       const updated = await tx
         .with(...movesHistory(user.id, [stored.id], expressionId))
@@ -267,6 +270,9 @@ export async function catalogBottleAction(input: CatalogInput): Promise<CatalogR
     if (error instanceof BottleGone) {
       return { ok: false, error: "That bottle is gone.", labelErrors: {}, bottleErrors: {} };
     }
+    if (error instanceof DateRejected) {
+      return { ok: false, error: error.message, labelErrors: {}, bottleErrors: { dateOpened: error.message } };
+    }
     if (error instanceof NotOwned) {
       return { ok: false, error: "That label is gone. Search for it again.", labelErrors: {}, bottleErrors: {} };
     }
@@ -295,6 +301,9 @@ function keepRetired<T extends Record<string, unknown>>(parsed: T, posted: Recor
   for (const key of RETIRED_BOTTLE_FIELDS) if (!(key in posted)) delete out[key];
   return out;
 }
+
+/** The dates the bottle would end up with contradict each other (the message is the one the other date paths give). */
+class DateRejected extends Error {}
 
 /** The bottle id is not the signed-in account's (or is gone): the same answer either way. */
 class BottleGone extends Error {}

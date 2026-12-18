@@ -246,6 +246,36 @@ describe.skipIf(!url)("catalogBottleAction against a real database", () => {
     expect((await bottleRow(bottle)).notes).toBe("second");
   });
 
+  describe("Opened on against the stored killed date", () => {
+    const killed = async (name: string) => {
+      const label = await fx.mkLabel(owner, cat.whiskey, name);
+      const bottle = await fx.mkBottle(owner, label);
+      await m.sql(`UPDATE bottles SET status = 'killed', date_killed = '2026-01-10', is_open = true, date_opened = '2025-12-01', fill_pct = 0 WHERE id = $1`, bottle);
+      return { label, bottle };
+    };
+    const typed = (opened: string) => ({ status: "killed", isOpen: true, fillPct: "0", dateOpened: opened });
+
+    it("an Opened on after the killed date is refused on that field and nothing is written", async () => {
+      const { label, bottle } = await killed("Killed Later");
+      const out = await edit(bottle, label, { ...typed("2026-02-01"), notes: "must not land" });
+      expect(out).toMatchObject({ ok: false, bottleErrors: { dateOpened: expect.any(String) } });
+      expect(await bottleRow(bottle)).toMatchObject({ date_opened: "2025-12-01", notes: null });
+    });
+
+    it("an Opened on before the killed date saves", async () => {
+      const { label, bottle } = await killed("Killed Earlier");
+      expect(await edit(bottle, label, typed("2026-01-05"))).toMatchObject({ ok: true });
+      expect((await bottleRow(bottle)).date_opened).toBe("2026-01-05");
+    });
+
+    it("an Opened on in the future is refused", async () => {
+      const { label, bottle } = await killed("Killed Future");
+      const out = await edit(bottle, label, typed("2999-01-01"));
+      expect(out).toMatchObject({ ok: false, bottleErrors: { dateOpened: expect.any(String) } });
+      expect((await bottleRow(bottle)).date_opened).toBe("2025-12-01");
+    });
+  });
+
   it("an edit can pick a vintage by name, and a vintage removed through releases is gone", async () => {
     const label = await fx.mkLabel(owner, cat.whiskey, "Vintage Edit");
     const bottle = await fx.mkBottle(owner, label);
