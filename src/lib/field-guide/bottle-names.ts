@@ -32,7 +32,8 @@ function statusText(s: SiblingBottle): string {
   return s.fillPct >= 100 ? "Open · Full" : `Open · ${s.fillPct}%`;
 }
 
-export function bottleLabels(siblings: SiblingBottle[], today: string): BottleLabel[] {
+/** `money` formats a price paid for the label; the default is a plain dollar sign, the page passes its own currency. */
+export function bottleLabels(siblings: SiblingBottle[], today: string, money: (amount: number) => string = (n) => `$${n}`): BottleLabel[] {
   const lead = siblings.map((s) => {
     if (s.pickName) return s.pickName;
     if (s.pickedBy) return s.pickedBy;
@@ -46,7 +47,7 @@ export function bottleLabels(siblings: SiblingBottle[], today: string): BottleLa
     (s) => (s.batch && (s.pickName || s.pickedBy || s.barrelNumber) ? `Batch ${s.batch}` : null),
     (s) => (s.pickName || s.pickedBy || s.barrelNumber || s.batch ? shortDate(s.dateAcquired, today) : null),
     (s) => s.storeName,
-    (s) => (s.pricePaid != null ? `$${s.pricePaid}` : null),
+    (s) => (s.pricePaid != null ? money(s.pricePaid) : null),
     (s) => s.location,
     (s) => { const d = shortDate(s.dateOpened, today); return d ? `opened ${d}` : null; },
   ];

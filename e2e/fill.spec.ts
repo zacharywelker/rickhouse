@@ -305,19 +305,68 @@ test("Open on a sealed bottle stamps today and shows the tape", async ({ page })
   await expect(page.getByRole("slider", { name: "Fill level" })).toHaveAttribute("aria-valuenow", "100");
 });
 
-test("Finished uses the existing kill confirmation", async ({ page }) => {
+test("Finished on a part-full bottle asks 'Mark it finished?', says the level goes to empty, and keeps Cancel", async ({ page }) => {
   await addFreshBottle(page);
+  const gauge = page.getByRole("slider", { name: "Fill level" });
+  await gauge.focus();
+  await page.keyboard.press("Shift+ArrowLeft");
+  await expect(gauge).toHaveAttribute("aria-valuenow", "75");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
   await segment(page, "Finished").click();
   const prompt = page.getByRole("dialog");
-  await expect(prompt).toContainText("Mark it killed?");
-  await page.getByRole("button", { name: "Leave it empty" }).click();
+  await expect(prompt).toContainText("Mark it finished?");
+  await expect(prompt).toContainText("sets the level to empty");
+  await expect(prompt).not.toContainText("That one\u2019s empty");
+  await page.getByRole("button", { name: "Cancel" }).click();
   await expect(prompt).toBeHidden();
   await expect(segment(page, "Finished")).toHaveAttribute("aria-pressed", "false");
+  await expect(gauge).toHaveAttribute("aria-valuenow", "75");
 
   await segment(page, "Finished").click();
   await page.getByRole("button", { name: "Mark killed" }).click();
   await expect(prompt).toBeHidden();
   await expect(segment(page, "Finished")).toHaveAttribute("aria-pressed", "true");
+  await expect(gauge).toHaveAttribute("aria-valuenow", "0");
+});
+
+test("Finished on a bottle already at empty keeps the empty wording", async ({ page }) => {
+  await addFreshBottle(page);
+  const gauge = page.getByRole("slider", { name: "Fill level" });
+  await gauge.focus();
+  await page.keyboard.press("Home");
+  await expect(page.getByRole("dialog")).toBeVisible({ timeout: 10000 });
+  await page.getByRole("button", { name: "Leave it empty" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+
+  await segment(page, "Finished").click();
+  const prompt = page.getByRole("dialog");
+  await expect(prompt).toContainText("That one\u2019s empty. Mark it killed?");
+  await expect(prompt).not.toContainText("Mark it finished?");
+  await page.getByRole("button", { name: "Mark killed" }).click();
+  await expect(segment(page, "Finished")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("on a finished bottle Sealed and Open read as off and change nothing", async ({ page }) => {
+  await addFreshBottle(page);
+  await segment(page, "Finished").click();
+  await page.getByRole("button", { name: "Mark killed" }).click();
+  await expect(segment(page, "Finished")).toHaveAttribute("aria-pressed", "true");
+
+  for (const name of ["Sealed", "Open"] as const) {
+    await expect(segment(page, name)).toHaveAttribute("aria-disabled", "true");
+    await segment(page, name).click();
+  }
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(segment(page, "Finished")).toHaveAttribute("aria-pressed", "true");
+  await expect(segment(page, "Sealed")).toHaveAttribute("aria-pressed", "false");
+  await expect(segment(page, "Open")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("slider", { name: "Fill level" })).toHaveAttribute("aria-valuenow", "0");
+  // Nothing was written: the page reads the same after a reload.
+  await page.reload();
+  await expect(segment(page, "Finished")).toHaveAttribute("aria-pressed", "true");
+  await expect(segment(page, "Open")).toHaveAttribute("aria-pressed", "false");
+  await expect(segment(page, "Sealed")).toHaveAttribute("aria-disabled", "true");
 });
 
 test("sealing, opening and finishing move neither the dial nor the price", async ({ page }) => {

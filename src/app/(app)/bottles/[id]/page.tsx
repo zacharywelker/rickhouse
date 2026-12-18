@@ -180,7 +180,7 @@ export default async function BottlePage({
     },
   ];
 
-  const [guideShelf, opinion, focusRow, finishNames] = await Promise.all([fieldGuideShelf(user.id), fieldGuideOpinion(user.id, e.id, selection ? undefined : b, e.alwaysSingleBarrel), fieldGuideFocus(user.id, bottleId), fieldGuideFinishNames(user.id)]);
+  const [guideShelf, opinion, focusRow, finishNames, siblings] = await Promise.all([fieldGuideShelf(user.id), fieldGuideOpinion(user.id, e.id, selection ? undefined : b, e.alwaysSingleBarrel), fieldGuideFocus(user.id, bottleId), fieldGuideFinishNames(user.id), siblingBottles(user.id, e.id)]);
   // This bottle in the same shape as the shelf, so it can be compared even when it is finished.
   if (!focusRow) notFound();
   const focus = toCompare(focusRow);
@@ -188,7 +188,7 @@ export default async function BottlePage({
   // Every tasting of the label when the pane has a Label | selection switch; otherwise whatever the existing scope rules pick.
   const paneTastings = opinion.notes.map((n) => ({ ...n, rating: n.rating === null ? null : Number(n.rating) }));
   const yourRating = summarizeOpinion(opinion.notes.filter((n) => n.bottleId === bottleId)).average;
-  const labels = bottleLabels(await siblingBottles(user.id, e.id), new Date().toISOString().slice(0, 10));
+  const labels = bottleLabels(siblings, new Date().toISOString().slice(0, 10), (amount) => formatMoney(String(amount), currency));
   const switcher = labels.some((l) => l.id === bottleId) ? switcherItems(labels, bottleId) : null;
   const guidePhotos = shownPhotos.map((p) => ({ key: `${p.ref.kind}:${p.ref.id}`, filePath: p.filePath, thumbPath: p.thumbPath, isCutout: p.isCutout, caption: p.caption }));
 
@@ -257,11 +257,6 @@ export default async function BottlePage({
           </dl>
           {group !== "whiskey" ? <CharLevelSpec value={e.charLevel} /> : null}
 
-          <div className="border-t border-border pt-6">
-            <BottleGroups bottleId={bottleId} memberOf={memberOf} allGroups={allGroups} />
-            {row.bottle.notes ? null : <Link href={`/bottles/${bottleId}/edit`} className="fg-chip mt-2">+ Note</Link>}
-          </div>
-
           <div className="flex flex-col gap-4 border-t border-border pt-6">
             {group === "whiskey" && whiskeyCategoryGrains(row.category.slug) ? <dl><Spec label="Category grains" value={whiskeyCategoryGrains(row.category.slug)} /></dl> : null}
             {!(["vodka", "amaro", "liqueur"].includes(group)) && (group !== "gin" || e.isAgedGin) && (group !== "rum" || e.isAged) && (!isAgaveKind(kind) && !isGinKind(kind) && (filledOn || bottledOn)) ? (
@@ -290,10 +285,9 @@ export default async function BottlePage({
             ) : null}
           </div>
 
-          {e.description || row.bottle.notes ? (
+          {e.description ? (
             <div className="flex flex-col gap-3 border-t border-border pt-6">
-              {e.description ? <p className="text-sm">{e.description}</p> : null}
-              {row.bottle.notes ? <p className={cn("text-lg text-accent", handFont)}>{row.bottle.notes}</p> : null}
+              <p className="text-sm">{e.description}</p>
             </div>
           ) : null}
 
@@ -315,6 +309,10 @@ export default async function BottlePage({
           <div className="fg-paid"><strong>{b.pricePaid !== null ? formatMoney(b.pricePaid, currency) : "—"}</strong></div>
           <p className="fg-muted">MSRP {msrp !== null ? formatMoney(msrp, currency) : "—"}{paidVsMsrp ? ` · ${describeMarkup(paidVsMsrp, currency)}` : ""}</p>
           <dl className="fg-purchase"><div><dt>From</dt><dd>{row.store ? <Link href={`/stores/${row.store.slug}` as Route}>{row.store.name}</Link> : "—"}</dd></div><div><dt>Acquired</dt><dd>{b.dateAcquired ? formatDate(b.dateAcquired) : "—"}</dd></div><div><dt>How</dt><dd>{humanise(b.acquisition)}</dd></div><div><dt>Lives</dt><dd>{b.location || "—"}</dd></div></dl>
+          <div className="fg-own-extra">
+            {row.bottle.notes ? <p className={cn("text-lg text-accent", handFont)}>{row.bottle.notes}</p> : <Link href={`/bottles/${bottleId}/edit`} className="fg-chip w-fit">+ Note</Link>}
+            <BottleGroups bottleId={bottleId} memberOf={memberOf} allGroups={allGroups} />
+          </div>
         </section>
         <JournalPane bottleId={bottleId} label={`${row.brand.name} ${e.name}`} selection={selection} tastings={paneTastings} logHref={journalHref({ pour: bottleId })} />
       </aside></div>
