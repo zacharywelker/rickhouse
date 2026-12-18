@@ -217,6 +217,10 @@ describe("field guide reading components", () => {
       mashbillIds: [],
       ingredientIds: [],
       places: [],
+      components: [],
+      finishIds: [],
+      ageMonths: null,
+      pricePaid: null,
     }));
     const root = parse(
       renderToStaticMarkup(
@@ -240,6 +244,9 @@ describe("field guide reading components", () => {
             rating: "8",
             tags: ["oak"],
             overall: null,
+            nose: null,
+            palate: null,
+            finish: null,
           },
           {
             id: 10,
@@ -248,6 +255,9 @@ describe("field guide reading components", () => {
             rating: null,
             tags: ["cherry"],
             overall: null,
+            nose: null,
+            palate: null,
+            finish: null,
           },
         ]}
       />,
@@ -270,6 +280,9 @@ describe("field guide reading components", () => {
               rating: "8",
               tags: [],
               overall: null,
+              nose: null,
+              palate: null,
+              finish: null,
             },
             {
               id: 1,
@@ -278,6 +291,9 @@ describe("field guide reading components", () => {
               rating: "4",
               tags: [],
               overall: null,
+              nose: null,
+              palate: null,
+              finish: null,
             },
           ]}
         />,
@@ -330,6 +346,10 @@ describe("field guide reading components", () => {
     mashbillIds: [],
     ingredientIds: [],
     places: ["kentucky|us"],
+    components: [],
+    finishIds: [],
+    ageMonths: null,
+    pricePaid: null,
     inferredDistilleryIds: [1],
   };
   it("makes proof and bonded designations expandable shelf comparisons", () => {
