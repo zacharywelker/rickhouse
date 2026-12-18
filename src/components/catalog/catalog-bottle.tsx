@@ -60,6 +60,7 @@ import { photosKey, useUnsavedGuard, valuesKey } from "./sheet/use-unsaved-guard
 import { PhotoSlot } from "@/components/photos/photo-slot";
 import { inheritedPhotos, layoutFor, planPhotoSave, type SlotPhoto } from "@/lib/photos/photo-slot-model";
 import { applyPhotoPlan } from "@/lib/photos/apply-plan";
+import type { PhotoRef } from "@/lib/bottles/photo-layout";
 import { categoryColor } from "@/lib/bottles/category-palette";
 
 /** The first half of the page: still looking, a label chosen, or a new one being written. */
@@ -383,7 +384,14 @@ function AddCatalogBottle({
       const applied = await applyPhotoPlan(plan, {
         expressionId: result.expressionId,
         bottleId: savedBottleId,
-        newLayout: phase.kind === "existing" ? (imageIds) => layoutFor(slotPhotos, imageIds, inheritedOrder) : undefined,
+        newLayout: phase.kind === "existing"
+          ? (imageIds, labelIds) => {
+              // A photo added for the label stands in the bottle's order by the id the label route gave it.
+              const added = new Map<string, PhotoRef>();
+              plan.uploadToLabel.forEach((item, index) => { const id = labelIds[index]; if (id !== undefined) added.set(item.id, { kind: "label", id }); });
+              return layoutFor(slotPhotos, imageIds, inheritedOrder, undefined, added);
+            }
+          : undefined,
       });
       if (applied.failed.includes("label")) params.set("labelPhoto", "failed");
       if (applied.failed.includes("bottle")) photosFailed = true;

@@ -33,7 +33,7 @@ export type PhotoTarget = {
   expressionId: number;
   bottleId: number | null;
   /** A new bottle on an existing label (the add page): the layout to save once the bottle's new photo ids are known, or null. */
-  newLayout?: (imageIds: number[]) => SlotLayout | null;
+  newLayout?: (imageIds: number[], labelIds: Array<number | undefined>) => SlotLayout | null;
   /** Editing: the bottle's vintage photo, put back into the layout the plan writes (the slot does not hold it). */
   vintage?: VintageCarry | null;
 };
@@ -76,8 +76,12 @@ export async function applyPhotoPlan(
       }
     }
   }
+  /** The label photo ids made for bottle photos sent To label (undefined where the move failed), in `bottleToLabel` order. */
+  const movedToLabel: Array<number | undefined> = [];
   for (const imageId of plan.bottleToLabel) {
-    if (!(await deps.moveBottleImageToLabel(imageId).catch((): null => null))?.ok) failed.add("label");
+    const result = await deps.moveBottleImageToLabel(imageId).catch((): null => null);
+    if (!result?.ok) failed.add("label");
+    movedToLabel.push(result?.ok ? result.labelPhotoId : undefined);
   }
   for (const photoId of plan.removeLabelPhotoIds) {
     if (!(await deps.removeLabelPhoto(expressionId, photoId).catch((): null => null))?.ok) failed.add("label");
@@ -117,7 +121,7 @@ export async function applyPhotoPlan(
     const freshLabel = new Set<number>();
     const resolved = (plan.layout?.order ?? []).flatMap((ref): PhotoRef[] => {
       if (ref.kind === "label" && ref.id < 0) {
-        const id = labelUploaded[-ref.id - 1];
+        const id = [...movedToLabel, ...labelUploaded][-ref.id - 1];
         if (id === undefined) return [];
         freshLabel.add(id);
         return [{ kind: "label", id }];
@@ -131,7 +135,7 @@ export async function applyPhotoPlan(
     const fresh = new Set([...newOwn.filter((id) => !named.has(id)), ...named]);
     const layout = plan.layout
       ? { order: [...newOwn.filter((id) => !named.has(id)).map((id): PhotoRef => ({ kind: "own", id })), ...resolved], hidden: plan.layout.hidden }
-      : target.newLayout?.(newOwn) ?? null;
+      : target.newLayout?.(newOwn, labelUploaded) ?? null;
     if (layout) {
       const order = [...layout.order];
       const hidden = layout.hidden.map((id): PhotoRef => ({ kind: "label", id }));

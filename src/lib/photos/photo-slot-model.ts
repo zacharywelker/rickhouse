@@ -200,6 +200,8 @@ export function layoutFor(
   const baseline = previous?.order ?? [
     ...order.filter((ref) => ref.kind === "own"),
     ...inheritedOrder.filter((id) => !hiddenIds.has(id)).map((id): PhotoRef => ({ kind: "label", id })),
+    // A photo just added for the label comes after the label's own.
+    ...[...(placeholders?.values() ?? [])].filter((ref) => ref.kind === "label"),
   ];
   const previousHidden = previous?.hidden ?? [];
   const sameOrder = order.length === baseline.length && order.every((ref, index) => ref.kind === baseline[index]!.kind && ref.id === baseline[index]!.id);
@@ -229,6 +231,11 @@ export function planPhotoSave(original: SlotPhoto[], current: SlotPhoto[], ctx: 
       uploads.push({ ...item });
     }
   }
+  // A hero flag belongs to the final order. With a bottle on the page (open, or being added to an existing label) Set as hero orders that bottle's
+  // photos and never changes the shared label's hero. Otherwise a new label photo is the hero only if it ends up the first of the label's.
+  const bottleOnPage = ctx.bottleOpen || (!ctx.editing && !ctx.newLabel);
+  const firstLabel = current.find((item) => item.attach === "label" && !item.hidden);
+  plan.uploadToLabel = plan.uploadToLabel.map((item) => (item.hero && (bottleOnPage || item.id !== firstLabel?.id) ? { ...item, hero: undefined } : item));
   if (!ctx.editing) return plan;
 
   const currentById = new Map(current.map((item) => [item.id, item]));
@@ -259,10 +266,11 @@ export function planPhotoSave(original: SlotPhoto[], current: SlotPhoto[], ctx: 
     for (const item of original) if (item.source.kind === "label" && plan.labelToBottle.includes(item.source.photoId)) standIn.set(item.id, own());
     for (const item of plan.uploadToBottle) standIn.set(item.id, own());
     const freshOwn = [...standIn.values()];
-    plan.uploadToLabel.forEach((item, index) => standIn.set(item.id, { kind: "label", id: -(index + 1) }));
-    const freshLabel = plan.uploadToLabel.map((_, index): PhotoRef => ({ kind: "label", id: -(index + 1) }));
-    // With a bottle open the label's hero is the label page's to change: Set as hero here orders this bottle's photos.
-    plan.uploadToLabel = plan.uploadToLabel.map((item) => { const { hero: _hero, ...rest } = item; return rest; });
+    // Label photos made on save, numbered in the order applyPhotoPlan makes them: bottle photos sent To label, then the uploads for the label.
+    const label = (): PhotoRef => ({ kind: "label", id: -(freshLabel.length + 1) });
+    const freshLabel: PhotoRef[] = [];
+    for (const item of original) if (item.source.kind === "bottleImage" && plan.bottleToLabel.includes(item.source.imageId)) { const ref = label(); standIn.set(item.id, ref); freshLabel.push(ref); }
+    for (const item of plan.uploadToLabel) { const ref = label(); standIn.set(item.id, ref); freshLabel.push(ref); }
     const at = ctx.savedLayout ? stored.order.length : stored.order.map((ref) => ref.kind).lastIndexOf("own") + 1;
     const baseline: SlotLayout = { order: [...stored.order.slice(0, at), ...freshOwn, ...stored.order.slice(at), ...freshLabel], hidden: stored.hidden };
     plan.layout = layoutFor(current.filter((item) => retained.has(item.id) || standIn.has(item.id)), [], [], baseline, standIn);
@@ -272,8 +280,6 @@ export function planPhotoSave(original: SlotPhoto[], current: SlotPhoto[], ctx: 
     if (nextHero?.source.kind === "label" && nextHero.id !== previousHero?.id) {
       plan.labelHeroId = nextHero.source.photoId;
     }
-    // A new photo is the label's hero only if it is the first label photo in the end (the stored hero chosen again takes it back).
-    plan.uploadToLabel = plan.uploadToLabel.map((item) => (item.hero && item.id !== nextHero?.id ? { ...item, hero: undefined } : item));
   }
   return plan;
 }

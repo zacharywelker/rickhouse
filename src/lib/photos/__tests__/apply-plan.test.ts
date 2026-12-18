@@ -115,13 +115,30 @@ describe("applyPhotoPlan", () => {
     expect(failed.saveLayout).toHaveBeenCalledWith(9, [{ kind: "own", id: 50 }], []);
   });
 
+  it("a stored own photo sent To label is named by a label placeholder and resolved to the id the move answered; a failed move drops it", async () => {
+    const plan: PhotoPlan = { ...emptyPlan(), bottleToLabel: [4], layout: { order: [{ kind: "label", id: -1 }, { kind: "own", id: 50 }], hidden: [] } };
+    const { deps } = fakes({ moveBottleImageToLabel: vi.fn(async () => ({ ok: true, message: "", labelPhotoId: 88 }) as ActionResult) });
+    await applyPhotoPlan(plan, target, deps);
+    expect(deps.saveLayout).toHaveBeenCalledWith(9, [{ kind: "label", id: 88 }, { kind: "own", id: 50 }], []);
+    const { deps: failed } = fakes({ moveBottleImageToLabel: vi.fn(async () => ({ ok: false, error: "no" }) as ActionResult) });
+    await applyPhotoPlan(plan, target, failed);
+    expect(failed.saveLayout).toHaveBeenCalledWith(9, [{ kind: "own", id: 50 }], []);
+  });
+
+  it("the add page's newLayout is also told the ids the label route gave the label uploads", async () => {
+    const { deps } = fakes({ post: vi.fn(async (url: string) => (url.includes("/images") ? { ok: true, imageIds: [101] } : { ok: true, photoId: 77 })) });
+    const newLayout = vi.fn(() => null);
+    await applyPhotoPlan({ ...emptyPlan(), uploadToLabel: [file("l", "label")], uploadToBottle: [file("b", "bottle")] }, { ...target, newLayout }, deps);
+    expect(newLayout).toHaveBeenCalledWith([101], [77]);
+  });
+
   it("a null layout saves nothing, and the add page's newLayout is asked with the new ids", async () => {
     const { deps } = fakes();
     await applyPhotoPlan({ ...emptyPlan(), uploadToBottle: [file("b", "bottle")] }, target, deps);
     expect(deps.saveLayout).not.toHaveBeenCalled();
     const newLayout = vi.fn(() => ({ order: [{ kind: "own" as const, id: 101 }], hidden: [3] }));
     await applyPhotoPlan({ ...emptyPlan(), uploadToBottle: [file("b", "bottle")] }, { ...target, newLayout }, deps);
-    expect(newLayout).toHaveBeenCalledWith([101, 102]);
+    expect(newLayout).toHaveBeenCalledWith([101, 102], []);
     expect(deps.saveLayout).toHaveBeenCalledWith(9, [{ kind: "own", id: 101 }], [{ kind: "label", id: 3 }]);
   });
 

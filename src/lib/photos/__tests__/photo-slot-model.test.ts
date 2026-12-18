@@ -473,10 +473,84 @@ describe("vintageCarry", () => {
       expect(planPhotoSave(one, labelUpload([...one, upload]), editBottle).layout).toBeNull();
     });
 
+    it("a stored own photo sent To label stands in the layout as a label placeholder, so it keeps its place", () => {
+      const two = storedSlotPhotos(label, [{ id: 10, filePath: "b10.jpg", thumbPath: null }, { id: 11, filePath: "b11.jpg", thumbPath: null }]);
+      const sent = setAttach(two, "bottle-10", "label", editBottle);
+      const plan = planPhotoSave(two, makeHero(sent, "bottle-10"), editBottle);
+      expect(plan.bottleToLabel).toEqual([10]);
+      expect(plan.layout?.order).toEqual([{ kind: "label", id: -1 }, { kind: "own", id: 11 }, { kind: "label", id: 10 }, { kind: "label", id: 11 }]);
+      // Numbered ahead of uploads for the label, as applyPhotoPlan moves before it uploads.
+      const both = planPhotoSave(two, [...makeHero(sent, "bottle-10"), { ...upload, attach: "label" as const }], editBottle);
+      expect(both.layout?.order.filter((ref) => ref.kind === "label" && ref.id < 0)).toEqual([{ kind: "label", id: -1 }, { kind: "label", id: -2 }]);
+    });
+
     it("a new photo moved ahead of one of two own photos plans where it stands", () => {
       const added = addPhoto(stored, upload, editBottle);
       const current = [added[0]!, added[2]!, added[1]!, ...added.slice(3)];
       expect(planPhotoSave(stored, current, editBottle).layout?.order.slice(0, 3)).toEqual([{ kind: "own", id: 10 }, NEW, { kind: "own", id: 11 }]);
     });
+  });
+});
+
+describe("planPhotoSave: hero and order on the Add page of an existing label", () => {
+  const stored = inheritedPhotos([{ id: 10, filePath: "l10.jpg", thumbPath: null }, { id: 11, filePath: "l11.jpg", thumbPath: null }]);
+  const upload: SlotPhoto = { id: "new", source: { kind: "file", file: new File(["x"], "n.jpg") }, previewUrl: "/p", attach: "label" };
+  const existing = { newLabel: false, editing: false, bottleOpen: false };
+
+  it("never promotes the shared label's hero: a label upload goes up with no hero flag", () => {
+    const plan = planPhotoSave([], makeHero([...stored, upload], "new"), existing);
+    expect(plan.uploadToLabel.map((item) => item.hero)).toEqual([undefined]);
+    const back = planPhotoSave([], makeHero(makeHero([...stored, upload], "new"), "label-10"), existing);
+    expect(back.uploadToLabel.map((item) => item.hero)).toEqual([undefined]);
+  });
+
+  it("a new label still promotes the first upload that was made the hero", () => {
+    const two: SlotPhoto = { ...upload, id: "two" };
+    const plan = planPhotoSave([], makeHero([upload, two], "two"), { newLabel: true, editing: false, bottleOpen: false });
+    expect(plan.uploadToLabel.map((item) => [item.id, item.hero])).toEqual([["two", true], ["new", undefined]]);
+  });
+
+  it("layoutFor places a label upload by the id the label route gave it", () => {
+    const current = makeHero([...stored, upload], "new");
+    const order = layoutFor(current, [], [10, 11], undefined, new Map([["new", { kind: "label", id: 77 }]]))?.order;
+    expect(order).toEqual([{ kind: "label", id: 77 }, { kind: "label", id: 10 }, { kind: "label", id: 11 }]);
+    // Left last it is where the default puts it.
+    expect(layoutFor([...stored, upload], [], [10, 11], undefined, new Map([["new", { kind: "label", id: 77 }]]))).toBeNull();
+  });
+});
+
+/** What the planner decides for the hero and the order, pinned so a later edit that changes one of these fails here. */
+describe("planPhotoSave: hero and order, pinned", () => {
+  const label = [{ id: 10, filePath: "l10.jpg", thumbPath: null }, { id: 11, filePath: "l11.jpg", thumbPath: null }];
+  const own = [{ id: 20, filePath: "b20.jpg", thumbPath: null }];
+  const up = (id: string, attach: "bottle" | "label"): SlotPhoto => ({ id, source: { kind: "file", file: new File(["x"], `${id}.jpg`) }, previewUrl: "/p", attach });
+  const page = { newLabel: false, editing: true, bottleOpen: false };
+  const bottle = { newLabel: false, editing: true, bottleOpen: true };
+
+  it("label page: reselecting the stored hero changes nothing; a new last upload is no hero; a new hero upload is; removing the stored hero plans only the removal (the label promotes its next photo itself)", () => {
+    const start = storedSlotPhotos(label, []);
+    const hero = (list: SlotPhoto[], id: string) => makeHero(list, id);
+    expect(planPhotoSave(start, hero(start, "label-10"), page)).toMatchObject({ labelHeroId: null, uploadToLabel: [] });
+    const added = addPhoto(start, up("u", "label"), { ...page, newLabel: true });
+    expect(planPhotoSave(start, added, page)).toMatchObject({ labelHeroId: null, uploadToLabel: [expect.objectContaining({ id: "u" })] });
+    expect(planPhotoSave(start, added, page).uploadToLabel[0]!.hero).toBeUndefined();
+    expect(planPhotoSave(start, hero(added, "u"), page).uploadToLabel[0]!.hero).toBe(true);
+    expect(planPhotoSave(start, removePhoto(start, "label-10", page), page)).toMatchObject({ removeLabelPhotoIds: [10], labelHeroId: null });
+  });
+
+  it("bottle open: reselecting the first photo, a last upload and an upload made the hero", () => {
+    const start = storedSlotPhotos(label, own);
+    expect(planPhotoSave(start, makeHero(start, "bottle-20"), bottle).layout).toBeNull();
+    const added = addPhoto(start, up("u", "bottle"), bottle);
+    expect(planPhotoSave(start, added, bottle).layout).toBeNull();
+    expect(planPhotoSave(start, makeHero(added, "u"), bottle).layout?.order[0]).toEqual({ kind: "own", id: -1 });
+    expect(planPhotoSave(start, makeHero(added, "u"), bottle).labelHeroId).toBeNull();
+  });
+
+  it("bottle open: removing the bottle's own photo plans its deletion and keeps the label's order", () => {
+    const start = storedSlotPhotos(label, own);
+    const plan = planPhotoSave(start, removePhoto(start, "bottle-20", bottle), bottle);
+    expect(plan.deleteBottleImageIds).toEqual([20]);
+    expect(plan.layout).toBeNull();
   });
 });

@@ -48,16 +48,16 @@ export async function setLabelPhotoFromBottleImageAction(
       // The delete removes the row before its later steps, so a failure can come after the row is gone. Then the copy is the only
       // photo left: keep it and answer ok (the move happened).
       if (!deleted?.ok && (await db.$count(bottleImages, eq(bottleImages.id, imageId)).catch(() => 1)) === 0) {
-        return { ok: true, message: "Now the label's photo." };
+        return { ok: true, message: "Now the label's photo.", labelPhotoId: added.id };
       }
       if (!deleted?.ok) {
         const undone = await removeLabelPhoto(user.id, row.expressionId, added.id).catch((): null => null);
         if (undone?.orphan) await deleteStoredImage(undone.orphan.filePath, undone.orphan.thumbPath);
         return { ok: false, error: deleted && !deleted.ok ? deleted.error : "Could not move that photo." };
       }
-      return deleted;
+      return { ...deleted, labelPhotoId: added.id };
     }
-    return { ok: true, message: "Now the label's photo." };
+    return { ok: true, message: "Now the label's photo.", labelPhotoId: added.id };
   } catch (error: unknown) {
     return mapDbError(error, { singular: "Image" });
   }
