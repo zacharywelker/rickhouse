@@ -104,9 +104,22 @@ test.describe("How much is left? in the Journal", () => {
     await expect(prompt()).toBeHidden();
   });
 
+  test("choosing a bottle again asks again after Done", async () => {
+    await pour();
+    await panel().getByRole("button", { name: "Done", exact: true }).click();
+    await expect(prompt()).toBeHidden();
+    await panel().getByTestId("bottle-chip").click();
+    await page.getByRole("listbox", { name: "Which bottle" }).getByRole("option", { name: /Elsewhere/ }).click();
+    await expect(dial()).toHaveCount(0);
+    await panel().getByTestId("bottle-chip").click();
+    await page.getByRole("listbox", { name: "Which bottle" }).getByRole("option").first().click();
+    await expect(prompt()).toBeVisible();
+  });
+
   test("a killed bottle is not asked either", async () => {
     await page.goto(`/journal?pour=${killedId}`);
-    await expect(panel()).toBeVisible();
+    // The pour has loaded once the label's bottle menu is up. It offers a choice ("Which bottle?"): the killed bottle is not one of them.
+    await expect(panel().getByTestId("bottle-chip")).toHaveText(/Which bottle/);
     await expect(dial()).toHaveCount(0);
     await expect(prompt()).toBeHidden();
   });
