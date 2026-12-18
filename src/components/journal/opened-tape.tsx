@@ -14,12 +14,14 @@ const LINK = "underline underline-offset-2 hover:text-foreground focus-visible:o
  * lines 538-540). It reads "Opened Dec 3", or "Opened" when the date is unknown; click it for a calendar with "Date unknown" and
  * "Mark sealed". Nothing is written until Save.
  */
-export function OpenedTape({ openedOn, today, onDate, onUnknown, onSeal }: {
+export function OpenedTape({ openedOn, today, onDate, onUnknown, onSeal, align = "start" }: {
   openedOn: string;
   today: string;
   onDate: (iso: string) => void;
   onUnknown: () => void;
   onSeal: () => void;
+  /** Which edge of the tape the calendar lines up with; "end" opens it leftward, for a tape at a column's right edge. */
+  align?: "start" | "end";
 }) {
   const [open, setOpen] = useState(false);
   const done = (action: () => void) => () => { action(); setOpen(false); };
@@ -35,7 +37,7 @@ export function OpenedTape({ openedOn, today, onDate, onUnknown, onSeal }: {
           {text}
         </button>
       </PopoverTrigger>
-      <PopoverContent aria-label="Calendar for Opened" className="w-auto p-0" align="start" style={{ minWidth: 0 }}>
+      <PopoverContent aria-label="Calendar for Opened" className="w-auto p-0" align={align} style={{ minWidth: 0 }}>
         <Calendar value={openedOn} max={today || undefined} onPick={(iso) => { onDate(iso); setOpen(false); }} />
         <div className="flex justify-between border-t border-foreground/18 px-2 pt-1.5 pb-2 text-[11px]">
           <button type="button" className={LINK} onClick={done(onUnknown)}>Date unknown</button>

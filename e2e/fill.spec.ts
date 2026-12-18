@@ -253,7 +253,8 @@ test("the tape's calendar can say the date is unknown, and the bottle stays open
 test("the tape's Mark sealed on a half-full bottle asks, then closes it at full", async ({ page }) => {
   await addFreshBottle(page);
   await tapDial(page, 50);
-  const gauge = page.getByRole("slider", { name: "Fill level" });
+  // The open dialog hides the page from the accessibility tree, so find the dial by attribute.
+  const gauge = page.locator('[role="slider"][aria-label="Fill level"]');
   await expect(gauge).toHaveAttribute("aria-valuenow", "50");
   // Pouring opens a sealed bottle and stamps today.
   await expect(tape(page)).toHaveText(TAPE_TEXT, { timeout: 10000 });
@@ -275,7 +276,8 @@ test("the tape's Mark sealed on a half-full bottle asks, then closes it at full"
 test("Sealed on a 60% bottle asks first and leaves the level alone until confirmed", async ({ page }) => {
   await addFreshBottle(page);
   await tapDial(page, 60);
-  const gauge = page.getByRole("slider", { name: "Fill level" });
+  // The open dialog hides the page from the accessibility tree, so find the dial by attribute.
+  const gauge = page.locator('[role="slider"][aria-label="Fill level"]');
   await expect(tape(page)).toHaveText(TAPE_TEXT, { timeout: 10000 });
   await page.waitForTimeout(1200);
 
@@ -385,4 +387,39 @@ test("declining the prompt leaves the bottle empty but alive", async ({ page }) 
   await page.reload();
   await expect(page.getByRole("slider", { name: "Fill level" })).toHaveAttribute("aria-valuenow", "0");
   await expect(page.getByRole("definition").filter({ hasText: "Killed" })).toHaveCount(0);
+});
+
+test("the tape saves a specific past date picked from its calendar", async ({ page }) => {
+  await addFreshBottle(page);
+  await segment(page, "Open").click();
+  await expect(tape(page)).toHaveText(TAPE_TEXT);
+
+  const back = new Date();
+  back.setDate(1);
+  back.setMonth(back.getMonth() - 1);
+  const iso = `${back.getFullYear()}-${String(back.getMonth() + 1).padStart(2, "0")}-14`;
+  const label = `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][back.getMonth()]} 14`;
+
+  await tape(page).click();
+  const calendar = page.getByRole("dialog", { name: /Calendar for Opened/ });
+  await calendar.getByRole("button", { name: "Previous month" }).click();
+  await calendar.getByRole("button", { name: iso }).click();
+  await expect(tape(page)).toHaveText(`Opened ${label}`);
+  await page.reload();
+  await expect(tape(page)).toHaveText(`Opened ${label}`);
+});
+
+test("editing the killed date stays inside the dial's width", async ({ page }) => {
+  await addFreshBottle(page);
+  await page.locator('[role="slider"][aria-label="Fill level"]').focus();
+  await page.keyboard.press("Home");
+  await page.getByRole("button", { name: "Mark killed" }).click();
+  await expect(page.getByRole("definition").filter({ hasText: "Killed" })).toBeVisible();
+
+  await page.getByRole("button", { name: /^Change the killed date/ }).click();
+  const input = page.locator("#date-dateKilled");
+  await expect(input).toBeVisible();
+  const [dial, field] = [await page.getByRole("slider", { name: "Fill level" }).boundingBox(), await input.boundingBox()];
+  expect(field!.x).toBeGreaterThanOrEqual(dial!.x - 1);
+  expect(field!.x + field!.width).toBeLessThanOrEqual(dial!.x + dial!.width + 1);
 });

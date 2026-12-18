@@ -283,7 +283,7 @@ export function FillControl({
         <FillGauge value={pct} onChange={change} onSettle={settle} fieldGroup={fieldGroup} height={compact ? COMPACT_HEIGHT : 104} label="Fill level" sealed={sealed} className={cn(nudging && "rounded-sm ring-2 ring-ring ring-offset-4")} />
         {compact ? (
           // One row the width of the dial: level word on its left edge, date on its right. The row is always there, so sealing or finishing never moves the dial.
-          <div className="flex h-6 w-full items-center justify-between gap-2">
+          <div className="relative flex h-6 w-full items-center justify-between gap-2">
             <p className="flex items-center gap-2 text-base font-medium" aria-hidden="true">
               {fillReadout(pct, sealed)}
               {saving ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Saving" /> : null}
@@ -291,11 +291,12 @@ export function FillControl({
             {killed ? (
               dateKilled ? (
                 <dl className="text-xs text-muted-foreground">
-                  <EditableDate bottleId={bottleId} field="dateKilled" label="Killed" value={dateKilled} onError={setError} onNeedsChoice={() => {}} />
+                  <EditableDate bottleId={bottleId} field="dateKilled" label="Killed" value={dateKilled} onError={setError} inline />
                 </dl>
               ) : null
             ) : opened ? (
               <OpenedTape
+                align="end"
                 openedOn={dateOpened ?? ""}
                 today={new Date().toISOString().slice(0, 10)}
                 onDate={(iso) => void saveOpenedDate(iso)}
@@ -340,7 +341,7 @@ export function FillControl({
               <EditableDate bottleId={bottleId} field="dateOpened" label="Opened" value={dateOpened} onError={setError} onNeedsChoice={() => setAskOpened(true)} />
             ) : null}
             {dateKilled ? (
-              <EditableDate bottleId={bottleId} field="dateKilled" label="Killed" value={dateKilled} onError={setError} onNeedsChoice={() => {}} />
+              <EditableDate bottleId={bottleId} field="dateKilled" label="Killed" value={dateKilled} onError={setError} />
             ) : null}
           </dl>
         )}
@@ -461,6 +462,7 @@ function EditableDate({
   value,
   onError,
   onNeedsChoice,
+  inline = false,
 }: {
   bottleId: number;
   field: "dateOpened" | "dateKilled";
@@ -470,7 +472,9 @@ function EditableDate({
   /** Reports a failed save, or null to clear it; FillControl shows the message. */
   onError: (error: string | null) => void;
   /** The server wants to know what to do with the bottle before it drops this date. */
-  onNeedsChoice: () => void;
+  onNeedsChoice?: () => void;
+  /** Fits the row beside the dial: the label is read, not shown, and editing overlays the row instead of widening it. */
+  inline?: boolean;
 }) {
   const router = useRouter();
   const [editing, setEditing] = React.useState(false);
@@ -478,7 +482,7 @@ function EditableDate({
   if (!editing) {
     return (
       <div className="flex items-center justify-between gap-2">
-        <dt>{label}</dt>
+        <dt className={cn(inline && "sr-only")}>{label}</dt>
         <dd>
           <button
             type="button"
@@ -495,7 +499,7 @@ function EditableDate({
                 : `Add the ${label.toLowerCase()} date`
             }
           >
-            {value ? formatDate(value) : "No date. Add one"}
+            {inline ? `${label} ` : ""}{value ? formatDate(value) : "No date. Add one"}
           </button>
         </dd>
       </div>
@@ -503,11 +507,11 @@ function EditableDate({
   }
 
   return (
-    <div className="flex items-center justify-between gap-2">
-      <dt>
+    <div className={cn("flex items-center justify-between gap-2", inline && "absolute inset-y-0 right-0 z-10 bg-background")}>
+      <dt className={cn(inline && "sr-only")}>
         <label htmlFor={`date-${field}`}>{label}</label>
       </dt>
-      <dd className="flex items-center gap-1">
+      <dd className="flex min-w-0 items-center gap-1">
         <input
           id={`date-${field}`}
           type="date"
@@ -523,7 +527,7 @@ function EditableDate({
               router.refresh();
             });
           }}
-          className="h-7 border border-input bg-card px-2 text-xs tabular-nums"
+          className={cn("h-7 min-w-0 border border-input bg-card px-2 text-xs tabular-nums", inline && "w-28")}
         />
         {value ? (
         <button
@@ -536,7 +540,7 @@ function EditableDate({
             void setBottleDateAction(bottleId, field, "").then((result) => {
               if (!result.ok && result.needsChoice) {
                 onError(null);
-                onNeedsChoice();
+                onNeedsChoice?.();
                 return;
               }
               onError(result.ok ? null : result.error);
