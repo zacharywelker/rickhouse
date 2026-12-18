@@ -1,6 +1,5 @@
 import { AddPhotoDialog } from "@/components/field-guide/add-photo-dialog";
 import { GuidePhotoManager } from "@/components/field-guide/photo-manager";
-import { comparisonAge } from "@/lib/field-guide/model";
 import { GuideFactComparison } from "@/components/field-guide/fact-comparison";
 import { GuideComparisonSection } from "@/components/field-guide/comparison";
 import { GuideSelectionProvider } from "@/components/field-guide/selection";
@@ -222,7 +221,7 @@ export default async function BottlePage({
           <StampDesignations stamps={stamps.filter((stamp) => stamp.kind !== "bottled-in-bond")} />
           <GuideOrigins links={links} />
         </header></div>
-        <GuideComposition links={links} shelf={guideShelf} bottleId={bottleId} focus={focus} fieldGroup={group} showAge={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} showFinishes={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} ageComparison={comparisonAge({ ...ageFacts, isStraight: e.isStraight, isNas: group === "gin" ? b.ginIsNas ?? e.isNas : e.isNas, isBottledInBond: e.isBottledInBond }, kind, group)} ingredientsLabel={group === "rum" ? "Bases" : group === "agave" ? "Magueys" : "Ingredients"} age={<>{m("age", age || "—")}{whiskeyAgeInfo?.inferred ? <p className="fg-muted">Inferred minimum · {whiskeyAgeInfo.explanation}</p> : null}</>} />
+        <GuideComposition links={links} shelf={guideShelf} focus={focus} fieldGroup={group} showAge={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} showFinishes={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} ingredientsLabel={group === "rum" ? "Bases" : group === "agave" ? "Magueys" : "Ingredients"} age={<>{m("age", age || "—")}{whiskeyAgeInfo?.inferred ? <p className="fg-muted">Inferred minimum · {whiskeyAgeInfo.explanation}</p> : null}</>} />
         <GuideComparisonSection focus={focus} shelf={guideShelf} focusName={`${row.brand.name} ${e.name}${b.barrelNumber ? ` · ${releaseUnitTitle} ${b.barrelNumber}` : ""}`} finishNames={finishNames} pickNames={pickNames} currency={currency} />
         <section className="fg-visible-details" aria-labelledby="guide-details"><h2 id="guide-details">Details</h2>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-4 py-2 sm:grid-cols-3">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ingredientColor, orderGrains } from "@/lib/mashbills";
 import type {
@@ -233,7 +233,7 @@ export function GuideComparison({
 } & Extras) {
   const [open, setOpen] = useState<Set<number>>(new Set());
   const [all, setAll] = useState(false);
-  const list = likeEntries(focus, shelf, target, pick, exact);
+  const list = useMemo(() => likeEntries(focus, shelf, target, pick, exact), [focus, shelf, target, pick, exact]);
   const named = matchText(focus, target, pick, pickNames);
   const nameOf = (b: ShelfBottle) => {
     const base = `${b.brand} ${b.name}`;

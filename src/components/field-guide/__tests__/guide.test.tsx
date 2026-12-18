@@ -319,7 +319,6 @@ describe("field guide reading components", () => {
   });
   const candidate = {
     id: 8,
-    expressionId: 8,
     brand: "Match",
     name: "Bourbon",
     barrelNumber: null,
@@ -327,15 +326,11 @@ describe("field guide reading components", () => {
     average: "8",
     status: "owned",
     fillPct: 100,
-    distilleryIds: [1],
-    mashbillIds: [],
-    ingredientIds: [],
-    places: ["kentucky|us"],
+      ingredientIds: [],
     components: [],
     finishIds: [],
     ageMonths: null,
     pricePaid: null,
-    inferredDistilleryIds: [1],
   };
   it("makes proof and bonded designations expandable shelf comparisons", () => {
     const shelf = [

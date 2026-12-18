@@ -1,5 +1,4 @@
 import { GuidePhotoManager } from "@/components/field-guide/photo-manager";
-import { comparisonAge } from "@/lib/field-guide/model";
 import { GuideFactComparison } from "@/components/field-guide/fact-comparison";
 import { GuideSelectionProvider } from "@/components/field-guide/selection";
 import "@/components/field-guide/field-guide.css";
@@ -170,7 +169,7 @@ export default async function LabelPage({
         {tournamentRank ? <p className="fg-identity-detail"><Link href={`/tournaments/ranking?categoryId=${tournamentRank.categoryId}` as Route}>{tournamentRank.text}</Link></p> : null}
         <GuideOrigins links={links} />
       </header></div>
-      <GuideComposition links={links} shelf={guideShelf} fieldGroup={group} showAge={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} showFinishes={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} ageComparison={comparisonAge(e, kind, group)} ingredientsLabel={group === "rum" ? "Bases" : group === "agave" ? "Magueys" : "Ingredients"} age={<>{shownAge || "Not recorded"}{whiskeyAgeInfo?.inferred ? <p className="fg-muted">Inferred minimum · {whiskeyAgeInfo.explanation}</p> : null}</>} />
+      <GuideComposition links={links} fieldGroup={group} showAge={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} showFinishes={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} ingredientsLabel={group === "rum" ? "Bases" : group === "agave" ? "Magueys" : "Ingredients"} age={<>{shownAge || "Not recorded"}{whiskeyAgeInfo?.inferred ? <p className="fg-muted">Inferred minimum · {whiskeyAgeInfo.explanation}</p> : null}</>} />
           <section className="flex flex-col gap-3 border-t border-border pt-6" aria-labelledby="label-bottles">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 id="label-bottles" className="text-xl">
