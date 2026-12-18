@@ -254,10 +254,10 @@ test("a selected range is still tinted on a pinned cell", async ({ page }) => {
   await pinThrough(page, ["proof"]);
   const index = await col(page, "Proof");
   const cell = sheet(page).locator(`td[data-r="0"][data-c="${index}"]`);
-  const plain = await cell.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const plain = await cell.evaluate((el) => getComputedStyle(el).background);
   await cell.click();
   await page.keyboard.press("Shift+ArrowDown");
-  const tinted = await sheet(page).locator(`td[data-r="0"][data-c="${index}"]`).evaluate((el) => getComputedStyle(el).backgroundColor);
+  const tinted = await sheet(page).locator(`td[data-r="0"][data-c="${index}"]`).evaluate((el) => getComputedStyle(el).background);
   expect(tinted).not.toBe(plain); // the held cell's own background does not hide the selection (a review worried it would; it does not)
 });
 

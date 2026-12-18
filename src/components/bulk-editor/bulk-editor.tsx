@@ -448,6 +448,8 @@ type RowProps = {
   /** The columns of this row that are in the selected block (from, to), or -1 when none. */
   rangeFrom: number;
   rangeTo: number;
+  rangeTop: boolean;
+  rangeBottom: boolean;
   /** Ticked for deleting. A new row cannot be ticked: it is not saved. */
   selected: boolean;
   onSelect: (key: string) => void;
@@ -491,7 +493,7 @@ const storedId = (column: string): string => (column === "abv" ? "proof" : colum
 const sameValue = (a: string, b: string): boolean => a === b || (a !== "" && b !== "" && Number.isFinite(Number(a)) && Number(a) === Number(b));
 
 /** A row of text cells. Memoised: moving between cells re-renders two rows, not the whole sheet. */
-const SheetRowView = React.memo(function SheetRowView({ row, rowIndex, columns, pins, view, context, rowEdits, labelEdits, unlocked, status, flash, rangeFrom, rangeTo, selected, onSelect, blockedColumn, blockedShort, blockedMessage, activeCol, editing, error, combo, linksNode, panelNode, pendingCols, onFinish, onInvalid, onInput, scopeNote, onStep }: RowProps) {
+const SheetRowView = React.memo(function SheetRowView({ row, rowIndex, columns, pins, view, context, rowEdits, labelEdits, unlocked, status, flash, rangeFrom, rangeTo, rangeTop, rangeBottom, selected, onSelect, blockedColumn, blockedShort, blockedMessage, activeCol, editing, error, combo, linksNode, panelNode, pendingCols, onFinish, onInvalid, onInput, scopeNote, onStep }: RowProps) {
   return (
     <TableRow key={row.key} className="group">
       {columns.map((column, index) => {
@@ -508,13 +510,14 @@ const SheetRowView = React.memo(function SheetRowView({ row, rowIndex, columns, 
         const moved = row.moved === true && (column.id === "brand" || column.id === "name");
         const frozen = frozenProps(column, false, pins);
         const isActive = index === activeCol;
+        const inRange = index >= rangeFrom && index <= rangeTo;
         const isEditing = isActive && editing !== null && editor !== null;
         return (
           <TableCell
             key={column.id}
             role="gridcell"
             tabIndex={isActive || (activeCol === -1 && rowIndex === 0 && index === 0) ? 0 : -1}
-            aria-selected={isActive || (index >= rangeFrom && index <= rangeTo) || undefined}
+            aria-selected={isActive || inRange || undefined}
             aria-readonly={editor ? undefined : true}
             data-r={rowIndex}
             data-c={index}
@@ -527,16 +530,25 @@ const SheetRowView = React.memo(function SheetRowView({ row, rowIndex, columns, 
               column.identity && !cell.muted && "font-medium",
               (edited !== undefined || moved) && "bg-muted",
               flash && "bg-muted",
-              index >= rangeFrom && index <= rangeTo && "bg-primary/15",
+              // Tint opaque frozen and pinned backgrounds without letting scrolled cells show through.
+              inRange && "bg-[linear-gradient(color-mix(in_oklab,var(--primary)_15%,transparent),color-mix(in_oklab,var(--primary)_15%,transparent))]",
               locked && "cursor-not-allowed bg-muted/50 text-muted-foreground",
               editor && "cursor-cell",
               // The outline is the sheet's own: a `focus:outline-none` here would beat it whenever the cell has focus, which is always while it is the active one.
-              isBlocked ? "outline outline-2 -outline-offset-2 outline-destructive" : isActive && !isEditing ? "outline outline-2 -outline-offset-2 outline-ring" : "outline-none",
+              isBlocked ? "outline outline-2 -outline-offset-2 outline-destructive" : isActive && !isEditing && rangeFrom === -1 ? "outline outline-2 -outline-offset-2 outline-ring" : "outline-none",
               ruleClass(index, column, columns[index - 1]),
               frozen.className,
             )}
             style={{ ...frozen.style, ...widthStyle(column, pins) }}
           >
+            {inRange ? (
+              <span
+                aria-hidden
+                data-selection-border
+                className="pointer-events-none absolute inset-0 z-[1] border-ring"
+                style={{ borderStyle: "solid", borderTopWidth: rangeTop ? 2 : 0, borderBottomWidth: rangeBottom ? 2 : 0, borderLeftWidth: index === rangeFrom ? 2 : 0, borderRightWidth: index === rangeTo ? 2 : 0 }}
+              />
+            ) : null}
             <span className={cn("flex items-center gap-1.5", column.align === "right" && "justify-end", isEditing && "invisible")} title={isBlocked ? blockedMessage : locked ? (spec?.lock?.(row, context.kinds) ?? "Triple-click to edit") : reach !== null ? changesText(reach) : (cell.note ?? cell.text)}>
               {column.id === "brand" ? (
                 row.draft ? (
@@ -869,10 +881,20 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
   }, [editing]);
   /** Puts the cursor on the cell at `pos` of `list` (the rows as they are, unless the next position is worked out on others). */
   /**
-   * A block of cells selected with Shift and the arrows or a Shift-click, from the cursor's cell (`anchor`) to `end`. Delete
+   * A block of cells selected by dragging, Shift and the arrows or a Shift-click, from the cursor's cell (`anchor`) to `end`. Delete
    * clears every cell in it that can be cleared. Moving the cursor or editing a cell puts it away.
    */
   const [range, setRange] = React.useState<{ anchor: Pos; end: Pos } | null>(null);
+  const dragAnchor = React.useRef<Pos | null>(null);
+  React.useEffect(() => {
+    const stopDragging = () => { dragAnchor.current = null; };
+    document.addEventListener("mouseup", stopDragging);
+    window.addEventListener("blur", stopDragging);
+    return () => {
+      document.removeEventListener("mouseup", stopDragging);
+      window.removeEventListener("blur", stopDragging);
+    };
+  }, []);
   // Columns can change places without the person asking: a pin moved, or released when the window narrows or a column is resized. The cursor stays on the column it was on (not the same position), and a block selected by position is put away.
   const columnIds = columns.map((c) => c.id).join("\u0000");
   const lastColumnIds = React.useRef(columnIds);
@@ -1382,18 +1404,35 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
     anchorCol.current = hit.pos.col;
   }
 
-  /** Shift-click extends a block from the cursor's cell to the one clicked (the click must not move the cursor). */
+  /** Keep focus on the anchor while Shift-click or a left-button drag extends the block. */
   function onMouseDown(event: React.MouseEvent<HTMLTableSectionElement>) {
-    // A plain click puts a selected block away, even on the cell the block started from (which takes no new focus).
-    if (!event.shiftKey) {
-      if (range) setRange(null);
+    if (event.button !== 0 || editing) return;
+    const hit = cellOf(event.target);
+    if (!hit || (event.target as HTMLElement).closest("input, button, select, textarea, a, [contenteditable=true], [role=combobox]")) return;
+    event.preventDefault(); // Select cells rather than the text inside them.
+    if (event.shiftKey && current) {
+      const anchor = range?.anchor ?? current;
+      dragAnchor.current = anchor;
+      setRange({ anchor, end: hit.pos });
+    } else {
+      place(hit.pos);
+      anchorCol.current = hit.pos.col;
+      dragAnchor.current = hit.pos;
+      (event.target as HTMLElement).closest<HTMLElement>("td[data-r]")?.focus({ preventScroll: true });
+    }
+  }
+
+  function onMouseMove(event: React.MouseEvent<HTMLTableSectionElement>) {
+    const anchor = dragAnchor.current;
+    if (!anchor) return;
+    if ((event.buttons & 1) === 0) {
+      dragAnchor.current = null;
       return;
     }
-    if (!current) return;
     const hit = cellOf(event.target);
     if (!hit) return;
     event.preventDefault();
-    setRange({ anchor: range?.anchor ?? current, end: hit.pos });
+    setRange((previous) => previous?.end.row === hit.pos.row && previous.end.col === hit.pos.col ? previous : { anchor, end: hit.pos });
   }
 
   /** Clears every cell in the block that has something to clear and can be cleared (not a required cell, a pick of a brand or label, or a locked one). */
@@ -2475,7 +2514,7 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
         <ContextMenu onOpenChange={(open) => { if (!open) setMenuRowKey(null); }}>
           {/* While a cell editor is open the browser's own menu stays, so Paste is there. */}
           <ContextMenuTrigger asChild disabled={editing !== null}>
-                <TableBody onKeyDown={onKeyDown} onFocus={onFocus} onCopy={onCopy} onPaste={onPaste} onMouseDown={onMouseDown} onClick={onClick} onDoubleClick={onDoubleClick} onContextMenu={onContextMenu} onPointerDown={onPointerDown}>
+                <TableBody onKeyDown={onKeyDown} onFocus={onFocus} onCopy={onCopy} onPaste={onPaste} onMouseDown={onMouseDown} onMouseMove={onMouseMove} onClick={onClick} onDoubleClick={onDoubleClick} onContextMenu={onContextMenu} onPointerDown={onPointerDown}>
                   {rows.map((row, rowIndex) => {
                     const isActiveRow = current?.row === rowIndex;
                     return (
@@ -2494,6 +2533,8 @@ export function BulkEditor({ labels, bottles, vintages, brands, categories, grou
                         flash={flashKey === row.key}
                         rangeFrom={range && rowIndex >= Math.min(range.anchor.row, range.end.row) && rowIndex <= Math.max(range.anchor.row, range.end.row) ? Math.min(range.anchor.col, range.end.col) : -1}
                         rangeTo={range && rowIndex >= Math.min(range.anchor.row, range.end.row) && rowIndex <= Math.max(range.anchor.row, range.end.row) ? Math.max(range.anchor.col, range.end.col) : -1}
+                        rangeTop={range !== null && rowIndex === Math.min(range.anchor.row, range.end.row)}
+                        rangeBottom={range !== null && rowIndex === Math.max(range.anchor.row, range.end.row)}
                         selected={selected.has(row.key)}
                         onSelect={toggleSelected}
                         blockedColumn={blockedFor(row)?.column}
