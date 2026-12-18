@@ -27,7 +27,7 @@ export function GuidePhotoManager({
       </DialogTrigger>
       <DialogContent aria-describedby={undefined}>
         <DialogHeader>
-          <DialogTitle>Manage photos</DialogTitle>
+          <DialogTitle>Manage Photos</DialogTitle>
         </DialogHeader>
         <div className="overflow-y-auto p-6">{children}</div>
       </DialogContent>
