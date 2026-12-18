@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./support/auth";
 import { resetDatabase } from "./support/db";
+import { composerPanel } from "./support/journal";
+import { logTasting, setRating } from "./support/log-tasting";
 
 const stamp = () => Math.random().toString(36).slice(2, 8);
 
@@ -39,7 +41,10 @@ test("brand, store, finish and mashbill all have pages of their own", async ({ p
   await expect(page.getByRole("cell", { name: "Double Oak Spirit", exact: true })).toBeVisible();
 
   await openSeededBottle(page);
-  await page.getByRole("link", { name: "French Oak" }).click();
+  // A finish is a selectable control now; selecting it opens a link strip, and the strip's link goes to the page.
+  // Both are a native button and a native link, so a keyboard user reaches the page with Tab and Enter too.
+  await page.getByRole("button", { name: "French Oak", exact: true }).click();
+  await page.getByRole("group", { name: "French Oak" }).getByRole("link", { name: "Open finish page" }).click();
   await expect(page).toHaveURL("/finishes/french-oak");
   await expect(page.getByRole("cell", { name: "Double Oak Spirit", exact: true })).toBeVisible();
 
@@ -166,20 +171,20 @@ test("a tasting note can be edited after the fact", async ({ page }) => {
   const corrected = `Corrected ${stamp()}`;
 
   await openSeededBottle(page);
-  await page.getByRole("button", { name: "Add note" }).click();
-  await page.getByLabel("Rating").fill("7");
-  await page.getByLabel("Nose").fill(first);
-  await page.getByRole("button", { name: "Save note" }).click();
-  await expect(page.getByText(first)).toBeVisible();
+  await logTasting(page, { nose: first, rating: "7" });
+  const pane = page.getByTestId("pane-selected");
+  await expect(pane).toContainText(first);
 
-  await page.getByRole("button", { name: /^Edit note from/ }).click();
-  await expect(page.getByLabel("Rating")).toHaveValue("7");
-  await page.getByLabel("Rating").fill("8.5");
-  await page.getByLabel("Nose").fill(corrected);
-  await page.getByRole("button", { name: "Save changes" }).click();
+  // Editing lives in the Journal now: Edit tasting loads the tasting into the writing area.
+  await page.getByTestId("pane").getByRole("button", { name: "Edit tasting" }).click();
+  const panel = composerPanel(page);
+  await expect(panel.getByRole("slider", { name: "Rating" })).toHaveAttribute("aria-valuenow", "7");
+  await setRating(page, "8.5");
+  await panel.getByRole("textbox", { name: "Nose" }).fill(corrected);
+  await panel.getByRole("button", { name: "Save changes" }).click();
 
-  await expect(page.getByText(corrected)).toBeVisible();
-  await expect(page.getByText(first)).toHaveCount(0);
+  await expect(pane).toContainText(corrected);
+  await expect(pane).not.toContainText(first);
   await page.reload();
-  await expect(page.getByText(corrected)).toBeVisible();
+  await expect(page.getByTestId("pane-selected")).toContainText(corrected);
 });

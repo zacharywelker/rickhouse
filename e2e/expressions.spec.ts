@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { openNewLabelForm } from "./support/new-label";
 import { signIn } from "./support/auth";
 import { resetDatabase } from "./support/db";
+import { logTasting } from "./support/log-tasting";
 
 const stamp = () => Math.random().toString(36).slice(2, 8);
 
@@ -178,13 +179,11 @@ test("uploads a photo and makes it the hero", async ({ page }) => {
 test("records a tasting note against the bottle", async ({ page }) => {
   const nose = `Brown sugar and toasted oak ${stamp()}`;
   await openFirstBottle(page);
-  await page.getByRole("button", { name: "Add note" }).click();
-  await page.getByLabel("Rating").fill("8.5");
-  await page.getByLabel("Nose").fill(nose);
-  await page.getByRole("button", { name: "Save note" }).click();
+  await logTasting(page, { nose, rating: "8.5" });
 
-  await expect(page.getByText(nose)).toBeVisible();
-  await expect(page.getByText("8.5").first()).toBeVisible();
+  // The tasting is recorded against the bottle: the Journal shows it selected, and the bottle page's own Journal pane lists it.
+  await expect(page.getByTestId("pane-selected")).toContainText(nose);
+  await expect(page.getByTestId("pane-selected")).toContainText("8.5");
 });
 
 test("refuses to serve a path outside the uploads directory", async ({ page }) => {
