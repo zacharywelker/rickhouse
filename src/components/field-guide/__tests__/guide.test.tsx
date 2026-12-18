@@ -444,6 +444,6 @@ describe("TapNote", () => {
     expect(root.querySelector(".fg-note")!.querySelector("details")).toBeNull();
     expect(root.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
     expect(root.querySelector(".fg-note .sr-only")!.text).toBe("Only this bottle");
-    expect(root.querySelector(".fg-note")!.getAttribute("aria-label")).toBeNull();
+    expect(root.querySelector(".fg-note")!.hasAttribute("aria-label")).toBe(false);
   });
 });
