@@ -2,12 +2,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { parse } from "node-html-parser";
 import { describe, expect, it, vi } from "vitest";
 import { GuideGallery } from "../gallery";
-import { GuideConnections, GuideFactComparison } from "../connections";
+import { GuideFactComparison } from "../fact-comparison";
+import { GuideComparison } from "../comparison";
+import { GuideSelectionProvider } from "../selection";
 import {
   GrainRecipe,
   GuideComposition,
-  GuideOrigins,
-  GuidePinnedConnections,
 } from "../composition";
 import { GuideOpinion } from "../opinion";
 import { TapNote } from "../tap-note";
@@ -203,36 +203,6 @@ describe("field guide reading components", () => {
     );
     expect(html).not.toContain("Mashbill");
   });
-  it("comparison rows are explicit navigation links with complete names and unbroken barrel phrases", () => {
-    const bottles = [1, 2, 3].map((id) => ({
-      id,
-      expressionId: id,
-      brand: "Full Brand",
-      name: "Original Single Barrel",
-      barrelNumber: "097",
-      proof: "93",
-      average: "7.5",
-      status: "owned",
-      fillPct: 100,
-      distilleryIds: [],
-      mashbillIds: [],
-      ingredientIds: [],
-      places: [],
-      components: [],
-      finishIds: [],
-      ageMonths: null,
-      pricePaid: null,
-    }));
-    const root = parse(
-      renderToStaticMarkup(
-        <GuideConnections bottles={bottles} reason="Same recorded mashbill" />,
-      ),
-    );
-    expect(root.querySelectorAll('a[href^="/bottles/"]')).toHaveLength(2);
-    expect(root.textContent).toContain("View all 3");
-    expect(root.textContent).toContain("Open bottle");
-    expect(root.querySelector(".fg-phrase")!.textContent).toBe("Barrel 097");
-  });
   it("states the opinion population, includes unrated flavors, and links to the journal", () => {
     const html = renderToStaticMarkup(
       <GuideOpinion
@@ -372,52 +342,94 @@ describe("field guide reading components", () => {
     expect(bond.querySelector("summary")!.textContent).toBe("Bottled in Bond");
     expect(bond.querySelectorAll('a[href^="/bottles/"]')).toHaveLength(1);
   });
-  it("qualifies inferred producers on either side of a match", () => {
-    const html = renderToStaticMarkup(
-      <GuideOrigins
-        links={{ ...links, distilleries: [links.distilleries[0]!] }}
-        shelf={[candidate]}
-      />,
+  describe("comparison", () => {
+    const focus = {
+      id: 1,
+      components: [
+        { distilleryId: 1, grains: [{ grain: "Corn", percent: 75 }, { grain: "Rye", percent: 25 }] },
+        { distilleryId: 2, grains: [{ grain: "Corn", percent: 100 }] },
+      ],
+      ageMonths: { min: 72, max: 72 },
+      finishIds: [],
+      proof: 100,
+      pricePaid: null,
+      rating: null,
+    };
+    const like = {
+      ...candidate,
+      components: [{ distilleryId: 2, grains: [{ grain: "Corn", percent: 100 }] }],
+      ageMonths: null,
+    };
+    const provide = (
+      initial: Parameters<typeof GuideSelectionProvider>[0]["initial"],
+      child: React.ReactNode,
+    ) => (
+      <GuideSelectionProvider initial={initial}>{child}</GuideSelectionProvider>
     );
-    expect(html).toContain("producer inferred on this bottle");
-    const inferred = renderToStaticMarkup(
-      <GuideOrigins
-        links={{
-          ...links,
-          distilleries: [{ ...links.distilleries[0]!, inferred: true }],
-        }}
-        shelf={[candidate]}
-      />,
-    );
-    expect(inferred).toContain("Same inferred producer reference");
-  });
-  it("offers producer comparisons for small blends without recorded mashbills", () => {
-    const html = renderToStaticMarkup(
-      <GuideComposition
-        links={{ ...links, mashbills: [] }}
-        shelf={[candidate]}
-        fieldGroup="whiskey"
-        age="NAS"
-        ingredientsLabel="Ingredients"
-      />,
-    );
-    expect(html).toContain("Compare bottles");
-  });
-  it("offers place comparisons for undisclosed components in large blends", () => {
-    const distilleries = Array.from({ length: 4 }, (_, n) => ({
-      ...links.distilleries[0]!,
-      id: n + 1,
-      name: "Undisclosed",
-      undisclosed: true,
-    }));
-    const html = renderToStaticMarkup(
-      <GuidePinnedConnections
-        links={{ ...links, distilleries, mashbills: [] }}
-        shelf={[candidate]}
-      />,
-    );
-    expect(html).toContain("Same recorded place");
-    expect(html).toContain("Open bottle");
+    const composition = (initial?: Parameters<typeof GuideSelectionProvider>[0]["initial"]) =>
+      parse(
+        renderToStaticMarkup(
+          provide(
+            initial,
+            <GuideComposition
+              links={links}
+              shelf={[like]}
+              focus={focus}
+              fieldGroup="whiskey"
+              age="6 years"
+              ingredientsLabel="Ingredients"
+            />,
+          ),
+        ),
+      );
+    it("marks the selected component with the muted bar and names it in the heading", () => {
+      const root = composition({ target: { kind: "component", index: 1 } });
+      const parts = root.querySelectorAll(".fg-component");
+      expect(parts[1]!.classList.contains("fg-sel")).toBe(true);
+      expect(parts[0]!.classList.contains("fg-sel")).toBe(false);
+      const heading = renderToStaticMarkup(
+        <GuideComparison
+          focus={focus}
+          shelf={[like]}
+          target={{ kind: "component", index: 1 }}
+          pick={null}
+          exact={false}
+          focusName="Guide Test Bourbon"
+        />,
+      );
+      expect(parse(heading).querySelector("h2")!.textContent).toContain("matching component 2");
+    });
+    it("compares all components by default for a blend", () => {
+      const root = composition();
+      expect(root.querySelector(".fg-all-chip")!.getAttribute("aria-pressed")).toBe("true");
+      expect(root.querySelectorAll(".fg-sel")).toHaveLength(0);
+    });
+    it("shows a chosen finish instead of a component, and names it", () => {
+      const root = composition({ pick: { kind: "finish", id: 1 } });
+      expect(root.querySelectorAll(".fg-component.fg-sel")).toHaveLength(0);
+      expect(root.querySelector(".fg-finish-lines li.fg-sel")!.textContent).toContain("Port");
+      expect(root.querySelector(".fg-pick-strip")!.textContent).toContain("Open finish page");
+    });
+    it("lists only what is known, and a chip count equals the rows", () => {
+      const root = parse(
+        renderToStaticMarkup(
+          <GuideComparison
+            focus={focus}
+            shelf={[like]}
+            target={{ kind: "all" }}
+            pick={null}
+            exact={false}
+            focusName="Guide Test Bourbon"
+          />,
+        ),
+      );
+      const row = root.querySelector(".fg-cmp-row")!;
+      expect(row.textContent).not.toMatch(/Age|Finish/);
+      expect(row.textContent).toContain("Distillery");
+      expect(root.querySelectorAll(".fg-cmp-row")).toHaveLength(1);
+      const chip = composition().querySelector(".fg-all-chip")!;
+      expect(chip.textContent).toContain("· 1");
+    });
   });
 });
 

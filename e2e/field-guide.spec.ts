@@ -111,7 +111,7 @@ test("bottle identity, direct photo selection, inline comparisons and opinion sc
   const proofComparison = page.locator(".fg-fact-comparison").first();
   await proofComparison.locator("summary").click();
   await expect(proofComparison).toContainText("Same proof");
-  await expect(proofComparison.locator("a")).toHaveCount(2);
+  await expect(proofComparison.locator("a")).toHaveCount(3);
   await proofComparison.locator("summary").click();
   const old = (await page.locator(".fg-composition").boundingBox())!.y;
   await page.getByRole("button", { name: "Show photo 2", exact: true }).click();
@@ -119,18 +119,23 @@ test("bottle identity, direct photo selection, inline comparisons and opinion sc
     page.getByRole("button", { name: "Show photo 2", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
   expect((await page.locator(".fg-composition").boundingBox())!.y).toBe(old);
-  const compare = page.locator(".fg-component .fg-connections").first();
-  await expect(compare.locator("a")).toHaveCount(2);
-  await compare.getByRole("button", { name: "View all 3" }).click();
-  await expect(compare.locator("a")).toHaveCount(3);
-  await expect(page.locator(".fg-connection .fg-phrase").first()).toHaveText(
+  // The old inline compare boxes, the pinned list and "Similar bottles" are gone; Comparison replaces them.
+  await expect(page.locator(".fg-connections, .fg-pinned-connections")).toHaveCount(0);
+  await expect(page.getByText("Similar bottles")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /^Comparison/ })).toBeVisible();
+  const chip = page.locator(".fg-component .fg-like");
+  const likeCount = Number((await chip.innerText()).match(/\d+/)![0]);
+  const rows = page.locator(".fg-cmp-row");
+  if (likeCount > 4) await page.getByRole("button", { name: `Show all ${likeCount}` }).click();
+  await expect(rows).toHaveCount(likeCount);
+  await expect(page.locator(".fg-cmp-row .fg-phrase").first()).toHaveText(
     "Barrel 097",
   );
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator(".field-guide")).not.toContainText(
     "Other account private label",
   );
-  await compare.locator("a").first().click();
+  await rows.first().locator("a.fg-cmp-name").click();
   await expect(page).not.toHaveURL(`/bottles/${bottleId}`);
   await page.goBack();
   await page.screenshot({
@@ -149,12 +154,9 @@ test("large blends show all sources and finished components retain their own fin
 }) => {
   await page.goto(`/expressions/${blendId}`);
   await expect(page.locator(".fg-component")).toHaveCount(50);
-  await expect(page.locator(".fg-pinned-connections")).toBeVisible();
-  const last = page.locator(".fg-component").last();
-  await last.getByRole("button").first().click();
-  await expect(page.locator(".fg-pinned-connections")).toContainText(
-    "Guide source 49",
-  );
+  await expect(page.locator(".fg-component").last()).toContainText("Guide source 49");
+  // A label has no bottle of its own to compare, so it offers no comparison chips and no pinned list.
+  await expect(page.locator(".fg-like, .fg-pinned-connections, .fg-connections")).toHaveCount(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.goto(`/expressions/${finishedId}`);
   const parts = page.locator(".fg-component");
@@ -346,17 +348,18 @@ test("visible details, photo tools, age comparisons and stationary stamps", asyn
     "1px",
   );
   const age = page.locator(".fg-age");
-  await expect(age).toContainText("Same recorded age");
-  await expect(age.locator(".fg-connections a")).toHaveCount(2);
+  await expect(age).toContainText("6");
   const stamps = page.locator("[data-stamp-kind]");
   await expect(stamps.first()).toBeAttached();
   const positions = () =>
     stamps.evaluateAll((nodes) => nodes.map((n) => n.getAttribute("style")));
   const initial = await positions();
-  const expandAge = age.getByRole("button", { name: /^View all / });
-  const ageMatchCount = Number((await expandAge.innerText()).match(/\d+/)![0]);
-  await expandAge.click();
-  await expect(age.locator(".fg-connections a")).toHaveCount(ageMatchCount);
+  const ageChip = age.getByRole("button", { name: /like this/ });
+  const ageMatchCount = Number((await ageChip.innerText()).match(/\d+/)![0]);
+  await ageChip.click();
+  await expect(page.getByRole("heading", { name: /^Comparison/ })).toContainText("matching age");
+  if (ageMatchCount > 4) await page.getByRole("button", { name: `Show all ${ageMatchCount}` }).click();
+  await expect(page.locator(".fg-cmp-row")).toHaveCount(ageMatchCount);
   await page.getByRole("button", { name: "From a link", exact: true }).click();
   await expect(
     page.getByRole("textbox", { name: "Link to a photo" }),
@@ -408,14 +411,21 @@ test("age comparisons resolve bottle and vintage overrides without matching a ra
     await sql`update bottles set age_years=7,age_statement='7–10 years' where id=${candidates[2]!.id}`;
     // These statements must not accidentally acquire the label's six-year age.
     await sql`insert into bottles (owner_id,expression_id,age_statement) values (${source!.owner_id},${labelId},'Unknown older stock')`;
+    // Twenty years is far from seven, so it is never listed beside it.
+    await sql`insert into bottles (owner_id,expression_id,age_years,barrel_number) values (${source!.owner_id},${labelId},20,'FAR20')`;
   } finally {
     await sql.end();
   }
   await page.goto(`/bottles/${bottleId}`);
   const age = page.locator(".fg-age");
-  await expect(age).toContainText("Same recorded age · 7");
-  await expect(age.locator(".fg-connections a")).toHaveCount(2);
-  await expect(age.getByRole("button", { name: /^View all / })).toHaveCount(0);
+  await expect(age).toContainText("7");
+  const ageChip = age.getByRole("button", { name: /like this/ });
+  const n = Number((await ageChip.innerText()).match(/\d+/)![0]);
+  expect(n).toBeGreaterThanOrEqual(2);
+  await ageChip.click();
+  if (n > 4) await page.getByRole("button", { name: `Show all ${n}` }).click();
+  await expect(page.locator(".fg-cmp-row")).toHaveCount(n);
+  await expect(page.locator(".fg-comparison")).not.toContainText("FAR20");
 });
 
 test("label photo editor keeps the remaining photo manageable", async ({
@@ -513,4 +523,116 @@ test("bottle switcher shows three bottles and +N, keeps the current one, and hid
   await expect(switcher.locator('a[aria-current="page"]')).toHaveCount(1);
   await page.goto(`/bottles/${loneId!}`);
   await expect(page.getByRole("navigation", { name: "Bottles of this label" })).toHaveCount(0);
+});
+
+test("comparison: counts match rows, Exact only drops close, Details has mashbill bars, a finish selects itself", async ({ page }) => {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    const [owner] = await sql`select id from users where username = 'admin'`;
+    const [other] = await sql`select id from users where username = 'member'`;
+    const [category] = await sql`select id from categories where name = 'Bourbon' limit 1`;
+    const [brand] = await sql`insert into brands (owner_id,name,slug) values (${owner!.id},'Compare Brand','compare-brand') returning id`;
+    const [d] = await sql`insert into distilleries (owner_id,name,slug,state,country) values (${owner!.id},'Compare Distillery','compare-distillery','Kentucky','US') returning id`;
+    const grains = async (ownerId: number, rows: [string, number][]) => {
+      const [m] = await sql`insert into mashbills (owner_id) values (${ownerId}) returning id`;
+      for (const [i, [grain, percent]] of rows.entries())
+        await sql`insert into mashbill_grains (mashbill_id,grain,percent,position) values (${m!.id},${grain},${percent},${i})`;
+      return Number(m!.id);
+    };
+    const exact = await grains(owner!.id, [["Corn", 60], ["Rye", 30], ["Malted Barley", 10]]);
+    const near = await grains(owner!.id, [["Corn", 59], ["Rye", 31], ["Malted Barley", 10]]);
+    const far = await grains(owner!.id, [["Corn", 100]]);
+    const [port] = await sql`insert into finishes (owner_id,name,slug,finish_type) values (${owner!.id},'Compare Port','compare-port','fortified') returning id`;
+    const make = async (ownerId: number, brandId: number, name: string, mashbillId: number | null, age: number | null, finishId: number | null) => {
+      const [label] = await sql`insert into expressions (owner_id,brand_id,category_id,name,slug,proof,age_years,size_ml) values (${ownerId},${brandId},${category!.id},${name},${"cmp-" + name.toLowerCase().replaceAll(" ", "-")},100,${age},750) returning id`;
+      await sql`insert into expression_distilleries (expression_id,distillery_id,position) values (${label!.id},${d!.id},0)`;
+      if (mashbillId) await sql`insert into expression_mashbills (expression_id,mashbill_id,position) values (${label!.id},${mashbillId},0)`;
+      if (finishId) await sql`insert into expression_finishes (expression_id,finish_id,months,position) values (${label!.id},${finishId},6,0)`;
+      const [b] = await sql`insert into bottles (owner_id,expression_id) values (${ownerId},${label!.id}) returning id`;
+      return Number(b!.id);
+    };
+    const focusId = await make(owner!.id, brand!.id, "Focus Bottle", exact, 6, port!.id);
+    await make(owner!.id, brand!.id, "Same Bottle", exact, 6, port!.id);
+    await make(owner!.id, brand!.id, "Close Bottle", near, 7, null);
+    await make(owner!.id, brand!.id, "Far Bottle", far, 12, null);
+    await make(owner!.id, brand!.id, "Blank Bottle", null, null, null);
+    const [foreign] = await sql`insert into brands (owner_id,name,slug) values (${other!.id},'Foreign Compare','foreign-compare') returning id`;
+    await make(other!.id, foreign!.id, "Foreign Match", await grains(other!.id, [["Corn", 60], ["Rye", 30], ["Malted Barley", 10]]), 6, null);
+
+    await page.goto(`/bottles/${focusId}`);
+    const comparison = page.locator(".fg-comparison");
+    const rows = comparison.locator(".fg-cmp-row");
+    const chip = page.locator(".fg-component .fg-like");
+    // Same and Close are listed; the other recipe, the blank label and the other account's bottle are not.
+    await expect(rows).toHaveCount(2);
+    await expect(chip).toContainText("2 like this");
+    await expect(comparison).not.toContainText("Foreign Match");
+    await expect(comparison).not.toContainText("Far Bottle");
+    await expect(comparison).not.toContainText("Blank Bottle");
+    await expect(page.locator(".fg-connections, .fg-pinned-connections")).toHaveCount(0);
+
+    // Details: a full side-by-side table named by the two bottles, with bars for the mashbill and no verdict on Rating.
+    await rows.filter({ hasText: "Same Bottle" }).getByRole("button", { name: /Show details/ }).click();
+    const table = comparison.getByRole("table", { name: "Full comparison" });
+    await expect(table.getByRole("columnheader", { name: "Compare Brand Focus Bottle" })).toBeVisible();
+    await expect(table.getByRole("columnheader", { name: "Compare Brand Same Bottle" })).toBeVisible();
+    await expect(table).not.toContainText("This bottle");
+    await expect(table.getByRole("row", { name: /^Mashbill/ }).locator(".fg-grain-bar")).toHaveCount(2);
+    await expect(table.getByRole("row", { name: /^Proof \/ ABV/ })).toContainText("100 / 50%");
+    await expect(table.getByRole("row", { name: /^Rating/ }).getByRole("cell").last()).toHaveText("");
+
+    // Exact only turns off close, and the chip follows the list.
+    await comparison.getByLabel("Exact only").check();
+    await expect(rows).toHaveCount(1);
+    await expect(chip).toContainText("1 like this");
+    await comparison.getByLabel("Exact only").uncheck();
+    await expect(rows).toHaveCount(2);
+
+    // A finish selects itself, shows its link strip and replaces the component selection.
+    await page.locator(".fg-finish-lines").getByRole("button", { name: "Compare Port" }).click();
+    const strip = page.getByRole("group", { name: "Compare Port" });
+    await expect(strip.getByRole("link", { name: "Open finish page" })).toBeVisible();
+    await expect(comparison.getByRole("heading")).toContainText("matching Compare Port");
+    await expect(page.locator(".fg-component.fg-sel")).toHaveCount(0);
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText("Same Bottle");
+    await strip.getByRole("button", { name: /Clear|Stop comparing/ }).click();
+    await expect(page.locator(".fg-component.fg-sel")).toHaveCount(1);
+    await expect(rows).toHaveCount(2);
+  } finally {
+    await sql.end();
+  }
+});
+
+test("a blend compares all components by default and one component on request", async ({ page }) => {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  let blendBottle: number;
+  try {
+    const [row] = await sql`select owner_id from bottles where id=${bottleId}`;
+    const [source] = await sql`select brand_id, category_id from expressions where id=${finishedId}`;
+    const [bottle] = await sql`insert into bottles (owner_id,expression_id) values (${row!.owner_id},${finishedId}) returning id`;
+    blendBottle = Number(bottle!.id);
+    // A label whose only recipe is plain corn, like the blend's second component.
+    const [m] = await sql`insert into mashbills (owner_id) values (${row!.owner_id}) returning id`;
+    await sql`insert into mashbill_grains (mashbill_id,grain,percent,position) values (${m!.id},'Corn',100,0)`;
+    const [label] = await sql`insert into expressions (owner_id,brand_id,category_id,name,slug,proof,size_ml) values (${row!.owner_id},${source!.brand_id},${source!.category_id},'Corn Only','cmp-corn-only',100,750) returning id`;
+    await sql`insert into expression_mashbills (expression_id,mashbill_id,position) values (${label!.id},${m!.id},0)`;
+    await sql`insert into bottles (owner_id,expression_id) values (${row!.owner_id},${label!.id})`;
+  } finally {
+    await sql.end();
+  }
+  await page.goto(`/bottles/${blendBottle}`);
+  const all = page.getByRole("button", { name: /^All components/ });
+  await expect(all).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("heading", { name: /^Comparison/ })).toContainText("matching all components");
+  const second = page.locator(".fg-component").nth(1);
+  const secondChip = second.locator(".fg-like");
+  await expect(secondChip).toBeVisible();
+  const n = Number((await secondChip.innerText()).match(/\d+/)![0]);
+  await secondChip.click();
+  await expect(second).toHaveClass(/fg-sel/);
+  await expect(all).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("heading", { name: /^Comparison/ })).toContainText("matching component 2");
+  if (n > 4) await page.getByRole("button", { name: `Show all ${n}` }).click();
+  await expect(page.locator(".fg-cmp-row")).toHaveCount(n);
 });

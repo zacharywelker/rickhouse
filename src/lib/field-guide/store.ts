@@ -8,6 +8,7 @@ import {
   brands,
   expressions,
   expressionReleases,
+  finishes,
   stores,
   tastingNotes,
 } from "@/db/schema";
@@ -72,6 +73,34 @@ export async function fieldGuideOpinion(
 
 /** Batched shelf facts. IDs express a recorded relationship, never a producer inference. */
 export async function fieldGuideShelf(ownerId: number): Promise<ShelfBottle[]> {
+  return shelfRows(ownerId, {
+    onShelfOnly: true,
+  });
+}
+
+/** One of the owner's own bottles in the shelf shape, on the shelf or not, so a finished bottle can still be compared. */
+export async function fieldGuideFocus(
+  ownerId: number,
+  bottleId: number,
+): Promise<ShelfBottle | null> {
+  return (await shelfRows(ownerId, { bottleId }))[0] ?? null;
+}
+
+/** Finish names by id for the owner, for naming the finishes of compared bottles. */
+export async function fieldGuideFinishNames(
+  ownerId: number,
+): Promise<Record<number, string>> {
+  const rows = await db
+    .select({ id: finishes.id, name: finishes.name })
+    .from(finishes)
+    .where(eq(finishes.ownerId, ownerId));
+  return Object.fromEntries(rows.map((r) => [r.id, r.name]));
+}
+
+async function shelfRows(
+  ownerId: number,
+  scope: { onShelfOnly: true } | { bottleId: number },
+): Promise<ShelfBottle[]> {
   const kinds = await categoryKindsById();
   const rows = await db
     .select({
@@ -147,8 +176,12 @@ export async function fieldGuideShelf(ownerId: number): Promise<ShelfBottle[]> {
       and(
         eq(bottles.ownerId, ownerId),
         eq(expressions.ownerId, ownerId),
-        inArray(bottles.status, ["owned", "open"]),
-        gt(bottles.fillPct, 0),
+        "bottleId" in scope
+          ? eq(bottles.id, scope.bottleId)
+          : and(
+              inArray(bottles.status, ["owned", "open"]),
+              gt(bottles.fillPct, 0),
+            ),
       ),
     )
     .orderBy(asc(brands.name), asc(expressions.name), asc(bottles.id));
