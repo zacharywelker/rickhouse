@@ -83,6 +83,14 @@ describe.skipIf(!url)("missing photos against a real database", () => {
     expect(await queries.countMissingPhotos(-1)).toEqual({ labels: 0, barrels: 0, vintages: 0 });
   });
 
+  it("never counts a bottle-only photo as the label's photo", async () => {
+    // b2 is one of l1's bottles and has a bottle_images row (a bottle-only photo), yet l1 is still listed as missing a label photo.
+    const [image] = await db.select().from(bottleImages).where(eq(bottleImages.bottleId, b2));
+    expect(image).toBeDefined();
+    const rows = await queries.listMissingPhotos(owner, "labels", 0, 8);
+    expect(rows.map((row) => row.key)).toContain(`label:${l1}`);
+  });
+
   it("lists labels by brand, name and id with their category and owner-scoped bottle count", async () => {
     const rows = await queries.listMissingPhotos(owner, "labels", 0, 8);
     expect(rows.map((row) => row.target)).toEqual([

@@ -360,10 +360,11 @@ test("visible details, photo tools, age comparisons and stationary stamps", asyn
   await expect(page.getByRole("heading", { name: /^Comparison/ })).toContainText("matching age");
   if (ageMatchCount > 4) await page.getByRole("button", { name: `Show all ${ageMatchCount}` }).click();
   await expect(page.locator(".fg-cmp-row")).toHaveCount(ageMatchCount);
-  await page.getByRole("button", { name: "From a link", exact: true }).click();
+  await gallery.getByRole("button", { name: "Add photo", exact: true }).click();
   await expect(
     page.getByRole("textbox", { name: "Link to a photo" }),
   ).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.waitForTimeout(150);
   expect(await positions()).toEqual(initial);
   await gallery
