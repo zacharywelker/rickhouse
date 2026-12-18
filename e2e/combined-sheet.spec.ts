@@ -894,13 +894,20 @@ test("the bottle's Label Version lists the label's older names: choosing one sav
   const field = page.getByLabel("Label Version");
   await expect(field).toBeVisible();
   await expect(field.locator("option", { hasText: "Old Style Name" })).toHaveCount(1);
-  await field.selectOption({ label: "Old Style Name" });
+  // Chosen again until it holds: a choice made before the page has hydrated is reset by it.
+  await expect(async () => {
+    await field.selectOption({ label: "Old Style Name" });
+    await expect(field).toHaveValue(String(name!.id), { timeout: 1000 });
+  }).toPass();
   await page.getByRole("button", { name: "Save bottle", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/bottles/${id}$`), { timeout: 20_000 });
   expect(await version()).toBe(name!.id);
   await page.goto(`/bottles/${id}/edit`);
   await expect(page.getByLabel("Label Version")).toHaveValue(String(name!.id));
-  await page.getByLabel("Label Version").selectOption({ label: "Current name" });
+  await expect(async () => {
+    await page.getByLabel("Label Version").selectOption({ label: "Current name" });
+    await expect(page.getByLabel("Label Version")).toHaveValue("", { timeout: 1000 });
+  }).toPass();
   await page.getByRole("button", { name: "Save bottle", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/bottles/${id}$`), { timeout: 20_000 });
   expect(await version()).toBeNull();

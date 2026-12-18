@@ -236,7 +236,10 @@ export async function catalogBottleAction(input: CatalogInput): Promise<CatalogR
       // The open rules read the stored state; a bottle that is sold, killed, sampled, traded or wished for keeps what was typed, except that a blank Opened on keeps the stored date.
       const settled = stored.status === "owned" || stored.status === "open" ? settleEditedBottleOpen(stored, open, day) : { ...open, dateOpened: open.dateOpened ?? stored.dateOpened };
       // The sheet does not submit the killed date, so the stored one is checked against the date opened that is about to be saved.
-      const dates = bottleLifecycleDateError({ dateOpened: settled.dateOpened ?? null, dateKilled: stored.dateKilled ?? null }, day);
+      // Only a typed change is checked: a bottle whose stored dates already disagree still saves its other edits.
+      const dates = (settled.dateOpened ?? null) !== (stored.dateOpened ?? null)
+        ? bottleLifecycleDateError({ dateOpened: settled.dateOpened ?? null, dateKilled: stored.dateKilled ?? null }, day)
+        : null;
       if (dates) throw new DateRejected(dates.message);
       // A moved bottle takes its tastings and tournament entries with it, in the same statement (composite keys).
       const updated = await tx

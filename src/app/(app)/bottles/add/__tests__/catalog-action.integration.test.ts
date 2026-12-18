@@ -268,11 +268,26 @@ describe.skipIf(!url)("catalogBottleAction against a real database", () => {
       expect((await bottleRow(bottle)).date_opened).toBe("2026-01-05");
     });
 
-    it("an Opened on in the future is refused", async () => {
-      const { label, bottle } = await killed("Killed Future");
-      const out = await edit(bottle, label, typed("2999-01-01"));
-      expect(out).toMatchObject({ ok: false, bottleErrors: { dateOpened: expect.any(String) } });
-      expect((await bottleRow(bottle)).date_opened).toBe("2025-12-01");
+    describe("a bottle whose stored dates already disagree (opened after killed)", () => {
+      const legacy = async (name: string) => {
+        const { label, bottle } = await killed(name);
+        await m.sql(`UPDATE bottles SET date_opened = '2026-03-01' WHERE id = $1`, bottle);
+        return { label, bottle };
+      };
+
+      it("still saves an edit that leaves Opened on alone", async () => {
+        const { label, bottle } = await legacy("Legacy Price");
+        expect(await edit(bottle, label, { ...typed("2026-03-01"), pricePaid: "55" })).toMatchObject({ ok: true });
+        expect(await bottleRow(bottle)).toMatchObject({ date_opened: "2026-03-01" });
+      });
+
+      it("refuses a changed Opened on that is still after the killed date, and accepts one before it", async () => {
+        const { label, bottle } = await legacy("Legacy Change");
+        expect(await edit(bottle, label, typed("2026-04-01"))).toMatchObject({ ok: false, bottleErrors: { dateOpened: expect.any(String) } });
+        expect((await bottleRow(bottle)).date_opened).toBe("2026-03-01");
+        expect(await edit(bottle, label, typed("2026-01-05"))).toMatchObject({ ok: true });
+        expect((await bottleRow(bottle)).date_opened).toBe("2026-01-05");
+      });
     });
   });
 
