@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { previewMapLinkAction } from "@/app/(app)/admin/actions";
+import type { MapBasemapSettings } from "@/lib/map/settings";
 import type { PinnableResource } from "@/lib/map/pinnable";
 import { proposeMapImport, sameImportPlace, type ImportFields, type ImportProposal } from "@/lib/map-link/merge";
 import type { MapLinkPin } from "@/lib/map-link/parse";
@@ -11,7 +12,7 @@ type Preview = {
   token: string;
   place: Location;
   pin: MapLinkPin;
-  map: { tileUrl: string | null; attribution: string };
+  map: MapBasemapSettings;
 };
 
 type Props = {

@@ -1,12 +1,14 @@
 "use client";
 
 import "maplibre-gl/dist/maplibre-gl.css";
-import { Map as MapLibreMap, Marker, setWorkerUrl, type GeoJSONSource } from "maplibre-gl";
+import { Map as MapLibreMap, Marker, setWorkerUrl, type GeoJSONSource, type StyleSpecification } from "maplibre-gl";
 import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import * as React from "react";
-import { toBounds, toGeoJSON, toRegionGeoJSON, type PlacePoint } from "@/lib/map/geojson";
+import { toBounds, type PlacePoint } from "@/lib/map/geojson";
+import type { MapBasemapSettings } from "@/lib/map/settings";
 import type { RegionShape } from "@/lib/map/place-regions";
+import { MAP_PALETTES, placeMapBaseStyle, withPlaceLayers, type MapTheme } from "./place-map-style";
 import { RegionCard } from "./region-card";
 
 declare global {
@@ -20,10 +22,6 @@ declare global {
 // no pins). This is the setup MapLibre documents for Next with Turbopack.
 setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString());
 
-// MapLibre paints with literal colours (it cannot read CSS variables): these are today's ink and ivory.
-const INK = "#14213D";
-const IVORY = "#FFF8E7";
-const RUST = "#b0410f";
 const NO_REGIONS: RegionShape[] = [];
 
 type Props = {
@@ -32,6 +30,7 @@ type Props = {
   /** With `{z}`, `{x}` and `{y}`. */
   tileUrl: string;
   attribution: string;
+  styleUrls?: MapBasemapSettings["styleUrls"];
   /** One place on an entity page: no clustering, no clicking through. */
   single?: boolean;
   height?: number;
@@ -40,7 +39,7 @@ type Props = {
 };
 
 /**
- * A map of places: raster tiles from the tile host, clustered pins, a count on each cluster. Loaded only in the browser. If it cannot
+ * A map of places with a themed basemap, clustered pins, and a count on each cluster. Loaded only in the browser. If it cannot
  * start (no WebGL, a script error) it says so in one line and nothing else on the page changes.
  */
 export default function PlaceMap({
@@ -48,6 +47,7 @@ export default function PlaceMap({
   regions = NO_REGIONS,
   tileUrl,
   attribution,
+  styleUrls,
   single = false,
   height = 360,
   reportStatus = true,
@@ -89,16 +89,28 @@ export default function PlaceMap({
       setFailed(true);
     };
 
+    const root = document.documentElement;
+    const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+    const currentTheme = (): MapTheme => {
+      const preference = root.dataset.theme;
+      return preference === "light" || preference === "dark" ? preference : systemDark.matches ? "dark" : "light";
+    };
+    const stampTheme = (theme: MapTheme) => {
+      const palette = MAP_PALETTES[theme];
+      element.dataset.mapTheme = theme;
+      element.style.setProperty("--map-region", palette.region);
+      element.style.setProperty("--map-contrast", palette.contrast);
+    };
+    const firstTheme = currentTheme();
+    const raster = { url: tileUrl, attribution };
+    stampTheme(firstTheme);
+
     try {
       const bounds = toBounds(points, regions);
       const first = points[0];
       map = new MapLibreMap({
         container: element,
-        style: {
-          version: 8,
-          sources: { tiles: { type: "raster", tiles: [tileUrl], tileSize: 256, maxzoom: 19, attribution } },
-          layers: [{ id: "tiles", type: "raster", source: "tiles" }],
-        },
+        style: withPlaceLayers(placeMapBaseStyle(firstTheme, styleUrls ? undefined : raster), firstTheme, points, regions, single),
         ...(single && first ? { center: [first.lng, first.lat] as [number, number], zoom: 11 } : {}),
         ...((!single || !first) && bounds ? { bounds, fitBoundsOptions: { padding: 48, maxZoom: 12 } } : {}),
       });
@@ -108,23 +120,44 @@ export default function PlaceMap({
     }
 
     const instance = map;
+    let loadingBasemap = Boolean(styleUrls);
+    let requestedTheme: MapTheme | undefined = styleUrls ? undefined : firstTheme;
+    let styleRequest: AbortController | undefined;
+
+    async function applyTheme() {
+      const theme = currentTheme();
+      if (theme === requestedTheme) return;
+      requestedTheme = theme;
+      status.ready = false;
+      loadingBasemap = true;
+      styleRequest?.abort();
+      const request = new AbortController();
+      styleRequest = request;
+      let base = placeMapBaseStyle(theme, raster);
+      if (styleUrls) {
+        try {
+          const response = await fetch(styleUrls[theme], {
+            signal: AbortSignal.any([request.signal, AbortSignal.timeout(6000)]),
+          });
+          if (response.ok) {
+            const style: StyleSpecification = await response.json();
+            if (style.version === 8 && style.sources && Array.isArray(style.layers)) base = style;
+          }
+        } catch {
+          // Raster fallback keeps the map usable if the hosted style is unavailable.
+        }
+      }
+      if (request.signal.aborted) return;
+      instance.setStyle(withPlaceLayers(base, theme, points, regions, single));
+      stampTheme(theme);
+      loadingBasemap = false;
+    }
+
+    const syncTheme = () => { void applyTheme(); };
+    const themeObserver = new MutationObserver(syncTheme);
+
     instance.on("load", () => {
       if (regions.length > 0) {
-        instance.addSource("regions", { type: "geojson", data: toRegionGeoJSON(regions) });
-        instance.addLayer({
-          id: "region-fill",
-          type: "fill",
-          source: "regions",
-          layout: { "fill-sort-key": ["get", "order"] },
-          paint: { "fill-color": RUST, "fill-opacity": 0.35 },
-        });
-        instance.addLayer({
-          id: "region-outline",
-          type: "line",
-          source: "regions",
-          layout: { "line-sort-key": ["get", "order"] },
-          paint: { "line-color": RUST, "line-width": 1 },
-        });
         const markerGroups = new Map<string, HTMLElement>();
         for (const region of regions) {
           // A country, nation, and subdivision can share the same label point.
@@ -140,7 +173,7 @@ export default function PlaceMap({
           const label = single ? document.createElement("span") : document.createElement("button");
           label.textContent = String(region.count);
           label.className = "grid size-6 place-items-center rounded-full border text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2";
-          label.style.cssText = `background:${RUST};color:${IVORY};border-color:${IVORY}`;
+          label.style.cssText = "background:var(--map-region);color:var(--map-contrast);border-color:var(--map-contrast)";
           if (label instanceof HTMLButtonElement) {
             label.type = "button";
             label.setAttribute("aria-label", `${region.label}, ${region.count} ${region.count === 1 ? "record" : "records"}`);
@@ -157,27 +190,6 @@ export default function PlaceMap({
           group.append(label);
         }
       }
-      instance.addSource("places", { type: "geojson", data: toGeoJSON(points), cluster: !single, clusterRadius: 50, clusterMaxZoom: 14 });
-      instance.addLayer({
-        id: "clusters",
-        type: "circle",
-        source: "places",
-        filter: ["has", "point_count"],
-        paint: {
-          "circle-color": INK,
-          "circle-radius": ["step", ["get", "point_count"], 16, 10, 20, 50, 26],
-          "circle-stroke-width": 2,
-          "circle-stroke-color": IVORY,
-        },
-      });
-      instance.addLayer({
-        id: "pins",
-        type: "circle",
-        source: "places",
-        filter: ["!", ["has", "point_count"]],
-        paint: { "circle-color": INK, "circle-radius": 7, "circle-stroke-width": 2, "circle-stroke-color": IVORY },
-      });
-
       if (!single) {
         instance.on("click", "clusters", async (event) => {
           const feature = instance.queryRenderedFeatures(event.point, { layers: ["clusters"] })[0];
@@ -206,6 +218,7 @@ export default function PlaceMap({
 
       // The count on each cluster is a small HTML marker, so the map needs no font server.
       const syncCounts = () => {
+        if (!instance.getSource("places")) return;
         const seen = new Set<number>();
         for (const feature of instance.querySourceFeatures("places", { filter: ["has", "point_count"] })) {
           const id = feature.properties.cluster_id as number;
@@ -214,7 +227,7 @@ export default function PlaceMap({
           if (markers.has(id)) continue;
           const label = document.createElement("div");
           label.textContent = String(feature.properties.point_count_abbreviated ?? feature.properties.point_count);
-          label.style.cssText = `pointer-events:none;color:${IVORY};font:600 12px/1 system-ui,sans-serif`;
+          label.style.cssText = "pointer-events:none;color:var(--map-contrast);font:600 12px/1 system-ui,sans-serif";
           markers.set(id, new Marker({ element: label }).setLngLat((feature.geometry as unknown as { coordinates: [number, number] }).coordinates).addTo(instance));
         }
         for (const [id, marker] of markers) {
@@ -225,18 +238,24 @@ export default function PlaceMap({
       };
       instance.on("idle", () => {
         syncCounts();
-        status.ready = true;
+        status.ready = !loadingBasemap;
       });
+      themeObserver.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+      systemDark.addEventListener("change", syncTheme);
+      syncTheme();
     });
 
     return () => {
+      themeObserver.disconnect();
+      systemDark.removeEventListener("change", syncTheme);
+      styleRequest?.abort();
       for (const marker of markers.values()) marker.remove();
       for (const marker of regionMarkers) marker.remove();
       buttons.clear();
       instance.remove();
       clearStatus();
     };
-  }, [points, regions, tileUrl, attribution, single, reportStatus]);
+  }, [points, regions, tileUrl, attribution, styleUrls, single, reportStatus]);
 
   return (
     <div>

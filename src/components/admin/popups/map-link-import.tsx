@@ -59,7 +59,7 @@ export function MapLinkImport({ control, saving }: {
       ) : null}
       {showPin && tileUrl && control.preview ? (
         <div className="mt-2">
-          <PlaceMapLazy points={points} tileUrl={tileUrl} attribution={control.preview.map.attribution}
+          <PlaceMapLazy points={points} tileUrl={tileUrl} attribution={control.preview.map.attribution} styleUrls={control.preview.map.styleUrls}
             single height={176} reportStatus={false} fallback="The pin preview couldn’t start." />
         </div>
       ) : null}

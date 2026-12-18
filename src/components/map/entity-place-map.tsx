@@ -19,6 +19,7 @@ export async function EntityPlaceMap({ resource, id }: { resource: PinnableResou
       regions={region ? [region] : undefined}
       tileUrl={settings.tileUrl}
       attribution={settings.attribution}
+      styleUrls={settings.styleUrls}
       single
       height={220}
     />

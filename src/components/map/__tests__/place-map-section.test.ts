@@ -41,7 +41,7 @@ describe("PlaceMapSection", () => {
   it("renders a map for regions even with no pins", async () => {
     tileUrl = "http://tiles.test/{z}/{x}/{y}.png";
     getPlaceRegions.mockResolvedValue({
-      regions: [{ key: "region:US-KY" }], unmatched: [], shadedRows: 1,
+      regions: [{ key: "region:US-KY", records: [{ id: 1 }] }], unmatched: [], shadedRows: 1,
     });
     placeCounts.mockResolvedValue({ total: 3, pinned: 0, pinnable: 0, shaded: 1 });
 
@@ -56,7 +56,7 @@ describe("PlaceMapSection", () => {
     getPlacePoints.mockResolvedValue([{ id: 1 }]);
     placeCounts.mockResolvedValue({ total: 5, pinned: 1, pinnable: 0, shaded: 2 });
     getPlaceRegions.mockResolvedValue({
-      regions: [{ key: "nation:Scotland" }], shadedRows: 2,
+      regions: [{ key: "nation:Scotland", records: [{ id: 2 }, { id: 3 }] }], shadedRows: 2,
       unmatched: [
         { id: 4, name: "Glass Shop", href: "/stores/glass-shop", place: "Speyside", reason: 'Couldn\'t match "Speyside"' },
         { id: 5, name: "Cask Shop", href: "/stores/cask-shop", place: "NO", reason: "could be Australia or Canada: add the country" },

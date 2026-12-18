@@ -12,7 +12,7 @@ import { movedTo } from "@/lib/admin/edit-redirect";
 import { inferFinishType } from "@/lib/admin/finish-type";
 import type { PinBatch } from "@/lib/map/pin-run";
 import { isPinnable } from "@/lib/map/pinnable";
-import { getMapSettings } from "@/lib/map/settings";
+import { getMapSettings, type MapBasemapSettings } from "@/lib/map/settings";
 import { normalizeCountry, normalizeLocation, type Location } from "@/lib/places";
 import { currentLocation } from "@/lib/map/current-place";
 import { reverseGeocodePlace } from "@/lib/geocode";
@@ -48,7 +48,7 @@ const mapImportInput = z.object({
 
 export async function previewMapLinkAction(
   resource: string, id: number | null, linkForm: FormData, current: ImportFields, online = false,
-): Promise<{ ok: true; details: ImportDetails; preview: { token: string; place: Location; map: { tileUrl: string | null; attribution: string } } | null } |
+): Promise<{ ok: true; details: ImportDetails; preview: { token: string; place: Location; map: MapBasemapSettings } | null } |
   { ok: false; error: string }> {
   const user = await requireSession();
   if (!isPinnable(resource)) return { ok: false, error: "This form cannot import a maps link." };
@@ -70,12 +70,12 @@ export async function previewMapLinkAction(
   const details = { name, place: location ?? normalizeLocation({}), pin: isOnline ? null : pin };
   const proposal = proposeMapImport(snapshot.data, details, { online: isOnline });
   const place = normalizeLocation(proposal.values);
-  const { tileUrl, attribution } = getMapSettings();
+  const { tileUrl, attribution, styleUrls } = getMapSettings();
   return {
     ok: true, details,
     preview: proposal.pin ? {
       token: issueImportPreview({ ownerId: user.id, resource, id, place, pin: proposal.pin }, env().SESSION_SECRET),
-      place, map: { tileUrl, attribution },
+      place, map: { tileUrl, attribution, styleUrls },
     } : null,
   };
 }

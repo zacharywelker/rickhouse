@@ -62,6 +62,18 @@ describe("groupRegions", () => {
     });
   });
 
+  it("identifies undisclosed distillery records even when they share a region with named distilleries", () => {
+    const result = groupRegions([
+      row(1, "Named Kentucky Distillery", { state: "Kentucky" }),
+      row(2, "Undisclosed Kentucky", { state: "KY", country: "USA", disclosure: "undisclosed" }),
+    ], "distilleries", data());
+
+    expect(result.regions[0]?.records).toEqual([
+      { id: 1, name: "Named Kentucky Distillery", href: "/distilleries/named-kentucky-distillery" },
+      { id: 2, name: "Undisclosed Kentucky", href: "/distilleries/undisclosed-kentucky", undisclosed: true },
+    ]);
+  });
+
   it("keeps overlapping UK and Scotland shapes and counts separate", () => {
     const result = groupRegions([
       row(1, "Across Britain", { country: "United Kingdom" }),

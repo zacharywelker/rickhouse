@@ -22,9 +22,10 @@ type PlaceRow = {
   state: string | null;
   country: string | null;
   isOnline?: boolean;
+  disclosure?: typeof distilleries.$inferSelect.disclosure;
 };
 
-type RecordLink = { id: number; name: string; href: string };
+type RecordLink = { id: number; name: string; href: string; undisclosed?: true };
 export type RegionShape = RegionHit & { count: number; labelPoint: [number, number]; records: RecordLink[] };
 export type Unmatched = RecordLink & { place: string; reason: string };
 
@@ -52,12 +53,13 @@ export function groupRegions(rows: PlaceRow[], resource: PinnableResource, data:
     }
 
     const { hit } = match;
+    const regionRecord: RecordLink = row.disclosure === "undisclosed" ? { ...record, undisclosed: true } : record;
     const existing = regions.get(hit.key);
     if (existing) {
-      existing.records.push(record);
+      existing.records.push(regionRecord);
       existing.count++;
     } else {
-      regions.set(hit.key, { ...hit, count: 1, labelPoint: labelPoint(hit.polygons), records: [record] });
+      regions.set(hit.key, { ...hit, count: 1, labelPoint: labelPoint(hit.polygons), records: [regionRecord] });
     }
     shadedRows++;
   }
@@ -68,11 +70,12 @@ export function groupRegions(rows: PlaceRow[], resource: PinnableResource, data:
 /** Only unpinned rows without a city can contribute a shaded region or an unmatched place. */
 async function queryRegionRows(resource: PinnableResource, ownerId: number, id?: number): Promise<PlaceRow[]> {
   const table = PINNABLE_TABLES[resource];
-  const online = resource === "stores" ? sql`, ${stores.isOnline} AS "isOnline"` : sql.empty();
+  const resourceFields = resource === "stores" ? sql`, ${stores.isOnline} AS "isOnline"`
+    : resource === "distilleries" ? sql`, ${distilleries.disclosure} AS disclosure` : sql.empty();
   const oneRow = id === undefined ? sql.empty() : sql`AND ${table.id} = ${id}`;
   return (await db.execute(sql`
     SELECT ${table.id} AS id, ${table.name}::text AS name, ${table.slug} AS slug,
-           ${table.city} AS city, ${table.state} AS state, ${table.country} AS country${online}
+           ${table.city} AS city, ${table.state} AS state, ${table.country} AS country${resourceFields}
     FROM ${table}
     WHERE ${table.ownerId} = ${ownerId} AND ${table.latitude} IS NULL AND NOT (${hasPlaceCity(table.city)}) ${oneRow}
     ORDER BY ${table.name}, ${table.id}
