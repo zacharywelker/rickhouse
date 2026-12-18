@@ -184,7 +184,11 @@ test("a tasting note can be edited after the fact", async ({ page }) => {
   await panel.getByRole("button", { name: "Save changes" }).click();
 
   await expect(pane).toContainText(corrected);
-  await expect(pane).not.toContainText(first);
+  await expect(pane).toContainText("8.5");
+  // The old text is gone from the whole page, not just the selected tasting; the new text and rating survive a reload.
+  await expect(page.getByText(first)).toHaveCount(0);
   await page.reload();
   await expect(page.getByTestId("pane-selected")).toContainText(corrected);
+  await expect(page.getByTestId("pane-selected")).toContainText("8.5");
+  await expect(page.getByText(first)).toHaveCount(0);
 });

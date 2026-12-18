@@ -179,11 +179,16 @@ test("uploads a photo and makes it the hero", async ({ page }) => {
 test("records a tasting note against the bottle", async ({ page }) => {
   const nose = `Brown sugar and toasted oak ${stamp()}`;
   await openFirstBottle(page);
+  const bottleId = page.url().match(/\/bottles\/(\d+)$/)![1];
   await logTasting(page, { nose, rating: "8.5" });
-
-  // The tasting is recorded against the bottle: the Journal shows it selected, and the bottle page's own Journal pane lists it.
+  // The Journal was opened for this bottle, and the note shows on this bottle's own page (its Journal pane lists the bottle's tastings).
+  expect(page.url()).toMatch(new RegExp(`pour=${bottleId}(&|$)`));
   await expect(page.getByTestId("pane-selected")).toContainText(nose);
-  await expect(page.getByTestId("pane-selected")).toContainText("8.5");
+  await page.goto(`/bottles/${bottleId}`);
+  const tasting = page.getByTestId("journal-pane").getByTestId("journal-tasting").filter({ hasText: nose });
+  await expect(tasting).toHaveCount(1);
+  await expect(tasting.getByTestId("rating-bar")).toContainText("8.5");
+
 });
 
 test("refuses to serve a path outside the uploads directory", async ({ page }) => {
