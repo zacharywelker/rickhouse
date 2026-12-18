@@ -5,7 +5,8 @@ import { resetDatabase } from "./support/db";
 /** Opens the seeded Pursuit bottle. */
 /** The yellow opened tape in the Your Bottle column (the journal pane has its own). */
 const tape = (page: Page) => page.locator(".fg-ownership").getByTestId("opened-tape");
-const segment = (page: Page, name: "Sealed" | "Open" | "Finished") => page.getByRole("group", { name: "Bottle status" }).getByRole("button", { name });
+// By attribute, not role: an open confirmation dialog hides the page from role queries.
+const segment = (page: Page, name: "Sealed" | "Open" | "Finished") => page.locator('[role="group"][aria-label="Bottle status"] button', { hasText: name });
 const TAPE_TEXT = /^Opened [A-Z][a-z]{2} \d{1,2}$/;
 /** Top edges of the dial and of the price, to prove a status change moves neither. */
 const tops = async (page: Page) => ({
@@ -354,6 +355,7 @@ test("the tape opens its calendar inside the column", async ({ page }) => {
 
 test("emptying a bottle offers to mark it killed", async ({ page }) => {
   await openSeededBottle(page);
+  const id = page.url().match(/\/bottles\/(\d+)$/)![1];
   const gauge = page.getByRole("slider", { name: "Fill level" });
   await gauge.focus();
   await page.keyboard.press("Home");
@@ -368,10 +370,13 @@ test("emptying a bottle offers to mark it killed", async ({ page }) => {
   await expect(page.getByRole("definition").filter({ hasText: "Killed" })).toBeVisible();
 
   // And the grid agrees: off the shelf by default, still there as history.
+  // Other tests leave killed bottles behind, so look at this bottle's own row.
+  const mine = (page: Page) => page.getByRole("row").filter({ has: page.locator(`a[href="/bottles/${id}"]`) });
   await page.goto("/bottles");
   await expect(page.getByRole("cell", { name: "Killed", exact: true })).toHaveCount(0);
+  await expect(mine(page)).toHaveCount(0);
   await page.goto("/bottles?status=all");
-  await expect(page.getByRole("cell", { name: "Killed", exact: true })).toBeVisible();
+  await expect(mine(page).getByRole("cell", { name: "Killed", exact: true })).toBeVisible();
 });
 
 test("declining the prompt leaves the bottle empty but alive", async ({ page }) => {
