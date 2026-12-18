@@ -23,3 +23,12 @@ export function typeForExtension(extension: string): string | null {
   for (const [type, known] of ACCEPTED) if (known === extension.toLowerCase()) return type;
   return null;
 }
+
+/** Spellings of an accepted extension that the stored one does not use. */
+const ALIASES: Record<string, string> = { jpeg: "jpg", tif: "tiff" };
+
+/** The accepted type a file name's extension stands for (`IMG_1.HEIC` is image/heic), or null. For a browser that reports no type. */
+export function typeForFileName(name: string): string | null {
+  const extension = name.includes(".") ? name.split(".").pop()!.toLowerCase() : "";
+  return typeForExtension(ALIASES[extension] ?? extension);
+}

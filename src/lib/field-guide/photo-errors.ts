@@ -1,14 +1,10 @@
-import { MAX_UPLOAD_BYTES, extensionForType, typeForExtension } from "@/lib/image-types";
+import { MAX_UPLOAD_BYTES, extensionForType, typeForFileName } from "@/lib/image-types";
 
 export type PhotoFailure = "not-an-image" | "too-big" | "did-not-finish" | "link-unreachable" | "link-not-a-photo";
 
-/** Spellings of an accepted extension that the stored one does not use. */
-const ALIASES: Record<string, string> = { jpeg: "jpg", tif: "tiff" };
-
 /** What the page can tell about a file before sending it: the type (or, when the browser reports none, the extension) and the size. */
 export function checkFile(file: { name: string; type: string; size: number }): PhotoFailure | null {
-  const extension = file.name.includes(".") ? file.name.split(".").pop()!.toLowerCase() : "";
-  const known = file.type ? extensionForType(file.type) !== null : typeForExtension(ALIASES[extension] ?? extension) !== null;
+  const known = file.type ? extensionForType(file.type) !== null : typeForFileName(file.name) !== null;
   if (!known) return "not-an-image";
   return file.size > MAX_UPLOAD_BYTES ? "too-big" : null;
 }

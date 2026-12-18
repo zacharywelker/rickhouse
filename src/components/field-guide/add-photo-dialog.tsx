@@ -6,6 +6,7 @@ import { Check, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { typeForFileName } from "@/lib/image-types";
 import { checkFile, failureMessage, linkFailure } from "@/lib/field-guide/photo-errors";
 import { cn } from "@/lib/utils";
 import type { ActionResult } from "@/lib/admin/types";
@@ -15,11 +16,14 @@ type Item = { id: string; file?: File; token?: string; preview: string };
 type Step = "choose" | "attribute" | "sending" | "failed" | "done";
 
 /** Posts a photo form and always answers with an ActionResult, so the dialog is never left waiting on an HTML error page. */
-async function send(url: string, data: FormData): Promise<ActionResult> {
+/** What the routes answer: an ActionResult, and for the bottle route the ids of the photos it stored even when a later one failed. */
+type SendResult = ActionResult & { imageIds?: number[] };
+
+async function send(url: string, data: FormData): Promise<SendResult> {
   try {
     const response = await fetch(url, { method: "POST", body: data });
     try {
-      return (await response.json()) as ActionResult;
+      return (await response.json()) as SendResult;
     } catch {
       return { ok: false, error: failureMessage(response.status === 413 ? "too-big" : "did-not-finish") };
     }
@@ -79,6 +83,8 @@ export function AddPhotoDialog({
   const [busy, setBusy] = React.useState(false);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const urls = React.useRef<string[]>([]);
+  // Photos stored by an attempt that failed part way; they are not sent again and still count in the message.
+  const stored = React.useRef(0);
 
   function forget() {
     for (const url of urls.current) URL.revokeObjectURL(url);
@@ -88,6 +94,7 @@ export function AddPhotoDialog({
 
   function reset() {
     forget();
+    stored.current = 0;
     setItems([]);
     setSkipped(null);
     setNote(null);
@@ -100,7 +107,10 @@ export function AddPhotoDialog({
     if (files.length === 0) return;
     const good: Item[] = [];
     let first = null as ReturnType<typeof checkFile>;
-    for (const file of files) {
+    for (const original of files) {
+      // A browser that gives HEIC no type would have the server refuse it; say what it is.
+      const type = original.type || typeForFileName(original.name);
+      const file = type && type !== original.type ? new File([original], original.name, { type }) : original;
       const bad = checkFile(file);
       if (bad) first ??= bad;
       else {
@@ -153,7 +163,11 @@ export function AddPhotoDialog({
       for (const item of items) append(data, item, "images");
       const result = await send(`/api/bottles/${bottleId}/images`, data);
       if (result.ok) attached = items.length;
-      else failure = result.error;
+      else {
+        // Some may have been stored before one failed; those stay attached and are not sent again.
+        attached = Math.min(result.imageIds?.length ?? 0, items.length);
+        failure = result.error;
+      }
     } else {
       // The label route takes one photo at a time; they go in the order chosen and stop at the first that fails.
       for (const item of items) {
@@ -171,13 +185,15 @@ export function AddPhotoDialog({
     if (attached > 0) router.refresh();
     if (failure !== null) {
       // What was attached stays attached; what was not stays here to try again.
+      stored.current += attached;
       setItems((current) => current.slice(attached));
       setMessage(failure);
       setStep("failed");
       return;
     }
     const where = target === "bottle" ? "the bottle" : "the label";
-    setMessage(`${attached === 1 ? "1 photo" : `${attached} photos`} added to ${where}.${skipped ? ` ${skipped.split(".")[0]}.` : ""}`);
+    const total = stored.current + attached;
+    setMessage(`${total === 1 ? "1 photo" : `${total} photos`} added to ${where}.${skipped ? ` ${skipped.split(".")[0]}.` : ""}`);
     setStep("done");
   }
 

@@ -249,6 +249,52 @@ test.describe("Add photo", () => {
     await expect(dialog(page).getByText(/skipped/)).toHaveCount(0);
   });
 
+  test("a file with no type is sent as the type its extension names, so the server takes it", async ({ page }) => {
+    const { bottle, label } = await seed("AddNoType", 0, 0);
+    await openAdd(page, bottle);
+    let sent = "";
+    await page.route("**/api/bottles/*/images", (route) => {
+      sent = route.request().postDataBuffer()?.toString("latin1") ?? "";
+      return route.fallback();
+    });
+    // Real pixels under a .heic name and no type, as Chrome and Firefox hand a HEIC over.
+    await chooser(page).setInputFiles({ name: "IMG_1.heic", mimeType: "", buffer: await png() });
+    await dialog(page).getByRole("button", { name: "Bottle", exact: true }).click();
+    await expect(dialog(page).getByText("1 photo added to the bottle.")).toBeVisible();
+    expect(sent).toMatch(/filename="IMG_1\.heic"\r\nContent-Type: image\/heic/i);
+    expect((await counts(bottle, label)).own).toBe(1);
+  });
+
+  test("after a batch that fails part way, Try again sends only what was not stored", async ({ page }) => {
+    const { bottle, label } = await seed("AddPartial", 0, 0);
+    await openAdd(page, bottle);
+    const sends: string[] = [];
+    let first = true;
+    await page.route("**/api/bottles/*/images", (route) => {
+      sends.push(route.request().postDataBuffer()?.toString("latin1") ?? "");
+      if (!first) return route.fallback();
+      first = false;
+      // What the route answers when the second of three fails: the first is stored and said so.
+      return route.fulfill({ json: { ok: false, error: "The second photo could not be stored.", imageIds: [1] } });
+    });
+    await chooser(page).setInputFiles([
+      { name: "one.png", mimeType: "image/png", buffer: await png(60) },
+      { name: "two.png", mimeType: "image/png", buffer: await png(90) },
+      { name: "three.png", mimeType: "image/png", buffer: await png(120) },
+    ]);
+    await dialog(page).getByRole("button", { name: "Bottle", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Upload Failed" })).toBeVisible();
+    await page.getByRole("button", { name: "Try again", exact: true }).click();
+    await dialog(page).getByRole("button", { name: "Bottle", exact: true }).click();
+    await expect(dialog(page).getByText("3 photos added to the bottle.")).toBeVisible();
+    expect(sends).toHaveLength(2);
+    expect(sends[0]).toContain('filename="one.png"');
+    expect(sends[1]).not.toContain('filename="one.png"');
+    expect(sends[1]).toContain('filename="two.png"');
+    expect(sends[1]).toContain('filename="three.png"');
+    expect((await counts(bottle, label)).own).toBe(2);
+  });
+
   test("a dropped file is taken", async ({ page }) => {
     const { bottle } = await seed("AddDrop", 0, 0);
     await openAdd(page, bottle);

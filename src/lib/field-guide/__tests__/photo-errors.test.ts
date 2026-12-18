@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_UPLOAD_BYTES } from "@/lib/image-types";
+import { MAX_UPLOAD_BYTES, typeForFileName } from "@/lib/image-types";
 import { checkFile, failureMessage, linkFailure, type PhotoFailure } from "../photo-errors";
 
 const file = (name: string, type: string, size = 1000) => ({ name, type, size });
@@ -46,5 +46,15 @@ describe("linkFailure", () => {
     expect(linkFailure("The file is not an image.")).toBe("link-not-a-photo");
     expect(linkFailure("Could not download the link.")).toBe("link-unreachable");
     expect(linkFailure("That does not look like a link.")).toBe("link-unreachable");
+  });
+});
+
+describe("typeForFileName", () => {
+  it("names the type an extension stands for, so a file with no type can be sent with one", () => {
+    expect(typeForFileName("IMG_1.HEIC")).toBe("image/heic");
+    expect(typeForFileName("a.heif")).toBe("image/heif");
+    expect(typeForFileName("a.jpeg")).toBe("image/jpeg");
+    expect(typeForFileName("a.pdf")).toBeNull();
+    expect(typeForFileName("heic")).toBeNull();
   });
 });
