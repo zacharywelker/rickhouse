@@ -431,4 +431,17 @@ describe("TapNote", () => {
   it("shows no asterisk unless marked", () => {
     expect(renderToStaticMarkup(<TapNote note="x">112.3</TapNote>)).not.toContain("fg-asterisk");
   });
+  it("keeps the proof comparison beside the note, never inside it", () => {
+    const root = parse(
+      renderToStaticMarkup(
+        <span>
+          <GuideFactComparison shelf={[]} proof="112" />
+          <TapNote mark note="x">{null}</TapNote>
+        </span>,
+      ),
+    );
+    expect(root.querySelectorAll("details")).toHaveLength(1);
+    expect(root.querySelector(".fg-note")!.querySelector("details")).toBeNull();
+    expect(root.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+  });
 });

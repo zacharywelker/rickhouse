@@ -454,7 +454,7 @@ test("difference asterisk opens on click, closes on Escape, and the selection li
   }
   const note = "Only this bottle. Other bottles of this label can differ.";
   await page.goto(`/bottles/${differentId}`);
-  const proof = page.locator(".fg-note", { hasText: "112" }).first();
+  const proof = page.locator(".fg-specs .fg-note").first();
   await expect(proof.locator(".fg-asterisk")).toBeVisible();
   await proof.click();
   await expect(proof.getByText(note)).toBeVisible();

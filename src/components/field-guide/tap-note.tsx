@@ -5,7 +5,8 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 /**
  * A value that carries a note. The note opens on hover, keyboard focus or tap
  * and closes on Escape, an outside tap, or leaving. `mark` adds the blue
- * asterisk that says "only this bottle".
+ * asterisk that says "only this bottle". Children must be plain text: never
+ * put interactive content (links, details) inside; place it beside the note.
  */
 export function TapNote({ note, children, mark = false }: { note: string; children: ReactNode; mark?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -35,6 +36,7 @@ export function TapNote({ note, children, mark = false }: { note: string; childr
       tabIndex={0}
       data-note={note}
       aria-describedby={id}
+      aria-label={children == null ? "Only this bottle" : undefined}
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => setOpen(false)}
       onClick={() => setOpen(true)}
