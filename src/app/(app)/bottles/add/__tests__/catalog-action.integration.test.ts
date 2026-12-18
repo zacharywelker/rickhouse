@@ -235,6 +235,17 @@ describe.skipIf(!url)("catalogBottleAction against a real database", () => {
     expect(await bottleRow(bottleId)).toMatchObject({ expression_name_id: null, release_id: null });
   });
 
+  it.each(["vodka", "amaro", "liqueur", "cream-liqueur"])("adds and edits a bottle on an existing %s label (the spirit rules leave out its release)", async (slug) => {
+    const [category] = await m.sql<{ id: number }>(`SELECT id FROM categories WHERE slug = $1 LIMIT 1`, slug);
+    expect(category, `no ${slug} category in the test database`).toBeDefined();
+    const label = await fx.mkLabel(owner, category!.id, `Spirit Rules ${slug}`);
+    const added = await catalog.catalogBottleAction({ expressionId: label, label: null, links: null, ttbIds: "", bottle: bottleValues({ notes: "first" }) });
+    expect(added, JSON.stringify(added)).toMatchObject({ ok: true });
+    const bottle = (added as { bottleId: number }).bottleId;
+    expect(await edit(bottle, label, { notes: "second" })).toMatchObject({ ok: true });
+    expect((await bottleRow(bottle)).notes).toBe("second");
+  });
+
   it("an edit can pick a vintage by name, and a vintage removed through releases is gone", async () => {
     const label = await fx.mkLabel(owner, cat.whiskey, "Vintage Edit");
     const bottle = await fx.mkBottle(owner, label);
