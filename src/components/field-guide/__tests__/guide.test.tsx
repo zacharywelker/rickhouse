@@ -10,6 +10,7 @@ import {
   GuidePinnedConnections,
 } from "../composition";
 import { GuideOpinion } from "../opinion";
+import { TapNote } from "../tap-note";
 import type { expressionLinks } from "@/lib/expressions/queries";
 vi.mock("@/components/bottles/photo-plate", () => ({
   PhotoPlate: ({ path }: { path: string }) => <span data-photo={path} />,
@@ -417,5 +418,17 @@ describe("field guide reading components", () => {
     );
     expect(html).toContain("Same recorded place");
     expect(html).toContain("Open bottle");
+  });
+});
+
+describe("TapNote", () => {
+  it("renders a focusable value that carries its note", () => {
+    const html = renderToStaticMarkup(<TapNote note="x" mark>112.3</TapNote>);
+    expect(html).toContain('tabindex="0"');
+    expect(html).toContain('data-note="x"');
+    expect(html).toContain("fg-asterisk");
+  });
+  it("shows no asterisk unless marked", () => {
+    expect(renderToStaticMarkup(<TapNote note="x">112.3</TapNote>)).not.toContain("fg-asterisk");
   });
 });

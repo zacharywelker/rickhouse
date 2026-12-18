@@ -6,6 +6,11 @@ import "@/components/field-guide/field-guide.css";
 import { GuideGallery } from "@/components/field-guide/gallery";
 import { GuideOrigins, GuideComposition, GuidePinnedConnections, GuideSelectionProvider } from "@/components/field-guide/composition";
 import { GuideOpinion } from "@/components/field-guide/opinion";
+import { TapNote } from "@/components/field-guide/tap-note";
+import { overriddenFacts } from "@/lib/field-guide/overrides";
+import { bottleSelection } from "@/lib/field-guide/selection";
+import { summarizeOpinion } from "@/lib/field-guide/model";
+import { Fragment } from "react";
 import { fieldGuideOpinion, fieldGuideShelf } from "@/lib/field-guide/store";
 import { STRENGTH_TIER_LABELS, peatKindFor, strengthTier } from "@/lib/expressions/rules";
 import { formatSize } from "@/lib/expressions/sizes";
@@ -132,6 +137,26 @@ export default async function BottlePage({
   // whole page, not a different marker per field.
   const handFont = TAPE_FONTS[Math.floor(seededRandom(bottleId)() * TAPE_FONTS.length)]?.className;
 
+  // A fact is marked when this bottle's own value differs from what it would inherit (vintage, then label); facts that
+  // only exist on a bottle always are.
+  const ownsFacts = !["vodka", "amaro", "liqueur"].includes(group);
+  const marks = overriddenFacts({
+    proof: { bottle: ownsFacts ? b.proof : null, inherited: release?.proof ?? e.proof },
+    size: { bottle: b.sizeMl, inherited: e.sizeMl },
+    age: { bottle: ownsFacts && bottleHasAge ? ageLabel(b) : null, inherited: ageLabel(ageSource) },
+    batch: { bottle: release ? null : batch, inherited: null },
+    barrel: { bottle: b.barrelNumber, inherited: null },
+    pick: { bottle: b.pickName, inherited: null },
+    picker: { bottle: b.pickedBy, inherited: null },
+    warehouse: { bottle: b.warehouse, inherited: null },
+    rickFloor: { bottle: b.rickFloor, inherited: null },
+    bottledOn: { bottle: b.bottledOn, inherited: null },
+    filledOn: { bottle: b.barrelFilledOn, inherited: null },
+  });
+  const m = (fact: Parameters<typeof marks.has>[0], node: React.ReactNode) =>
+    marks.has(fact) ? <TapNote mark note="Only this bottle. Other bottles of this label can differ.">{node}</TapNote> : node;
+  const selection = ownsFacts && (!isGinKind(kind) || e.isAgedGin) && (group !== "rum" || e.isAged) ? bottleSelection(b, e) : null;
+
   const stamps: StampSpec[] = [
     { kind: "bottled-in-bond", ownerId: e.id, active: kind === "american" && e.isBottledInBond },
     { kind: "cask-strength", ownerId: e.id, active: !["vodka", "amaro", "liqueur"].includes(group) && !isAgaveKind(kind) && !isGinKind(kind) && e.isCaskStrength, detail: proof ? `${formatNumeric(proof)}°` : undefined },
@@ -153,14 +178,15 @@ export default async function BottlePage({
   ];
 
   const [guideShelf, opinion] = await Promise.all([fieldGuideShelf(user.id), fieldGuideOpinion(user.id, e.id, b, e.alwaysSingleBarrel)]);
+  const yourRating = summarizeOpinion(opinion.notes.filter((n) => n.bottleId === bottleId)).average;
   const guidePhotos = shownPhotos.map((p) => ({ key: `${p.ref.kind}:${p.ref.id}`, filePath: p.filePath, thumbPath: p.thumbPath, isCutout: p.isCutout, caption: p.caption }));
 
   return (
     <GuideSelectionProvider><FillNudgeProvider><div className="field-guide">
       <BottleStamps stamps={stamps} />
       <div className="fg-topbar"><p><Link href="/bottles">Collection</Link> · <span className={categoryTextClass(group)}>{row.category.name}</span></p><div className="fg-actions">
-        <Button variant="outline" asChild><Link href={`/bottles/${bottleId}/edit`}>Edit bottle</Link></Button>
-        <Button variant="outline" asChild><Link href={`/bottles/new?duplicate=${bottleId}`}>Duplicate bottle</Link></Button>
+        <Button variant="outline" asChild><Link href={`/bottles/${bottleId}/edit`}>Edit</Link></Button>
+        <Button variant="outline" asChild><Link href={`/bottles/new?duplicate=${bottleId}`}>Duplicate</Link></Button>
         <DeleteBottleButton bottleId={bottleId} name={`${row.brand.name} ${e.name}`} />
       </div></div>
       {labelPhoto === "failed" ? <p role="alert" className="text-sm text-destructive">The label photo could not be uploaded. <Link className="underline" href={`/expressions/${e.id}`}>Open the label</Link> to try again.</p> : null}
@@ -169,17 +195,23 @@ export default async function BottlePage({
         <div className="fg-identity"><GuideGallery photos={guidePhotos} category={row.category.name} title={`${row.brand.name} ${e.name}`}><LabelPhotoControls bottleId={bottleId} hasPhoto={false} initialError={photos === "failed" ? "The photos did not upload. Try again here." : null} /><GuidePhotoManager defaultOpen={photoOrder === "failed"}><BottleImages bottleId={bottleId} shown={shownPhotos} hidden={hiddenPhotos} initialError={photos === "failed" ? "The bottle saved, but its photos did not upload. Add them again here." : null} /></GuidePhotoManager></GuideGallery><header className="fg-identity-copy">
           <p className="fg-brand"><Link href={`/brands/${row.brand.slug}` as Route}>{row.brand.name}</Link></p>
           <div className="flex items-center gap-2"><h1><Link href={`/expressions/${e.id}`}>{e.name}</Link></h1><FavoriteToggle bottleId={bottleId} isFavorite={b.isFavorite} /></div>
-          {b.isSingleBarrelPick ? <p className="fg-private">{b.pickedBy || "Private selection"}<small>Private selection</small></p> : null}
-          {b.pickName ? <p className="fg-identity-detail">{b.pickName}</p> : null}
-          <p className="fg-identity-detail">{[b.barrelNumber ? `${releaseUnitTitle} ${b.barrelNumber}` : null, batch, b.warehouse ? `Warehouse ${b.warehouse}` : null, b.rickFloor ? `Rick / floor ${b.rickFloor}` : null].filter(Boolean).join(" · ")}</p>
+          {b.pickedBy ? <p className="fg-private">{m("picker", b.pickedBy)}</p> : null}
+          {b.pickName ? <p className="fg-identity-detail">{m("pick", b.pickName)}</p> : null}
+          <p className="fg-identity-detail">{[
+            b.barrelNumber ? m("barrel", `${releaseUnitTitle} ${b.barrelNumber}`) : null,
+            batch ? m("batch", batch) : null,
+            b.warehouse ? m("warehouse", `Warehouse ${b.warehouse}`) : null,
+            b.rickFloor ? m("rickFloor", `Rick / floor ${b.rickFloor}`) : null,
+          ].filter(Boolean).map((bit, i) => <Fragment key={i}>{i > 0 ? " · " : null}{bit}</Fragment>)}</p>
           {version ? <p className="fg-identity-detail">Sold as {nameWithYears(version)}</p> : null}
-          <div className="fg-specs"><span className={categoryTextClass(group)}>{row.category.name}</span>{proof !== null ? <GuideFactComparison shelf={guideShelf} bottleId={bottleId} proof={proof} /> : null}{proof !== null ? <span>{formatNumeric(String(Number(proof) / 2))}% ABV</span> : null}<span>{formatSize(b.sizeMl ?? e.sizeMl)}</span></div>
+          <p className="fg-category"><span className={categoryTextClass(group)}>{row.category.name}</span>{selection ? ` · ${selection}` : ""}</p>
+          <div className="fg-specs">{proof !== null ? m("proof", <GuideFactComparison shelf={guideShelf} bottleId={bottleId} proof={proof} />) : null}{proof !== null ? m("proof", <span>{formatNumeric(String(Number(proof) / 2))}% ABV</span>) : null}<span>{m("size", formatSize(b.sizeMl ?? e.sizeMl))}</span><span>{yourRating === null ? "—" : `${yourRating.toFixed(1)}/10`} <small className="fg-muted">Your rating</small></span></div>
           {stamps[0]?.active ? <div className="fg-specs"><GuideFactComparison shelf={guideShelf} bottleId={bottleId} bond /></div> : null}
           <StampDesignations stamps={stamps.filter((stamp) => stamp.kind !== "bottled-in-bond")} />
           <GuideOrigins links={links} shelf={guideShelf} bottleId={bottleId} />
         </header></div>
-        <GuideComposition links={links} shelf={guideShelf} bottleId={bottleId} fieldGroup={group} showAge={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} showFinishes={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} ageComparison={comparisonAge({ ...ageFacts, isStraight: e.isStraight, isNas: group === "gin" ? b.ginIsNas ?? e.isNas : e.isNas, isBottledInBond: e.isBottledInBond }, kind, group)} ingredientsLabel={group === "rum" ? "Bases" : group === "agave" ? "Magueys" : "Ingredients"} age={<>{age || "Not recorded"}{whiskeyAgeInfo?.inferred ? <p className="fg-muted">Inferred minimum · {whiskeyAgeInfo.explanation}</p> : null}</>} />
-        <section className="fg-visible-details" aria-labelledby="guide-details"><h2 id="guide-details">Label and bottle details</h2>
+        <GuideComposition links={links} shelf={guideShelf} bottleId={bottleId} fieldGroup={group} showAge={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} showFinishes={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} ageComparison={comparisonAge({ ...ageFacts, isStraight: e.isStraight, isNas: group === "gin" ? b.ginIsNas ?? e.isNas : e.isNas, isBottledInBond: e.isBottledInBond }, kind, group)} ingredientsLabel={group === "rum" ? "Bases" : group === "agave" ? "Magueys" : "Ingredients"} age={<>{m("age", age || "Not recorded")}{whiskeyAgeInfo?.inferred ? <p className="fg-muted">Inferred minimum · {whiskeyAgeInfo.explanation}</p> : null}</>} />
+        <section className="fg-visible-details" aria-labelledby="guide-details"><h2 id="guide-details">Details</h2>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-4 py-2 sm:grid-cols-3">
             {tier ? <Spec label="Strength" value={STRENGTH_TIER_LABELS[tier]} /> : null}
             {isGinKind(kind) ? <Spec label="Aged" value={e.isAgedGin ? "Yes" : "No"} /> : null}
@@ -203,7 +235,7 @@ export default async function BottlePage({
                     {batch}
                   </Link>
                 ) : (
-                  batch
+                  m("batch", batch)
                 )
               }
             /> : null}
@@ -214,14 +246,15 @@ export default async function BottlePage({
 
           <div className="border-t border-border pt-6">
             <BottleGroups bottleId={bottleId} memberOf={memberOf} allGroups={allGroups} />
+            {row.bottle.notes ? null : <Link href={`/bottles/${bottleId}/edit`} className="fg-chip mt-2">+ Note</Link>}
           </div>
 
           <div className="flex flex-col gap-4 border-t border-border pt-6">
             {group === "whiskey" && whiskeyCategoryGrains(row.category.slug) ? <dl><Spec label="Category grains" value={whiskeyCategoryGrains(row.category.slug)} /></dl> : null}
             {!(["vodka", "amaro", "liqueur"].includes(group)) && (group !== "gin" || e.isAgedGin) && (group !== "rum" || e.isAged) && (!isAgaveKind(kind) && !isGinKind(kind) && (filledOn || bottledOn)) ? (
               <dl className="grid grid-cols-2 gap-4 border-t border-border pt-4 sm:grid-cols-3">
-                {!isAgaveKind(kind) && !isGinKind(kind) ? <Spec label="Filled" value={filledOn ? formatDate(filledOn) : null} /> : null}
-                {!isAgaveKind(kind) && !isGinKind(kind) ? <Spec label="Bottled" value={bottledOn ? formatDate(bottledOn) : null} /> : null}
+                {!isAgaveKind(kind) && !isGinKind(kind) ? <Spec label="Filled" value={filledOn ? m("filledOn", formatDate(filledOn)) : null} /> : null}
+                {!isAgaveKind(kind) && !isGinKind(kind) ? <Spec label="Bottled" value={bottledOn ? m("bottledOn", formatDate(bottledOn)) : null} /> : null}
               </dl>
             ) : null}
             {e.stillType ? (
@@ -242,17 +275,6 @@ export default async function BottlePage({
                 <Spec label="Extraction" value={humanise(e.extraction)} />
               </dl>
             ) : null}
-            <p className="border-t border-border pt-4 text-xs text-muted-foreground">
-              Specs belong to the label.{" "}
-              <Link href={`/expressions/${e.id}`} className="text-primary underline underline-offset-2 hover:no-underline">
-                Open the label
-              </Link>{" "}
-              to see every bottle of it, or{" "}
-              <Link href={`/expressions/${e.id}/edit`} className="text-primary underline underline-offset-2 hover:no-underline">
-                edit it
-              </Link>{" "}
-              to change them for all of them.
-            </p>
           </div>
 
           {e.description || row.bottle.notes ? (
