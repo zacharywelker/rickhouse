@@ -163,12 +163,10 @@ test("opened-date tape edits a real date and the full and empty stops confirm li
   page,
 }) => {
   await page.goto(`/bottles/${bottleId}`);
-  await page.getByRole("button", { name: /Change the opened date/ }).click();
-  await page.locator("#date-dateOpened").fill("2026-12-02");
-  await page.getByRole("heading", { name: "Your bottle", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: /Change the opened date/ }),
-  ).toContainText("Dec 2, 2026");
+  const tape = page.getByRole("button", { name: /Change the opened date/ });
+  await tape.click();
+  await page.getByRole("dialog", { name: /Calendar for Opened/ }).getByRole("button", { name: "Today" }).click();
+  await expect(tape).toHaveText(/^Opened [A-Z][a-z]{2} \d{1,2}$/);
   const dial = page.getByRole("slider", { name: "Fill level" });
   await dial.focus();
   await page.keyboard.press("End");
@@ -467,4 +465,64 @@ test("difference asterisk opens on click, closes on Escape, and the selection li
   await page.goto(`/bottles/${bothId}`);
   await expect(page.locator(".fg-category")).toHaveText("Bourbon · Private Selection");
   await expect(page.locator(".fg-category")).not.toContainText("Single Barrel");
+});
+
+test("bottle switcher shows three bottles and +N, keeps the current one, and hides for a lone bottle", async ({
+  page,
+}) => {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  const ids: number[] = [];
+  let loneId: number;
+  try {
+    const [current] = await sql`select owner_id, expression_id from bottles where id=${bottleId}`;
+    const [source] = await sql`select brand_id, category_id from expressions where id=${current!.expression_id}`;
+    const makeLabel = async (name: string) =>
+      Number((await sql`insert into expressions (owner_id,brand_id,category_id,name,slug) values (${current!.owner_id},${source!.brand_id},${source!.category_id},${name},${"switch-" + name.toLowerCase().replaceAll(" ", "-")}) returning id`)[0]!.id);
+    const many = await makeLabel("Switch five");
+    for (let n = 1; n <= 5; n++)
+      ids.push(Number((await sql`insert into bottles (owner_id,expression_id,barrel_number) values (${current!.owner_id},${many},${String(n)}) returning id`)[0]!.id));
+    const lone = await makeLabel("Switch one");
+    loneId = Number((await sql`insert into bottles (owner_id,expression_id) values (${current!.owner_id},${lone}) returning id`)[0]!.id);
+  } finally {
+    await sql.end();
+  }
+  await page.setViewportSize({ width: 1100, height: 800 });
+  const last = ids[4]!;
+  await page.goto(`/bottles/${last}`);
+  const switcher = page.getByRole("navigation", { name: "Bottles of this label" });
+  await expect(switcher.locator("a")).toHaveCount(3);
+  await expect(switcher.getByRole("button", { name: "+2" })).toBeVisible();
+  await expect(switcher.locator('a[aria-current="page"]')).toHaveCount(1);
+  expect((await page.locator(".fg-topbar").boundingBox())!.height).toBeLessThanOrEqual(36);
+  await switcher.getByRole("button", { name: "+2" }).click();
+  await page.keyboard.press("Escape");
+  await expect(switcher.getByRole("menu")).toHaveCount(0);
+  await switcher.getByRole("button", { name: "+2" }).click();
+  await switcher.getByRole("menu").locator("a").first().click();
+  // The selected bottle swaps into the last visible slot, so the menu holds ids[2] and ids[3].
+  await expect(page).toHaveURL(new RegExp(`/bottles/${ids[2]}$`));
+  await expect(switcher.locator('a[aria-current="page"]')).toHaveCount(1);
+  await page.goto(`/bottles/${loneId!}`);
+  await expect(page.getByRole("navigation", { name: "Bottles of this label" })).toHaveCount(0);
+});
+
+test("bottle switcher collapses identical sealed bottles into one Sealed × n item", async ({ page }) => {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  let first: number;
+  try {
+    const [current] = await sql`select owner_id, expression_id from bottles where id=${bottleId}`;
+    const [source] = await sql`select brand_id, category_id from expressions where id=${current!.expression_id}`;
+    const label = Number((await sql`insert into expressions (owner_id,brand_id,category_id,name,slug) values (${current!.owner_id},${source!.brand_id},${source!.category_id},${"Switch triple"},${"switch-triple"}) returning id`)[0]!.id);
+    const ids: number[] = [];
+    for (let n = 0; n < 3; n++)
+      ids.push(Number((await sql`insert into bottles (owner_id,expression_id) values (${current!.owner_id},${label}) returning id`)[0]!.id));
+    first = ids[0]!;
+  } finally {
+    await sql.end();
+  }
+  await page.goto(`/bottles/${first}`);
+  const switcher = page.getByRole("navigation", { name: "Bottles of this label" });
+  await expect(switcher.locator("a")).toHaveCount(1);
+  await expect(switcher.getByText("Sealed × 3")).toBeVisible();
+  await expect(switcher.locator('a[aria-current="page"]')).toHaveCount(1);
 });

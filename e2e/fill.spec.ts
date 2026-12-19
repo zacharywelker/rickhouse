@@ -3,8 +3,16 @@ import { signIn } from "./support/auth";
 import { resetDatabase } from "./support/db";
 
 /** Opens the seeded Pursuit bottle. */
-/** The date the bottle was opened: the definition that holds the "Change the opened date" button (Status sits above it). */
-const openedDate = (page: Page) => page.getByRole("definition").filter({ has: page.getByRole("button", { name: /^Change the opened date/ }) });
+/** The yellow opened tape in the Your Bottle column (the journal pane has its own). */
+const tape = (page: Page) => page.locator(".fg-ownership").getByTestId("opened-tape");
+// By attribute, not role: an open confirmation dialog hides the page from role queries.
+const segment = (page: Page, name: "Sealed" | "Open" | "Finished") => page.locator('[role="group"][aria-label="Bottle status"] button', { hasText: name });
+const TAPE_TEXT = /^Opened [A-Z][a-z]{2} \d{1,2}$/;
+/** Top edges of the dial and of the price, to prove a status change moves neither. */
+const tops = async (page: Page) => ({
+  dial: (await page.getByRole("slider", { name: "Fill level" }).boundingBox())!.y,
+  price: (await page.locator(".fg-paid").boundingBox())!.y,
+});
 
 async function openSeededBottle(page: Page) {
   await page.goto("/bottles");
@@ -144,10 +152,10 @@ test("pressing Home again after leaving a bottle empty does not ask a second tim
 test("unticking Opened on a full bottle seals it again", async ({ page }) => {
   await addFreshBottle(page);
   const opened = page.getByLabel("Opened", { exact: true });
-  await opened.check();
+  await segment(page, "Open").click();
   await expect(page.getByRole("slider", { name: "Fill level" })).toHaveAttribute("aria-valuetext", "Full");
 
-  await opened.click();
+  await segment(page, "Sealed").click();
   await expect(page.getByRole("slider", { name: "Fill level" })).toHaveAttribute("aria-valuetext", "Sealed");
   await expect(opened).not.toBeChecked();
 
@@ -165,7 +173,7 @@ test("unticking Opened on a half-full bottle asks, and sealing puts it back to f
   await expect(opened).toBeChecked({ timeout: 10000 });
   await page.waitForTimeout(1200);
 
-  await opened.click();
+  await segment(page, "Sealed").click();
   const prompt = page.getByRole("dialog");
   await expect(prompt).toContainText("Mark it sealed?");
   await page.getByRole("button", { name: "Mark it sealed" }).click();
@@ -186,7 +194,7 @@ test("a seal request that never reaches the server puts the bottle back and says
   await page.waitForTimeout(1200);
   await expect(gauge).toHaveAttribute("aria-valuenow", "50");
 
-  await opened.click();
+  await segment(page, "Sealed").click();
   await expect(page.getByRole("dialog")).toContainText("Mark it sealed?");
   // Dropping the server-action POST is the network going away: the promise rejects instead of returning { ok: false }.
   await page.route("**/bottles/*", (route) =>
@@ -207,7 +215,7 @@ test("choosing to keep it open leaves the level and the tick alone", async ({ pa
   await expect(opened).toBeChecked({ timeout: 10000 });
   await page.waitForTimeout(1200);
 
-  await opened.click();
+  await segment(page, "Sealed").click();
   await page.getByRole("button", { name: "Keep it open" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
   await expect(opened).toBeChecked();
@@ -216,66 +224,138 @@ test("choosing to keep it open leaves the level and the tick alone", async ({ pa
 
 test("opening a bottle stamps the date", async ({ page }) => {
   await openSeededBottle(page);
-  await page.getByLabel("Opened", { exact: true }).check();
+  await segment(page, "Open").click();
 
-  // Wait for the stamped date, not for the word "Opened" — the label carries
-  // that text whether or not the write landed, so asserting on it would let
-  // the reload below race an in-flight server action.
-  await expect(openedDate(page)).toHaveText(/[A-Z][a-z]{2} \d{1,2}, \d{4}/);
+  // Wait for the stamped date, not for the pressed segment: the date only shows once the write has landed.
+  await expect(tape(page)).toHaveText(TAPE_TEXT);
 
   await page.reload();
-  await expect(page.getByLabel("Opened", { exact: true })).toBeChecked();
-  await expect(openedDate(page)).toHaveText(/[A-Z][a-z]{2} \d{1,2}, \d{4}/);
+  await expect(segment(page, "Open")).toHaveAttribute("aria-pressed", "true");
+  await expect(tape(page)).toHaveText(TAPE_TEXT);
 });
 
-test("clearing the opened date asks, and keeping it open leaves the bottle open with no date", async ({ page }) => {
+test("the tape's calendar can say the date is unknown, and the bottle stays open", async ({ page }) => {
   await addFreshBottle(page);
-  await page.getByLabel("Opened", { exact: true }).check();
-  await expect(openedDate(page)).toHaveText(/[A-Z][a-z]{2} \d{1,2}, \d{4}/);
+  await segment(page, "Open").click();
+  await expect(tape(page)).toHaveText(TAPE_TEXT);
 
-  await page.getByRole("button", { name: /^Change the opened date/ }).click();
-  await page.getByRole("button", { name: "Clear", exact: true }).click();
-
-  const prompt = page.getByRole("dialog");
-  await expect(prompt).toContainText("Keep the bottle open or mark it sealed?");
-  await page.getByRole("button", { name: "Keep it open, no date" }).click();
-  await expect(prompt).toBeHidden();
-
-  // Still open, no date, and a date can be put back.
-  await expect(page.getByLabel("Opened", { exact: true })).toBeChecked();
-  const add = page.getByRole("button", { name: "Add the opened date" });
-  await expect(add).toBeVisible();
+  await tape(page).click();
+  await page.getByRole("dialog", { name: /Calendar for Opened/ }).getByRole("button", { name: "Date unknown" }).click();
+  await expect(tape(page)).toHaveText("Opened");
   await page.reload();
-  await expect(page.getByLabel("Opened", { exact: true })).toBeChecked();
-  await expect(page.getByRole("button", { name: "Add the opened date" })).toBeVisible();
+  await expect(segment(page, "Open")).toHaveAttribute("aria-pressed", "true");
+  await expect(tape(page)).toHaveText("Opened");
 
-  await page.getByRole("button", { name: "Add the opened date" }).click();
-  const input = page.locator("#date-dateOpened");
-  await input.fill("2020-03-14");
-  await input.blur();
-  await expect(page.getByRole("button", { name: /^Change the opened date/ })).toHaveText("Mar 14, 2020");
+  await tape(page).click();
+  await page.getByRole("dialog", { name: /Calendar for Opened/ }).getByRole("button", { name: "Today" }).click();
+  await expect(tape(page)).toHaveText(TAPE_TEXT);
 });
 
-test("clearing the opened date and marking it sealed closes the bottle at full", async ({ page }) => {
+test("the tape's Mark sealed on a half-full bottle asks, then closes it at full", async ({ page }) => {
   await addFreshBottle(page);
   await tapDial(page, 50);
-  const gauge = page.getByRole("slider", { name: "Fill level" });
+  // The open dialog hides the page from the accessibility tree, so find the dial by attribute.
+  const gauge = page.locator('[role="slider"][aria-label="Fill level"]');
   await expect(gauge).toHaveAttribute("aria-valuenow", "50");
   // Pouring opens a sealed bottle and stamps today.
-  await expect(openedDate(page)).toHaveText(/[A-Z][a-z]{2} \d{1,2}, \d{4}/, { timeout: 10000 });
+  await expect(tape(page)).toHaveText(TAPE_TEXT, { timeout: 10000 });
+  await page.waitForTimeout(1200);
 
-  await page.getByRole("button", { name: /^Change the opened date/ }).click();
-  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await tape(page).click();
+  await page.getByRole("dialog", { name: /Calendar for Opened/ }).getByRole("button", { name: "Mark sealed" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Mark it sealed?");
+  await expect(gauge).toHaveAttribute("aria-valuenow", "50");
   await page.getByRole("button", { name: "Mark it sealed" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
 
   await page.reload();
-  await expect(page.getByLabel("Opened", { exact: true })).not.toBeChecked();
+  await expect(segment(page, "Sealed")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("slider", { name: "Fill level" })).toHaveAttribute("aria-valuenow", "100");
+});
+
+// Your Bottle cluster: status segments, tape, and a dial that does not move.
+test("Sealed on a 60% bottle asks first and leaves the level alone until confirmed", async ({ page }) => {
+  await addFreshBottle(page);
+  await tapDial(page, 60);
+  // The open dialog hides the page from the accessibility tree, so find the dial by attribute.
+  const gauge = page.locator('[role="slider"][aria-label="Fill level"]');
+  await expect(tape(page)).toHaveText(TAPE_TEXT, { timeout: 10000 });
+  await page.waitForTimeout(1200);
+
+  await segment(page, "Sealed").click();
+  const prompt = page.getByRole("dialog");
+  await expect(prompt).toContainText("Mark it sealed?");
+  await expect(gauge).toHaveAttribute("aria-valuenow", "60");
+  await expect(segment(page, "Open")).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("button", { name: "Mark it sealed" }).click();
+  await expect(prompt).toBeHidden();
+  await expect(segment(page, "Sealed")).toHaveAttribute("aria-pressed", "true");
+  await expect(gauge).toHaveAttribute("aria-valuenow", "100");
+});
+
+test("Open on a sealed bottle stamps today and shows the tape", async ({ page }) => {
+  await addFreshBottle(page);
+  await expect(segment(page, "Sealed")).toHaveAttribute("aria-pressed", "true");
+  await expect(tape(page)).toHaveCount(0);
+
+  await segment(page, "Open").click();
+  await expect(segment(page, "Open")).toHaveAttribute("aria-pressed", "true");
+  await expect(tape(page)).toHaveText(TAPE_TEXT);
+  await expect(page.getByRole("slider", { name: "Fill level" })).toHaveAttribute("aria-valuenow", "100");
+});
+
+test("Finished uses the existing kill confirmation", async ({ page }) => {
+  await addFreshBottle(page);
+  await segment(page, "Finished").click();
+  const prompt = page.getByRole("dialog");
+  await expect(prompt).toContainText("Mark it killed?");
+  await page.getByRole("button", { name: "Leave it empty" }).click();
+  await expect(prompt).toBeHidden();
+  await expect(segment(page, "Finished")).toHaveAttribute("aria-pressed", "false");
+
+  await segment(page, "Finished").click();
+  await page.getByRole("button", { name: "Mark killed" }).click();
+  await expect(prompt).toBeHidden();
+  await expect(segment(page, "Finished")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("sealing, opening and finishing move neither the dial nor the price", async ({ page }) => {
+  await addFreshBottle(page);
+  const before = await tops(page);
+
+  await segment(page, "Open").click();
+  await expect(tape(page)).toHaveText(TAPE_TEXT);
+  expect(await tops(page)).toEqual(before);
+
+  await segment(page, "Sealed").click();
+  await expect(segment(page, "Sealed")).toHaveAttribute("aria-pressed", "true");
+  expect(await tops(page)).toEqual(before);
+
+  await segment(page, "Finished").click();
+  await page.getByRole("button", { name: "Mark killed" }).click();
+  await expect(segment(page, "Finished")).toHaveAttribute("aria-pressed", "true");
+  expect(await tops(page)).toEqual(before);
+});
+
+test("the tape opens its calendar inside the column", async ({ page }) => {
+  await addFreshBottle(page);
+  await segment(page, "Open").click();
+  await expect(tape(page)).toHaveText(TAPE_TEXT);
+  await tape(page).click();
+
+  const calendar = page.getByRole("dialog", { name: /Calendar for Opened/ });
+  await expect(calendar).toBeVisible();
+  await expect(calendar.getByRole("button", { name: "Date unknown" })).toBeVisible();
+  await expect(calendar.getByRole("button", { name: "Mark sealed" })).toBeVisible();
+  const [column, box] = [await page.locator(".fg-sidebar").boundingBox(), await calendar.boundingBox()];
+  expect(box!.x).toBeGreaterThanOrEqual(column!.x - 1);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(column!.x + column!.width + 1);
 });
 
 test("emptying a bottle offers to mark it killed", async ({ page }) => {
   await openSeededBottle(page);
+  const id = page.url().match(/\/bottles\/(\d+)$/)![1];
   const gauge = page.getByRole("slider", { name: "Fill level" });
   await gauge.focus();
   await page.keyboard.press("Home");
@@ -290,10 +370,13 @@ test("emptying a bottle offers to mark it killed", async ({ page }) => {
   await expect(page.getByRole("definition").filter({ hasText: "Killed" })).toBeVisible();
 
   // And the grid agrees: off the shelf by default, still there as history.
+  // Other tests leave killed bottles behind, so look at this bottle's own row.
+  const mine = (page: Page) => page.getByRole("row").filter({ has: page.locator(`a[href="/bottles/${id}"]`) });
   await page.goto("/bottles");
   await expect(page.getByRole("cell", { name: "Killed", exact: true })).toHaveCount(0);
+  await expect(mine(page)).toHaveCount(0);
   await page.goto("/bottles?status=all");
-  await expect(page.getByRole("cell", { name: "Killed", exact: true })).toBeVisible();
+  await expect(mine(page).getByRole("cell", { name: "Killed", exact: true })).toBeVisible();
 });
 
 test("declining the prompt leaves the bottle empty but alive", async ({ page }) => {
@@ -311,30 +394,37 @@ test("declining the prompt leaves the bottle empty but alive", async ({ page }) 
   await expect(page.getByRole("definition").filter({ hasText: "Killed" })).toHaveCount(0);
 });
 
-test("a rejected date can be corrected in place", async ({ page }) => {
+test("the tape saves a specific past date picked from its calendar", async ({ page }) => {
   await addFreshBottle(page);
-  await page.getByLabel("Opened", { exact: true }).check();
-  const change = page.getByRole("button", { name: /^Change the opened date/ });
-  await expect(change).toHaveText(/[A-Z][a-z]{2} \d{1,2}, \d{4}/);
+  await segment(page, "Open").click();
+  await expect(tape(page)).toHaveText(TAPE_TEXT);
 
-  // The picker caps at today, but a typed date can still get past it.
-  await change.click();
-  const input = page.locator('input[type="date"]');
-  await input.fill("2999-01-01");
-  await input.blur();
-  const error = page.getByRole("alert").filter({ hasText: "That date is in the future." });
-  await expect(error).toBeVisible();
+  const back = new Date();
+  back.setDate(1);
+  back.setMonth(back.getMonth() - 1);
+  const iso = `${back.getFullYear()}-${String(back.getMonth() + 1).padStart(2, "0")}-14`;
+  const label = `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][back.getMonth()]} 14`;
 
-  // Going back in clears the error and opens the editor. Clearing it re-renders
-  // the whole fill control, which once remounted the date editor and closed it
-  // again before it ever appeared.
-  await change.click();
-  await expect(error).toBeHidden();
-  await expect(input).toBeFocused();
-  await input.fill("2020-03-14");
-  await input.blur();
-  await expect(change).toHaveText("Mar 14, 2020");
-
+  await tape(page).click();
+  const calendar = page.getByRole("dialog", { name: /Calendar for Opened/ });
+  await calendar.getByRole("button", { name: "Previous month" }).click();
+  await calendar.getByRole("button", { name: iso }).click();
+  await expect(tape(page)).toHaveText(`Opened ${label}`);
   await page.reload();
-  await expect(page.getByRole("button", { name: /^Change the opened date/ })).toHaveText("Mar 14, 2020");
+  await expect(tape(page)).toHaveText(`Opened ${label}`);
+});
+
+test("editing the killed date stays inside the dial's width", async ({ page }) => {
+  await addFreshBottle(page);
+  await page.locator('[role="slider"][aria-label="Fill level"]').focus();
+  await page.keyboard.press("Home");
+  await page.getByRole("button", { name: "Mark killed" }).click();
+  await expect(page.getByRole("definition").filter({ hasText: "Killed" })).toBeVisible();
+
+  await page.getByRole("button", { name: /^Change the killed date/ }).click();
+  const input = page.locator("#date-dateKilled");
+  await expect(input).toBeVisible();
+  const [dial, field] = [await page.getByRole("slider", { name: "Fill level" }).boundingBox(), await input.boundingBox()];
+  expect(field!.x).toBeGreaterThanOrEqual(dial!.x - 1);
+  expect(field!.x + field!.width).toBeLessThanOrEqual(dial!.x + dial!.width + 1);
 });

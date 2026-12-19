@@ -12,7 +12,9 @@ import { agePresentation } from "@/lib/field-guide/age-presentation";
 import { bottleSelection } from "@/lib/field-guide/selection";
 import { summarizeOpinion } from "@/lib/field-guide/model";
 import { Fragment } from "react";
-import { fieldGuideOpinion, fieldGuideShelf } from "@/lib/field-guide/store";
+import { fieldGuideOpinion, fieldGuideShelf, siblingBottles } from "@/lib/field-guide/store";
+import { BottleSwitcher } from "@/components/field-guide/bottle-switcher";
+import { bottleLabels, switcherItems } from "@/lib/field-guide/bottle-names";
 import { STRENGTH_TIER_LABELS, peatKindFor, strengthTier } from "@/lib/expressions/rules";
 import { formatSize } from "@/lib/expressions/sizes";
 import type { Metadata } from "next";
@@ -180,12 +182,14 @@ export default async function BottlePage({
 
   const [guideShelf, opinion] = await Promise.all([fieldGuideShelf(user.id), fieldGuideOpinion(user.id, e.id, b, e.alwaysSingleBarrel)]);
   const yourRating = summarizeOpinion(opinion.notes.filter((n) => n.bottleId === bottleId)).average;
+  const labels = bottleLabels(await siblingBottles(user.id, e.id), new Date().toISOString().slice(0, 10));
+  const switcher = labels.some((l) => l.id === bottleId) ? switcherItems(labels, bottleId) : null;
   const guidePhotos = shownPhotos.map((p) => ({ key: `${p.ref.kind}:${p.ref.id}`, filePath: p.filePath, thumbPath: p.thumbPath, isCutout: p.isCutout, caption: p.caption }));
 
   return (
     <GuideSelectionProvider><FillNudgeProvider><div className="field-guide">
       <BottleStamps stamps={stamps} />
-      <div className="fg-topbar"><p><Link href="/bottles">Collection</Link> · <span className={categoryTextClass(group)}>{row.category.name}</span></p><div className="fg-actions">
+      <div className="fg-topbar"><p><Link href="/bottles">Collection</Link> · <span className={categoryTextClass(group)}>{row.category.name}</span></p>{switcher ? <BottleSwitcher items={switcher.visible} more={switcher.more} selectedId={bottleId} /> : null}<div className="fg-actions">
         <Button variant="outline" asChild><Link href={`/bottles/${bottleId}/edit`}>Edit</Link></Button>
         <Button variant="outline" asChild><Link href={`/bottles/new?duplicate=${bottleId}`}>Duplicate</Link></Button>
         <DeleteBottleButton bottleId={bottleId} name={`${row.brand.name} ${e.name}`} />
@@ -300,9 +304,9 @@ export default async function BottlePage({
       </div><aside className="fg-sidebar">
         <section className="fg-ownership"><h2>Your bottle</h2>
           <FillControl key={bottleId} bottleId={bottleId} fillPct={b.fillPct} fieldGroup={group} isOpen={b.isOpen} status={b.status} dateOpened={b.dateOpened} dateKilled={b.dateKilled} compact />
-          <div className="fg-paid"><strong>{b.pricePaid !== null ? formatMoney(b.pricePaid, currency) : "Not recorded"}</strong><span className="fg-muted">paid</span></div>
+          <div className="fg-paid"><strong>{b.pricePaid !== null ? formatMoney(b.pricePaid, currency) : "Not recorded"}</strong></div>
           <p className="fg-muted">MSRP {msrp !== null ? formatMoney(msrp, currency) : "not recorded"}{paidVsMsrp ? ` · ${describeMarkup(paidVsMsrp, currency)}` : ""}</p>
-          <dl className="fg-purchase"><dt>From</dt><dd>{row.store ? <Link href={`/stores/${row.store.slug}` as Route}>{row.store.name}</Link> : "Not recorded"}</dd><dt>Acquired</dt><dd>{b.dateAcquired ? formatDate(b.dateAcquired) : "Not recorded"}</dd><dt>How</dt><dd>{humanise(b.acquisition)}</dd><dt>Lives</dt><dd>{b.location || "Not recorded"}</dd></dl>
+          <dl className="fg-purchase"><div><dt>From</dt><dd>{row.store ? <Link href={`/stores/${row.store.slug}` as Route}>{row.store.name}</Link> : "Not recorded"}</dd></div><div><dt>Acquired</dt><dd>{b.dateAcquired ? formatDate(b.dateAcquired) : "Not recorded"}</dd></div><div><dt>How</dt><dd>{humanise(b.acquisition)}</dd></div><div><dt>Lives</dt><dd>{b.location || "Not recorded"}</dd></div></dl>
         </section>
         <GuidePinnedConnections links={links} shelf={guideShelf} bottleId={bottleId} />
         <GuideOpinion notes={opinion.notes} scope={opinion.scope} />
