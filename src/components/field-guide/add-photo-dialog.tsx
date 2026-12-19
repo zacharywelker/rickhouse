@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { typeForFileName } from "@/lib/image-types";
+import { createSessionGuard } from "@/lib/field-guide/session-guard";
 import { checkFile, failureMessage, linkFailure } from "@/lib/field-guide/photo-errors";
 import { cn } from "@/lib/utils";
 import type { ActionResult } from "@/lib/admin/types";
@@ -85,6 +86,8 @@ export function AddPhotoDialog({
   const urls = React.useRef<string[]>([]);
   // Photos stored by an attempt that failed part way; they are not sent again and still count in the message.
   const stored = React.useRef(0);
+  // Closing the dialog ends its session; an upload or link check started in an earlier session must not touch the next one.
+  const session = React.useRef(createSessionGuard());
 
   function forget() {
     for (const url of urls.current) URL.revokeObjectURL(url);
@@ -93,6 +96,7 @@ export function AddPhotoDialog({
   React.useEffect(() => forget, []);
 
   function reset() {
+    session.current.invalidate();
     forget();
     stored.current = 0;
     setItems([]);
@@ -131,6 +135,7 @@ export function AddPhotoDialog({
   }
 
   async function addLink() {
+    const mine = session.current.begin();
     setBusy(true);
     setNote(null);
     try {
@@ -140,6 +145,7 @@ export function AddPhotoDialog({
         body: JSON.stringify({ url: link.trim() }),
       });
       const staged = (await response.json()) as { ok: true; token: string; previewUrl: string } | { ok: false; warning: string };
+      if (!session.current.isCurrent(mine)) return;
       if (staged.ok) {
         setItems([{ id: staged.token, token: staged.token, preview: staged.previewUrl }]);
         setSkipped(null);
@@ -147,12 +153,14 @@ export function AddPhotoDialog({
         setStep("attribute");
       } else setNote(failureMessage(linkFailure(staged.warning)));
     } catch {
+      if (!session.current.isCurrent(mine)) return;
       setNote(failureMessage("link-unreachable"));
     }
     setBusy(false);
   }
 
   async function attach(target: "bottle" | "label") {
+    const mine = session.current.begin();
     setStep("sending");
     const append = (data: FormData, item: Item, name: string) => (item.file ? data.append(name, item.file) : data.append("staged", item.token!));
     let attached = 0;
@@ -162,6 +170,10 @@ export function AddPhotoDialog({
       data.append("bottleOnly", "1");
       for (const item of items) append(data, item, "images");
       const result = await send(`/api/bottles/${bottleId}/images`, data);
+      if (!session.current.isCurrent(mine)) {
+        if (result.ok || (result.imageIds?.length ?? 0) > 0) router.refresh();
+        return;
+      }
       if (result.ok) attached = items.length;
       else {
         // Some may have been stored before one failed; those stay attached and are not sent again.
@@ -175,6 +187,10 @@ export function AddPhotoDialog({
         data.append("hero", "0");
         append(data, item, "photo");
         const result = await send(`/api/expressions/${expressionId}/photo`, data);
+        if (!session.current.isCurrent(mine)) {
+          if (result.ok) router.refresh();
+          return;
+        }
         if (!result.ok) {
           failure = result.error;
           break;

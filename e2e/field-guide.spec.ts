@@ -326,9 +326,10 @@ test("visible details, photo tools, age comparisons and stationary stamps", asyn
   await expect(
     page.getByRole("heading", { name: "Details", exact: true }),
   ).toBeVisible();
+  // An earlier test killed this bottle, so a tasting cannot be logged from it.
   await expect(
     page.getByRole("link", { name: "Log a tasting", exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   const gallery = page.locator(".fg-gallery");
   await expect(
     gallery.getByRole("button", { name: "Add photo", exact: true }),
@@ -398,6 +399,7 @@ test("visible details, photo tools, age comparisons and stationary stamps", asyn
 test("age comparisons resolve bottle and vintage overrides without matching a range", async ({
   page,
 }) => {
+  let rangeId = 0;
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   try {
     const [source] =
@@ -410,6 +412,7 @@ test("age comparisons resolve bottle and vintage overrides without matching a ra
       await sql`insert into expression_releases (expression_id,name,age_years) values (${labelId},'Seven years',7) returning id`;
     await sql`update bottles set release_id=${release!.id} where id=${candidates[1]!.id}`;
     await sql`update bottles set age_years=7,age_statement='7–10 years' where id=${candidates[2]!.id}`;
+    rangeId = Number(candidates[2]!.id);
     // These statements must not accidentally acquire the label's six-year age.
     await sql`insert into bottles (owner_id,expression_id,age_statement) values (${source!.owner_id},${labelId},'Unknown older stock')`;
     // Twenty years is far from seven, so it is never listed beside it.
@@ -427,6 +430,11 @@ test("age comparisons resolve bottle and vintage overrides without matching a ra
   if (n > 4) await page.getByRole("button", { name: `Show all ${n}` }).click();
   await expect(page.locator(".fg-cmp-row")).toHaveCount(n);
   await expect(page.locator(".fg-comparison")).not.toContainText("FAR20");
+  // A "7–10 years" statement is a range, not an exact seven: close, so Exact only drops it.
+  const rangeRow = page.locator(`.fg-cmp-row a[href="/bottles/${rangeId}"]`);
+  await expect(rangeRow).toHaveCount(1);
+  await page.getByLabel("Exact only").check();
+  await expect(rangeRow).toHaveCount(0);
 });
 
 test("label photo editor keeps the remaining photo manageable", async ({
@@ -637,4 +645,25 @@ test("a blend compares all components by default and one component on request", 
   await expect(page.getByRole("heading", { name: /^Comparison/ })).toContainText("matching component 2");
   if (n > 4) await page.getByRole("button", { name: `Show all ${n}` }).click();
   await expect(page.locator(".fg-cmp-row")).toHaveCount(n);
+});
+
+test("bottle switcher collapses identical sealed bottles into one Sealed × n item", async ({ page }) => {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  let first: number;
+  try {
+    const [current] = await sql`select owner_id, expression_id from bottles where id=${bottleId}`;
+    const [source] = await sql`select brand_id, category_id from expressions where id=${current!.expression_id}`;
+    const label = Number((await sql`insert into expressions (owner_id,brand_id,category_id,name,slug) values (${current!.owner_id},${source!.brand_id},${source!.category_id},${"Switch triple"},${"switch-triple"}) returning id`)[0]!.id);
+    const ids: number[] = [];
+    for (let n = 0; n < 3; n++)
+      ids.push(Number((await sql`insert into bottles (owner_id,expression_id) values (${current!.owner_id},${label}) returning id`)[0]!.id));
+    first = ids[0]!;
+  } finally {
+    await sql.end();
+  }
+  await page.goto(`/bottles/${first}`);
+  const switcher = page.getByRole("navigation", { name: "Bottles of this label" });
+  await expect(switcher.locator("a")).toHaveCount(1);
+  await expect(switcher.getByText("Sealed × 3")).toBeVisible();
+  await expect(switcher.locator('a[aria-current="page"]')).toHaveCount(1);
 });

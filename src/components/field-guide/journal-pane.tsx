@@ -5,6 +5,7 @@ import type { Route } from "next";
 import { useState } from "react";
 import { Trend } from "@/components/journal/trend";
 import { Button } from "@/components/ui/button";
+import { journalHref } from "@/lib/journal/url";
 import { fullDate } from "@/lib/journal/dates";
 import { flavorWord } from "@/lib/journal/flavors";
 import { ratingColor } from "@/lib/journal/rating";
@@ -33,18 +34,41 @@ const Pills = ({ tags }: { tags: string[] }) => (
   </div>
 );
 
+/** One tasting's date, rating, notes and flavors. */
+function Card({ t, selectedId, extra }: { t: PaneTasting; selectedId: number; extra?: boolean }) {
+  return (
+<li data-testid={extra ? "journal-picked" : "journal-tasting"} aria-current={t.id === selectedId ? "true" : undefined} className={cn("border-t border-foreground/18 py-2", t.id === selectedId && "bg-foreground/5")}>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-[13px] text-muted-foreground">{fullDate(t.tastedOn)}</span>
+                  {t.rating !== null ? <Score value={t.rating} /> : null}
+                </div>
+                {([["Nose", t.nose], ["Palate", t.palate], ["Finish", t.finish], ["Overall", t.overall]] as const).map(([name, text]) =>
+                  text ? (
+                    <div key={name} className="flex items-baseline gap-3 py-0.5 text-[13px]">
+                      <span className={cn(SMALL_CAPS, "w-[60px] flex-none")}>{name}</span>
+                      <span className="min-w-0 break-words whitespace-pre-line">{text}</span>
+                    </div>
+                  ) : null,
+                )}
+                {t.tags.length > 0 ? <div className="mt-1"><Pills tags={t.tags} /></div> : null}
+      {extra ? <Link href={journalHref({ sel: t.id }) as Route} className="mt-1 inline-block text-[13px] underline">Open in the Journal</Link> : null}
+</li>
+  );
+}
+
 /** The bottle page's Journal section: rating, flavors, trend and the latest tastings, with a way into the Journal. */
 export function JournalPane({ bottleId, label, selection, tastings, logHref }: {
   bottleId: number;
   label: string;
   selection: SelectionKind | null;
   tastings: PaneTasting[];
-  logHref: string;
+  logHref: string | null;
 }) {
   const [scope, setScope] = useState<PaneScope>(defaultPaneScope(selection));
   const [picked, setPicked] = useState<number | null>(null);
   const model = paneModel(tastings, bottleId, scope);
   const selectedId = picked ?? model.trend.at(-1)?.id ?? 0;
+  const extra = model.latestThree.some((t) => t.id === selectedId) ? undefined : model.trend.find((t) => t.id === selectedId);
 
   return (
     <section className="fg-ownership" data-testid="journal-pane" aria-labelledby="journal-pane-heading">
@@ -76,34 +100,23 @@ export function JournalPane({ bottleId, label, selection, tastings, logHref }: {
             selectedId={selectedId} variant={null} onSelect={setPicked}
           />
           <ul className="m-0 list-none p-0">
+            {extra ? <Card t={extra} selectedId={selectedId} extra /> : null}
             {model.latestThree.map((t) => (
-              <li key={t.id} data-testid="journal-tasting" aria-current={t.id === selectedId ? "true" : undefined} className={cn("border-t border-foreground/18 py-2", t.id === selectedId && "bg-foreground/5")}>
-                <div className="flex items-start justify-between gap-2">
-                  <span className="text-[13px] text-muted-foreground">{fullDate(t.tastedOn)}</span>
-                  {t.rating !== null ? <Score value={t.rating} /> : null}
-                </div>
-                {([["Nose", t.nose], ["Palate", t.palate], ["Finish", t.finish], ["Overall", t.overall]] as const).map(([name, text]) =>
-                  text ? (
-                    <div key={name} className="flex items-baseline gap-3 py-0.5 text-[13px]">
-                      <span className={cn(SMALL_CAPS, "w-[60px] flex-none")}>{name}</span>
-                      <span className="min-w-0 break-words whitespace-pre-line">{text}</span>
-                    </div>
-                  ) : null,
-                )}
-                {t.tags.length > 0 ? <div className="mt-1"><Pills tags={t.tags} /></div> : null}
-              </li>
+              <Card key={t.id} t={t} selectedId={selectedId} />
             ))}
           </ul>
           {model.list.length > LIST_LIMIT ? (
-            <Link href={"/journal" as Route} title={label} className="mt-1 inline-block text-[13px] underline">
+            <Link href={journalHref({ sel: model.list[0]!.id }) as Route} title={label} className="mt-1 inline-block text-[13px] underline">
               See all {model.list.length} tastings in the Journal
             </Link>
           ) : null}
         </>
       )}
-      <div className="mt-3">
-        <Button variant="outline" size="sm" asChild><Link href={logHref as Route}>Log a tasting</Link></Button>
-      </div>
+      {logHref ? (
+        <div className="mt-3">
+          <Button variant="outline" size="sm" asChild><Link href={logHref as Route}>Log a tasting</Link></Button>
+        </div>
+      ) : null}
     </section>
   );
 }
