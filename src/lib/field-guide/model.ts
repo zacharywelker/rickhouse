@@ -6,6 +6,7 @@ import type { CategoryKind } from "@/lib/expressions/rules";
 import type { FieldGroup } from "@/db/schema";
 import { describeAgeParts } from "@/lib/expressions/display";
 import { flavorWord } from "@/lib/journal/flavors";
+import type { CompareComponent } from "./compare";
 
 export type OpinionBottle = {
   id: number;
@@ -30,6 +31,9 @@ export type OpinionNote = {
   rating: string | null;
   tags: string[];
   overall: string | null;
+  nose: string | null;
+  palate: string | null;
+  finish: string | null;
 };
 export function summarizeOpinion(notes: OpinionNote[]) {
   const rated = notes.filter(
@@ -69,6 +73,10 @@ export type ShelfBottle = {
   ingredientIds: number[];
   places: string[];
   inferredDistilleryIds?: number[];
+  components: CompareComponent[];
+  finishIds: number[];
+  ageMonths: { min: number; max: number } | null;
+  pricePaid: number | null;
 };
 export type ConnectionFact =
   | { kind: "distillery" | "mashbill" | "ingredient"; id: number }

@@ -315,7 +315,7 @@ test("visible details, photo tools, age comparisons and stationary stamps", asyn
 }) => {
   await page.goto(`/bottles/${bottleId}`);
   await expect(
-    page.getByRole("heading", { name: "Label and bottle details" }),
+    page.getByRole("heading", { name: "Details", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Add note", exact: true }),
@@ -431,4 +431,40 @@ test("label photo editor keeps the remaining photo manageable", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.locator(".fg-gallery .fg-photo")).toBeVisible();
+});
+
+test("difference asterisk opens on click, closes on Escape, and the selection line names one type", async ({
+  page,
+}) => {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  let differentId: number, sameId: number, bothId: number;
+  try {
+    const [current] =
+      await sql`select owner_id from bottles where id=${bottleId}`;
+    const make = async (proof: string | null, single: boolean, pick: boolean) => {
+      const [row] =
+        await sql`insert into bottles (owner_id,expression_id,proof,is_single_barrel,is_single_barrel_pick) values (${current!.owner_id},${labelId},${proof},${single},${pick}) returning id`;
+      return Number(row!.id);
+    };
+    differentId = await make("112", false, false);
+    sameId = await make("100", false, false);
+    bothId = await make(null, true, true);
+  } finally {
+    await sql.end();
+  }
+  const note = "Only this bottle. Other bottles of this label can differ.";
+  await page.goto(`/bottles/${differentId}`);
+  const proof = page.locator(".fg-specs .fg-note").first();
+  await expect(proof.locator(".fg-asterisk")).toBeVisible();
+  await proof.click();
+  await expect(proof.getByText(note)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(proof.getByText(note)).toBeHidden();
+  await page.goto(`/bottles/${sameId}`);
+  await expect(page.locator(".fg-specs .fg-asterisk")).toHaveCount(0);
+  await page.goto(`/bottles/${bottleId}`);
+  await expect(page.locator(".fg-category")).toHaveText("Bourbon · Private Selection");
+  await page.goto(`/bottles/${bothId}`);
+  await expect(page.locator(".fg-category")).toHaveText("Bourbon · Private Selection");
+  await expect(page.locator(".fg-category")).not.toContainText("Single Barrel");
 });
