@@ -8,11 +8,13 @@ import {
   brands,
   expressions,
   expressionReleases,
+  finishes,
   stores,
   tastingNotes,
 } from "@/db/schema";
 import { isEffectivelyOpen } from "@/lib/bottles/opened-rules";
 import type { SiblingBottle } from "./bottle-names";
+import { resolveAgeMonths } from "./age-months";
 import type { CompareComponent } from "./compare";
 import {
   opinionScope,
@@ -72,6 +74,32 @@ export async function fieldGuideOpinion(
 
 /** Batched shelf facts. IDs express a recorded relationship, never a producer inference. */
 export async function fieldGuideShelf(ownerId: number): Promise<ShelfBottle[]> {
+  return shelfRows(ownerId, {});
+}
+
+/** One of the owner's own bottles in the shelf shape, on the shelf or not, so a finished bottle can still be compared. */
+export async function fieldGuideFocus(
+  ownerId: number,
+  bottleId: number,
+): Promise<ShelfBottle | null> {
+  return (await shelfRows(ownerId, { bottleId }))[0] ?? null;
+}
+
+/** Finish names by id for the owner, for naming the finishes of compared bottles. */
+export async function fieldGuideFinishNames(
+  ownerId: number,
+): Promise<Record<number, string>> {
+  const rows = await db
+    .select({ id: finishes.id, name: finishes.name })
+    .from(finishes)
+    .where(eq(finishes.ownerId, ownerId));
+  return Object.fromEntries(rows.map((r) => [r.id, r.name]));
+}
+
+async function shelfRows(
+  ownerId: number,
+  scope: { bottleId?: number },
+): Promise<ShelfBottle[]> {
   const kinds = await categoryKindsById();
   const rows = await db
     .select({
@@ -147,8 +175,12 @@ export async function fieldGuideShelf(ownerId: number): Promise<ShelfBottle[]> {
       and(
         eq(bottles.ownerId, ownerId),
         eq(expressions.ownerId, ownerId),
-        inArray(bottles.status, ["owned", "open"]),
-        gt(bottles.fillPct, 0),
+        scope.bottleId !== undefined
+          ? eq(bottles.id, scope.bottleId)
+          : and(
+              inArray(bottles.status, ["owned", "open"]),
+              gt(bottles.fillPct, 0),
+            ),
       ),
     )
     .orderBy(asc(brands.name), asc(expressions.name), asc(bottles.id));
@@ -156,7 +188,7 @@ export async function fieldGuideShelf(ownerId: number): Promise<ShelfBottle[]> {
     ({ ageFacts, categoryId, fieldGroup, isAged, isAgedGin, pricePaid, ...bottle }) => ({
       ...bottle,
       pricePaid: pricePaid === null ? null : Number(pricePaid),
-      ageMonths: ageToMonths(ageFacts),
+      ageMonths: resolveAgeMonths(ageFacts, fieldGroup === "whiskey"),
       age:
         fieldGroup === "vodka" ||
         (fieldGroup === "gin" && !isAgedGin) ||
@@ -165,21 +197,6 @@ export async function fieldGuideShelf(ownerId: number): Promise<ShelfBottle[]> {
           : comparisonAge(ageFacts, kinds[categoryId] ?? "other", fieldGroup),
     }),
   );
-}
-
-/** Recorded age as one number of months (null when none is recorded); a recorded age is a point, not a range. */
-function ageToMonths(f: {
-  ageYears: string | null;
-  ageMonths: number | null;
-  ageDays: number | null;
-}): { min: number; max: number } | null {
-  if (f.ageYears === null && f.ageMonths === null && f.ageDays === null)
-    return null;
-  const m =
-    Math.round(
-      (Number(f.ageYears ?? 0) * 12 + (f.ageMonths ?? 0) + (f.ageDays ?? 0) / 30) * 100,
-    ) / 100;
-  return { min: m, max: m };
 }
 
 /** All of the owner's bottles of one label, for the bottle switcher. Wishlist entries are not bottles. */

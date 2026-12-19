@@ -1,9 +1,10 @@
 import { GuidePhotoManager } from "@/components/field-guide/photo-manager";
 import { comparisonAge } from "@/lib/field-guide/model";
-import { GuideFactComparison } from "@/components/field-guide/connections";
+import { GuideFactComparison } from "@/components/field-guide/fact-comparison";
+import { GuideSelectionProvider } from "@/components/field-guide/selection";
 import "@/components/field-guide/field-guide.css";
 import { GuideGallery } from "@/components/field-guide/gallery";
-import { GuideOrigins, GuideComposition, GuidePinnedConnections, GuideSelectionProvider } from "@/components/field-guide/composition";
+import { GuideOrigins, GuideComposition } from "@/components/field-guide/composition";
 import { GuideOpinion } from "@/components/field-guide/opinion";
 import { fieldGuideShelf } from "@/lib/field-guide/store";
 import { formatSize } from "@/lib/expressions/sizes";
@@ -167,7 +168,7 @@ export default async function LabelPage({
         {stamps[0]?.active ? <div className="fg-specs"><GuideFactComparison shelf={guideShelf} bond /></div> : null}
         <StampDesignations stamps={stamps.filter((stamp) => stamp.kind !== "bottled-in-bond")} />
         {tournamentRank ? <p className="fg-identity-detail"><Link href={`/tournaments/ranking?categoryId=${tournamentRank.categoryId}` as Route}>{tournamentRank.text}</Link></p> : null}
-        <GuideOrigins links={links} shelf={guideShelf} />
+        <GuideOrigins links={links} />
       </header></div>
       <GuideComposition links={links} shelf={guideShelf} fieldGroup={group} showAge={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} showFinishes={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} ageComparison={comparisonAge(e, kind, group)} ingredientsLabel={group === "rum" ? "Bases" : group === "agave" ? "Magueys" : "Ingredients"} age={<>{shownAge || "Not recorded"}{whiskeyAgeInfo?.inferred ? <p className="fg-muted">Inferred minimum · {whiskeyAgeInfo.explanation}</p> : null}</>} />
           <section className="flex flex-col gap-3 border-t border-border pt-6" aria-labelledby="label-bottles">
@@ -342,7 +343,6 @@ export default async function LabelPage({
 </section>
 
     </div><aside className="fg-sidebar"><section className="fg-ownership"><h2>Your collection</h2><dl className="fg-purchase"><dt>Bottles</dt><dd>{owned.length}</dd><dt>On shelf</dt><dd>{onShelf.length}</dd><dt>Average paid</dt><dd>{averagePaid === null ? "Not recorded" : formatMoney(String(averagePaid), currency)}</dd><dt>MSRP</dt><dd>{e.msrp !== null ? formatMoney(e.msrp, currency) : "Not recorded"}</dd></dl></section>
-      <GuidePinnedConnections links={links} shelf={guideShelf} />
       <GuideOpinion notes={notes} scope="label" />
       <div className="fg-visible-details">          <section className="flex flex-col gap-3 border-t border-border pt-6" aria-labelledby="label-notes">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
