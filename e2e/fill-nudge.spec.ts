@@ -118,8 +118,9 @@ test.describe("How much is left? in the Journal", () => {
 
   test("a killed bottle is not asked either", async () => {
     await page.goto(`/journal?pour=${killedId}`);
-    // The pour has loaded once the label's bottle menu is up. It offers a choice ("Which bottle?"): the killed bottle is not one of them.
-    await expect(panel().getByTestId("bottle-chip")).toHaveText(/Which bottle/);
+    // A pour for a bottle that is not on the shelf preselects nothing (a tasting never lands on another bottle silently), so there is no chip to wait for: the empty label search being ready is the signal that the page settled.
+    await expect(panel().getByRole("combobox", { name: "Search labels" })).toBeVisible();
+    await expect(panel().getByTestId("bottle-chip")).toHaveCount(0);
     await expect(dial()).toHaveCount(0);
     await expect(prompt()).toBeHidden();
   });
