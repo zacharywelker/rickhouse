@@ -5,7 +5,9 @@ import { GuideFactComparison } from "@/components/field-guide/connections";
 import "@/components/field-guide/field-guide.css";
 import { GuideGallery } from "@/components/field-guide/gallery";
 import { GuideOrigins, GuideComposition, GuidePinnedConnections, GuideSelectionProvider } from "@/components/field-guide/composition";
-import { GuideOpinion } from "@/components/field-guide/opinion";
+import { canLogTasting } from "@/lib/journal/loggable";
+import { JournalPane } from "@/components/field-guide/journal-pane";
+import { journalHref } from "@/lib/journal/url";
 import { TapNote } from "@/components/field-guide/tap-note";
 import { overriddenFacts } from "@/lib/field-guide/overrides";
 import { agePresentation } from "@/lib/field-guide/age-presentation";
@@ -31,11 +33,10 @@ import { DeleteBottleButton } from "@/components/bottles/delete-bottle-button";
 import { FavoriteToggle } from "@/components/bottles/favorite-toggle";
 import { FillControl } from "@/components/bottles/fill-control";
 import { FillNudgeProvider } from "@/components/bottles/fill-nudge";
-import { TastingNotes } from "@/components/expressions/tasting-notes";
 import { CharLevelSpec, Spec } from "@/components/expressions/label-specs";
 import { ColaApprovals } from "@/components/expressions/cola-approvals";
 import { categoryTextClass } from "@/lib/bottles/category-color";
-import { categoryKindsById, expressionLinks, getBottle, tastingNotesFor } from "@/lib/expressions/queries";
+import { categoryKindsById, expressionLinks, getBottle } from "@/lib/expressions/queries";
 import { allGroupOptions, groupsForBottle } from "@/lib/groups/queries";
 import { requireSession } from "@/lib/auth";
 import { nameWithYears } from "@/lib/other-names";
@@ -78,9 +79,8 @@ export default async function BottlePage({
   const row = await getBottle(bottleId, user.id);
   if (!row) notFound();
 
-  const [photoLayout, notes, links, memberOf, allGroups, colas] = await Promise.all([
+  const [photoLayout, links, memberOf, allGroups, colas] = await Promise.all([
     bottlePhotosFor(bottleId, user.id),
-    tastingNotesFor(bottleId),
     expressionLinks(row.expression.id),
     groupsForBottle(bottleId),
     allGroupOptions(user.id),
@@ -180,7 +180,9 @@ export default async function BottlePage({
     },
   ];
 
-  const [guideShelf, opinion] = await Promise.all([fieldGuideShelf(user.id), fieldGuideOpinion(user.id, e.id, b, e.alwaysSingleBarrel)]);
+  const [guideShelf, opinion] = await Promise.all([fieldGuideShelf(user.id), fieldGuideOpinion(user.id, e.id, selection ? undefined : b, e.alwaysSingleBarrel)]);
+  // Every tasting of the label when the pane has a Label | selection switch; otherwise whatever the existing scope rules pick.
+  const paneTastings = opinion.notes.map((n) => ({ ...n, rating: n.rating === null ? null : Number(n.rating) }));
   const yourRating = summarizeOpinion(opinion.notes.filter((n) => n.bottleId === bottleId)).average;
   const labels = bottleLabels(await siblingBottles(user.id, e.id), new Date().toISOString().slice(0, 10));
   const switcher = labels.some((l) => l.id === bottleId) ? switcherItems(labels, bottleId) : null;
@@ -309,8 +311,7 @@ export default async function BottlePage({
           <dl className="fg-purchase"><div><dt>From</dt><dd>{row.store ? <Link href={`/stores/${row.store.slug}` as Route}>{row.store.name}</Link> : "Not recorded"}</dd></div><div><dt>Acquired</dt><dd>{b.dateAcquired ? formatDate(b.dateAcquired) : "Not recorded"}</dd></div><div><dt>How</dt><dd>{humanise(b.acquisition)}</dd></div><div><dt>Lives</dt><dd>{b.location || "Not recorded"}</dd></div></dl>
         </section>
         <GuidePinnedConnections links={links} shelf={guideShelf} bottleId={bottleId} />
-        <GuideOpinion notes={opinion.notes} scope={opinion.scope} />
-        <section className="fg-visible-details" aria-label="Add or edit a tasting"><TastingNotes bottleId={bottleId} notes={notes} /></section>
+        <JournalPane bottleId={bottleId} label={`${row.brand.name} ${e.name}`} selection={selection} tastings={paneTastings} logHref={canLogTasting(b.status) ? journalHref({ pour: bottleId }) : null} />
       </aside></div>
     </div></FillNudgeProvider></GuideSelectionProvider>
   );

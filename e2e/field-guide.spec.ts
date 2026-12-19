@@ -95,8 +95,19 @@ test("bottle identity, direct photo selection, inline comparisons and opinion sc
     page.getByRole("heading", { name: "Bourbon", exact: true, level: 1 }),
   ).toBeVisible();
   await expect(page.locator(".fg-private")).toContainText("Guide Club");
-  await expect(page.locator(".fg-opinion .fg-score")).toHaveText("7.5 / 10");
-  await expect(page.locator(".fg-scope")).toHaveText("This bottle");
+  // The Journal pane: this bottle's tastings first, with the Label | Private Selection switch.
+  const pane = page.getByTestId("journal-pane");
+  await expect(pane.getByRole("heading", { name: "Journal" })).toBeVisible();
+  await expect(pane.getByRole("button", { name: "Private Selection", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(pane.getByTestId("rating-bar").first()).toContainText("7.5/10");
+  await expect(pane.getByTestId("flavor-pill").first()).toHaveCSS("border-radius", /^(\d{3,}|[\d.]+e\+\d+)/);
+  await expect(pane.getByTestId("journal-tasting")).toHaveCount(2);
+  await expect(pane.getByRole("link", { name: /^See all/ })).toHaveCount(0);
+  await pane.getByRole("button", { name: "Label", exact: true }).click();
+  await expect(pane.getByTestId("rating-bar").first()).toContainText("4.2/10");
+  await expect(pane.getByTestId("journal-tasting")).toHaveCount(3);
+  await expect(pane.getByRole("link", { name: "See all 5 tastings in the Journal" })).toBeVisible();
+  await expect(pane.getByRole("link", { name: "Log a tasting" })).toHaveAttribute("href", `/journal?pour=${bottleId}`);
   const proofComparison = page.locator(".fg-fact-comparison").first();
   await proofComparison.locator("summary").click();
   await expect(proofComparison).toContainText("Same proof");
@@ -260,10 +271,8 @@ test("vintage opinion includes finished bottles of that vintage and excludes oth
     await sql.end();
   }
   await page.goto(`/bottles/${vintageBottle}`);
-  await expect(page.locator(".fg-scope")).toHaveText(
-    "This label · same vintage",
-  );
-  await expect(page.locator(".fg-opinion .fg-score")).toHaveText("7.0 / 10");
+  await expect(page.getByTestId("journal-pane").getByTestId("rating-bar").first()).toContainText("7/10");
+  await expect(page.getByRole("button", { name: "Private Selection", exact: true })).toHaveCount(0);
 });
 
 test("the reading layout remains usable in dark mode and narrower windows", async ({
@@ -315,9 +324,10 @@ test("visible details, photo tools, age comparisons and stationary stamps", asyn
   await expect(
     page.getByRole("heading", { name: "Details", exact: true }),
   ).toBeVisible();
+  // An earlier test killed this bottle, so a tasting cannot be logged from it.
   await expect(
-    page.getByRole("button", { name: "Add note", exact: true }),
-  ).toBeVisible();
+    page.getByRole("link", { name: "Log a tasting", exact: true }),
+  ).toHaveCount(0);
   const gallery = page.locator(".fg-gallery");
   await expect(
     gallery.getByRole("button", { name: "Add photo", exact: true }),

@@ -48,7 +48,7 @@ type Pending = { kind: "edit"; target: EditTarget } | { kind: "pour"; target: Po
  * The same panel edits a tasting (`state.editId` set, "Editing {label}"): the label is locked, the bottle can change, and Delete asks first.
  * "Pour another" and "Edit tasting" from the pane ask before replacing a draft or an edit with changes.
  */
-export function Composer() {
+export function Composer({ initialTarget }: { initialTarget?: PourTarget } = {}) {
   const router = useRouter();
   const params = useSearchParams();
   const [state, setState] = useState<ComposerState>(() => blankComposer());
@@ -196,6 +196,12 @@ export function Composer() {
     setPending(null);
     if (next) void (next.kind === "edit" ? startEdit(next.target) : pourAnother(next.target));
   }
+  // `?pour=` (the bottle page's Log a tasting): read once, when the writing area first appears.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the load starts once on mount; nothing to render it from
+    if (initialTarget) void pourAnother(initialTarget);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useRegisterComposer({ pourAnother: (target) => ask({ kind: "pour", target }), startEdit: (target) => ask({ kind: "edit", target }) });
 
   // The search box is gone once a label is chosen; hand focus to the next control: the bottle chip, else the source chip, else the date.
