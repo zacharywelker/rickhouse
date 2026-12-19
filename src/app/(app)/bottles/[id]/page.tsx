@@ -8,6 +8,7 @@ import { GuideOrigins, GuideComposition, GuidePinnedConnections, GuideSelectionP
 import { GuideOpinion } from "@/components/field-guide/opinion";
 import { TapNote } from "@/components/field-guide/tap-note";
 import { overriddenFacts } from "@/lib/field-guide/overrides";
+import { agePresentation } from "@/lib/field-guide/age-presentation";
 import { bottleSelection } from "@/lib/field-guide/selection";
 import { summarizeOpinion } from "@/lib/field-guide/model";
 import { Fragment } from "react";
@@ -47,8 +48,7 @@ import { describeMarkup, markup } from "@/lib/bottles/markup";
 import { seededRandom } from "@/lib/seeded-random";
 import { TAPE_FONTS } from "@/lib/tape-fonts";
 import { releaseUnit } from "@/lib/bottles/terminology";
-import { ageLabel } from "@/lib/expressions/display";
-import { isAgaveKind, spiritAgeLabel, whiskeyCategoryGrains, CALVADOS_APPELLATION_LABELS, calvadosTotals, MEZCAL_FLAVOR_METHOD_LABELS, MEZCAL_PRODUCTION_LABELS, soleraText, type CalvadosAppellation, type MezcalProduction } from "@/lib/expressions/spirit-details";
+import { isAgaveKind, whiskeyCategoryGrains, CALVADOS_APPELLATION_LABELS, calvadosTotals, MEZCAL_FLAVOR_METHOD_LABELS, MEZCAL_PRODUCTION_LABELS, soleraText, type CalvadosAppellation, type MezcalProduction } from "@/lib/expressions/spirit-details";
 import { isGinKind } from "@/lib/expressions/gin-details";
 import { whiskeyAge } from "@/lib/expressions/whiskey-age";
 import { cn, formatMoney, formatNumeric, humanise, formatDate } from "@/lib/utils";
@@ -132,8 +132,9 @@ export default async function BottlePage({
   const bottleHasAge = b.ageYears !== null || b.ageMonths !== null || b.ageDays !== null || b.ageStatement !== null;
   const ageFacts = group === "amaro" || group === "liqueur" ? e : bottleHasAge ? b : ageSource;
   const whiskeyAgeInfo = group === "whiskey" ? whiskeyAge({ ...ageFacts, isStraight: e.isStraight, isNas: e.isNas, isBottledInBond: e.isBottledInBond }, kind) : null;
-  const age = whiskeyAgeInfo?.text ?? (group === "vodka" || ((group === "amaro" || group === "liqueur" || group === "rum") && !e.isAged) ? null : isGinKind(kind) && !e.isAgedGin ? null : isGinKind(kind) && (b.ginIsNas ?? e.isNas) ? "NAS" : spiritAgeLabel(kind, b.tequilaClass ?? e.tequilaClass, b.brandyGrade ?? e.brandyGrade,
-    ageLabel({ ...ageFacts, ageStatement: null })) ?? ageLabel(ageFacts) ?? ((b.ginIsNas ?? e.isNas) ? "NAS" : null));
+  const age = whiskeyAgeInfo?.text ?? (group === "vodka" || ((group === "amaro" || group === "liqueur" || group === "rum") && !e.isAged) ? null : isGinKind(kind) && !e.isAgedGin ? null : agePresentation(ageFacts, kind, b.tequilaClass ?? e.tequilaClass, b.brandyGrade ?? e.brandyGrade, b.ginIsNas ?? e.isNas, isGinKind(kind)));
+  // What this bottle would show if it overrode nothing: the vintage's or label's age and the label's designations.
+  const inheritedAge = agePresentation(ageSource, kind, e.tequilaClass, e.brandyGrade, e.isNas, isGinKind(kind));
 
   // The pen this bottle's entry was "filled in" with — one hand for the
   // whole page, not a different marker per field.
@@ -145,7 +146,7 @@ export default async function BottlePage({
   const marks = overriddenFacts({
     proof: { bottle: ownsFacts ? b.proof : null, inherited: release?.proof ?? e.proof },
     size: { bottle: b.sizeMl, inherited: e.sizeMl },
-    age: { bottle: ownsFacts && bottleHasAge ? ageLabel(b) : null, inherited: ageLabel(ageSource) },
+    age: { bottle: ownsFacts ? agePresentation(bottleHasAge ? b : ageSource, kind, b.tequilaClass ?? e.tequilaClass, b.brandyGrade ?? e.brandyGrade, b.ginIsNas ?? e.isNas, isGinKind(kind)) : null, inherited: inheritedAge },
     batch: { bottle: release ? null : batch, inherited: null },
     barrel: { bottle: b.barrelNumber, inherited: null },
     pick: { bottle: b.pickName, inherited: null },
