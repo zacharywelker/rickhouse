@@ -64,7 +64,12 @@ async function seed(name: string, labelPhotos: number, ownPhotos: number) {
 
 const card = async (bottle: number) => (await query<{ thumb_path: string | null }>((sql) => sql`SELECT thumb_path FROM bottle_list WHERE id = ${bottle}`))[0]!.thumb_path;
 const photos = (page: Page) => page.locator("ul:has(> li[draggable])").first().locator("> li");
-const hero = (page: Page, name: string) => page.locator(`img[alt="Gallery Brand ${name}"]`);
+// The bottle page keeps its editor in the Manage photos dialog, and the big photo is the one beside it.
+const hero = (page: Page, _name: string) => page.locator(".fg-photo img").first();
+async function openManage(page: Page) {
+  await page.getByRole("button", { name: "Manage photos", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Manage photos" })).toBeVisible();
+}
 
 test.beforeAll(async () => {
   assertThrowawayDatabase();
@@ -81,24 +86,26 @@ test.beforeEach(async ({ page }) => {
 test("the bottle page shows its own photo, then the label's two, the label's tagged", async ({ page }) => {
   const { bottle, name } = await seed("Order", 2, 1);
   await page.goto(`/bottles/${bottle}`);
+  await openManage(page);
   await expect(photos(page)).toHaveCount(3);
-  await expect(photos(page).nth(0).getByText("Hero", { exact: true })).toBeVisible();
-  await expect(photos(page).nth(0).getByText("label", { exact: true })).toHaveCount(0);
-  await expect(photos(page).nth(1).getByText("label", { exact: true })).toBeVisible();
-  await expect(photos(page).nth(2).getByText("label", { exact: true })).toBeVisible();
+  await expect(photos(page).nth(0).getByText("Main", { exact: true })).toBeVisible();
+  await expect(photos(page).nth(0).getByText("Label photo", { exact: true })).toHaveCount(0);
+  await expect(photos(page).nth(1).getByText("Label photo", { exact: true })).toBeVisible();
+  await expect(photos(page).nth(2).getByText("Label photo", { exact: true })).toBeVisible();
   await expect(hero(page, name)).toBeVisible();
 });
 
-test("Delete photo and Use as label photo are on own photos; Hide for this bottle is on label photos", async ({ page }) => {
+test("Remove photo and Use as label photo are on own photos; Hide for this bottle is on label photos", async ({ page }) => {
   const { bottle } = await seed("Buttons", 1, 1);
   await page.goto(`/bottles/${bottle}`);
+  await openManage(page);
   const own = photos(page).nth(0);
   const label = photos(page).nth(1);
-  await expect(own.getByRole("button", { name: "Delete photo" })).toHaveCount(1);
+  await expect(own.getByRole("button", { name: "Remove photo" })).toHaveCount(1);
   await expect(own.getByRole("button", { name: "Use as label photo" })).toHaveCount(1);
   await expect(own.getByRole("button", { name: "Hide for this bottle" })).toHaveCount(0);
   await expect(label.getByRole("button", { name: "Hide for this bottle" })).toHaveCount(1);
-  await expect(label.getByRole("button", { name: "Delete photo" })).toHaveCount(0);
+  await expect(label.getByRole("button", { name: "Remove photo" })).toHaveCount(0);
   await expect(label.getByRole("button", { name: "Use as label photo" })).toHaveCount(0);
 });
 
@@ -106,22 +113,26 @@ test("Make hero photo on a label photo moves it first: the big photo and the bot
   const { bottle, labelFiles, ownFiles, name } = await seed("MakeHero", 2, 1);
   expect(await card(bottle)).toBe(`bottles/thumbs/${ownFiles[0]}`);
   await page.goto(`/bottles/${bottle}`);
-  await photos(page).nth(2).getByRole("button", { name: "Make hero photo" }).click({ force: true });
-  await expect(photos(page).nth(0).getByText("Hero", { exact: true })).toBeVisible();
+  await openManage(page);
+  await photos(page).nth(2).getByRole("button", { name: "Make main" }).click({ force: true });
+  await expect(photos(page).nth(0).getByText("Main", { exact: true })).toBeVisible();
   await expect(hero(page, name)).toHaveAttribute("src", new RegExp(labelFiles[1]!), { timeout: 10_000 });
   await expect.poll(() => card(bottle)).toBe(`bottles/thumbs/${labelFiles[1]}`);
   await page.reload();
+  await openManage(page);
   await expect(hero(page, name)).toHaveAttribute("src", new RegExp(labelFiles[1]!));
 });
 
 test("dragging a label photo to the front makes it the hero, and the order is remembered", async ({ page }) => {
   const { bottle, labelFiles, name } = await seed("Drag", 2, 1);
   await page.goto(`/bottles/${bottle}`);
+  await openManage(page);
   await photos(page).nth(1).dragTo(photos(page).nth(0));
   await expect(hero(page, name)).toHaveAttribute("src", new RegExp(labelFiles[0]!), { timeout: 10_000 });
   await expect.poll(() => card(bottle)).toBe(`bottles/thumbs/${labelFiles[0]}`);
   await page.reload();
-  await expect(photos(page).nth(0).getByText("label", { exact: true })).toBeVisible();
+  await openManage(page);
+  await expect(photos(page).nth(0).getByText("Label photo", { exact: true })).toBeVisible();
   await expect(hero(page, name)).toHaveAttribute("src", new RegExp(labelFiles[0]!));
 });
 
@@ -129,6 +140,7 @@ test("Hide for this bottle moves a label photo to the Hidden tray and the card m
   const { bottle, labelFiles, name } = await seed("Hide", 2, 0);
   expect(await card(bottle)).toBe(`bottles/thumbs/${labelFiles[0]}`);
   await page.goto(`/bottles/${bottle}`);
+  await openManage(page);
   await expect(photos(page)).toHaveCount(2);
   await photos(page).nth(0).getByRole("button", { name: "Hide for this bottle" }).click({ force: true });
   await expect(photos(page)).toHaveCount(1);
@@ -150,6 +162,7 @@ test("Hide for this bottle moves a label photo to the Hidden tray and the card m
 test("a photo added to the label afterwards appears last on the bottle", async ({ page }) => {
   const { bottle, label, labelFiles, name } = await seed("Late", 1, 0);
   await page.goto(`/bottles/${bottle}`);
+  await openManage(page);
   await photos(page).nth(0).getByRole("button", { name: "Hide for this bottle" }).click({ force: true });
   await page.getByRole("region", { name: "Hidden photos" }).getByRole("button", { name: "Show this photo again" }).click();
   await expect(photos(page)).toHaveCount(1);
@@ -158,6 +171,7 @@ test("a photo added to the label afterwards appears last on the bottle", async (
   const late = await photoFile("late", 10);
   await query((sql) => sql`INSERT INTO expression_photos (expression_id, file_path, thumb_path, is_hero, sort_order) VALUES (${label}, ${`bottles/${late}`}, ${`bottles/thumbs/${late}`}, false, 0) RETURNING id`);
   await page.reload();
+  await openManage(page);
   await expect(photos(page)).toHaveCount(2);
   // The saved layout placed the first photo; the late one follows it.
   await expect(hero(page, name)).toHaveAttribute("src", new RegExp(labelFiles[0]!));
@@ -176,27 +190,29 @@ test("a bottle from a vintage with a photo lists it between its own photo and th
   const { bottle, label, labelFiles, ownFiles } = await seed("VintageOrder", 1, 1);
   const vintage = await addVintage(label, bottle, "A");
   await page.goto(`/bottles/${bottle}`);
+  await openManage(page);
   await expect(photos(page)).toHaveCount(3);
-  await expect(photos(page).nth(0).getByText("Hero", { exact: true })).toBeVisible();
+  await expect(photos(page).nth(0).getByText("Main", { exact: true })).toBeVisible();
   await expect(photos(page).nth(1).getByText(/vintage Batch A/i)).toBeVisible();
-  await expect(photos(page).nth(2).getByText("label", { exact: true })).toBeVisible();
+  await expect(photos(page).nth(2).getByText("Label photo", { exact: true })).toBeVisible();
   // Own, then the vintage's, then the label's: the card follows the first.
   expect(await card(bottle)).toBe(`bottles/thumbs/${ownFiles[0]}`);
   expect(labelFiles).toHaveLength(1);
   expect(vintage.file).toContain("e2e-bpl-v-A");
 });
 
-test("an untouched bottle from a vintage with a photo and no photos of its own has the vintage's photo as its hero, badged Hero", async ({ page }) => {
+test("an untouched bottle from a vintage with a photo and no photos of its own has the vintage's photo as its hero, badged Main", async ({ page }) => {
   const { bottle, label, labelFiles, name } = await seed("VintageHero", 1, 0);
   const vintage = await addVintage(label, bottle, "B");
   expect(await card(bottle)).toBe(`bottles/thumbs/${vintage.file}`);
   await page.goto(`/bottles/${bottle}`);
+  await openManage(page);
   await expect(hero(page, name)).toHaveAttribute("src", new RegExp(vintage.file));
   await expect(photos(page)).toHaveCount(2);
   await expect(photos(page).nth(0).getByText(/vintage Batch B/i)).toBeVisible();
-  await expect(photos(page).nth(0).getByText("Hero", { exact: true })).toBeVisible();
+  await expect(photos(page).nth(0).getByText("Main", { exact: true })).toBeVisible();
   // Make hero photo on the label's photo places it first.
-  await photos(page).nth(1).getByRole("button", { name: "Make hero photo" }).click({ force: true });
+  await photos(page).nth(1).getByRole("button", { name: "Make main" }).click({ force: true });
   await expect(hero(page, name)).toHaveAttribute("src", new RegExp(labelFiles[0]!), { timeout: 10_000 });
   await expect.poll(() => card(bottle)).toBe(`bottles/thumbs/${labelFiles[0]}`);
 });
@@ -205,6 +221,7 @@ test("Hide for this bottle on the vintage's photo moves it to the Hidden tray an
   const { bottle, label, labelFiles, name } = await seed("VintageHide", 1, 0);
   const vintage = await addVintage(label, bottle, "C");
   await page.goto(`/bottles/${bottle}`);
+  await openManage(page);
   await expect(photos(page)).toHaveCount(2);
   await photos(page).nth(0).getByRole("button", { name: "Hide for this bottle" }).click({ force: true });
   const tray = page.getByRole("region", { name: "Hidden photos" });
@@ -224,11 +241,13 @@ test("dragging the vintage's photo to the front makes it the hero, and the order
   const { bottle, label, ownFiles, name } = await seed("VintageDrag", 0, 1);
   const vintage = await addVintage(label, bottle, "D");
   await page.goto(`/bottles/${bottle}`);
+  await openManage(page);
   await expect(photos(page)).toHaveCount(2);
   await photos(page).nth(1).dragTo(photos(page).nth(0));
   await expect(hero(page, name)).toHaveAttribute("src", new RegExp(vintage.file), { timeout: 10_000 });
   await expect.poll(() => card(bottle)).toBe(`bottles/thumbs/${vintage.file}`);
   await page.reload();
+  await openManage(page);
   await expect(photos(page).nth(0).getByText(/vintage Batch D/i)).toBeVisible();
   expect(ownFiles).toHaveLength(1);
 });
@@ -238,12 +257,15 @@ test("moving the bottle to another vintage drops the first vintage's photo from 
   const first = await addVintage(label, bottle, "E");
   const second = await addVintage(label, bottle, "F", false);
   await page.goto(`/bottles/${bottle}`);
+  await openManage(page);
   await expect(photos(page).nth(0).getByText(/vintage Batch E/i)).toBeVisible();
   await query((sql) => sql`UPDATE bottles SET release_id = ${second.id} WHERE id = ${bottle} RETURNING id`);
   await page.reload();
+  await openManage(page);
   await expect(photos(page).nth(0).getByText(/vintage Batch F/i)).toBeVisible();
   await expect(page.getByText(/vintage Batch E/i)).toHaveCount(0);
   await query((sql) => sql`UPDATE bottles SET release_id = ${first.id} WHERE id = ${bottle} RETURNING id`);
   await page.reload();
+  await openManage(page);
   await expect(photos(page).nth(0).getByText(/vintage Batch E/i)).toBeVisible();
 });

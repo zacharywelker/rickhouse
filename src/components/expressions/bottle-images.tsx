@@ -3,10 +3,8 @@
 import * as React from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, GripVertical, Loader2, Star, Tag, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Eye, EyeOff, GripVertical, Star, Tag, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Grain } from "@/components/ui/grain";
 import { cn } from "@/lib/utils";
 import { seededRandom, seededRange } from "@/lib/seeded-random";
@@ -15,7 +13,6 @@ import { setLabelPhotoFromBottleImageAction } from "@/app/(app)/expressions/phot
 import { deleteBottleImageAction } from "@/app/(app)/bottles/actions";
 import { saveBottlePhotoLayoutAction } from "@/app/(app)/bottles/photo-layout-actions";
 import { hide, moveFirst, moveTo as moveInList, refKey, toLayout, unhide, type BottlePhoto } from "@/lib/bottles/photo-layout";
-import type { ActionResult } from "@/lib/admin/types";
 
 // A modern self-adhesive Forever stamp, not a water-activated one: a
 // continuous die-cut wavy edge rather than round perforation holes, a
@@ -44,10 +41,8 @@ export function BottleImages({
   const router = useRouter();
   const [order, setOrder] = React.useState(shown);
   const [hiddenList, setHiddenList] = React.useState(hidden);
-  const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(initialError);
   const [dragging, setDragging] = React.useState<number | null>(null);
-  const inputRef = React.useRef<HTMLInputElement>(null);
 
   // A change shows at once; a refresh (an upload, a delete) brings new
   // `shown` and `hidden` and those win.
@@ -58,35 +53,6 @@ export function BottleImages({
     setPrevHidden(hidden);
     setOrder(shown);
     setHiddenList(hidden);
-  }
-
-  const [linking, setLinking] = React.useState(false);
-  const [link, setLink] = React.useState("");
-
-  async function upload(files: FileList | null, imageUrl?: string) {
-    if ((!files || files.length === 0) && !imageUrl) return;
-    const data = new FormData();
-    for (const file of Array.from(files ?? [])) data.append("images", file);
-    if (imageUrl) data.append("imageUrl", imageUrl);
-    setBusy(true);
-    setError(null);
-    // A route handler, not a Server Action: with this app's auth middleware
-    // matching every route, Next.js 15.5's Server Action body-cloning path
-    // can silently drop multipart file data in production (the request still
-    // completes with 200, just with an empty FormData on the other end). A
-    // route handler reads the request body directly and doesn't hit that path.
-    const response = await fetch(`/api/bottles/${bottleId}/images`, { method: "POST", body: data });
-    const result: ActionResult = await response.json();
-    setBusy(false);
-    if (!result.ok) setError(result.error);
-    else if (imageUrl) {
-      setLink("");
-      setLinking(false);
-    }
-    if (inputRef.current) inputRef.current.value = "";
-    // Refresh explicitly rather than leaning on revalidation to land in time:
-    // the new photo has to appear the moment the upload returns.
-    router.refresh();
   }
 
   /** Shows the change at once and saves the whole layout; a refusal puts the list back and says so. */
@@ -113,53 +79,6 @@ export function BottleImages({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xl">Photos</h2>
-        <Button type="button" variant="outline" size="sm" onClick={() => inputRef.current?.click()} disabled={busy}>
-          {busy ? <Loader2 className="size-4 animate-spin" /> : null}
-          Add photos
-        </Button>
-        <Button type="button" variant="outline" size="sm" onClick={() => setLinking((on) => !on)} disabled={busy}>
-          Add from a link
-        </Button>
-        <input
-          ref={inputRef}
-          type="file"
-          accept="image/*"
-          multiple
-          className="sr-only"
-          aria-label="Add photos"
-          onChange={(e) => void upload(e.target.files)}
-        />
-      </div>
-
-      {linking ? (
-        <form
-          className="flex flex-wrap items-end gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            void upload(null, link.trim());
-          }}
-        >
-          <div className="flex min-w-56 flex-1 flex-col gap-1.5">
-            <Label htmlFor="photo-link">Link to a photo</Label>
-            <Input
-              id="photo-link"
-              type="url"
-              value={link}
-              onChange={(event) => setLink(event.target.value)}
-              placeholder="https://example.com/bottle.jpg"
-              autoComplete="off"
-            />
-          </div>
-          <Button type="submit" size="sm" disabled={busy || link.trim() === ""}>
-            {busy ? <Loader2 className="size-4 animate-spin" /> : null}
-            Add
-          </Button>
-        </form>
-      ) : null}
-
       {error ? (
         <p role="alert" className="border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           {error}
@@ -168,7 +87,7 @@ export function BottleImages({
 
       {order.length === 0 && hiddenList.length === 0 ? (
         <p className="border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-          No photos yet. The first one you add becomes the hero image.
+          No photos yet.
         </p>
       ) : (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -261,14 +180,13 @@ export function BottleImages({
 
                 {index === 0 ? (
                   <span className="absolute left-2 top-2 rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">
-                    Hero
+                    Main
                   </span>
                 ) : null}
-                {own ? null : (
-                  <span className="absolute right-2 top-2 max-w-[85%] whitespace-normal break-words rounded-xl bg-black/60 px-2 py-0.5 text-center text-[10px] uppercase leading-tight tracking-wide text-white">
-                    {image.ref.kind === "vintage" ? (image.note ? `vintage ${image.note}` : "vintage") : "label"}
-                  </span>
-                )}
+                <span className="absolute right-2 top-2 max-w-[85%] whitespace-normal break-words rounded-xl bg-black/60 px-2 py-0.5 text-center text-[10px] leading-tight tracking-wide text-white">
+                  {own ? "Your bottle photo" : "Label photo"}
+                  {image.ref.kind === "vintage" ? <span className="block">{image.note ? `vintage ${image.note}` : "vintage"}</span> : null}
+                </span>
 
                 <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-1 bg-black/60 p-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
                   <span className="pl-1 text-white/70" aria-hidden="true">
@@ -280,10 +198,34 @@ export function BottleImages({
                       variant="ghost"
                       size="sm"
                       className="size-7 p-0 text-white hover:bg-white/20"
+                      onClick={() => moveTo(index, index - 1)}
+                      disabled={index === 0}
+                      aria-label="Move earlier"
+                      title="Move earlier"
+                    >
+                      <ChevronLeft className="size-4" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="size-7 p-0 text-white hover:bg-white/20"
+                      onClick={() => moveTo(index, index + 1)}
+                      disabled={index === order.length - 1}
+                      aria-label="Move later"
+                      title="Move later"
+                    >
+                      <ChevronRight className="size-4" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="size-7 p-0 text-white hover:bg-white/20"
                       onClick={() => void persist(moveFirst(order, image.ref), hiddenList)}
                       disabled={index === 0}
-                      aria-label="Make hero photo"
-                      title="Make hero photo"
+                      aria-label="Make main"
+                      title="Make main"
                     >
                       <Star className={cn("size-4", index === 0 && "fill-current")} />
                     </Button>
@@ -306,8 +248,8 @@ export function BottleImages({
                           size="sm"
                           className="size-7 p-0 text-white hover:bg-white/20"
                           onClick={() => void deleteBottleImageAction(image.ref.id).then(() => router.refresh())}
-                          aria-label="Delete photo"
-                          title="Delete photo"
+                          aria-label="Remove photo"
+                          title="Remove photo"
                         >
                           <Trash2 className="size-4" />
                         </Button>

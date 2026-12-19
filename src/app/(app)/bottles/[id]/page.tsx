@@ -1,4 +1,4 @@
-import { LabelPhotoControls } from "@/components/expressions/label-photo-controls";
+import { AddPhotoDialog } from "@/components/field-guide/add-photo-dialog";
 import { GuidePhotoManager } from "@/components/field-guide/photo-manager";
 import { comparisonAge } from "@/lib/field-guide/model";
 import { GuideFactComparison } from "@/components/field-guide/fact-comparison";
@@ -206,7 +206,7 @@ export default async function BottlePage({
       {labelPhoto === "failed" ? <p role="alert" className="text-sm text-destructive">The label photo could not be uploaded. <Link className="underline" href={`/expressions/${e.id}`}>Open the label</Link> to try again.</p> : null}
       {photoOrder === "failed" ? <p role="alert" className="text-sm text-destructive">The bottle saved, but its photo order was not kept. Set it again in Manage photos below.</p> : null}
       <div className="fg-layout"><div className="fg-main">
-        <div className="fg-identity"><GuideGallery photos={guidePhotos} category={row.category.name} title={`${row.brand.name} ${e.name}`}><LabelPhotoControls bottleId={bottleId} hasPhoto={false} initialError={photos === "failed" ? "The photos did not upload. Try again here." : null} /><GuidePhotoManager defaultOpen={photoOrder === "failed"}><BottleImages bottleId={bottleId} shown={shownPhotos} hidden={hiddenPhotos} initialError={photos === "failed" ? "The bottle saved, but its photos did not upload. Add them again here." : null} /></GuidePhotoManager></GuideGallery><header className="fg-identity-copy">
+        <div className="fg-identity"><GuideGallery photos={guidePhotos} category={row.category.name} title={`${row.brand.name} ${e.name}`}><AddPhotoDialog bottleId={bottleId} expressionId={e.id} initialError={photos === "failed" ? "The bottle saved, but its photos did not upload." : null} trigger={<Button type="button" variant="outline" size="sm">Add photo</Button>} /><GuidePhotoManager defaultOpen={photoOrder === "failed"}><BottleImages bottleId={bottleId} shown={shownPhotos} hidden={hiddenPhotos} initialError={photos === "failed" ? "The bottle saved, but its photos did not upload. Add them again here." : null} /></GuidePhotoManager></GuideGallery><header className="fg-identity-copy">
           <p className="fg-brand"><Link href={`/brands/${row.brand.slug}` as Route}>{row.brand.name}</Link></p>
           <div className="flex items-center gap-2"><h1><Link href={`/expressions/${e.id}`}>{e.name}</Link></h1><FavoriteToggle bottleId={bottleId} isFavorite={b.isFavorite} /></div>
           {b.pickedBy ? <p className="fg-private">{m("picker", b.pickedBy)}</p> : null}
