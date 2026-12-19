@@ -326,9 +326,10 @@ test("visible details, photo tools, age comparisons and stationary stamps", asyn
   await expect(
     page.getByRole("heading", { name: "Details", exact: true }),
   ).toBeVisible();
+  // An earlier test killed this bottle, so a tasting cannot be logged from it.
   await expect(
     page.getByRole("link", { name: "Log a tasting", exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   const gallery = page.locator(".fg-gallery");
   await expect(
     gallery.getByRole("button", { name: "Add photo", exact: true }),
@@ -636,4 +637,25 @@ test("a blend compares all components by default and one component on request", 
   await expect(page.getByRole("heading", { name: /^Comparison/ })).toContainText("matching component 2");
   if (n > 4) await page.getByRole("button", { name: `Show all ${n}` }).click();
   await expect(page.locator(".fg-cmp-row")).toHaveCount(n);
+});
+
+test("bottle switcher collapses identical sealed bottles into one Sealed × n item", async ({ page }) => {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  let first: number;
+  try {
+    const [current] = await sql`select owner_id, expression_id from bottles where id=${bottleId}`;
+    const [source] = await sql`select brand_id, category_id from expressions where id=${current!.expression_id}`;
+    const label = Number((await sql`insert into expressions (owner_id,brand_id,category_id,name,slug) values (${current!.owner_id},${source!.brand_id},${source!.category_id},${"Switch triple"},${"switch-triple"}) returning id`)[0]!.id);
+    const ids: number[] = [];
+    for (let n = 0; n < 3; n++)
+      ids.push(Number((await sql`insert into bottles (owner_id,expression_id) values (${current!.owner_id},${label}) returning id`)[0]!.id));
+    first = ids[0]!;
+  } finally {
+    await sql.end();
+  }
+  await page.goto(`/bottles/${first}`);
+  const switcher = page.getByRole("navigation", { name: "Bottles of this label" });
+  await expect(switcher.locator("a")).toHaveCount(1);
+  await expect(switcher.getByText("Sealed × 3")).toBeVisible();
+  await expect(switcher.locator('a[aria-current="page"]')).toHaveCount(1);
 });
