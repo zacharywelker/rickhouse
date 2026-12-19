@@ -44,7 +44,11 @@ export function GuideGallery({
     observer.observe(el);
     return () => observer.disconnect();
   }, [measure, photos.length]);
-  const scrollReel = (direction: -1 | 1) => reel.current?.scrollBy({ left: direction * reel.current.clientWidth * 0.8, behavior: "smooth" });
+  const scrollReel = (direction: -1 | 1) =>
+    reel.current?.scrollBy({
+      left: direction * reel.current.clientWidth * 0.8,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+    });
 
   const plate = selected ? (
     <PhotoPlate key={selected.key} category={category} path={selected.thumbPath ?? selected.filePath} isCutout={selected.isCutout} />
@@ -84,7 +88,7 @@ export function GuideGallery({
               <ChevronLeft className="size-3.5" aria-hidden />
             </button>
           ) : null}
-          <div ref={reel} className="fg-thumbnails" aria-label="Choose a photo" onScroll={measure}>
+          <div ref={reel} className="fg-thumbnails" role="group" aria-label="Choose a photo" onScroll={measure}>
             {photos.map((p, i) => (
               <button
                 key={p.key}

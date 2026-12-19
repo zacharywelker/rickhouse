@@ -120,7 +120,7 @@ export async function expressionLinks(expressionId: number): Promise<{
       .innerJoin(mashbills, eq(expressionMashbills.mashbillId, mashbills.id))
       .leftJoin(distilleries, eq(expressionMashbills.distilleryId, distilleries.id))
       .where(eq(expressionMashbills.expressionId, expressionId))
-      .orderBy(asc(expressionMashbills.position)),
+      .orderBy(asc(expressionMashbills.position), asc(expressionMashbills.mashbillId)),
     db
       .select({
         id: finishes.id,
@@ -416,7 +416,7 @@ async function linksFor(ids: number[]): Promise<Map<number, LabelLinks>> {
       .from(expressionMashbills)
       .innerJoin(mashbills, eq(expressionMashbills.mashbillId, mashbills.id))
       .where(inArray(expressionMashbills.expressionId, ids))
-      .orderBy(asc(expressionMashbills.position)),
+      .orderBy(asc(expressionMashbills.position), asc(expressionMashbills.mashbillId)),
     db
       .select({
         expressionId: expressionFinishes.expressionId,

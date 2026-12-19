@@ -67,6 +67,8 @@ export function Composer({ initialTarget }: { initialTarget?: PourTarget } = {})
   const [confirmDel, setConfirmDel] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [focusNonce, setFocusNonce] = useState(0);
+  /** "How much is left?" was answered with Done; choosing a bottle (or Elsewhere), or a new pour, asks again. */
+  const [leftDone, setLeftDone] = useState(false);
   const request = useRef(0);
   const loadToken = useRef(0);
   const root = useRef<HTMLElement>(null);
@@ -84,14 +86,14 @@ export function Composer({ initialTarget }: { initialTarget?: PourTarget } = {})
 
   // Choosing what is already chosen changes nothing. A half-saved pour keeps its savedId across a bottle change (the next Save moves that tasting
   // to the new bottle instead of adding another); only choosing another label (BOTTLE_RESET) forgets it.
-  const chooseBottle = (bottle: PickBottle) => setState((previous) => previous.chosen && previous.bottleId === bottle.id ? previous
-    : { ...previous, bottleId: bottle.id, chosen: true, source: "owned", place: "", ...bottleFields(origOf(bottle)) });
+  const chooseBottle = (bottle: PickBottle) => { setLeftDone(false); setState((previous) => previous.chosen && previous.bottleId === bottle.id ? previous
+    : { ...previous, bottleId: bottle.id, chosen: true, source: "owned", place: "", ...bottleFields(origOf(bottle)) }); };
   // Elsewhere keeps its source and place only when it was already the choice; from anywhere else it starts as a bar with no place.
-  const chooseElsewhere = () => setState((previous) => {
+  const chooseElsewhere = () => { setLeftDone(false); setState((previous) => {
     const already = previous.chosen && previous.bottleId === null;
     if (already) return previous;
     return { ...previous, bottleId: null, chosen: true, source: already ? previous.source : "bar", place: already ? previous.place : "", ...bottleFields({ fillPct: 100, sealed: false, dateOpened: "" }) };
-  });
+  }); };
   // What belongs to the bottle or the source; date, rating, notes and tags are what is being written and stay.
   const BOTTLE_RESET = { bottleId: null, chosen: false, source: "bar", place: "", savedId: null, ...bottleFields({ fillPct: 100, sealed: false, dateOpened: "" }) } as const;
   function pick(next: PickLabel) {
@@ -110,6 +112,7 @@ export function Composer({ initialTarget }: { initialTarget?: PourTarget } = {})
   /** Back to an empty writing area: no label, no edit, no prompt. */
   const clear = () => {
     setState(blankComposer());
+    setLeftDone(false);
     setLabel(null);
     setOpened(new Set());
     setDateTouched(false);
@@ -381,6 +384,12 @@ export function Composer({ initialTarget }: { initialTarget?: PourTarget } = {})
               {orig ? (
                 <>
                   <FillDial state={state} orig={orig} group={label.categoryGroup} today={today} change={change} />
+                  {!editing && !state.fillTouched && !leftDone ? (
+                    <span className="inline-flex items-center gap-2 text-[12.5px]">
+                      How much is left?
+                      <button type="button" onClick={() => setLeftDone(true)} className="text-[11px] underline underline-offset-2 hover:text-foreground">Done</button>
+                    </span>
+                  ) : null}
                   {!state.sealed ? (
                     <OpenedTape
                       openedOn={state.openedOn} today={today}

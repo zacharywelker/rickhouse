@@ -1,4 +1,3 @@
-import { categoryKindsById } from "@/lib/expressions/queries";
 import "server-only";
 import { and, asc, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -18,7 +17,6 @@ import { resolveAgeMonths } from "./age-months";
 import type { CompareComponent } from "./compare";
 import {
   opinionScope,
-  comparisonAge,
   type OpinionBottle,
   type OpinionNote,
   type ShelfBottle,
@@ -100,7 +98,6 @@ async function shelfRows(
   ownerId: number,
   scope: { bottleId?: number },
 ): Promise<ShelfBottle[]> {
-  const kinds = await categoryKindsById();
   const rows = await db
     .select({
       id: bottles.id,
@@ -111,7 +108,7 @@ async function shelfRows(
             then (select x.distillery_id from expression_distilleries x where x.expression_id = ${expressions.id}) end),
         'grains', case when m.is_generic or m.is_partial or m.is_secret then null else
           (select jsonb_agg(jsonb_build_object('grain', g.grain, 'percent', g.percent) order by g.position, g.id)
-           from mashbill_grains g where g.mashbill_id = m.id) end) order by em.position)
+           from mashbill_grains g where g.mashbill_id = m.id) end) order by em.position, em.mashbill_id)
         from expression_mashbills em join mashbills m on m.id = em.mashbill_id
         where em.expression_id = ${expressions.id}), '[]'::jsonb)`,
       finishIds: sql<
@@ -122,15 +119,8 @@ async function shelfRows(
         ageMonths: bottleList.ageMonths,
         ageDays: bottleList.ageDays,
         ageStatement: bottleList.ageStatement,
-        isStraight: expressions.isStraight,
-        isNas: sql<boolean>`case when ${bottleList.fieldGroup} = 'gin' then coalesce(${bottles.ginIsNas}, ${expressions.isNas}) else ${expressions.isNas} end`,
-        isBottledInBond: expressions.isBottledInBond,
       },
-      categoryId: bottleList.categoryId,
       fieldGroup: bottleList.fieldGroup,
-      isAged: expressions.isAged,
-      isAgedGin: expressions.isAgedGin,
-      expressionId: expressions.id,
       brand: brands.name,
       name: expressions.name,
       barrelNumber: bottles.barrelNumber,
@@ -149,15 +139,6 @@ async function shelfRows(
         when ${bottles.releaseId} is not null then n.bottle_id in
           (select ob.id from bottles ob where ob.owner_id = ${ownerId} and ob.expression_id = ${expressions.id} and ob.release_id = ${bottles.releaseId})
         else true end)`,
-      distilleryIds: sql<
-        number[]
-      >`array(select ed.distillery_id from expression_distilleries ed where ed.expression_id = ${expressions.id})`,
-      inferredDistilleryIds: sql<
-        number[]
-      >`array(select ed.distillery_id from expression_distilleries ed where ed.expression_id = ${expressions.id} and ed.is_inferred)`,
-      mashbillIds: sql<
-        number[]
-      >`array(select em.mashbill_id from expression_mashbills em where em.expression_id = ${expressions.id})`,
       ingredientIds: sql<
         number[]
       >`array(select ei.ingredient_id from expression_ingredients ei where ei.expression_id = ${expressions.id})`,
@@ -184,19 +165,11 @@ async function shelfRows(
       ),
     )
     .orderBy(asc(brands.name), asc(expressions.name), asc(bottles.id));
-  return rows.map(
-    ({ ageFacts, categoryId, fieldGroup, isAged, isAgedGin, pricePaid, ...bottle }) => ({
-      ...bottle,
-      pricePaid: pricePaid === null ? null : Number(pricePaid),
-      ageMonths: resolveAgeMonths(ageFacts, fieldGroup === "whiskey"),
-      age:
-        fieldGroup === "vodka" ||
-        (fieldGroup === "gin" && !isAgedGin) ||
-        (["rum", "amaro", "liqueur"].includes(fieldGroup) && !isAged)
-          ? null
-          : comparisonAge(ageFacts, kinds[categoryId] ?? "other", fieldGroup),
-    }),
-  );
+  return rows.map(({ ageFacts, fieldGroup, pricePaid, ...bottle }) => ({
+    ...bottle,
+    pricePaid: pricePaid === null ? null : Number(pricePaid),
+    ageMonths: resolveAgeMonths(ageFacts, fieldGroup === "whiskey"),
+  }));
 }
 
 /** All of the owner's bottles of one label, for the bottle switcher. Wishlist entries are not bottles. */

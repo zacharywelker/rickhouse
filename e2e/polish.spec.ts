@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./support/auth";
 import { resetDatabase } from "./support/db";
+import { logTasting } from "./support/log-tasting";
 
 /**
  * M6: the theme, the phone layout, the shortcuts and full-text search.
@@ -194,10 +195,8 @@ test("search reaches into tasting notes, not just the label", async ({ page }) =
   await page.getByRole("link", { name: /Double Oak Spirit/ }).first().click();
   await expect(page).toHaveURL(/\/bottles\/\d+$/);
 
-  await page.getByRole("button", { name: "Add note" }).click();
-  await page.getByLabel("Nose").fill("Unmistakable gooseberry and wet slate");
-  await page.getByRole("button", { name: "Save note" }).click();
-  await expect(page.getByText("Unmistakable gooseberry")).toBeVisible();
+  await logTasting(page, { nose: "Unmistakable gooseberry and wet slate" });
+  await expect(page.getByTestId("pane-selected")).toContainText("Unmistakable gooseberry");
 
   // The word appears nowhere on the label — only in the note.
   await page.goto("/bottles?q=gooseberry");

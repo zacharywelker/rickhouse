@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  comparisonAge,
   isInferredRecipe,
   mashbillHoverKey,
   opinionScope,
@@ -96,7 +95,6 @@ describe("shelf connections", () => {
   });
   const bottle: ShelfBottle = {
     id: 1,
-    expressionId: 1,
     brand: "Brand",
     name: "Bourbon",
     barrelNumber: "097",
@@ -104,10 +102,7 @@ describe("shelf connections", () => {
     average: null,
     status: "owned",
     fillPct: 100,
-    mashbillIds: [4],
-    distilleryIds: [2],
     ingredientIds: [],
-    places: ["kentucky|us"],
     components: [],
     finishIds: [],
     ageMonths: null,
@@ -121,64 +116,15 @@ describe("shelf connections", () => {
       { ...bottle, id: 4, status: "open", fillPct: 50 },
     ];
     expect(
-      shelfMatches(rows, { kind: "mashbill", id: 4 }, 1).map((b) => b.id),
+      shelfMatches(rows, { kind: "proof", proof: "100" }, 1).map((b) => b.id),
     ).toEqual([4]);
   });
-  it("uses recorded recipe identity, not coincidentally equal inferred proportions", () => {
-    expect(shelfMatches([bottle], { kind: "mashbill", id: 5 })).toEqual([]);
-    expect(
-      shelfMatches([bottle], { kind: "place", place: "kentucky|us" }),
-    ).toEqual([bottle]);
-    expect(shelfMatches([bottle], { kind: "place", place: "" })).toEqual([]);
-  });
-});
-
-describe("age connections", () => {
-  const unknown = {
-    ageYears: null,
-    ageMonths: null,
-    ageDays: null,
-    ageStatement: null,
-  };
-  const age = (facts: typeof unknown | Record<string, unknown>) =>
-    comparisonAge({ ...unknown, ...facts }, "american", "whiskey");
-  it("matches the same recorded duration across years, months and simple statements", () => {
-    const six = age({ ageYears: "6" });
-    expect(age({ ageMonths: 72 })?.key).toBe(six?.key);
-    expect(age({ ageStatement: "6 years old" })?.key).toBe(six?.key);
-    expect(age({ ageYears: "6", ageMonths: 1 })?.key).not.toBe(six?.key);
-  });
-  it("does not turn an age range or inferred minimum into a recorded exact age", () => {
-    expect(age({ ageStatement: "2–10 years", ageYears: "2" })?.key).not.toBe(
-      age({ ageYears: "2" })?.key,
-    );
-    expect(age({ isBottledInBond: true })?.key).not.toBe(
-      age({ ageYears: "4" })?.key,
-    );
-    expect(age({ isBottledInBond: true })?.key).toBe(
-      age({ isStraight: true, isNas: true })?.key,
-    );
-    expect(age({ isBottledInBond: true })?.reason).toContain(
-      "inferred minimum",
-    );
-    expect(age(unknown)).toBeNull();
-    expect(age({ ageStatement: "NAS" })).toBeNull();
-  });
-});
-
-describe("age comparisons across spirit types", () => {
-  const facts = {
-    ageYears: "6",
-    ageMonths: null,
-    ageDays: null,
-    ageStatement: "8 years",
-  };
-  it("follows the age actually displayed for each spirit", () => {
-    expect(comparisonAge(facts, "american", "whiskey")?.key).toBe(
-      "recorded:96:0",
-    );
-    expect(comparisonAge(facts, "other", "rum")?.key).toBe("recorded:72:0");
-    expect(comparisonAge({ ...facts, isNas: true }, "gin", "gin")).toBeNull();
+  it("matches proof numerically and bond only when recorded", () => {
+    expect(shelfMatches([bottle], { kind: "proof", proof: "100.0" })).toEqual([bottle]);
+    expect(shelfMatches([bottle], { kind: "proof", proof: "90" })).toEqual([]);
+    expect(shelfMatches([bottle], { kind: "bond" })).toEqual([]);
+    const bonded = { ...bottle, isBottledInBond: true };
+    expect(shelfMatches([bonded], { kind: "bond" })).toEqual([bonded]);
   });
 });
 

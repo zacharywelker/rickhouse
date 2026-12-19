@@ -96,4 +96,10 @@ describe("switcherItems", () => {
     expect(r.visible[0]!.ids).toEqual([1, 2, 3, 4]);
     expect(r.visible[0]!.label.main).toBe("Bottle");
   });
+
+  it("formats a price with the page's own currency when given a formatter", () => {
+    const bottles = [b(1, { pricePaid: 40 }), b(2, { pricePaid: 55 })];
+    expect(bottleLabels(bottles, "2026-12-01", (n) => `£${n}`).map((l) => l.main)).toEqual(["£40", "£55"]);
+    expect(bottleLabels(bottles, "2026-12-01").map((l) => l.main)).toEqual(["$40", "$55"]);
+  });
 });

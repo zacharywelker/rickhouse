@@ -31,4 +31,15 @@ describe("StatusSegments", () => {
     const html = renderToStaticMarkup(<StatusSegments state="sealed" busy onSeal={noop} onOpen={noop} onFinish={noop} />);
     expect(html.match(/disabled=""/g)).toHaveLength(3);
   });
+
+  it("reads Sealed and Open as off, and does nothing from them, on a finished bottle", () => {
+    const [onSeal, onOpen, onFinish] = [vi.fn(), vi.fn(), vi.fn()];
+    const html = renderToStaticMarkup(<StatusSegments state="finished" locked onSeal={onSeal} onOpen={onOpen} onFinish={onFinish} />);
+    expect(html.match(/aria-disabled="true"/g)).toHaveLength(2);
+    expect(html).toMatch(/aria-disabled="true"[^>]*>Sealed</);
+    expect(html).toMatch(/aria-disabled="true"[^>]*>Open</);
+    expect(html).not.toMatch(/aria-disabled="true"[^>]*>Finished</);
+    for (const b of buttons({ state: "finished", locked: true, onSeal, onOpen, onFinish })) b.props.onClick?.();
+    expect([onSeal, onOpen, onFinish].map((f) => f.mock.calls.length)).toEqual([0, 0, 1]);
+  });
 });

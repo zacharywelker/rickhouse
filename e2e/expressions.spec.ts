@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { openNewLabelForm } from "./support/new-label";
 import { signIn } from "./support/auth";
 import { resetDatabase } from "./support/db";
+import { logTasting } from "./support/log-tasting";
 
 const stamp = () => Math.random().toString(36).slice(2, 8);
 
@@ -157,17 +158,25 @@ async function openFirstBottle(page: Page) {
   await expect(page).toHaveURL(/\/bottles\/\d+$/);
 }
 
-test("uploads a photo and makes it the hero", async ({ page }) => {
+test("uploads a photo and makes it the main photo", async ({ page }) => {
   await openFirstBottle(page);
-  await page
-    .getByLabel("Add photos")
-    .setInputFiles(path.join(process.cwd(), "e2e/fixtures/bottle.jpg"));
+  // The Add photo dialog takes the file, then asks where it belongs; Bottle keeps it on this bottle.
+  await page.locator(".fg-gallery").getByRole("button", { name: "Add photo", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: /Add Photo/ });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("Choose photos").setInputFiles(path.join(process.cwd(), "e2e/fixtures/bottle.jpg"));
+  await dialog.getByRole("button", { name: "Bottle", exact: true }).click();
+  await expect(dialog.getByText("1 photo added to the bottle.")).toBeVisible({ timeout: 15000 });
+  await page.keyboard.press("Escape");
 
-  const gallery = page.getByRole("listitem").filter({ has: page.getByText("Hero") });
-  await expect(gallery.first()).toBeVisible({ timeout: 15000 });
+  // A bottle with no photo of its own shows the new one as its main photo, and Manage photos says so.
+  await page.reload();
+  await page.getByRole("button", { name: "Manage photos", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Manage photos" }).getByText("Main", { exact: true }).first()).toBeVisible({ timeout: 15000 });
+  await page.keyboard.press("Escape");
 
   // The stored image is served back through the authenticated route.
-  const img = page.locator('img[src^="/api/images/"]').first();
+  const img = page.locator('.fg-gallery img[src^="/api/images/"]').first();
   await expect(img).toBeVisible();
   const src = await img.getAttribute("src");
   const response = await page.request.get(src!);
@@ -178,13 +187,15 @@ test("uploads a photo and makes it the hero", async ({ page }) => {
 test("records a tasting note against the bottle", async ({ page }) => {
   const nose = `Brown sugar and toasted oak ${stamp()}`;
   await openFirstBottle(page);
-  await page.getByRole("button", { name: "Add note" }).click();
-  await page.getByLabel("Rating").fill("8.5");
-  await page.getByLabel("Nose").fill(nose);
-  await page.getByRole("button", { name: "Save note" }).click();
+  const bottleId = page.url().match(/\/bottles\/(\d+)$/)![1];
+  await logTasting(page, { nose, rating: "8.5", bottleId });
+  // The helper checked the Journal opened for this bottle; saving selects the new tasting, and the note shows on this bottle's own page (its Journal pane lists the bottle's tastings).
+  await expect(page.getByTestId("pane-selected")).toContainText(nose);
+  await page.goto(`/bottles/${bottleId}`);
+  const tasting = page.getByTestId("journal-pane").getByTestId("journal-tasting").filter({ hasText: nose });
+  await expect(tasting).toHaveCount(1);
+  await expect(tasting.getByTestId("rating-bar")).toContainText("8.5");
 
-  await expect(page.getByText(nose)).toBeVisible();
-  await expect(page.getByText("8.5").first()).toBeVisible();
 });
 
 test("refuses to serve a path outside the uploads directory", async ({ page }) => {
