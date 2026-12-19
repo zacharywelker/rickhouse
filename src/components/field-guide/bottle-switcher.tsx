@@ -30,7 +30,7 @@ export function BottleSwitcher({ items, more, selectedId }: { items: SwitcherIte
     };
   }, [open]);
 
-  if (items.length + more.length < 2) return null;
+  if ([...items, ...more].reduce((n, i) => n + i.count, 0) < 2) return null;
 
   const link = (item: SwitcherItem, menu = false) => {
     const selected = item.ids.includes(selectedId);
