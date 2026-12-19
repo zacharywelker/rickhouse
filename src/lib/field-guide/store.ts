@@ -14,6 +14,7 @@ import {
 } from "@/db/schema";
 import { isEffectivelyOpen } from "@/lib/bottles/opened-rules";
 import type { SiblingBottle } from "./bottle-names";
+import { resolveAgeMonths } from "./age-months";
 import type { CompareComponent } from "./compare";
 import {
   opinionScope,
@@ -187,7 +188,7 @@ async function shelfRows(
     ({ ageFacts, categoryId, fieldGroup, isAged, isAgedGin, pricePaid, ...bottle }) => ({
       ...bottle,
       pricePaid: pricePaid === null ? null : Number(pricePaid),
-      ageMonths: ageToMonths(ageFacts),
+      ageMonths: resolveAgeMonths(ageFacts, fieldGroup === "whiskey"),
       age:
         fieldGroup === "vodka" ||
         (fieldGroup === "gin" && !isAgedGin) ||
@@ -196,21 +197,6 @@ async function shelfRows(
           : comparisonAge(ageFacts, kinds[categoryId] ?? "other", fieldGroup),
     }),
   );
-}
-
-/** Recorded age as one number of months (null when none is recorded); a recorded age is a point, not a range. */
-function ageToMonths(f: {
-  ageYears: string | null;
-  ageMonths: number | null;
-  ageDays: number | null;
-}): { min: number; max: number } | null {
-  if (f.ageYears === null && f.ageMonths === null && f.ageDays === null)
-    return null;
-  const m =
-    Math.round(
-      (Number(f.ageYears ?? 0) * 12 + (f.ageMonths ?? 0) + (f.ageDays ?? 0) / 30) * 100,
-    ) / 100;
-  return { min: m, max: m };
 }
 
 /** All of the owner's bottles of one label, for the bottle switcher. Wishlist entries are not bottles. */

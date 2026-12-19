@@ -398,6 +398,7 @@ test("visible details, photo tools, age comparisons and stationary stamps", asyn
 test("age comparisons resolve bottle and vintage overrides without matching a range", async ({
   page,
 }) => {
+  let rangeId = 0;
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   try {
     const [source] =
@@ -410,6 +411,7 @@ test("age comparisons resolve bottle and vintage overrides without matching a ra
       await sql`insert into expression_releases (expression_id,name,age_years) values (${labelId},'Seven years',7) returning id`;
     await sql`update bottles set release_id=${release!.id} where id=${candidates[1]!.id}`;
     await sql`update bottles set age_years=7,age_statement='7–10 years' where id=${candidates[2]!.id}`;
+    rangeId = Number(candidates[2]!.id);
     // These statements must not accidentally acquire the label's six-year age.
     await sql`insert into bottles (owner_id,expression_id,age_statement) values (${source!.owner_id},${labelId},'Unknown older stock')`;
     // Twenty years is far from seven, so it is never listed beside it.
@@ -427,6 +429,11 @@ test("age comparisons resolve bottle and vintage overrides without matching a ra
   if (n > 4) await page.getByRole("button", { name: `Show all ${n}` }).click();
   await expect(page.locator(".fg-cmp-row")).toHaveCount(n);
   await expect(page.locator(".fg-comparison")).not.toContainText("FAR20");
+  // A "7–10 years" statement is a range, not an exact seven: close, so Exact only drops it.
+  const rangeRow = page.locator(`.fg-cmp-row a[href="/bottles/${rangeId}"]`);
+  await expect(rangeRow).toHaveCount(1);
+  await page.getByLabel("Exact only").check();
+  await expect(rangeRow).toHaveCount(0);
 });
 
 test("label photo editor keeps the remaining photo manageable", async ({
