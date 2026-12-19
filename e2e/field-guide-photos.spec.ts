@@ -295,6 +295,31 @@ test.describe("Add photo", () => {
     expect((await counts(bottle, label)).own).toBe(2);
   });
 
+  test("an upload finishing after the dialog was closed and reopened does not touch the new session", async ({ page }) => {
+    const { bottle, label } = await seed("AddStale", 0, 0);
+    await openAdd(page, bottle);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/bottles/*/images", async (route) => {
+      await held;
+      await route.fallback();
+    });
+    await chooser(page).setInputFiles({ name: "slow.png", mimeType: "image/png", buffer: await png(60) });
+    await dialog(page).getByRole("button", { name: "Bottle", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect(dialog(page)).toBeHidden();
+    // Reopen in place: a page load would drop the component and its pending upload.
+    await gallery(page).getByRole("button", { name: "Add photo", exact: true }).click();
+    await expect(dialog(page)).toBeVisible();
+    await chooser(page).setInputFiles({ name: "other.png", mimeType: "image/png", buffer: await png(90) });
+    await expect(dialog(page).getByRole("button", { name: "Bottle", exact: true })).toBeVisible();
+    release();
+    // The old upload is stored, but the new session's photo was never sent and must not be shown as added.
+    await expect.poll(async () => (await counts(bottle, label)).own).toBe(1);
+    await expect(dialog(page).getByRole("button", { name: "Bottle", exact: true })).toBeVisible();
+    await expect(dialog(page).getByText(/added to the/)).toHaveCount(0);
+  });
+
   test("a dropped file is taken", async ({ page }) => {
     const { bottle } = await seed("AddDrop", 0, 0);
     await openAdd(page, bottle);
