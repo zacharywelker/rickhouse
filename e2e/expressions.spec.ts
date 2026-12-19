@@ -188,9 +188,8 @@ test("records a tasting note against the bottle", async ({ page }) => {
   const nose = `Brown sugar and toasted oak ${stamp()}`;
   await openFirstBottle(page);
   const bottleId = page.url().match(/\/bottles\/(\d+)$/)![1];
-  await logTasting(page, { nose, rating: "8.5" });
-  // The Journal was opened for this bottle, and the note shows on this bottle's own page (its Journal pane lists the bottle's tastings).
-  expect(page.url()).toMatch(new RegExp(`pour=${bottleId}(&|$)`));
+  await logTasting(page, { nose, rating: "8.5", bottleId });
+  // The helper checked the Journal opened for this bottle; saving selects the new tasting, and the note shows on this bottle's own page (its Journal pane lists the bottle's tastings).
   await expect(page.getByTestId("pane-selected")).toContainText(nose);
   await page.goto(`/bottles/${bottleId}`);
   const tasting = page.getByTestId("journal-pane").getByTestId("journal-tasting").filter({ hasText: nose });

@@ -78,6 +78,8 @@ export function FillControl({
   // without undoing a newer drag.
   const saved = React.useRef(fillPct);
   const wanted = React.useRef(fillPct);
+  // The level write that has left the debounce and is still on the wire.
+  const inflight = React.useRef<Promise<unknown> | null>(null);
   const killed = status === "killed";
   // From the local copies, so the dial un-hatches the moment it is moved.
   const sealed = isSealedBottle({ status: status as BottleStatus, isOpen: open, fillPct: pct });
@@ -104,6 +106,8 @@ export function FillControl({
   }, [fillPct]);
 
   function askToKill(from: number) {
+    // A level write still waiting out its debounce must not land after the bottle is finished.
+    if (timer.current) clearTimeout(timer.current);
     setKillFrom(from);
     setAskKill(true);
   }
@@ -115,8 +119,10 @@ export function FillControl({
       timer.current = setTimeout(async () => {
         setSaving(true);
         let result: Awaited<ReturnType<typeof setBottleFillAction>> | null = null;
+        const request = setBottleFillAction(bottleId, next);
+        inflight.current = request.catch(() => null);
         try {
-          result = await setBottleFillAction(bottleId, next);
+          result = await request;
         } catch {
           // Offline or the server fell over: handled below, same as a refusal.
         }
@@ -324,7 +330,14 @@ export function FillControl({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={askKill} onOpenChange={setAskKill}>
+      <Dialog
+        open={askKill}
+        onOpenChange={(next) => {
+          setAskKill(next);
+          // Cancelled: the level the dial shows still has to be saved (opening the question dropped its pending write).
+          if (!next && wanted.current !== saved.current) commit(wanted.current, true);
+        }}
+      >
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>{killFrom === 0 ? "That one\u2019s empty. Mark it killed?" : "Mark it finished?"}</DialogTitle>
@@ -346,7 +359,12 @@ export function FillControl({
               disabled={killing}
               onClick={() => {
                 setKilling(true);
-                void killBottleAction(bottleId).catch(() => null).then((result) => {
+                // No level write may land after the kill: drop one still debouncing, and let one already sent finish first.
+                if (timer.current) clearTimeout(timer.current);
+                void (inflight.current ?? Promise.resolve())
+                  .then(() => killBottleAction(bottleId))
+                  .catch(() => null)
+                  .then((result) => {
                   if (!result?.ok) {
                     setError(result ? result.error : "Couldn't finish the bottle. Check the connection and try again.");
                     setKilling(false);

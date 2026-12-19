@@ -478,3 +478,34 @@ test("editing the killed date stays inside the dial's width", async ({ page }) =
   expect(field!.x).toBeGreaterThanOrEqual(dial!.x - 1);
   expect(field!.x + field!.width).toBeLessThanOrEqual(dial!.x + dial!.width + 1);
 });
+
+test("finishing right after moving the dial leaves the bottle killed at empty, not at the level the dial was moved to", async ({ page }) => {
+  await addFreshBottle(page);
+  const gauge = page.getByRole("slider", { name: "Fill level" });
+  await gauge.focus();
+  // Inside the 400 ms write debounce: move the dial, ask to finish, confirm.
+  await page.keyboard.press("Shift+ArrowLeft");
+  await segment(page, "Finished").click();
+  await page.getByRole("button", { name: "Mark killed" }).click();
+  await expect(segment(page, "Finished")).toHaveAttribute("aria-pressed", "true");
+  // Let any stray write land before looking at what was stored.
+  await page.waitForTimeout(1000);
+  await page.reload();
+  await expect(segment(page, "Finished")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("slider", { name: "Fill level" })).toHaveAttribute("aria-valuenow", "0");
+});
+
+test("cancelling the Finished question still saves the level the dial was moved to", async ({ page }) => {
+  await addFreshBottle(page);
+  const gauge = page.getByRole("slider", { name: "Fill level" });
+  await gauge.focus();
+  await page.keyboard.press("Shift+ArrowLeft");
+  await segment(page, "Finished").click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // The re-armed write waits out its debounce; reloading sooner would drop it.
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await expect(page.getByRole("slider", { name: "Fill level" })).toHaveAttribute("aria-valuenow", "75");
+  await expect(segment(page, "Finished")).toHaveAttribute("aria-pressed", "false");
+});
