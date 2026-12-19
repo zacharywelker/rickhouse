@@ -279,7 +279,7 @@ test.describe("Journal writing area", () => {
   });
 
   test("?pour= opens the writing area with that bottle chosen; a foreign or unknown id is ignored", async () => {
-    const bottleId = await journalSql(async (sql) => (await sql<{ id: number }[]>`SELECT id FROM bottles WHERE is_single_barrel AND picked_by = ${"Binny's"} ORDER BY id LIMIT 1`)[0]!.id);
+    const bottleId = await journalSql(async (sql) => (await sql<{ id: number }[]>`SELECT id FROM bottles WHERE is_single_barrel AND picked_by = ${"Binny's"} AND status IN ('owned', 'open') ORDER BY id LIMIT 1`)[0]!.id);
     await page.goto(`/journal?pour=${bottleId}`);
     await expect(panel().getByTestId("bottle-chip")).toBeVisible();
     await expect(search()).toHaveCount(0);
@@ -289,7 +289,7 @@ test.describe("Journal writing area", () => {
   });
 
   test("Log a tasting on the bottle page lands on /journal?pour= with that bottle chosen", async () => {
-    const bottleId = await journalSql(async (sql) => (await sql<{ id: number }[]>`SELECT id FROM bottles WHERE is_single_barrel AND picked_by = ${"Binny's"} ORDER BY id LIMIT 1`)[0]!.id);
+    const bottleId = await journalSql(async (sql) => (await sql<{ id: number }[]>`SELECT id FROM bottles WHERE is_single_barrel AND picked_by = ${"Binny's"} AND status IN ('owned', 'open') ORDER BY id LIMIT 1`)[0]!.id);
     await page.goto(`/bottles/${bottleId}`);
     await page.getByTestId("journal-pane").getByRole("link", { name: "Log a tasting" }).click();
     await expect(page).toHaveURL(`/journal?pour=${bottleId}`);

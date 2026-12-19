@@ -5,6 +5,7 @@ import { GuideFactComparison } from "@/components/field-guide/connections";
 import "@/components/field-guide/field-guide.css";
 import { GuideGallery } from "@/components/field-guide/gallery";
 import { GuideOrigins, GuideComposition, GuidePinnedConnections, GuideSelectionProvider } from "@/components/field-guide/composition";
+import { canLogTasting } from "@/lib/journal/loggable";
 import { JournalPane } from "@/components/field-guide/journal-pane";
 import { journalHref } from "@/lib/journal/url";
 import { TapNote } from "@/components/field-guide/tap-note";
@@ -310,7 +311,7 @@ export default async function BottlePage({
           <dl className="fg-purchase"><div><dt>From</dt><dd>{row.store ? <Link href={`/stores/${row.store.slug}` as Route}>{row.store.name}</Link> : "Not recorded"}</dd></div><div><dt>Acquired</dt><dd>{b.dateAcquired ? formatDate(b.dateAcquired) : "Not recorded"}</dd></div><div><dt>How</dt><dd>{humanise(b.acquisition)}</dd></div><div><dt>Lives</dt><dd>{b.location || "Not recorded"}</dd></div></dl>
         </section>
         <GuidePinnedConnections links={links} shelf={guideShelf} bottleId={bottleId} />
-        <JournalPane bottleId={bottleId} label={`${row.brand.name} ${e.name}`} selection={selection} tastings={paneTastings} logHref={journalHref({ pour: bottleId })} />
+        <JournalPane bottleId={bottleId} label={`${row.brand.name} ${e.name}`} selection={selection} tastings={paneTastings} logHref={canLogTasting(b.status) ? journalHref({ pour: bottleId }) : null} />
       </aside></div>
     </div></FillNudgeProvider></GuideSelectionProvider>
   );

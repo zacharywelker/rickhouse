@@ -324,9 +324,10 @@ test("visible details, photo tools, age comparisons and stationary stamps", asyn
   await expect(
     page.getByRole("heading", { name: "Details", exact: true }),
   ).toBeVisible();
+  // An earlier test killed this bottle, so a tasting cannot be logged from it.
   await expect(
     page.getByRole("link", { name: "Log a tasting", exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   const gallery = page.locator(".fg-gallery");
   await expect(
     gallery.getByRole("button", { name: "Add photo", exact: true }),
