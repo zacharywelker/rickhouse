@@ -110,7 +110,12 @@ async function shelfRows(
           (select jsonb_agg(jsonb_build_object('grain', g.grain, 'percent', g.percent) order by g.position, g.id)
            from mashbill_grains g where g.mashbill_id = m.id) end) order by em.position, em.mashbill_id)
         from expression_mashbills em join mashbills m on m.id = em.mashbill_id
-        where em.expression_id = ${expressions.id}), '[]'::jsonb)`,
+        where em.expression_id = ${expressions.id}),
+        -- No recorded mashbill: keep each recorded distillery with an unknown recipe (never []).
+        (select jsonb_agg(jsonb_build_object('distilleryId', x.distillery_id, 'grains', null) order by x.distillery_id)
+          from expression_distilleries x where x.expression_id = ${expressions.id}
+          and not exists (select 1 from expression_mashbills y where y.expression_id = ${expressions.id})),
+        '[]'::jsonb)`,
       finishIds: sql<
         number[]
       >`array(select ef.finish_id from expression_finishes ef where ef.expression_id = ${expressions.id} order by ef.position, ef.finish_id)`,

@@ -408,6 +408,26 @@ describe("field guide reading components", () => {
       );
       expect(parse(heading).querySelector("h2")!.textContent).toContain("matching component 2");
     });
+    it("offers the Finish group chip when every finish is assigned to a component", () => {
+      const root = parse(
+        renderToStaticMarkup(
+          provide(
+            undefined,
+            <GuideComposition
+              links={links}
+              shelf={[{ ...like, finishIds: [1] }]}
+              focus={{ ...focus, finishIds: [1] }}
+              fieldGroup="whiskey"
+              age="6 years"
+              ingredientsLabel="Ingredients"
+            />,
+          ),
+        ),
+      );
+      const chips = root.querySelectorAll('.fg-like[aria-label$="like this: Finish"]');
+      expect(chips).toHaveLength(1);
+      expect(root.querySelector(".fg-finish-lines.fg-finish-lines")!.textContent).toContain("Port");
+    });
     it("compares all components by default for a blend", () => {
       const root = composition();
       expect(root.querySelector(".fg-all-chip")!.getAttribute("aria-pressed")).toBe("true");

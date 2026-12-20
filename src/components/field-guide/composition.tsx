@@ -247,9 +247,25 @@ function FinishLines({
   const unfinished = global
     ? []
     : links.unfinished.filter((m) => m.mashbillId === mashbillId);
-  if (!finishes.length && !unfinished.length) return null;
   const group: SelectionPick = { kind: "finish-group" };
   const { sel } = compare;
+  // The group chip compares the bottle's whole finish set, so it shows wherever the finishes are assigned.
+  const chip =
+    global && compare.enabled && links.finishes.length > 0 ? (
+      <LikeChip
+        n={compare.count(sel.defaultTarget, group)}
+        on={compare.picked(group)}
+        label="Finish"
+        onClick={() => sel.pickFact(group)}
+      />
+    ) : null;
+  if (!finishes.length && !unfinished.length)
+    return chip ? (
+      <div className={`fg-finish-lines ${compare.picked(group) ? "fg-sel" : ""}`}>
+        <span className="fg-caption">Finish group</span>
+        {chip}
+      </div>
+    ) : null;
   return (
     <div
       className={`fg-finish-lines ${global && compare.picked(group) ? "fg-sel" : ""}`}
@@ -292,14 +308,7 @@ function FinishLines({
           </li>
         ))}
       </ol>
-      {global && compare.enabled ? (
-        <LikeChip
-          n={compare.count(sel.defaultTarget, group)}
-          on={compare.picked(group)}
-          label="Finish"
-          onClick={() => sel.pickFact(group)}
-        />
-      ) : null}
+      {chip}
     </div>
   );
 }

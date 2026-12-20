@@ -370,6 +370,31 @@ test.describe("Add photo", () => {
     expect((await counts(bottle, label)).own).toBe(1);
   });
 
+  test("choosing a file while a link check is pending keeps the file; the late link result is ignored", async ({ page }) => {
+    const { bottle, label } = await seed("AddLinkRace", 0, 0);
+    const token = randomUUID();
+    await mkdir(path.join(UPLOADS, "staging"), { recursive: true });
+    await writeFile(path.join(UPLOADS, "staging", `${ownerKey(adminId)}.${token}.png`), await png(200));
+    await openAdd(page, bottle);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/photos/stage", async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      await held;
+      await route.fulfill({ json: { ok: true, token, previewUrl: `/api/photos/stage?token=${token}` } });
+    });
+    await dialog(page).getByRole("textbox", { name: "Link to a photo" }).fill("https://example.com/bottle.png");
+    await dialog(page).getByRole("button", { name: "Add", exact: true }).click();
+    await chooser(page).setInputFiles({ name: "local.png", mimeType: "image/png", buffer: await png(60) });
+    await expect(dialog(page).getByRole("button", { name: "Bottle", exact: true })).toBeVisible();
+    release();
+    await page.waitForTimeout(500);
+    await expect(dialog(page).locator("img[src*='/api/photos/stage']")).toHaveCount(0);
+    await dialog(page).getByRole("button", { name: "Bottle", exact: true }).click();
+    await expect(dialog(page).getByText("1 photo added to the bottle.")).toBeVisible();
+    expect((await counts(bottle, label)).own).toBe(1);
+  });
+
   test("a link that is not a photo, and one that cannot be reached, say which", async ({ page }) => {
     const { bottle } = await seed("AddBadLink", 0, 0);
     await openAdd(page, bottle);
