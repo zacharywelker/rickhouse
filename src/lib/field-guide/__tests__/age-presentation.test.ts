@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agePresentation } from "../age-presentation";
+import { agePresentation, displayedAge } from "../age-presentation";
 import { differsFromInherited } from "../overrides";
 
 const none = { ageStatement: null, ageYears: null, ageMonths: null, ageDays: null };
@@ -48,5 +48,33 @@ describe("age difference through agePresentation", () => {
   it("flags a set age where the label has none, but not a missing bottle age", () => {
     expect(differs(agePresentation(years("4"), "american", null, null, false, false), null)).toBe(true);
     expect(differs(null, "4y")).toBe(false);
+  });
+});
+
+describe("age difference through displayedAge (whiskey)", () => {
+  type Facts = Parameters<typeof agePresentation>[0];
+  const flags = { isStraight: false, isNas: false, isBottledInBond: false };
+  const shown = (facts: Facts, f = flags) => displayedAge("whiskey", facts, "american", null, null, f.isNas, false, f);
+  const differs = (bottle: Facts, inherited: Facts) => differsFromInherited({ bottle: shown(bottle), inherited: shown(inherited) });
+  const stated = (statement: string) => ({ ...years("4"), ageStatement: statement });
+
+  it("flags a different statement even when both carry the same numeric age", () => {
+    expect(differs(stated("4–8 years"), stated("4–6 years"))).toBe(true);
+  });
+  it("does not flag the same statement on both sides", () => {
+    expect(differs(stated("4–6 years"), stated("4–6 years"))).toBe(false);
+  });
+  it("flags a plain numeric override", () => {
+    expect(differs(years("8"), years("4"))).toBe(true);
+  });
+  it("does not flag a whiskey with no age on either side", () => {
+    expect(differs(none, none)).toBe(false);
+    expect(shown(none)).toBeNull();
+  });
+  it("shows an inferred minimum for a straight NAS whiskey, as the page does", () => {
+    expect(shown(none, { isStraight: true, isNas: true, isBottledInBond: false })).toBe("4 yrs");
+  });
+  it("keeps non-whiskey groups on agePresentation", () => {
+    expect(displayedAge("agave", none, "tequila", "reposado", null, false, false, flags)).toBe("Reposado");
   });
 });
