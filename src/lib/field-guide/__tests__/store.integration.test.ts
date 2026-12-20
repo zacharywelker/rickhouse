@@ -71,6 +71,17 @@ describe.skipIf(!url)("field guide shelf, siblings and opinion, against a real d
     expect(got.ageMonths).toBeNull();
   });
 
+  it("keeps a recorded distillery as a component with unknown grains when the label has no mashbill", async () => {
+    const cat = await fx.mkCategories();
+    const only = await fx.mkLabel(owner, cat.whiskey, "Distillery Only", { distillery: "Lone" });
+    const bottle = await fx.mkBottle(owner, only);
+    const got = (await store.fieldGuideShelf(owner)).find((s) => s.id === bottle)!;
+    expect(got.components).toHaveLength(1);
+    expect(got.components[0]!.distilleryId).not.toBeNull();
+    expect(got.components[0]!.grains).toBeNull();
+    expect((await store.fieldGuideFocus(owner, bottle))!.components).toEqual(got.components);
+  });
+
   it("lists every sibling bottle of the label with its pick facts", async () => {
     const sibs = await store.siblingBottles(owner, label);
     expect(sibs.map((s) => s.id)).toEqual([a, b].sort((x, y) => x - y));

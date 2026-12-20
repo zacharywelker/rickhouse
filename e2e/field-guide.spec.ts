@@ -172,6 +172,41 @@ test("large blends show all sources and finished components retain their own fin
   });
 });
 
+test("a blend whose finishes all sit on components still offers the Finish group comparison", async ({
+  page,
+}) => {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  let focusId: number;
+  let ids: number[] = [];
+  try {
+    const [row] = await sql`select owner_id from bottles where id=${bottleId}`;
+    ids = [];
+    for (let n = 0; n < 2; n++) {
+      const [b] =
+        await sql`insert into bottles (owner_id,expression_id) values (${row!.owner_id},${finishedId}) returning id`;
+      ids.push(Number(b!.id));
+    }
+    focusId = ids[0]!;
+  } finally {
+    await sql.end();
+  }
+  try {
+    await page.goto(`/bottles/${focusId}`);
+    const chip = page.getByRole("button", { name: /like this: Finish$/ });
+    await expect(chip).toBeVisible();
+    await expect(chip).toHaveAttribute("aria-pressed", "false");
+    await chip.click();
+    await expect(chip).toHaveAttribute("aria-pressed", "true");
+    // The other bottle shares the whole finish set, so it is listed.
+    await expect(page.locator(".fg-comparison .fg-cmp-row")).toHaveCount(1);
+  } finally {
+    // Other tests count the shelf, so leave nothing behind.
+    const cleanup = postgres(process.env.DATABASE_URL!, { max: 1 });
+    await cleanup`delete from bottles where id = any(${ids})`;
+    await cleanup.end();
+  }
+});
+
 test("opened-date tape edits a real date and the full and empty stops confirm lifecycle changes", async ({
   page,
 }) => {
@@ -573,12 +608,12 @@ test("comparison: counts match rows, Exact only drops close, Details has mashbil
     const comparison = page.locator(".fg-comparison");
     const rows = comparison.locator(".fg-cmp-row");
     const chip = page.locator(".fg-component .fg-like");
-    // Same and Close are listed; the other recipe, the blank label and the other account's bottle are not.
-    await expect(rows).toHaveCount(2);
-    await expect(chip).toContainText("2 like this");
+    // Same and Close are listed, and so is the Blank label: its recipe is unknown but it shares the producer. The other recipe and the other account's bottle are not.
+    await expect(rows).toHaveCount(3);
+    await expect(chip).toContainText("3 like this");
     await expect(comparison).not.toContainText("Foreign Match");
     await expect(comparison).not.toContainText("Far Bottle");
-    await expect(comparison).not.toContainText("Blank Bottle");
+    await expect(comparison).toContainText("Blank Bottle");
     await expect(page.locator(".fg-connections, .fg-pinned-connections")).toHaveCount(0);
 
     // Details: a full side-by-side table named by the two bottles, with bars for the mashbill and no verdict on Rating.
@@ -593,10 +628,10 @@ test("comparison: counts match rows, Exact only drops close, Details has mashbil
 
     // Exact only turns off close, and the chip follows the list.
     await comparison.getByLabel("Exact only").check();
-    await expect(rows).toHaveCount(1);
-    await expect(chip).toContainText("1 like this");
-    await comparison.getByLabel("Exact only").uncheck();
     await expect(rows).toHaveCount(2);
+    await expect(chip).toContainText("2 like this");
+    await comparison.getByLabel("Exact only").uncheck();
+    await expect(rows).toHaveCount(3);
 
     // A finish selects itself, shows its link strip and replaces the component selection.
     await page.locator(".fg-finish-lines").getByRole("button", { name: "Compare Port" }).click();
@@ -608,7 +643,7 @@ test("comparison: counts match rows, Exact only drops close, Details has mashbil
     await expect(rows.first()).toContainText("Same Bottle");
     await strip.getByRole("button", { name: /Clear|Stop comparing/ }).click();
     await expect(page.locator(".fg-component.fg-sel")).toHaveCount(1);
-    await expect(rows).toHaveCount(2);
+    await expect(rows).toHaveCount(3);
   } finally {
     await sql.end();
   }
