@@ -88,6 +88,8 @@ export function AddPhotoDialog({
   const stored = React.useRef(0);
   // Closing the dialog ends its session; an upload or link check started in an earlier session must not touch the next one.
   const session = React.useRef(createSessionGuard());
+  // A link check has its own guard: accepting files ends a pending check without touching an upload in flight.
+  const linkGuard = React.useRef(createSessionGuard());
 
   function forget() {
     for (const url of urls.current) URL.revokeObjectURL(url);
@@ -97,6 +99,7 @@ export function AddPhotoDialog({
 
   function reset() {
     session.current.invalidate();
+    linkGuard.current.invalidate();
     forget();
     stored.current = 0;
     setItems([]);
@@ -127,6 +130,9 @@ export function AddPhotoDialog({
       setNote(failureMessage(first!));
       return;
     }
+    linkGuard.current.invalidate();
+    setBusy(false);
+    setLink("");
     setNote(null);
     const count = files.length - good.length;
     setSkipped(count > 0 ? `${count} skipped. ${failureMessage(first!)}` : null);
@@ -135,7 +141,8 @@ export function AddPhotoDialog({
   }
 
   async function addLink() {
-    const mine = session.current.begin();
+    const mine = linkGuard.current.begin();
+    const dialogSession = session.current.begin();
     setBusy(true);
     setNote(null);
     try {
@@ -145,7 +152,7 @@ export function AddPhotoDialog({
         body: JSON.stringify({ url: link.trim() }),
       });
       const staged = (await response.json()) as { ok: true; token: string; previewUrl: string } | { ok: false; warning: string };
-      if (!session.current.isCurrent(mine)) return;
+      if (!linkGuard.current.isCurrent(mine) || !session.current.isCurrent(dialogSession)) return;
       if (staged.ok) {
         setItems([{ id: staged.token, token: staged.token, preview: staged.previewUrl }]);
         setSkipped(null);
@@ -153,7 +160,7 @@ export function AddPhotoDialog({
         setStep("attribute");
       } else setNote(failureMessage(linkFailure(staged.warning)));
     } catch {
-      if (!session.current.isCurrent(mine)) return;
+      if (!linkGuard.current.isCurrent(mine) || !session.current.isCurrent(dialogSession)) return;
       setNote(failureMessage("link-unreachable"));
     }
     setBusy(false);
