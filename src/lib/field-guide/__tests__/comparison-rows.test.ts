@@ -5,6 +5,7 @@ import {
   choosePick,
   defaultTarget,
   likeEntries,
+  toCompare,
   rowItems,
   ageText,
   verdictLabel,
@@ -54,6 +55,20 @@ describe("selection state", () => {
     expect(defaultTarget(focus)).toEqual({ kind: "component", index: 0 });
     expect(defaultTarget({ components: [] })).toEqual({ kind: "all" });
     expect(defaultTarget({ components: [...focus.components, ...focus.components] })).toEqual({ kind: "all" });
+  });
+});
+
+describe("distillery-only components", () => {
+  it("lists a bottle from the same producer when neither recipe is known, with nothing said about mashbill", () => {
+    const f: CompareBottle = { ...focus, components: [{ distilleryId: 5, grains: null }] };
+    const other = shelf({ components: [{ distilleryId: 5, grains: null }] });
+    const [e] = likeEntries(f, [other], { kind: "all" }, null, false);
+    expect(e!.bottle.id).toBe(2);
+    expect(e!.result.mashbill.verdict).toBe("unknown");
+    expect(e!.result.distillery.verdict).toBe("same");
+    const { alike, differs } = rowItems(f, toCompare(other), e!.result, { kind: "all" });
+    expect(alike.map((i) => i.text)).toContain("Distillery");
+    expect([...alike, ...differs].some((i) => /mashbill/i.test(i.text))).toBe(false);
   });
 });
 
