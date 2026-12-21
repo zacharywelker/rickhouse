@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { typeForFileName } from "@/lib/image-types";
 import { createSessionGuard } from "@/lib/field-guide/session-guard";
-import { checkFile, failureMessage, linkFailure } from "@/lib/field-guide/photo-errors";
+import { addedMessage, checkFile, failureMessage, linkFailure, type PhotoCounts } from "@/lib/field-guide/photo-errors";
 import { cn } from "@/lib/utils";
 import type { ActionResult } from "@/lib/admin/types";
 
@@ -85,7 +85,7 @@ export function AddPhotoDialog({
   const inputRef = React.useRef<HTMLInputElement>(null);
   const urls = React.useRef<string[]>([]);
   // Photos stored by an attempt that failed part way; they are not sent again and still count in the message.
-  const stored = React.useRef(0);
+  const stored = React.useRef<PhotoCounts>({ bottle: 0, label: 0 });
   // Closing the dialog ends its session; an upload or link check started in an earlier session must not touch the next one.
   const session = React.useRef(createSessionGuard());
   // A link check has its own guard: accepting files ends a pending check without touching an upload in flight.
@@ -101,7 +101,7 @@ export function AddPhotoDialog({
     session.current.invalidate();
     linkGuard.current.invalidate();
     forget();
-    stored.current = 0;
+    stored.current = { bottle: 0, label: 0 };
     setItems([]);
     setSkipped(null);
     setNote(null);
@@ -208,15 +208,14 @@ export function AddPhotoDialog({
     if (attached > 0) router.refresh();
     if (failure !== null) {
       // What was attached stays attached; what was not stays here to try again.
-      stored.current += attached;
+      stored.current[target] += attached;
       setItems((current) => current.slice(attached));
       setMessage(failure);
       setStep("failed");
       return;
     }
-    const where = target === "bottle" ? "the bottle" : "the label";
-    const total = stored.current + attached;
-    setMessage(`${total === 1 ? "1 photo" : `${total} photos`} added to ${where}.${skipped ? ` ${skipped.split(".")[0]}.` : ""}`);
+    stored.current[target] += attached;
+    setMessage(addedMessage(stored.current, skipped));
     setStep("done");
   }
 
