@@ -295,6 +295,28 @@ test.describe("Add photo", () => {
     expect((await counts(bottle, label)).own).toBe(2);
   });
 
+  test("a batch split across destinations by a failure says where each part went", async ({ page }) => {
+    const { bottle } = await seed("AddSplit", 0, 0);
+    await openAdd(page, bottle);
+    let first = true;
+    await page.route("**/api/bottles/*/images", (route) => {
+      if (!first) return route.fallback();
+      first = false;
+      return route.fulfill({ json: { ok: false, error: "The second photo could not be stored.", imageIds: [1] } });
+    });
+    await chooser(page).setInputFiles([
+      { name: "one.png", mimeType: "image/png", buffer: await png(60) },
+      { name: "two.png", mimeType: "image/png", buffer: await png(90) },
+      { name: "three.png", mimeType: "image/png", buffer: await png(120) },
+    ]);
+    await dialog(page).getByRole("button", { name: "Bottle", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Upload Failed" })).toBeVisible();
+    await page.getByRole("button", { name: "Try again", exact: true }).click();
+    await dialog(page).getByRole("button", { name: "Label", exact: true }).click();
+    await expect(dialog(page).getByText("1 photo added to the bottle and 2 photos to the label.")).toBeVisible();
+    await expect(dialog(page).getByText("3 photos added to the label.")).toHaveCount(0);
+  });
+
   test("an upload finishing after the dialog was closed and reopened does not touch the new session", async ({ page }) => {
     const { bottle, label } = await seed("AddStale", 0, 0);
     await openAdd(page, bottle);

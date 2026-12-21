@@ -23,3 +23,15 @@ export function failureMessage(failure: PhotoFailure): string {
 export function linkFailure(warning: string): PhotoFailure {
   return /web page|not an image/i.test(warning) ? "link-not-a-photo" : "link-unreachable";
 }
+
+export type PhotoCounts = { bottle: number; label: number };
+
+/** What the dialog says when a batch is finished: where the photos actually went, and the skipped count if any. */
+export function addedMessage(counts: PhotoCounts, skipped: string | null): string {
+  const n = (count: number) => (count === 1 ? "1 photo" : `${count} photos`);
+  const parts = [counts.bottle > 0 ? [counts.bottle, "the bottle"] : null, counts.label > 0 ? [counts.label, "the label"] : null].filter(
+    (part): part is [number, string] => part !== null,
+  );
+  const said = parts.map(([count, where], index) => `${index === 0 ? n(count) + " added" : n(count)} to ${where}`).join(" and ");
+  return `${said}.${skipped ? ` ${skipped.split(".")[0]}.` : ""}`;
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAX_UPLOAD_BYTES, typeForFileName } from "@/lib/image-types";
-import { checkFile, failureMessage, linkFailure, type PhotoFailure } from "../photo-errors";
+import { addedMessage, checkFile, failureMessage, linkFailure, type PhotoFailure } from "../photo-errors";
 
 const file = (name: string, type: string, size = 1000) => ({ name, type, size });
 
@@ -56,5 +56,21 @@ describe("typeForFileName", () => {
     expect(typeForFileName("a.jpeg")).toBe("image/jpeg");
     expect(typeForFileName("a.pdf")).toBeNull();
     expect(typeForFileName("heic")).toBeNull();
+  });
+});
+
+describe("addedMessage", () => {
+  it("keeps the one-destination wording", () => {
+    expect(addedMessage({ bottle: 3, label: 0 }, null)).toBe("3 photos added to the bottle.");
+    expect(addedMessage({ bottle: 0, label: 1 }, null)).toBe("1 photo added to the label.");
+  });
+  it("says where each part of a split batch went", () => {
+    expect(addedMessage({ bottle: 1, label: 2 }, null)).toBe("1 photo added to the bottle and 2 photos to the label.");
+    expect(addedMessage({ bottle: 2, label: 1 }, null)).toBe("2 photos added to the bottle and 1 photo to the label.");
+  });
+  it("still appends the skipped note", () => {
+    expect(addedMessage({ bottle: 1, label: 2 }, "1 skipped. That file isn't an image.")).toBe(
+      "1 photo added to the bottle and 2 photos to the label. 1 skipped.",
+    );
   });
 });
