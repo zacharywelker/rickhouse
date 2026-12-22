@@ -130,9 +130,6 @@
 .field-guide .fg-thumbnails::-webkit-scrollbar {
   display: none;
 }
-.field-guide .fg-thumbnail {
-  scroll-snap-align: start;
-}
 .field-guide .fg-reel-arrow {
   position: absolute;
   top: 5px;
@@ -160,6 +157,7 @@
   visibility: visible;
 }
 .field-guide .fg-thumbnail {
+  scroll-snap-align: start;
   position: relative;
   width: 32px;
   height: 40px;
@@ -334,6 +332,15 @@
 .field-guide .fg-purchase dt {
   color: var(--muted-foreground);
 }
+.field-guide .fg-own-extra {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
 .field-guide .fg-paid {
   margin-top: 12px;
 }
@@ -436,20 +443,6 @@
 }
 .field-guide .fg-opinion-history li {
   margin-top: 5px;
-}
-.field-guide .fg-more {
-  border-top: 1px solid var(--border);
-  padding-top: 10px;
-  margin-top: 14px;
-  font-size: 13px;
-}
-.field-guide .fg-more > summary {
-  color: var(--muted-foreground);
-  width: fit-content;
-  cursor: pointer;
-}
-.field-guide .fg-more[open] > summary {
-  margin-bottom: 12px;
 }
 @media (prefers-reduced-motion: no-preference) {
   .field-guide .fg-component {
@@ -718,13 +711,11 @@
 .field-guide .fg-comparison-head .fg-section-heading {
   border-bottom: 0;
 }
-.field-guide .fg-exact {
-  font-size: 12px;
-}
 .field-guide .fg-comparison {
   margin-top: 18px;
 }
 .field-guide .fg-exact {
+  font-size: 12px;
   display: inline-flex;
   align-items: center;
   gap: 4px;

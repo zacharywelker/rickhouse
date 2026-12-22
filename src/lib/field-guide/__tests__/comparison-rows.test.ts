@@ -24,7 +24,6 @@ const focus: CompareBottle = {
 };
 const shelf = (over: Partial<ShelfBottle>): ShelfBottle => ({
   id: 2,
-  expressionId: 2,
   brand: "B",
   name: "N",
   barrelNumber: null,
@@ -32,10 +31,7 @@ const shelf = (over: Partial<ShelfBottle>): ShelfBottle => ({
   average: null,
   status: "owned",
   fillPct: 100,
-  distilleryIds: [],
-  mashbillIds: [],
   ingredientIds: [],
-  places: [],
   components: [{ distilleryId: 1, grains: [corn] }],
   finishIds: [],
   ageMonths: null,

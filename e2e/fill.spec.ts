@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import { signIn } from "./support/auth";
 import { resetDatabase } from "./support/db";
 
@@ -305,19 +305,69 @@ test("Open on a sealed bottle stamps today and shows the tape", async ({ page })
   await expect(page.getByRole("slider", { name: "Fill level" })).toHaveAttribute("aria-valuenow", "100");
 });
 
-test("Finished uses the existing kill confirmation", async ({ page }) => {
+test("Finished on a part-full bottle asks 'Mark it finished?', says the level goes to empty, and keeps Cancel", async ({ page }) => {
   await addFreshBottle(page);
+  const gauge = page.getByRole("slider", { name: "Fill level" });
+  await gauge.focus();
+  await page.keyboard.press("Shift+ArrowLeft");
+  await expect(gauge).toHaveAttribute("aria-valuenow", "75");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
   await segment(page, "Finished").click();
   const prompt = page.getByRole("dialog");
-  await expect(prompt).toContainText("Mark it killed?");
-  await page.getByRole("button", { name: "Leave it empty" }).click();
+  await expect(prompt).toContainText("Mark it finished?");
+  await expect(prompt).toContainText("sets the level to empty");
+  await expect(prompt).not.toContainText("That one\u2019s empty");
+  await page.getByRole("button", { name: "Cancel" }).click();
   await expect(prompt).toBeHidden();
   await expect(segment(page, "Finished")).toHaveAttribute("aria-pressed", "false");
+  await expect(gauge).toHaveAttribute("aria-valuenow", "75");
 
   await segment(page, "Finished").click();
   await page.getByRole("button", { name: "Mark killed" }).click();
   await expect(prompt).toBeHidden();
   await expect(segment(page, "Finished")).toHaveAttribute("aria-pressed", "true");
+  await expect(gauge).toHaveAttribute("aria-valuenow", "0");
+});
+
+test("Finished on a bottle already at empty keeps the empty wording", async ({ page }) => {
+  await addFreshBottle(page);
+  const gauge = page.getByRole("slider", { name: "Fill level" });
+  await gauge.focus();
+  await page.keyboard.press("Home");
+  await expect(page.getByRole("dialog")).toBeVisible({ timeout: 10000 });
+  await page.getByRole("button", { name: "Leave it empty" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+
+  await segment(page, "Finished").click();
+  const prompt = page.getByRole("dialog");
+  await expect(prompt).toContainText("That one\u2019s empty. Mark it killed?");
+  await expect(prompt).not.toContainText("Mark it finished?");
+  await page.getByRole("button", { name: "Mark killed" }).click();
+  await expect(segment(page, "Finished")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("on a finished bottle Sealed and Open read as off and change nothing", async ({ page }) => {
+  await addFreshBottle(page);
+  await segment(page, "Finished").click();
+  await page.getByRole("button", { name: "Mark killed" }).click();
+  await expect(segment(page, "Finished")).toHaveAttribute("aria-pressed", "true");
+
+  for (const name of ["Sealed", "Open"] as const) {
+    await expect(segment(page, name)).toHaveAttribute("aria-disabled", "true");
+    // Forced: Playwright will not click an aria-disabled button, and a person can.
+    await segment(page, name).click({ force: true });
+  }
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(segment(page, "Finished")).toHaveAttribute("aria-pressed", "true");
+  await expect(segment(page, "Sealed")).toHaveAttribute("aria-pressed", "false");
+  await expect(segment(page, "Open")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("slider", { name: "Fill level" })).toHaveAttribute("aria-valuenow", "0");
+  // Nothing was written: the page reads the same after a reload.
+  await page.reload();
+  await expect(segment(page, "Finished")).toHaveAttribute("aria-pressed", "true");
+  await expect(segment(page, "Open")).toHaveAttribute("aria-pressed", "false");
+  await expect(segment(page, "Sealed")).toHaveAttribute("aria-disabled", "true");
 });
 
 test("sealing, opening and finishing move neither the dial nor the price", async ({ page }) => {
@@ -427,4 +477,60 @@ test("editing the killed date stays inside the dial's width", async ({ page }) =
   const [dial, field] = [await page.getByRole("slider", { name: "Fill level" }).boundingBox(), await input.boundingBox()];
   expect(field!.x).toBeGreaterThanOrEqual(dial!.x - 1);
   expect(field!.x + field!.width).toBeLessThanOrEqual(dial!.x + dial!.width + 1);
+});
+
+test("finishing right after moving the dial leaves the bottle killed at empty, not at the level the dial was moved to", async ({ page }) => {
+  await addFreshBottle(page);
+  const gauge = page.getByRole("slider", { name: "Fill level" });
+  await gauge.focus();
+  // Inside the 400 ms write debounce: move the dial, ask to finish, confirm.
+  await page.keyboard.press("Shift+ArrowLeft");
+  await segment(page, "Finished").click();
+  await page.getByRole("button", { name: "Mark killed" }).click();
+  await expect(segment(page, "Finished")).toHaveAttribute("aria-pressed", "true");
+  // Let any stray write land before looking at what was stored.
+  await page.waitForTimeout(1000);
+  await page.reload();
+  await expect(segment(page, "Finished")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("slider", { name: "Fill level" })).toHaveAttribute("aria-valuenow", "0");
+});
+
+test("closing the Finished question while the kill is still on its way does not put the old level back afterwards", async ({ page }) => {
+  await addFreshBottle(page);
+  const gauge = page.getByRole("slider", { name: "Fill level" });
+  await gauge.focus();
+  await page.keyboard.press("Shift+ArrowLeft");
+  await segment(page, "Finished").click();
+  // Hold every server action from here on (the kill, and any level write a dismissal wrongly re-arms), then let them through in order.
+  const held: Route[] = [];
+  await page.route("**/*", (route) => {
+    if (route.request().method() === "POST" && route.request().headers()["next-action"]) held.push(route);
+    else void route.fallback();
+  });
+  await page.getByRole("button", { name: "Mark killed" }).click();
+  await expect.poll(() => held.length).toBe(1);
+  await page.getByRole("button", { name: "Close" }).click();
+  // Past the 400 ms debounce a re-armed write would be on the wire by now.
+  await page.waitForTimeout(1000);
+  for (const route of held) await route.fulfill({ response: await route.fetch() });
+  await page.unroute("**/*");
+  await page.waitForTimeout(1000);
+  await page.reload();
+  await expect(segment(page, "Finished")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("slider", { name: "Fill level" })).toHaveAttribute("aria-valuenow", "0");
+});
+
+test("cancelling the Finished question still saves the level the dial was moved to", async ({ page }) => {
+  await addFreshBottle(page);
+  const gauge = page.getByRole("slider", { name: "Fill level" });
+  await gauge.focus();
+  await page.keyboard.press("Shift+ArrowLeft");
+  await segment(page, "Finished").click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // The re-armed write waits out its debounce; reloading sooner would drop it.
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await expect(page.getByRole("slider", { name: "Fill level" })).toHaveAttribute("aria-valuenow", "75");
+  await expect(segment(page, "Finished")).toHaveAttribute("aria-pressed", "false");
 });

@@ -1,6 +1,5 @@
 import { AddPhotoDialog } from "@/components/field-guide/add-photo-dialog";
 import { GuidePhotoManager } from "@/components/field-guide/photo-manager";
-import { comparisonAge } from "@/lib/field-guide/model";
 import { GuideFactComparison } from "@/components/field-guide/fact-comparison";
 import { GuideComparisonSection } from "@/components/field-guide/comparison";
 import { GuideSelectionProvider } from "@/components/field-guide/selection";
@@ -35,7 +34,6 @@ import { BottleStamps, StampDesignations, type StampSpec } from "@/components/bo
 import { DeleteBottleButton } from "@/components/bottles/delete-bottle-button";
 import { FavoriteToggle } from "@/components/bottles/favorite-toggle";
 import { FillControl } from "@/components/bottles/fill-control";
-import { FillNudgeProvider } from "@/components/bottles/fill-nudge";
 import { CharLevelSpec, Spec } from "@/components/expressions/label-specs";
 import { ColaApprovals } from "@/components/expressions/cola-approvals";
 import { categoryTextClass } from "@/lib/bottles/category-color";
@@ -185,7 +183,7 @@ export default async function BottlePage({
     },
   ];
 
-  const [guideShelf, opinion, focusRow, finishNames] = await Promise.all([fieldGuideShelf(user.id), fieldGuideOpinion(user.id, e.id, selection ? undefined : b, e.alwaysSingleBarrel), fieldGuideFocus(user.id, bottleId), fieldGuideFinishNames(user.id)]);
+  const [guideShelf, opinion, focusRow, finishNames, siblings] = await Promise.all([fieldGuideShelf(user.id), fieldGuideOpinion(user.id, e.id, selection ? undefined : b, e.alwaysSingleBarrel), fieldGuideFocus(user.id, bottleId), fieldGuideFinishNames(user.id), siblingBottles(user.id, e.id)]);
   // This bottle in the same shape as the shelf, so it can be compared even when it is finished.
   if (!focusRow) notFound();
   const focus = toCompare(focusRow);
@@ -193,12 +191,12 @@ export default async function BottlePage({
   // Every tasting of the label when the pane has a Label | selection switch; otherwise whatever the existing scope rules pick.
   const paneTastings = opinion.notes.map((n) => ({ ...n, rating: n.rating === null ? null : Number(n.rating) }));
   const yourRating = summarizeOpinion(opinion.notes.filter((n) => n.bottleId === bottleId)).average;
-  const labels = bottleLabels(await siblingBottles(user.id, e.id), new Date().toISOString().slice(0, 10));
+  const labels = bottleLabels(siblings, new Date().toISOString().slice(0, 10), (amount) => formatMoney(String(amount), currency));
   const switcher = labels.some((l) => l.id === bottleId) ? switcherItems(labels, bottleId) : null;
   const guidePhotos = shownPhotos.map((p) => ({ key: `${p.ref.kind}:${p.ref.id}`, filePath: p.filePath, thumbPath: p.thumbPath, isCutout: p.isCutout, caption: p.caption }));
 
   return (
-    <GuideSelectionProvider defaultTarget={defaultTarget(focus)}><FillNudgeProvider><div className="field-guide">
+    <GuideSelectionProvider defaultTarget={defaultTarget(focus)}><div className="field-guide">
       <BottleStamps stamps={stamps} />
       <div className="fg-topbar"><p><Link href="/bottles">Collection</Link> · <span className={categoryTextClass(group)}>{row.category.name}</span></p>{switcher ? <BottleSwitcher items={switcher.visible} more={switcher.more} selectedId={bottleId} /> : null}<div className="fg-actions">
         <Button variant="outline" asChild><Link href={`/bottles/${bottleId}/edit`}>Edit</Link></Button>
@@ -226,7 +224,7 @@ export default async function BottlePage({
           <StampDesignations stamps={stamps.filter((stamp) => stamp.kind !== "bottled-in-bond")} />
           <GuideOrigins links={links} />
         </header></div>
-        <GuideComposition links={links} shelf={guideShelf} bottleId={bottleId} focus={focus} fieldGroup={group} showAge={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} showFinishes={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} ageComparison={comparisonAge({ ...ageFacts, isStraight: e.isStraight, isNas: group === "gin" ? b.ginIsNas ?? e.isNas : e.isNas, isBottledInBond: e.isBottledInBond }, kind, group)} ingredientsLabel={group === "rum" ? "Bases" : group === "agave" ? "Magueys" : "Ingredients"} age={<>{m("age", age || "Not recorded")}{whiskeyAgeInfo?.inferred ? <p className="fg-muted">Inferred minimum · {whiskeyAgeInfo.explanation}</p> : null}</>} />
+        <GuideComposition links={links} shelf={guideShelf} focus={focus} fieldGroup={group} showAge={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} showFinishes={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} ingredientsLabel={group === "rum" ? "Bases" : group === "agave" ? "Magueys" : "Ingredients"} age={<>{m("age", age || "—")}{whiskeyAgeInfo?.inferred ? <p className="fg-muted">Inferred minimum · {whiskeyAgeInfo.explanation}</p> : null}</>} />
         <GuideComparisonSection focus={focus} shelf={guideShelf} focusName={`${row.brand.name} ${e.name}${b.barrelNumber ? ` · ${releaseUnitTitle} ${b.barrelNumber}` : ""}`} finishNames={finishNames} pickNames={pickNames} currency={currency} />
         <section className="fg-visible-details" aria-labelledby="guide-details"><h2 id="guide-details">Details</h2>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-4 py-2 sm:grid-cols-3">
@@ -261,11 +259,6 @@ export default async function BottlePage({
           </dl>
           {group !== "whiskey" ? <CharLevelSpec value={e.charLevel} /> : null}
 
-          <div className="border-t border-border pt-6">
-            <BottleGroups bottleId={bottleId} memberOf={memberOf} allGroups={allGroups} />
-            {row.bottle.notes ? null : <Link href={`/bottles/${bottleId}/edit`} className="fg-chip mt-2">+ Note</Link>}
-          </div>
-
           <div className="flex flex-col gap-4 border-t border-border pt-6">
             {group === "whiskey" && whiskeyCategoryGrains(row.category.slug) ? <dl><Spec label="Category grains" value={whiskeyCategoryGrains(row.category.slug)} /></dl> : null}
             {!(["vodka", "amaro", "liqueur"].includes(group)) && (group !== "gin" || e.isAgedGin) && (group !== "rum" || e.isAged) && (!isAgaveKind(kind) && !isGinKind(kind) && (filledOn || bottledOn)) ? (
@@ -294,10 +287,9 @@ export default async function BottlePage({
             ) : null}
           </div>
 
-          {e.description || row.bottle.notes ? (
+          {e.description ? (
             <div className="flex flex-col gap-3 border-t border-border pt-6">
-              {e.description ? <p className="text-sm">{e.description}</p> : null}
-              {row.bottle.notes ? <p className={cn("text-lg text-accent", handFont)}>{row.bottle.notes}</p> : null}
+              <p className="text-sm">{e.description}</p>
             </div>
           ) : null}
 
@@ -314,14 +306,18 @@ export default async function BottlePage({
         </section>
 
       </div><aside className="fg-sidebar">
-        <section className="fg-ownership"><h2>Your bottle</h2>
-          <FillControl key={bottleId} bottleId={bottleId} fillPct={b.fillPct} fieldGroup={group} isOpen={b.isOpen} status={b.status} dateOpened={b.dateOpened} dateKilled={b.dateKilled} compact />
-          <div className="fg-paid"><strong>{b.pricePaid !== null ? formatMoney(b.pricePaid, currency) : "Not recorded"}</strong></div>
-          <p className="fg-muted">MSRP {msrp !== null ? formatMoney(msrp, currency) : "not recorded"}{paidVsMsrp ? ` · ${describeMarkup(paidVsMsrp, currency)}` : ""}</p>
-          <dl className="fg-purchase"><div><dt>From</dt><dd>{row.store ? <Link href={`/stores/${row.store.slug}` as Route}>{row.store.name}</Link> : "Not recorded"}</dd></div><div><dt>Acquired</dt><dd>{b.dateAcquired ? formatDate(b.dateAcquired) : "Not recorded"}</dd></div><div><dt>How</dt><dd>{humanise(b.acquisition)}</dd></div><div><dt>Lives</dt><dd>{b.location || "Not recorded"}</dd></div></dl>
+        <section className="fg-ownership"><h2>Your Bottle</h2>
+          <FillControl key={bottleId} bottleId={bottleId} fillPct={b.fillPct} fieldGroup={group} isOpen={b.isOpen} status={b.status} dateOpened={b.dateOpened} dateKilled={b.dateKilled} />
+          <div className="fg-paid"><strong>{b.pricePaid !== null ? formatMoney(b.pricePaid, currency) : "—"}</strong></div>
+          <p className="fg-muted">MSRP {msrp !== null ? formatMoney(msrp, currency) : "—"}{paidVsMsrp ? ` · ${describeMarkup(paidVsMsrp, currency)}` : ""}</p>
+          <dl className="fg-purchase"><div><dt>From</dt><dd>{row.store ? <Link href={`/stores/${row.store.slug}` as Route}>{row.store.name}</Link> : "—"}</dd></div><div><dt>Acquired</dt><dd>{b.dateAcquired ? formatDate(b.dateAcquired) : "—"}</dd></div><div><dt>How</dt><dd>{humanise(b.acquisition)}</dd></div><div><dt>Lives</dt><dd>{b.location || "—"}</dd></div></dl>
+          <div className="fg-own-extra">
+            {row.bottle.notes ? <p className={cn("text-lg text-accent", handFont)}>{row.bottle.notes}</p> : <Link href={`/bottles/${bottleId}/edit`} className="fg-chip w-fit">+ Note</Link>}
+            <BottleGroups bottleId={bottleId} memberOf={memberOf} allGroups={allGroups} />
+          </div>
         </section>
         <JournalPane bottleId={bottleId} label={`${row.brand.name} ${e.name}`} selection={selection} tastings={paneTastings} logHref={canLogTasting(b.status) ? journalHref({ pour: bottleId }) : null} />
       </aside></div>
-    </div></FillNudgeProvider></GuideSelectionProvider>
+    </div></GuideSelectionProvider>
   );
 }

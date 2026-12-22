@@ -1,10 +1,3 @@
-import {
-  whiskeyAge,
-  type WhiskeyAgeFacts,
-} from "@/lib/expressions/whiskey-age";
-import type { CategoryKind } from "@/lib/expressions/rules";
-import type { FieldGroup } from "@/db/schema";
-import { describeAgeParts } from "@/lib/expressions/display";
 import { flavorWord } from "@/lib/journal/flavors";
 import type { CompareComponent } from "./compare";
 
@@ -58,9 +51,7 @@ export function summarizeOpinion(notes: OpinionNote[]) {
 
 export type ShelfBottle = {
   isBottledInBond?: boolean;
-  age?: AgeComparison | null;
   id: number;
-  expressionId: number;
   brand: string;
   name: string;
   barrelNumber: string | null;
@@ -68,22 +59,13 @@ export type ShelfBottle = {
   average: string | null;
   status: string;
   fillPct: number;
-  distilleryIds: number[];
-  mashbillIds: number[];
   ingredientIds: number[];
-  places: string[];
-  inferredDistilleryIds?: number[];
   components: CompareComponent[];
   finishIds: number[];
   ageMonths: { min: number; max: number } | null;
   pricePaid: number | null;
 };
-export type ConnectionFact =
-  | { kind: "distillery" | "mashbill" | "ingredient"; id: number }
-  | { kind: "place"; place: string }
-  | { kind: "proof"; proof: string }
-  | { kind: "bond" }
-  | { kind: "age"; key: string };
+export type ConnectionFact = { kind: "proof"; proof: string } | { kind: "bond" };
 export function shelfMatches(
   candidates: ShelfBottle[],
   fact: ConnectionFact,
@@ -96,31 +78,11 @@ export function shelfMatches(
       b.fillPct <= 0
     )
       return false;
-    if (fact.kind === "place")
-      return fact.place.trim() !== "" && b.places.includes(fact.place);
-    if (fact.kind === "proof")
-      return b.proof !== null && Number(b.proof) === Number(fact.proof);
-    if (fact.kind === "age") return b.age?.key === fact.key;
-    if (fact.kind === "bond") return b.isBottledInBond === true;
-    return (
-      fact.kind === "distillery"
-        ? b.distilleryIds
-        : fact.kind === "mashbill"
-          ? b.mashbillIds
-          : b.ingredientIds
-    ).includes(fact.id);
+    return fact.kind === "proof"
+      ? b.proof !== null && Number(b.proof) === Number(fact.proof)
+      : b.isBottledInBond === true;
   });
 }
-export function placeKey(place: {
-  state?: string | null;
-  country?: string | null;
-}): string {
-  return [place.state, place.country]
-    .map((s) => s?.trim().toLocaleLowerCase())
-    .filter(Boolean)
-    .join("|");
-}
-
 /** A recipe not stated outright on the label: secret, generic or only partly disclosed. */
 export function isInferredRecipe(m: { isSecret?: boolean; isGeneric?: boolean; isPartial?: boolean }): boolean {
   return Boolean(m.isSecret || m.isGeneric || m.isPartial);
@@ -140,56 +102,4 @@ export function mashbillHoverKey(m: {
     .map((g) => `${g.grain.trim().toLocaleLowerCase()}:${Number(g.percent)}`)
     .sort()
     .join("|");
-}
-
-export type AgeComparison = { key: string; reason: string };
-
-/** Compare recorded ages or matching minimums; never equate a range or a legal minimum with an exact age. */
-export function comparisonAge(
-  facts: WhiskeyAgeFacts,
-  kind: CategoryKind,
-  group: FieldGroup,
-): AgeComparison | null {
-  if (group === "gin" && facts.isNas) return null;
-  const hasNumeric =
-    facts.ageYears !== null ||
-    facts.ageMonths !== null ||
-    facts.ageDays !== null;
-  // Whiskey displays the statement first; other spirits display measured parts first.
-  const statement =
-    group === "whiskey" || !hasNumeric ? facts.ageStatement?.trim() : null;
-  const exactStatement =
-    statement &&
-    /^(\d+(?:\.\d+)?)\s*(?:years?|yrs?)(?:\s+old)?$/i.exec(statement);
-  if (statement && !/^NAS$/i.test(statement) && !exactStatement) {
-    return {
-      key: `statement:${statement.toLocaleLowerCase().replace(/\s+/g, " ")}`,
-      reason: `Same age statement · ${statement}`,
-    };
-  }
-  if (hasNumeric || exactStatement) {
-    // An explicit statement is the age displayed on the page, even if an entered number differs.
-    const years = exactStatement
-      ? Number(exactStatement[1])
-      : Number(facts.ageYears ?? 0);
-    const months = exactStatement ? 0 : (facts.ageMonths ?? 0);
-    const days = exactStatement ? 0 : (facts.ageDays ?? 0);
-    const totalMonths = Math.round((years * 12 + months) * 1e6) / 1e6;
-    if (![totalMonths, days].every(Number.isFinite)) return null;
-    const label = exactStatement
-      ? statement
-      : describeAgeParts(facts.ageYears, facts.ageMonths, facts.ageDays);
-    if (!label) return null;
-    return {
-      key: `recorded:${totalMonths}:${days}`,
-      reason: `Same recorded age · ${label}`,
-    };
-  }
-  const inferred = group === "whiskey" ? whiskeyAge(facts, kind) : null;
-  return inferred?.inferred
-    ? {
-        key: `minimum:${inferred.groupingYears}`,
-        reason: `Same inferred minimum · ${inferred.text}`,
-      }
-    : null;
 }

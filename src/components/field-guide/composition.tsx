@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import type { Route } from "next";
 import type {
@@ -13,7 +13,6 @@ import { ingredientColor, orderGrains, sumGrains } from "@/lib/mashbills";
 import {
   mashbillHoverKey,
   type ShelfBottle,
-  type AgeComparison,
   isInferredRecipe,
 } from "@/lib/field-guide/model";
 import type { CompareBottle, CompareTarget } from "@/lib/field-guide/compare";
@@ -30,20 +29,35 @@ import type { FieldGroup } from "@/db/schema";
 type Links = Awaited<ReturnType<typeof expressionLinks>>;
 type Props = {
   links: Links;
-  shelf: ShelfBottle[];
-  bottleId?: number;
+  /** The owner's shelf; only needed with a focus, since a label page compares nothing. */
+  shelf?: ShelfBottle[];
   /** The bottle being read. Without it (a label page) nothing here can be compared. */
   focus?: CompareBottle;
 };
 
 /** What the chips and finish buttons need: the live selection and how many shelf bottles each choice would list. */
-function useCompare({ focus, shelf }: Pick<Props, "focus" | "shelf">) {
+const NO_SHELF: ShelfBottle[] = [];
+function useCompare({ focus, shelf = NO_SHELF }: Pick<Props, "focus" | "shelf">) {
   const sel = useGuideSelection();
+  // Hovering a component re-renders this page and counting is a whole-shelf comparison, so every chip's count is worked out once per selection.
+  const counts = useMemo(() => {
+    const out = new Map<string, number>();
+    if (!focus) return out;
+    const asks: Array<[CompareTarget, SelectionPick | null]> = [
+      [{ kind: "all" }, null],
+      ...focus.components.map((_, index): [CompareTarget, null] => [{ kind: "component", index }, null]),
+      [sel.defaultTarget, { kind: "age" }],
+      [sel.defaultTarget, { kind: "finish-group" }],
+    ];
+    for (const [target, pick] of asks)
+      out.set(JSON.stringify([target, pick]), likeEntries(focus, shelf, target, pick, sel.exact).length);
+    return out;
+  }, [focus, shelf, sel.exact, sel.defaultTarget]);
   return {
     sel,
     enabled: focus !== undefined,
     count: (target: CompareTarget, pick: SelectionPick | null) =>
-      focus ? likeEntries(focus, shelf, target, pick, sel.exact).length : 0,
+      counts.get(JSON.stringify([target, pick])) ?? 0,
     picked: (pick: SelectionPick) => samePick(sel.pick, pick),
     onTarget: (target: CompareTarget) =>
       !sel.pick && sameTarget(sel.target, target),
@@ -79,7 +93,7 @@ function LikeChip({
 function location(d: LinkedEntity) {
   return (
     [d.city, d.state, d.country].filter(Boolean).join(", ") ||
-    "Location not recorded"
+    "—"
   );
 }
 function Source({ d }: { d: LinkedEntity }) {
@@ -103,7 +117,7 @@ function Source({ d }: { d: LinkedEntity }) {
 }
 export function GuideOrigins({ links }: Pick<Props, "links">) {
   if (links.distilleries.length === 0)
-    return <p className="fg-muted">Distillery not recorded</p>;
+    return <p className="fg-muted">Undisclosed</p>;
   if (links.distilleries.length > 1) {
     const places = [
       ...new Set(
@@ -204,8 +218,9 @@ export function GrainRecipe({ mashbill }: { mashbill: LinkedMashbill }) {
           <Link
             href={`/mashbills/${mashbill.id}` as Route}
             className="fg-fact-link"
+            aria-label="Mashbill not recorded"
           >
-            Mashbill not recorded
+            —
           </Link>
         </p>
       ) : null}
@@ -312,7 +327,6 @@ function components(links: Links) {
 export function GuideComposition(
   props: Props & {
     age: ReactNode;
-    ageComparison?: AgeComparison | null;
     ingredientsLabel: string;
     fieldGroup: FieldGroup;
     showAge?: boolean;
@@ -450,11 +464,11 @@ export function GuideComposition(
                       />
                     </>
                   ) : props.fieldGroup === "whiskey" ? (
-                    <p className="fg-muted">Mashbill not recorded</p>
+                    <p className="fg-muted"><span aria-hidden="true">—</span><span className="sr-only">Mashbill not recorded</span></p>
                   ) : null}
                   {multiple && showAge ? (
                     <p className="fg-muted fg-component-age">
-                      Component age not recorded
+                      <span aria-hidden="true">—</span><span className="sr-only">Component age not recorded</span>
                     </p>
                   ) : null}
                 </div>
