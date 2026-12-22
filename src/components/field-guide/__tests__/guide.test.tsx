@@ -10,6 +10,7 @@ import {
   GuidePinnedConnections,
 } from "../composition";
 import { GuideOpinion } from "../opinion";
+import { TapNote } from "../tap-note";
 import type { expressionLinks } from "@/lib/expressions/queries";
 vi.mock("@/components/bottles/photo-plate", () => ({
   PhotoPlate: ({ path }: { path: string }) => <span data-photo={path} />,
@@ -217,6 +218,10 @@ describe("field guide reading components", () => {
       mashbillIds: [],
       ingredientIds: [],
       places: [],
+      components: [],
+      finishIds: [],
+      ageMonths: null,
+      pricePaid: null,
     }));
     const root = parse(
       renderToStaticMarkup(
@@ -240,6 +245,9 @@ describe("field guide reading components", () => {
             rating: "8",
             tags: ["oak"],
             overall: null,
+            nose: null,
+            palate: null,
+            finish: null,
           },
           {
             id: 10,
@@ -248,6 +256,9 @@ describe("field guide reading components", () => {
             rating: null,
             tags: ["cherry"],
             overall: null,
+            nose: null,
+            palate: null,
+            finish: null,
           },
         ]}
       />,
@@ -270,6 +281,9 @@ describe("field guide reading components", () => {
               rating: "8",
               tags: [],
               overall: null,
+              nose: null,
+              palate: null,
+              finish: null,
             },
             {
               id: 1,
@@ -278,6 +292,9 @@ describe("field guide reading components", () => {
               rating: "4",
               tags: [],
               overall: null,
+              nose: null,
+              palate: null,
+              finish: null,
             },
           ]}
         />,
@@ -330,6 +347,10 @@ describe("field guide reading components", () => {
     mashbillIds: [],
     ingredientIds: [],
     places: ["kentucky|us"],
+    components: [],
+    finishIds: [],
+    ageMonths: null,
+    pricePaid: null,
     inferredDistilleryIds: [1],
   };
   it("makes proof and bonded designations expandable shelf comparisons", () => {
@@ -397,5 +418,32 @@ describe("field guide reading components", () => {
     );
     expect(html).toContain("Same recorded place");
     expect(html).toContain("Open bottle");
+  });
+});
+
+describe("TapNote", () => {
+  it("renders a focusable value that carries its note", () => {
+    const html = renderToStaticMarkup(<TapNote note="x" mark>112.3</TapNote>);
+    expect(html).toContain('tabindex="0"');
+    expect(html).toContain('data-note="x"');
+    expect(html).toContain("fg-asterisk");
+  });
+  it("shows no asterisk unless marked", () => {
+    expect(renderToStaticMarkup(<TapNote note="x">112.3</TapNote>)).not.toContain("fg-asterisk");
+  });
+  it("keeps the proof comparison beside the note, never inside it", () => {
+    const root = parse(
+      renderToStaticMarkup(
+        <div className="fg-specs">
+          <GuideFactComparison shelf={[]} proof="112" />
+          <TapNote mark note="x">{null}</TapNote>
+        </div>,
+      ),
+    );
+    expect(root.querySelectorAll("details")).toHaveLength(1);
+    expect(root.querySelector(".fg-note")!.querySelector("details")).toBeNull();
+    expect(root.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+    expect(root.querySelector(".fg-note .sr-only")!.text).toBe("Only this bottle");
+    expect(root.querySelector(".fg-note")!.hasAttribute("aria-label")).toBe(false);
   });
 });

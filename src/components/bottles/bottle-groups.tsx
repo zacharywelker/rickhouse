@@ -64,8 +64,8 @@ export function BottleGroups({
 
         <Popover>
           <PopoverTrigger asChild>
-            <Button type="button" variant="outline" size="sm" className="h-6 gap-1 px-2 text-xs">
-              Add to group
+            <Button type="button" variant="outline" size="sm" aria-label="Add to group" className="h-6 gap-1 border-dashed px-2 text-xs">
+              + Group
             </Button>
           </PopoverTrigger>
           <PopoverContent className="w-64 p-0">

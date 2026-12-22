@@ -1,6 +1,6 @@
 import { categoryKindsById } from "@/lib/expressions/queries";
 import "server-only";
-import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   bottles,
@@ -8,8 +8,12 @@ import {
   brands,
   expressions,
   expressionReleases,
+  stores,
   tastingNotes,
 } from "@/db/schema";
+import { isEffectivelyOpen } from "@/lib/bottles/opened-rules";
+import type { SiblingBottle } from "./bottle-names";
+import type { CompareComponent } from "./compare";
 import {
   opinionScope,
   comparisonAge,
@@ -34,6 +38,9 @@ export async function fieldGuideOpinion(
       rating: tastingNotes.rating,
       tags: tastingNotes.tags,
       overall: tastingNotes.overall,
+      nose: tastingNotes.nose,
+      palate: tastingNotes.palate,
+      finish: tastingNotes.finish,
     })
     .from(tastingNotes)
     .where(
@@ -69,6 +76,19 @@ export async function fieldGuideShelf(ownerId: number): Promise<ShelfBottle[]> {
   const rows = await db
     .select({
       id: bottles.id,
+      pricePaid: bottleList.pricePaid,
+      components: sql<CompareComponent[]>`coalesce((select jsonb_agg(jsonb_build_object(
+        'distilleryId', coalesce(em.distillery_id,
+          case when (select count(*) from expression_distilleries x where x.expression_id = ${expressions.id}) = 1
+            then (select x.distillery_id from expression_distilleries x where x.expression_id = ${expressions.id}) end),
+        'grains', case when m.is_generic or m.is_partial or m.is_secret then null else
+          (select jsonb_agg(jsonb_build_object('grain', g.grain, 'percent', g.percent) order by g.position, g.id)
+           from mashbill_grains g where g.mashbill_id = m.id) end) order by em.position)
+        from expression_mashbills em join mashbills m on m.id = em.mashbill_id
+        where em.expression_id = ${expressions.id}), '[]'::jsonb)`,
+      finishIds: sql<
+        number[]
+      >`array(select ef.finish_id from expression_finishes ef where ef.expression_id = ${expressions.id} order by ef.position, ef.finish_id)`,
       ageFacts: {
         ageYears: bottleList.ageYears,
         ageMonths: bottleList.ageMonths,
@@ -133,8 +153,10 @@ export async function fieldGuideShelf(ownerId: number): Promise<ShelfBottle[]> {
     )
     .orderBy(asc(brands.name), asc(expressions.name), asc(bottles.id));
   return rows.map(
-    ({ ageFacts, categoryId, fieldGroup, isAged, isAgedGin, ...bottle }) => ({
+    ({ ageFacts, categoryId, fieldGroup, isAged, isAgedGin, pricePaid, ...bottle }) => ({
       ...bottle,
+      pricePaid: pricePaid === null ? null : Number(pricePaid),
+      ageMonths: ageToMonths(ageFacts),
       age:
         fieldGroup === "vodka" ||
         (fieldGroup === "gin" && !isAgedGin) ||
@@ -143,4 +165,62 @@ export async function fieldGuideShelf(ownerId: number): Promise<ShelfBottle[]> {
           : comparisonAge(ageFacts, kinds[categoryId] ?? "other", fieldGroup),
     }),
   );
+}
+
+/** Recorded age as one number of months (null when none is recorded); a recorded age is a point, not a range. */
+function ageToMonths(f: {
+  ageYears: string | null;
+  ageMonths: number | null;
+  ageDays: number | null;
+}): { min: number; max: number } | null {
+  if (f.ageYears === null && f.ageMonths === null && f.ageDays === null)
+    return null;
+  const m =
+    Math.round(
+      (Number(f.ageYears ?? 0) * 12 + (f.ageMonths ?? 0) + (f.ageDays ?? 0) / 30) * 100,
+    ) / 100;
+  return { min: m, max: m };
+}
+
+/** All of the owner's bottles of one label, for the bottle switcher. Wishlist entries are not bottles. */
+export async function siblingBottles(
+  ownerId: number,
+  expressionId: number,
+): Promise<SiblingBottle[]> {
+  const rows = await db
+    .select({
+      id: bottles.id,
+      status: bottles.status,
+      isOpen: bottles.isOpen,
+      fillPct: bottles.fillPct,
+      dateOpened: bottles.dateOpened,
+      dateKilled: bottles.dateKilled,
+      pickName: bottles.pickName,
+      pickedBy: bottles.pickedBy,
+      barrelNumber: bottles.barrelNumber,
+      batch: bottles.batch,
+      dateAcquired: bottles.dateAcquired,
+      storeName: stores.name,
+      pricePaid: bottles.pricePaid,
+      location: bottles.location,
+    })
+    .from(bottles)
+    .leftJoin(stores, and(eq(stores.id, bottles.storeId), eq(stores.ownerId, ownerId)))
+    .where(
+      and(
+        eq(bottles.ownerId, ownerId),
+        eq(bottles.expressionId, expressionId),
+        ne(bottles.status, "wishlist"),
+      ),
+    )
+    .orderBy(asc(bottles.id));
+  return rows.map(({ status, isOpen, dateKilled, pricePaid, ...r }) => ({
+    ...r,
+    state: ["killed", "sold", "traded", "sampled"].includes(status)
+      ? "finished"
+      : isEffectivelyOpen({ status, isOpen, dateOpened: r.dateOpened, dateKilled, fillPct: r.fillPct })
+        ? "open"
+        : "sealed",
+    pricePaid: pricePaid === null ? null : Number(pricePaid),
+  }));
 }

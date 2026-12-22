@@ -33,6 +33,9 @@ describe("opinion scope", () => {
         rating: "8",
         tags: ["oak", "oak"],
         overall: null,
+        nose: null,
+        palate: null,
+        finish: null,
       },
       {
         id: 2,
@@ -41,6 +44,9 @@ describe("opinion scope", () => {
         rating: null,
         tags: ["oak", "cherry"],
         overall: null,
+        nose: null,
+        palate: null,
+        finish: null,
       },
       {
         id: 3,
@@ -49,6 +55,9 @@ describe("opinion scope", () => {
         rating: "0",
         tags: [],
         overall: null,
+        nose: null,
+        palate: null,
+        finish: null,
       },
     ]);
     expect(summary.average).toBe(4);
@@ -98,6 +107,10 @@ describe("shelf connections", () => {
     distilleryIds: [2],
     ingredientIds: [],
     places: ["kentucky|us"],
+    components: [],
+    finishIds: [],
+    ageMonths: null,
+    pricePaid: null,
   };
   it("excludes the current bottle, historical bottles and open bottles at zero", () => {
     const rows = [
