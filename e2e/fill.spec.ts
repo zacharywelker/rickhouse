@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import { signIn } from "./support/auth";
 import { resetDatabase } from "./support/db";
 
@@ -489,6 +489,31 @@ test("finishing right after moving the dial leaves the bottle killed at empty, n
   await page.getByRole("button", { name: "Mark killed" }).click();
   await expect(segment(page, "Finished")).toHaveAttribute("aria-pressed", "true");
   // Let any stray write land before looking at what was stored.
+  await page.waitForTimeout(1000);
+  await page.reload();
+  await expect(segment(page, "Finished")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("slider", { name: "Fill level" })).toHaveAttribute("aria-valuenow", "0");
+});
+
+test("closing the Finished question while the kill is still on its way does not put the old level back afterwards", async ({ page }) => {
+  await addFreshBottle(page);
+  const gauge = page.getByRole("slider", { name: "Fill level" });
+  await gauge.focus();
+  await page.keyboard.press("Shift+ArrowLeft");
+  await segment(page, "Finished").click();
+  // Hold every server action from here on (the kill, and any level write a dismissal wrongly re-arms), then let them through in order.
+  const held: Route[] = [];
+  await page.route("**/*", (route) => {
+    if (route.request().method() === "POST" && route.request().headers()["next-action"]) held.push(route);
+    else void route.fallback();
+  });
+  await page.getByRole("button", { name: "Mark killed" }).click();
+  await expect.poll(() => held.length).toBe(1);
+  await page.getByRole("button", { name: "Close" }).click();
+  // Past the 400 ms debounce a re-armed write would be on the wire by now.
+  await page.waitForTimeout(1000);
+  for (const route of held) await route.fulfill({ response: await route.fetch() });
+  await page.unroute("**/*");
   await page.waitForTimeout(1000);
   await page.reload();
   await expect(segment(page, "Finished")).toHaveAttribute("aria-pressed", "true");

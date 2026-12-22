@@ -80,6 +80,8 @@ export function FillControl({
   const wanted = React.useRef(fillPct);
   // The level write that has left the debounce and is still on the wire.
   const inflight = React.useRef<Promise<unknown> | null>(null);
+  // Set when Mark killed is pressed and left set once it works: from then on no level write may be re-armed, and the question cannot be dismissed.
+  const finishing = React.useRef(false);
   const killed = status === "killed";
   // From the local copies, so the dial un-hatches the moment it is moved.
   const sealed = isSealedBottle({ status: status as BottleStatus, isOpen: open, fillPct: pct });
@@ -108,6 +110,7 @@ export function FillControl({
   function askToKill(from: number) {
     // A level write still waiting out its debounce must not land after the bottle is finished.
     if (timer.current) clearTimeout(timer.current);
+    finishing.current = false;
     setKillFrom(from);
     setAskKill(true);
   }
@@ -333,6 +336,8 @@ export function FillControl({
       <Dialog
         open={askKill}
         onOpenChange={(next) => {
+          // Close, Escape and a click outside all land here: none may end a finish that is under way.
+          if (!next && finishing.current) return;
           setAskKill(next);
           // Cancelled: the level the dial shows still has to be saved (opening the question dropped its pending write).
           if (!next && wanted.current !== saved.current) commit(wanted.current, true);
@@ -359,6 +364,7 @@ export function FillControl({
               disabled={killing}
               onClick={() => {
                 setKilling(true);
+                finishing.current = true;
                 // No level write may land after the kill: drop one still debouncing, and let one already sent finish first.
                 if (timer.current) clearTimeout(timer.current);
                 void (inflight.current ?? Promise.resolve())
@@ -367,6 +373,7 @@ export function FillControl({
                   .then((result) => {
                   if (!result?.ok) {
                     setError(result ? result.error : "Couldn't finish the bottle. Check the connection and try again.");
+                    finishing.current = false;
                     setKilling(false);
                     return;
                   }
