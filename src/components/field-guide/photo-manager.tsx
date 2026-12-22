@@ -7,7 +7,6 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogDescription,
   DialogTrigger,
 } from "@/components/ui/dialog";
 
@@ -26,12 +25,9 @@ export function GuidePhotoManager({
           Manage photos
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>Manage photos</DialogTitle>
-          <DialogDescription>
-            Choose the hero, arrange photos, or remove ones you no longer want.
-          </DialogDescription>
         </DialogHeader>
         <div className="overflow-y-auto p-6">{children}</div>
       </DialogContent>
