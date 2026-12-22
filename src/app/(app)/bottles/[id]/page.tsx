@@ -1,10 +1,13 @@
 import { LabelPhotoControls } from "@/components/expressions/label-photo-controls";
 import { GuidePhotoManager } from "@/components/field-guide/photo-manager";
 import { comparisonAge } from "@/lib/field-guide/model";
-import { GuideFactComparison } from "@/components/field-guide/connections";
+import { GuideFactComparison } from "@/components/field-guide/fact-comparison";
+import { GuideComparisonSection } from "@/components/field-guide/comparison";
+import { GuideSelectionProvider } from "@/components/field-guide/selection";
+import { defaultTarget, toCompare } from "@/lib/field-guide/comparison-rows";
 import "@/components/field-guide/field-guide.css";
 import { GuideGallery } from "@/components/field-guide/gallery";
-import { GuideOrigins, GuideComposition, GuidePinnedConnections, GuideSelectionProvider } from "@/components/field-guide/composition";
+import { GuideOrigins, GuideComposition } from "@/components/field-guide/composition";
 import { canLogTasting } from "@/lib/journal/loggable";
 import { JournalPane } from "@/components/field-guide/journal-pane";
 import { journalHref } from "@/lib/journal/url";
@@ -14,7 +17,7 @@ import { displayedAge } from "@/lib/field-guide/age-presentation";
 import { bottleSelection } from "@/lib/field-guide/selection";
 import { summarizeOpinion } from "@/lib/field-guide/model";
 import { Fragment } from "react";
-import { fieldGuideOpinion, fieldGuideShelf, siblingBottles } from "@/lib/field-guide/store";
+import { fieldGuideFinishNames, fieldGuideFocus, fieldGuideOpinion, fieldGuideShelf, siblingBottles } from "@/lib/field-guide/store";
 import { BottleSwitcher } from "@/components/field-guide/bottle-switcher";
 import { bottleLabels, switcherItems } from "@/lib/field-guide/bottle-names";
 import { STRENGTH_TIER_LABELS, peatKindFor, strengthTier } from "@/lib/expressions/rules";
@@ -182,7 +185,11 @@ export default async function BottlePage({
     },
   ];
 
-  const [guideShelf, opinion] = await Promise.all([fieldGuideShelf(user.id), fieldGuideOpinion(user.id, e.id, selection ? undefined : b, e.alwaysSingleBarrel)]);
+  const [guideShelf, opinion, focusRow, finishNames] = await Promise.all([fieldGuideShelf(user.id), fieldGuideOpinion(user.id, e.id, selection ? undefined : b, e.alwaysSingleBarrel), fieldGuideFocus(user.id, bottleId), fieldGuideFinishNames(user.id)]);
+  // This bottle in the same shape as the shelf, so it can be compared even when it is finished.
+  if (!focusRow) notFound();
+  const focus = toCompare(focusRow);
+  const pickNames = Object.fromEntries([...links.finishes.map((f) => [`finish:${f.id}`, f.name]), ...links.ingredients.map((i) => [`ingredient:${i.id}`, i.name])]);
   // Every tasting of the label when the pane has a Label | selection switch; otherwise whatever the existing scope rules pick.
   const paneTastings = opinion.notes.map((n) => ({ ...n, rating: n.rating === null ? null : Number(n.rating) }));
   const yourRating = summarizeOpinion(opinion.notes.filter((n) => n.bottleId === bottleId)).average;
@@ -191,7 +198,7 @@ export default async function BottlePage({
   const guidePhotos = shownPhotos.map((p) => ({ key: `${p.ref.kind}:${p.ref.id}`, filePath: p.filePath, thumbPath: p.thumbPath, isCutout: p.isCutout, caption: p.caption }));
 
   return (
-    <GuideSelectionProvider><FillNudgeProvider><div className="field-guide">
+    <GuideSelectionProvider defaultTarget={defaultTarget(focus)}><FillNudgeProvider><div className="field-guide">
       <BottleStamps stamps={stamps} />
       <div className="fg-topbar"><p><Link href="/bottles">Collection</Link> · <span className={categoryTextClass(group)}>{row.category.name}</span></p>{switcher ? <BottleSwitcher items={switcher.visible} more={switcher.more} selectedId={bottleId} /> : null}<div className="fg-actions">
         <Button variant="outline" asChild><Link href={`/bottles/${bottleId}/edit`}>Edit</Link></Button>
@@ -217,9 +224,10 @@ export default async function BottlePage({
           <div className="fg-specs">{proof !== null ? <><GuideFactComparison shelf={guideShelf} bottleId={bottleId} proof={proof} />{marks.has("proof") ? <TapNote mark note="Only this bottle. Other bottles of this label can differ.">{null}</TapNote> : null}</> : null}{proof !== null ? <span>{formatNumeric(String(Number(proof) / 2))}% ABV</span> : null}<span>{m("size", formatSize(b.sizeMl ?? e.sizeMl))}</span><span>{yourRating === null ? "—" : `${yourRating.toFixed(1)}/10`} <small className="fg-muted">Your rating</small></span></div>
           {stamps[0]?.active ? <div className="fg-specs"><GuideFactComparison shelf={guideShelf} bottleId={bottleId} bond /></div> : null}
           <StampDesignations stamps={stamps.filter((stamp) => stamp.kind !== "bottled-in-bond")} />
-          <GuideOrigins links={links} shelf={guideShelf} bottleId={bottleId} />
+          <GuideOrigins links={links} />
         </header></div>
-        <GuideComposition links={links} shelf={guideShelf} bottleId={bottleId} fieldGroup={group} showAge={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} showFinishes={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} ageComparison={comparisonAge({ ...ageFacts, isStraight: e.isStraight, isNas: group === "gin" ? b.ginIsNas ?? e.isNas : e.isNas, isBottledInBond: e.isBottledInBond }, kind, group)} ingredientsLabel={group === "rum" ? "Bases" : group === "agave" ? "Magueys" : "Ingredients"} age={<>{m("age", age || "Not recorded")}{whiskeyAgeInfo?.inferred ? <p className="fg-muted">Inferred minimum · {whiskeyAgeInfo.explanation}</p> : null}</>} />
+        <GuideComposition links={links} shelf={guideShelf} bottleId={bottleId} focus={focus} fieldGroup={group} showAge={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} showFinishes={group !== "vodka" && (group !== "gin" || e.isAgedGin) && (!["rum", "amaro", "liqueur"].includes(group) || e.isAged)} ageComparison={comparisonAge({ ...ageFacts, isStraight: e.isStraight, isNas: group === "gin" ? b.ginIsNas ?? e.isNas : e.isNas, isBottledInBond: e.isBottledInBond }, kind, group)} ingredientsLabel={group === "rum" ? "Bases" : group === "agave" ? "Magueys" : "Ingredients"} age={<>{m("age", age || "Not recorded")}{whiskeyAgeInfo?.inferred ? <p className="fg-muted">Inferred minimum · {whiskeyAgeInfo.explanation}</p> : null}</>} />
+        <GuideComparisonSection focus={focus} shelf={guideShelf} focusName={`${row.brand.name} ${e.name}${b.barrelNumber ? ` · ${releaseUnitTitle} ${b.barrelNumber}` : ""}`} finishNames={finishNames} pickNames={pickNames} currency={currency} />
         <section className="fg-visible-details" aria-labelledby="guide-details"><h2 id="guide-details">Details</h2>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-4 py-2 sm:grid-cols-3">
             {tier ? <Spec label="Strength" value={STRENGTH_TIER_LABELS[tier]} /> : null}
@@ -312,7 +320,6 @@ export default async function BottlePage({
           <p className="fg-muted">MSRP {msrp !== null ? formatMoney(msrp, currency) : "not recorded"}{paidVsMsrp ? ` · ${describeMarkup(paidVsMsrp, currency)}` : ""}</p>
           <dl className="fg-purchase"><div><dt>From</dt><dd>{row.store ? <Link href={`/stores/${row.store.slug}` as Route}>{row.store.name}</Link> : "Not recorded"}</dd></div><div><dt>Acquired</dt><dd>{b.dateAcquired ? formatDate(b.dateAcquired) : "Not recorded"}</dd></div><div><dt>How</dt><dd>{humanise(b.acquisition)}</dd></div><div><dt>Lives</dt><dd>{b.location || "Not recorded"}</dd></div></dl>
         </section>
-        <GuidePinnedConnections links={links} shelf={guideShelf} bottleId={bottleId} />
         <JournalPane bottleId={bottleId} label={`${row.brand.name} ${e.name}`} selection={selection} tastings={paneTastings} logHref={canLogTasting(b.status) ? journalHref({ pour: bottleId }) : null} />
       </aside></div>
     </div></FillNudgeProvider></GuideSelectionProvider>

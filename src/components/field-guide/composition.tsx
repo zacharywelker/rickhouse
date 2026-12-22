@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import type { Route } from "next";
 import type {
@@ -12,26 +12,67 @@ import { ingredientHref } from "@/lib/expressions/ingredient-rules";
 import { ingredientColor, orderGrains, sumGrains } from "@/lib/mashbills";
 import {
   mashbillHoverKey,
-  placeKey,
-  shelfMatches,
   type ShelfBottle,
   type AgeComparison,
+  isInferredRecipe,
 } from "@/lib/field-guide/model";
-import { GuideConnections } from "./connections";
+import type { CompareBottle, CompareTarget } from "@/lib/field-guide/compare";
+import {
+  likeEntries,
+  samePick,
+  sameTarget,
+  type SelectionPick,
+} from "@/lib/field-guide/comparison-rows";
+import { useGuideSelection } from "./selection";
+import { TapNote } from "./tap-note";
 import type { FieldGroup } from "@/db/schema";
 
 type Links = Awaited<ReturnType<typeof expressionLinks>>;
-type Props = { links: Links; shelf: ShelfBottle[]; bottleId?: number };
-const Selection = createContext<{
-  selected: string | null;
-  select: (key: string) => void;
-}>({ selected: null, select: () => {} });
-export function GuideSelectionProvider({ children }: { children: ReactNode }) {
-  const [selected, select] = useState<string | null>(null);
+type Props = {
+  links: Links;
+  shelf: ShelfBottle[];
+  bottleId?: number;
+  /** The bottle being read. Without it (a label page) nothing here can be compared. */
+  focus?: CompareBottle;
+};
+
+/** What the chips and finish buttons need: the live selection and how many shelf bottles each choice would list. */
+function useCompare({ focus, shelf }: Pick<Props, "focus" | "shelf">) {
+  const sel = useGuideSelection();
+  return {
+    sel,
+    enabled: focus !== undefined,
+    count: (target: CompareTarget, pick: SelectionPick | null) =>
+      focus ? likeEntries(focus, shelf, target, pick, sel.exact).length : 0,
+    picked: (pick: SelectionPick) => samePick(sel.pick, pick),
+    onTarget: (target: CompareTarget) =>
+      !sel.pick && sameTarget(sel.target, target),
+  };
+}
+type Compare = ReturnType<typeof useCompare>;
+
+function LikeChip({
+  n,
+  on,
+  label,
+  onClick,
+}: {
+  n: number;
+  on: boolean;
+  label: string;
+  onClick: () => void;
+}) {
+  if (n === 0) return null;
   return (
-    <Selection.Provider value={{ selected, select }}>
-      {children}
-    </Selection.Provider>
+    <button
+      type="button"
+      className="fg-like"
+      aria-pressed={on}
+      aria-label={`${n} like this: ${label}`}
+      onClick={onClick}
+    >
+      <b>{n}</b> like this
+    </button>
   );
 }
 
@@ -39,22 +80,6 @@ function location(d: LinkedEntity) {
   return (
     [d.city, d.state, d.country].filter(Boolean).join(", ") ||
     "Location not recorded"
-  );
-}
-function sourceReason(d: LinkedEntity) {
-  return d.undisclosed
-    ? "Same recorded place · producer undisclosed"
-    : d.inferred
-      ? "Same inferred producer reference"
-      : "Same recorded distillery";
-}
-function sourceMatches(props: Props, d: LinkedEntity) {
-  return shelfMatches(
-    props.shelf,
-    d.undisclosed
-      ? { kind: "place", place: placeKey(d) }
-      : { kind: "distillery", id: d.id },
-    props.bottleId,
   );
 }
 function Source({ d }: { d: LinkedEntity }) {
@@ -66,17 +91,17 @@ function Source({ d }: { d: LinkedEntity }) {
         <strong>{d.name}</strong>
       )}
       <p className="fg-muted">
-        {location(d)}
-        {d.inferred
-          ? " · inferred producer"
-          : d.undisclosed
-            ? " · undisclosed"
-            : ""}
+        {d.inferred ? (
+          <TapNote note="Producer identified from outside the label">{location(d)}</TapNote>
+        ) : (
+          location(d)
+        )}
+        {d.undisclosed && !d.inferred ? " · undisclosed" : ""}
       </p>
     </div>
   );
 }
-export function GuideOrigins({ links, shelf, bottleId }: Props) {
+export function GuideOrigins({ links }: Pick<Props, "links">) {
   if (links.distilleries.length === 0)
     return <p className="fg-muted">Distillery not recorded</p>;
   if (links.distilleries.length > 1) {
@@ -99,23 +124,10 @@ export function GuideOrigins({ links, shelf, bottleId }: Props) {
       </div>
     );
   }
-  const d = links.distilleries[0]!;
-  // A bottle already beside its recipe needn't be repeated beside the origin.
-  const recipes = new Set(links.mashbills.map((m) => m.id));
-  const matches = sourceMatches({ links, shelf, bottleId }, d).filter(
-    (b) => !b.mashbillIds.some((id) => recipes.has(id)),
-  );
   return (
-    <div className="fg-origins fg-with-connections">
-      <div>
-        <span className="fg-caption">Distilled by</span>
-        <Source d={d} />
-      </div>
-      <GuideConnections
-        bottles={matches}
-        reason={sourceReason(d)}
-        producerId={d.undisclosed ? undefined : d.id}
-      />
+    <div className="fg-origins">
+      <span className="fg-caption">Distilled by</span>
+      <Source d={links.distilleries[0]!} />
     </div>
   );
 }
@@ -123,8 +135,29 @@ export function GuideOrigins({ links, shelf, bottleId }: Props) {
 export function GrainRecipe({ mashbill }: { mashbill: LinkedMashbill }) {
   const grains = orderGrains(mashbill.grains ?? []);
   const total = sumGrains(grains);
+  const inferred = isInferredRecipe(mashbill);
+  const bar = (
+    <div
+      className={inferred ? "fg-grain-bar fg-inferred" : "fg-grain-bar"}
+      role="img"
+      aria-label={mashbill.recipe}
+    >
+      {grains.map((g) => (
+        <span
+          key={g.grain}
+          style={{
+            width: `${Number(g.percent)}%`,
+            background: ingredientColor(g.grain),
+          }}
+        />
+      ))}
+      {mashbill.isPartial && total < 100 ? (
+        <span className="fg-unknown-grain" style={{ width: `${100 - total}%` }} />
+      ) : null}
+    </div>
+  );
   return (
-    <div className={mashbill.isSecret ? "fg-recipe fg-inferred" : "fg-recipe"}>
+    <div className="fg-recipe">
       {mashbill.isSecret || mashbill.isGeneric ? (
         <p>
           <Link
@@ -137,31 +170,16 @@ export function GrainRecipe({ mashbill }: { mashbill: LinkedMashbill }) {
       ) : null}
       {mashbill.isSecret ? (
         <p className="fg-muted">
-          Secret recipe
-          {grains.length
-            ? " · proportions inferred"
-            : " · proportions undisclosed"}
+          Secret recipe{grains.length ? "" : " · proportions undisclosed"}
         </p>
       ) : null}
       {grains.length > 0 ? (
         <>
-          <div className="fg-grain-bar" role="img" aria-label={mashbill.recipe}>
-            {grains.map((g) => (
-              <span
-                key={g.grain}
-                style={{
-                  width: `${Number(g.percent)}%`,
-                  background: ingredientColor(g.grain),
-                }}
-              />
-            ))}
-            {mashbill.isPartial && total < 100 ? (
-              <span
-                className="fg-unknown-grain"
-                style={{ width: `${100 - total}%` }}
-              />
-            ) : null}
-          </div>
+          {inferred ? (
+            <TapNote note="Not stated outright; inferred from what is known">{bar}</TapNote>
+          ) : (
+            bar
+          )}
           <Link
             href={`/mashbills/${mashbill.id}` as Route}
             className="fg-grain-labels fg-fact-link"
@@ -199,10 +217,12 @@ function FinishLines({
   links,
   mashbillId,
   global = false,
+  compare,
 }: {
   links: Links;
   mashbillId?: number;
   global?: boolean;
+  compare: Compare;
 }) {
   const finishes = links.finishes.filter((f) =>
     global
@@ -212,18 +232,48 @@ function FinishLines({
   const unfinished = global
     ? []
     : links.unfinished.filter((m) => m.mashbillId === mashbillId);
-  if (!finishes.length && !unfinished.length) return null;
+  const group: SelectionPick = { kind: "finish-group" };
+  const { sel } = compare;
+  // The group chip compares the bottle's whole finish set, so it shows wherever the finishes are assigned.
+  const chip =
+    global && compare.enabled && links.finishes.length > 0 ? (
+      <LikeChip
+        n={compare.count(sel.defaultTarget, group)}
+        on={compare.picked(group)}
+        label="Finish"
+        onClick={() => sel.pickFact(group)}
+      />
+    ) : null;
+  if (!finishes.length && !unfinished.length)
+    return chip ? (
+      <div className={`fg-finish-lines ${compare.picked(group) ? "fg-sel" : ""}`}>
+        <span className="fg-caption">Finish group</span>
+        {chip}
+      </div>
+    ) : null;
   return (
-    <div className="fg-finish-lines">
+    <div
+      className={`fg-finish-lines ${global && compare.picked(group) ? "fg-sel" : ""}`}
+    >
       <span className="fg-caption">Finish</span>
       <ol>
         {finishes.map((f) => {
           const share = global
             ? f.share
             : f.mashbills.find((m) => m.mashbillId === mashbillId)?.share;
+          const pick: SelectionPick = { kind: "finish", id: f.id };
           return (
-            <li key={f.id}>
-              {f.slug ? (
+            <li key={f.id} className={compare.picked(pick) ? "fg-sel" : ""}>
+              {compare.enabled ? (
+                <button
+                  type="button"
+                  className="fg-fact-link"
+                  aria-pressed={compare.picked(pick)}
+                  onClick={() => sel.pickFact(pick)}
+                >
+                  {f.name}
+                </button>
+              ) : f.slug ? (
                 <Link href={`/finishes/${f.slug}` as Route}>{f.name}</Link>
               ) : (
                 f.name
@@ -243,6 +293,7 @@ function FinishLines({
           </li>
         ))}
       </ol>
+      {chip}
     </div>
   );
 }
@@ -258,23 +309,6 @@ function components(links: Links) {
       rows.push({ key: `d${d.id}`, mashbill: undefined, distillery: d });
   return rows;
 }
-function mashbillMatches(props: Props, m: LinkedMashbill) {
-  return shelfMatches(
-    props.shelf,
-    { kind: "mashbill", id: m.id },
-    props.bottleId,
-  );
-}
-function mashbillReason(m: LinkedMashbill) {
-  return m.isSecret
-    ? "Same secret mashbill reference"
-    : m.isPartial
-      ? "Same partial mashbill record"
-      : m.isGeneric
-        ? "Same recorded mashbill style"
-        : "Same recorded mashbill";
-}
-
 export function GuideComposition(
   props: Props & {
     age: ReactNode;
@@ -295,9 +329,47 @@ export function GuideComposition(
   const rows = components(links);
   const large = rows.length > 3;
   const multiple = links.distilleries.length > 1 || links.mashbills.length > 1;
-  const { selected, select } = useContext(Selection);
+  const compare = useCompare(props);
+  const { sel } = compare;
   const [hovered, setHovered] = useState<string | null>(null);
-  const pinned = rows.find((r) => r.key === selected) ?? rows[0];
+  let seen = 0;
+  const indexed = rows.map((r) => ({ ...r, index: r.mashbill ? seen++ : -1 }));
+  const agePick: SelectionPick = { kind: "age" };
+  const ageBlock = showAge ? (
+    <div className={`fg-age ${compare.picked(agePick) ? "fg-sel" : ""}`}>
+      <span className="fg-caption">Age</span>
+      <div>{age || "—"}</div>
+      {compare.enabled ? (
+        <LikeChip
+          n={compare.count(sel.defaultTarget, agePick)}
+          on={compare.picked(agePick)}
+          label="Age"
+          onClick={() => sel.pickFact(agePick)}
+        />
+      ) : null}
+    </div>
+  ) : null;
+  const pickedFinish =
+    sel.pick?.kind === "finish"
+      ? links.finishes.find((f) => f.id === (sel.pick as { id: number }).id)
+      : undefined;
+  const pickedIngredient =
+    sel.pick?.kind === "ingredient"
+      ? links.ingredients.find((i) => i.id === (sel.pick as { id: number }).id)
+      : undefined;
+  const strip = pickedFinish
+    ? {
+        name: pickedFinish.name,
+        kind: "finish",
+        href: pickedFinish.slug ? `/finishes/${pickedFinish.slug}` : null,
+      }
+    : pickedIngredient
+      ? {
+          name: pickedIngredient.name,
+          kind: pickedIngredient.kind === "maguey" ? "maguey" : "ingredient",
+          href: ingredientHref(pickedIngredient) as string,
+        }
+      : null;
   return (
     <section
       className="fg-composition"
@@ -305,69 +377,57 @@ export function GuideComposition(
     >
       <h2 id="guide-composition-heading" className="fg-section-heading">
         Composition
+        {multiple && compare.enabled ? (
+          <span className="fg-heading-end">
+            <button
+              type="button"
+              className="fg-all-chip"
+              aria-pressed={compare.onTarget({ kind: "all" })}
+              onClick={() => sel.pickTarget({ kind: "all" })}
+            >
+              All components · {compare.count({ kind: "all" }, null)}
+            </button>
+          </span>
+        ) : null}
       </h2>
-      {multiple && showAge ? (
-        <div className="fg-age">
-          <span className="fg-caption">Age</span>
-          <div>{age || "Not recorded"}</div>
-          {props.ageComparison ? (
-            <GuideConnections
-              bottles={shelfMatches(
-                props.shelf,
-                { kind: "age", key: props.ageComparison.key },
-                props.bottleId,
-              )}
-              reason={props.ageComparison.reason}
-            />
-          ) : null}
-        </div>
-      ) : null}
+      {multiple ? ageBlock : null}
       {links.mashbills.length ||
       (links.distilleries.length &&
         (multiple || props.fieldGroup === "whiskey")) ? (
         <div
           className={large ? "fg-components fg-large-blend" : "fg-components"}
         >
-          {rows.map((r) => (
-            <section
-              key={r.key}
-              className={`fg-component ${large && pinned?.key === r.key ? "fg-pinned" : ""} ${hovered !== null && r.mashbill && mashbillHoverKey(r.mashbill) === hovered ? "fg-matching" : ""}`}
-              onMouseEnter={() =>
-                setHovered(r.mashbill ? mashbillHoverKey(r.mashbill) : null)
-              }
-              onMouseLeave={() => setHovered(null)}
-              onFocus={() =>
-                setHovered(r.mashbill ? mashbillHoverKey(r.mashbill) : null)
-              }
-              onBlur={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget))
-                  setHovered(null);
-              }}
-            >
-              <div
-                className={
-                  !large && (r.mashbill || (multiple && r.distillery))
-                    ? "fg-with-connections"
-                    : ""
+          {indexed.map((r) => {
+            const target: CompareTarget = { kind: "component", index: r.index };
+            const selected = r.index >= 0 && compare.onTarget(target);
+            return (
+              <section
+                key={r.key}
+                className={`fg-component ${selected ? "fg-sel" : ""} ${hovered !== null && r.mashbill && mashbillHoverKey(r.mashbill) === hovered ? "fg-matching" : ""}`}
+                onMouseEnter={() =>
+                  setHovered(r.mashbill ? mashbillHoverKey(r.mashbill) : null)
                 }
+                onMouseLeave={() => setHovered(null)}
+                onFocus={() =>
+                  setHovered(r.mashbill ? mashbillHoverKey(r.mashbill) : null)
+                }
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget))
+                    setHovered(null);
+                }}
               >
+                {r.index >= 0 && compare.enabled ? (
+                  <LikeChip
+                    n={compare.count(target, null)}
+                    on={selected}
+                    label={multiple ? `Component ${r.index + 1}` : "Mashbill"}
+                    onClick={() => sel.pickTarget(target)}
+                  />
+                ) : null}
                 <div>
                   {multiple && r.distillery ? (
                     <div className="fg-component-heading">
-                      {large ? (
-                        <button
-                          type="button"
-                          aria-pressed={pinned?.key === r.key}
-                          onClick={() => select(r.key)}
-                        >
-                          {r.distillery.name}
-                        </button>
-                      ) : (
-                        <Source d={r.distillery} />
-                      )}
-                      {large ? (
-                        <p className="fg-muted">{location(r.distillery)}</p>
-                      ) : null}
+                      <Source d={r.distillery} />
                     </div>
                   ) : multiple ? (
                     <p className="fg-muted">
@@ -383,17 +443,11 @@ export function GuideComposition(
                           : ""}
                       </span>
                       <GrainRecipe mashbill={r.mashbill} />
-                      {large ? (
-                        <button
-                          type="button"
-                          className="fg-select-component"
-                          aria-pressed={pinned?.key === r.key}
-                          onClick={() => select(r.key)}
-                        >
-                          Compare this component
-                        </button>
-                      ) : null}
-                      <FinishLines links={links} mashbillId={r.mashbill.id} />
+                      <FinishLines
+                        links={links}
+                        mashbillId={r.mashbill.id}
+                        compare={compare}
+                      />
                     </>
                   ) : props.fieldGroup === "whiskey" ? (
                     <p className="fg-muted">Mashbill not recorded</p>
@@ -404,23 +458,9 @@ export function GuideComposition(
                     </p>
                   ) : null}
                 </div>
-                {!large && r.mashbill ? (
-                  <GuideConnections
-                    bottles={mashbillMatches(props, r.mashbill)}
-                    reason={mashbillReason(r.mashbill)}
-                  />
-                ) : !large && multiple && r.distillery ? (
-                  <GuideConnections
-                    bottles={sourceMatches(props, r.distillery)}
-                    reason={sourceReason(r.distillery)}
-                    producerId={
-                      r.distillery.undisclosed ? undefined : r.distillery.id
-                    }
-                  />
-                ) : null}
-              </div>
-            </section>
-          ))}
+              </section>
+            );
+          })}
         </div>
       ) : null}
       {[...new Set(links.ingredients.map((i) => i.kind))].map((kind) => (
@@ -440,91 +480,65 @@ export function GuideComposition(
           </span>
           {links.ingredients
             .filter((i) => i.kind === kind)
-            .map((i) => (
-              <div className="fg-with-connections fg-ingredient" key={i.id}>
-                <span>
-                  <Link href={ingredientHref(i)} className="fg-fact-link">
-                    {i.name}
-                  </Link>
-                  {i.share !== null ? ` · ${i.share}%` : ""}
-                </span>
-                <GuideConnections
-                  bottles={shelfMatches(
-                    props.shelf,
-                    { kind: "ingredient", id: i.id },
-                    props.bottleId,
-                  )}
-                  reason={`Same ingredient · ${i.name}`}
-                />
-              </div>
-            ))}
+            .map((i) => {
+              const pick: SelectionPick = { kind: "ingredient", id: i.id };
+              return (
+                <div
+                  className={`fg-ingredient ${compare.picked(pick) ? "fg-sel" : ""}`}
+                  key={i.id}
+                >
+                  <span>
+                    {compare.enabled ? (
+                      <button
+                        type="button"
+                        className="fg-fact-link"
+                        aria-pressed={compare.picked(pick)}
+                        onClick={() => sel.pickFact(pick)}
+                      >
+                        {i.name}
+                      </button>
+                    ) : (
+                      <Link href={ingredientHref(i)} className="fg-fact-link">
+                        {i.name}
+                      </Link>
+                    )}
+                    {i.share !== null ? ` · ${i.share}%` : ""}
+                  </span>
+                </div>
+              );
+            })}
         </div>
       ))}
-      {!multiple && showAge ? (
-        <div className="fg-age">
-          <span className="fg-caption">Age</span>
-          <div>{age || "Not recorded"}</div>
-          {props.ageComparison ? (
-            <GuideConnections
-              bottles={shelfMatches(
-                props.shelf,
-                { kind: "age", key: props.ageComparison.key },
-                props.bottleId,
-              )}
-              reason={props.ageComparison.reason}
-            />
-          ) : null}
-        </div>
+      {!multiple ? ageBlock : null}
+      {showFinishes ? (
+        <FinishLines
+          links={links}
+          global
+          compare={compare}
+        />
       ) : null}
-      {showFinishes ? <FinishLines links={links} global /> : null}
       {showFinishes &&
       links.finishes.length === 0 &&
       links.unfinished.length === 0 ? (
         <p className="fg-muted fg-finish-unknown">No finish recorded</p>
       ) : null}
-    </section>
-  );
-}
-
-/** Separate from hover: an explicitly selected component stays until the collector selects another. */
-export function GuidePinnedConnections(props: Props) {
-  const rows = components(props.links);
-  const { selected } = useContext(Selection);
-  if (rows.length <= 3) return null;
-  const row = rows.find((r) => r.key === selected) ?? rows[0];
-  if (!row) return null;
-  const matches = row.mashbill
-    ? mashbillMatches(props, row.mashbill)
-    : row.distillery
-      ? sourceMatches(props, row.distillery)
-      : [];
-  return (
-    <section className="fg-pinned-connections" aria-live="polite">
-      <span className="fg-caption">Selected component</span>
-      {row.distillery ? (
-        <Source d={row.distillery} />
-      ) : (
-        <p>Distillery not linked</p>
-      )}
-      {row.mashbill ? <GrainRecipe mashbill={row.mashbill} /> : null}
-      <GuideConnections
-        key={row.key}
-        bottles={matches}
-        reason={
-          row.mashbill
-            ? mashbillReason(row.mashbill)
-            : row.distillery
-              ? sourceReason(row.distillery)
-              : "Same recorded source"
-        }
-        producerId={
-          !row.mashbill && row.distillery && !row.distillery.undisclosed
-            ? row.distillery.id
-            : undefined
-        }
-      />
-      {matches.length === 0 ? (
-        <p className="fg-muted">No matching bottles on your shelf.</p>
+      {strip ? (
+        <div className="fg-pick-strip" role="group" aria-label={strip.name}>
+          <b>{strip.name}</b>
+          <span className="fg-muted">{strip.kind}</span>
+          {strip.href ? (
+            <Link href={strip.href as Route} className="fg-fact-link">
+              Open {strip.kind} page
+            </Link>
+          ) : null}
+          <button
+            type="button"
+            onClick={sel.clear}
+            aria-label={`Stop comparing on ${strip.name}`}
+          >
+            Clear
+          </button>
+        </div>
       ) : null}
     </section>
   );
