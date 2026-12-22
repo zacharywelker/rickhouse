@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { PASSWORD, signIn } from "./support/auth";
 import { resetDatabase } from "./support/db";
-import { POUR_TITLE, composerPanel, assertDisposableDatabase, seedJournal } from "./support/journal";
+import { POUR_TITLE, composerPanel, assertDisposableDatabase, journalSql, seedJournal } from "./support/journal";
 
 // One browser page signed in once for every check: each sign-in and page load is costly on the shared host.
 test.describe.configure({ mode: "serial" });
@@ -276,6 +276,24 @@ test.describe("Journal writing area", () => {
     await panel().getByRole("textbox", { name: "Date" }).focus();
     await expect(panel().getByTestId("note-row")).toHaveCount(0);
     await expect(chips).toHaveText(["+ Nose", "+ Palate", "+ Finish", "+ Overall"]);
+  });
+
+  test("?pour= opens the writing area with that bottle chosen; a foreign or unknown id is ignored", async () => {
+    const bottleId = await journalSql(async (sql) => (await sql<{ id: number }[]>`SELECT id FROM bottles WHERE is_single_barrel AND picked_by = ${"Binny's"} AND status IN ('owned', 'open') ORDER BY id LIMIT 1`)[0]!.id);
+    await page.goto(`/journal?pour=${bottleId}`);
+    await expect(panel().getByTestId("bottle-chip")).toBeVisible();
+    await expect(search()).toHaveCount(0);
+    await page.goto("/journal?pour=999999999");
+    await expect(search()).toBeVisible();
+    await expect(panel().getByTestId("bottle-chip")).toHaveCount(0);
+  });
+
+  test("Log a tasting on the bottle page lands on /journal?pour= with that bottle chosen", async () => {
+    const bottleId = await journalSql(async (sql) => (await sql<{ id: number }[]>`SELECT id FROM bottles WHERE is_single_barrel AND picked_by = ${"Binny's"} AND status IN ('owned', 'open') ORDER BY id LIMIT 1`)[0]!.id);
+    await page.goto(`/bottles/${bottleId}`);
+    await page.getByTestId("journal-pane").getByRole("link", { name: "Log a tasting" }).click();
+    await expect(page).toHaveURL(`/journal?pour=${bottleId}`);
+    await expect(panel().getByTestId("bottle-chip")).toBeVisible();
   });
 
   for (const width of [864, 375]) {

@@ -11,7 +11,7 @@ import { Pager } from "@/components/journal/pager";
 import { requireSession } from "@/lib/auth";
 import { headlineText } from "@/lib/journal/headline";
 import { journalHref, paramsFromRecord, parseJournalUrl } from "@/lib/journal/url";
-import { countTastings, queryLabelTastings, queryTastings, queryTastingsByIds, queryWeekSummary, tastingCategories, tastingPage, type TastingQuery } from "@/lib/tastings";
+import { countTastings, ownedBottleTarget, queryLabelTastings, queryTastings, queryTastingsByIds, queryWeekSummary, tastingCategories, tastingPage, type TastingQuery } from "@/lib/tastings";
 
 export const metadata: Metadata = { title: "Journal" };
 
@@ -37,7 +37,9 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
     // Only pours that still exist and are the owner's survive; a stale or foreign id in `cmp` is dropped silently (ids here are parsed integers).
     queryTastingsByIds(user.id, parsed.cmp),
   ]);
-  const url = { ...parsed, cmp: compared.map((row) => row.id) };
+  // `pour` only seeds the writing area; links built from `url` must not carry it along.
+  const initialTarget = parsed.pour === null ? undefined : ((await ownedBottleTarget(user.id, parsed.pour)) ?? undefined);
+  const url = { ...parsed, pour: null, cmp: compared.map((row) => row.id) };
   const comparing = url.cv && compared.length >= 2;
 
   const headline = headlineText(accountTotal, week);
@@ -60,7 +62,7 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
       <h1 className="page-title">Journal</h1>
       <p data-testid="headline" className="mt-1 mb-4 min-h-[22px] font-display text-[17px] leading-[1.3] text-muted-foreground">{headline}</p>
 
-      <Composer />
+      <Composer initialTarget={initialTarget} />
 
       <div className={`${sectionHead} mt-10`}>
         <h2 className="font-display text-xl font-semibold">History</h2>

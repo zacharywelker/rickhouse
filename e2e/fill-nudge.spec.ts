@@ -2,6 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./support/auth";
 import { resetDatabase } from "./support/db";
 
+// The inline "Add note" dialog left the bottle page (bottle page redesign, Task 9). It was the only thing that started the
+// "How much is left?" prompt, so these specs have no trigger now. Revisit when the owner decides where the nudge starts.
 const PROMPT = "How much is left?";
 
 /** Adds a new Pursuit bottle, so a test does not depend on another's outcome. */
@@ -29,7 +31,7 @@ test.beforeEach(async ({ page }) => {
   await signIn(page);
 });
 
-test("a new tasting note on an owned bottle asks how much is left", async ({ page }) => {
+test.fixme("a new tasting note on an owned bottle asks how much is left", async ({ page }) => {
   await addFreshBottle(page);
   await expect(page.getByText(PROMPT)).toBeHidden();
 
@@ -39,7 +41,7 @@ test("a new tasting note on an owned bottle asks how much is left", async ({ pag
   await expect(page.getByRole("slider", { name: "Fill level" })).toHaveAttribute("aria-valuetext", "Sealed");
 });
 
-test("moving the dial from the prompt saves the level and dismisses the prompt", async ({ page }) => {
+test.fixme("moving the dial from the prompt saves the level and dismisses the prompt", async ({ page }) => {
   await addFreshBottle(page);
   await addNote(page, "Baking spice.");
   await expect(page.getByText(PROMPT)).toBeVisible();
@@ -55,7 +57,7 @@ test("moving the dial from the prompt saves the level and dismisses the prompt",
   await expect(page.getByRole("slider", { name: "Fill level" })).toHaveAttribute("aria-valuenow", "95");
 });
 
-test("dragging the dial from the prompt does not shift it under the pointer, and dismisses on release", async ({ page }) => {
+test.fixme("dragging the dial from the prompt does not shift it under the pointer, and dismisses on release", async ({ page }) => {
   await addFreshBottle(page);
   await addNote(page, "Toasted vanilla.");
   await expect(page.getByText(PROMPT)).toBeVisible();
@@ -78,7 +80,7 @@ test("dragging the dial from the prompt does not shift it under the pointer, and
   await expect(page.getByText(PROMPT)).toBeHidden();
 });
 
-test("pressing the dial where it already is leaves the prompt up", async ({ page }) => {
+test.fixme("pressing the dial where it already is leaves the prompt up", async ({ page }) => {
   await addFreshBottle(page);
   await addNote(page, "Candied orange.");
   const gauge = page.getByRole("slider", { name: "Fill level" });
@@ -87,7 +89,7 @@ test("pressing the dial where it already is leaves the prompt up", async ({ page
   await expect(page.getByText(PROMPT)).toBeVisible();
 });
 
-test("Done dismisses the prompt and leaves the level alone", async ({ page }) => {
+test.fixme("Done dismisses the prompt and leaves the level alone", async ({ page }) => {
   await addFreshBottle(page);
   await addNote(page, "Dry finish.");
   await page.getByRole("button", { name: "Done" }).click();
@@ -96,7 +98,7 @@ test("Done dismisses the prompt and leaves the level alone", async ({ page }) =>
   await expect(page.getByRole("slider", { name: "Fill level" })).toHaveAttribute("aria-valuenow", "100");
 });
 
-test("editing an existing note does not ask", async ({ page }) => {
+test.fixme("editing an existing note does not ask", async ({ page }) => {
   await addFreshBottle(page);
   await addNote(page, "First pour.");
   await page.getByRole("button", { name: "Done" }).click();
@@ -109,7 +111,7 @@ test("editing an existing note does not ask", async ({ page }) => {
   await expect(page.getByText(PROMPT)).toBeHidden();
 });
 
-test("a killed bottle is not asked either", async ({ page }) => {
+test.fixme("a killed bottle is not asked either", async ({ page }) => {
   await addFreshBottle(page);
   const gauge = page.getByRole("slider", { name: "Fill level" });
   await gauge.focus();

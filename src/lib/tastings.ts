@@ -9,6 +9,7 @@ import { unknownTags, WHEELS, type WheelId } from "@/lib/tasting-wheels";
 import { wheelOfLabel } from "@/lib/tasting-wheel-for";
 import { photoIsCutoutSql, photoPathSql } from "@/lib/journal-photo-sql";
 import { likePattern } from "@/lib/journal/like";
+import { LOGGABLE_STATUSES } from "@/lib/journal/loggable";
 import { provenanceOf, type Provenance } from "@/lib/provenance";
 
 export type TastingSort = "new" | "high" | "low";
@@ -356,4 +357,10 @@ export async function deleteTastingReturning(ownerId: number, id: number): Promi
 /** False when the tasting is not the owner's. */
 export async function deleteTasting(ownerId: number, id: number): Promise<boolean> {
   return (await deleteTastingReturning(ownerId, id)) !== null;
+}
+
+/** The label and id of one of the owner's shelf bottles (owned or open, what the composer can choose), or null otherwise. */
+export async function ownedBottleTarget(ownerId: number, bottleId: number): Promise<{ labelId: number; bottleId: number } | null> {
+  const [row] = await db.select({ labelId: bottles.expressionId }).from(bottles).where(and(eq(bottles.id, bottleId), eq(bottles.ownerId, ownerId), inArray(bottles.status, [...LOGGABLE_STATUSES]))).limit(1);
+  return row ? { labelId: row.labelId, bottleId } : null;
 }
