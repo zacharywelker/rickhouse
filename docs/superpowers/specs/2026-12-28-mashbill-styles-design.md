@@ -1,6 +1,6 @@
 # Mashbill families and styles
 
-Status: draft for owner approval, 2026-12-28. Nothing is built.
+Status: approved by the owner, 2026-12-28. Nothing is built.
 
 Decisions marked **(call)** were made while writing and were not confirmed by the owner.
 
