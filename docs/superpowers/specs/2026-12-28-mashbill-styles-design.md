@@ -47,11 +47,12 @@ Rules run in this order and the first match wins. "Rye" and "wheat" include thei
 | 1 | 100% Malt | | malted barley 99% or more (99 allows rounding) |
 | 2 | Pot Still | | malted barley 30% or more and unmalted barley 30% or more |
 | 3 | Malt Whiskey | | malted barley 51% or more |
-| 4 | Rye Whiskey | Barely legal rye | rye 51% to under 75% |
-| | | High-rye whiskey | rye 75% or more |
+| 4 | Rye Whiskey | Barely legal rye | rye 51% to under 60% |
+| | | Standard rye | rye 60% to under 80% |
+| | | High-rye | rye 80% or more |
 | 5 | Wheat Whiskey | | wheat 51% or more |
 | 6 | Other Grain Whiskey | | any other single grain 51% or more |
-| 7 | Unusual Grain Bourbon | | corn 51% or more, and a grain other than corn, rye, wheat or barley at 10% or more |
+| 7 | Uncommon Grain Bourbon | | corn 51% or more, and a grain other than corn, rye, wheat or barley at 10% or more |
 | 8 | Four Grain Bourbon | | corn 51% or more, rye and wheat both 10% or more |
 | 9 | Wheated Bourbon | Traditional wheat | wheat less than 5 points above barley |
 | | | Medium wheat | wheat 5 or more points above barley, under 28% |
@@ -65,6 +66,8 @@ Rules run in this order and the first match wins. "Rye" and "wheat" include thei
 
 - **Wheated or rye-recipe:** both need corn at 51% or more. Wheat 10% or more with rye under 10% is Wheated. Rye 10% or more with wheat under 10% is Rye-recipe. When both are under 10%, the larger one decides, and a tie is Rye-recipe **(call)**.
 - Traditional has no lower limit, so rye well below barley is still Traditional. High has no upper limit. Rye 10 or more points above barley but under 28% is Medium. These fill holes in the quoted ranges; the owner has seen them.
+- Rye Whiskey has three levels to mirror the bourbons, at the owner's request. It uses rye alone, because rye is always far above barley in a rye whiskey. The 60% and 80% lines are a **(call)**: they keep Empire Rye (at least 75%) in Standard and 80/20 Monongahela-style recipes in High-rye.
+- "High-rye" (Rye Whiskey) and "High rye" (Rye-recipe Bourbon) are different styles. Wherever a style could be read without its family, such as filter chips and flight titles, the family is shown too.
 - "Bourbon" in a family name also covers Tennessee and other mostly-corn whiskeys. The owner has seen this.
 - Accepted results: Old Grand-Dad at 27% rye is Medium. Bottles sold as "High Rye" at 21% (TX Whiskey) are Medium.
 
@@ -73,7 +76,7 @@ Rules run in this order and the first match wins. "Rye" and "wheat" include thei
 ## Partly known and unknown recipes
 
 - **No grains:** Unknown until the owner picks.
-- **Partial, missing more than 1 point:** work out the answer with the whole missing share given in turn to corn, rye, wheat, malted barley, unmalted barley and an unusual grain. If every answer agrees, use it. If only the family agrees, use the family with no style. Otherwise Unknown. **(call)** This is a check of the extremes, not a proof for every possible mix, and that is good enough here.
+- **Partial, missing more than 1 point:** work out the answer with the whole missing share given in turn to corn, rye, wheat, malted barley, unmalted barley and an uncommon grain. If every answer agrees, use it. If only the family agrees, use the family with no style. Otherwise Unknown. **(call)** This is a check of the extremes, not a proof for every possible mix, and that is good enough here.
 - **Secret with a recipe:** worked out like any other.
 
 ## Choosing by hand
@@ -97,7 +100,7 @@ Style   [ Automatic: Medium rye              ▾ ]
 A **Mashbill Styles** page in Configuration. This replaces the earlier note that a style is not a Configuration item.
 
 - **Rename, hide, reorder** families and styles. Built-in ones cannot be deleted.
-- **Move the lines.** Editable, with these defaults: points above barley for Medium (5), share for High (28), both set separately for rye and wheat; High-rye whiskey (75); and the smallest share that makes a second grain count (10). The 51%, 30% and 99% lines are fixed.
+- **Move the lines.** Editable, with these defaults: points above barley for Medium (5), share for High (28), both set separately for rye and wheat; the two Rye Whiskey lines (60 and 80); and the smallest share that makes a second grain count (10). The 51%, 30% and 99% lines are fixed.
 - **Add a style**, in an existing family or a new one, in one of two ways:
   - **By rule:** a list of grains, each "at least" or "at most" a percent. All must be true. Nothing more elaborate.
   - **By hand:** no rule; mashbills are assigned with the Style field.
@@ -106,7 +109,7 @@ A **Mashbill Styles** page in Configuration. This replaces the earlier note that
 
 Precedence: hand pick, then the owner's rules in their listed order, then the built-in rules.
 
-Example, from the owner: "Oated Bourbon" in Unusual Grain Bourbon, corn at least 51 and oats at least 10. It exists in that account only.
+Example, from the owner: "Oated Bourbon" in Uncommon Grain Bourbon, corn at least 51 and oats at least 10. It exists in that account only.
 
 **(call)** Hiding a style leaves its mashbills in the family with no style. Hiding a family sends its mashbills to Other. Deleting an owner's style puts its hand-picked mashbills back on Automatic; Generic ones keep the family.
 
@@ -189,15 +192,18 @@ The rule is tested against this table (corn/rye/wheat/barley). The recipes are c
 | 70/10/10/10 | Four Grain Bourbon |
 | 65/3/20/12 | Medium wheat |
 | 39/52/0/9 | Barely legal rye |
-| 0/95/0/5 | High-rye whiskey |
+| 56% rye, 33% corn, 11% malted barley | Barely legal rye |
+| 75% rye, 25% other grains, each under 51% | Standard rye |
+| 80% rye, 20% malted barley | High-rye |
+| 0/95/0/5 | High-rye |
 | 37/0/51/12 | Wheat Whiskey |
 | 100% malted barley | 100% Malt |
 | 80% malted barley, 20% quinoa | Malt Whiskey |
 | 50% malted, 50% unmalted barley | Pot Still |
 | 100% oats | Other Grain Whiskey |
-| 51% corn, 49% millet | Unusual Grain Bourbon |
+| 51% corn, 49% millet | Uncommon Grain Bourbon |
 | 99% corn, 1% malted barley | Corn |
-| 60% corn, 20% buckwheat, 20% malted barley | Unusual Grain Bourbon, not Wheated |
+| 60% corn, 20% buckwheat, 20% malted barley | Uncommon Grain Bourbon, not Wheated |
 
 Also check that: a recipe edit and a moved line both update the stored style; a hand pick survives both; one account's changes never touch another's; and a phone edit of a label keeps its inferred marks. CI skips the database-backed suites, so run those against a scratch database and show the counts in the pull request.
 
