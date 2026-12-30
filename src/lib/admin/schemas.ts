@@ -131,15 +131,20 @@ export const mashbillSchema = z
     // The reference name of a secret mashbill or the style of a generic one; ignored otherwise.
     name: optionalText(120),
     notes: optionalText(),
-    // "family" or "family/style"; blank or absent means the rule decides. The phone API posts without it.
-    styleChoice: blankIfAbsent(trimmed).transform((raw, ctx) => {
-      const choice = parseChoice(raw);
-      if (choice === undefined) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Choose a style from the list." });
-        return z.NEVER;
-      }
-      return choice;
-    }),
+    // "family" or "family/style". Blank is Automatic (null); absent is undefined, which keeps a stored pick on edit.
+    styleChoice: z
+      .string()
+      .trim()
+      .nullish()
+      .transform((raw, ctx) => {
+        if (raw === undefined || raw === null) return undefined;
+        const choice = parseChoice(raw);
+        if (choice === undefined) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Choose a style from the list." });
+          return z.NEVER;
+        }
+        return choice;
+      }),
     // The editor serialises its rows into one hidden field.
     grains: z
       .string()

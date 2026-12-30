@@ -4,7 +4,7 @@ import { alias } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import { db } from "@/db";
 import { describeMashbill, mashbillTitle, orderGrains, recipeKey } from "@/lib/mashbills";
-import { assignmentLabel, choiceOf, readAssignment } from "@/lib/mashbill-styles/catalog";
+import { assignmentLabel, choiceOf, readAssignment, type Assignment } from "@/lib/mashbill-styles/catalog";
 import { styleColumns } from "@/lib/mashbill-styles/rule";
 import {
   FIELD_GROUPS,
@@ -874,7 +874,7 @@ const mashbillsConfig: ResourceConfig = {
     };
     // A style has no recipe, whatever the form still carried.
     const grains = input.isGeneric ? [] : input.grains;
-    const styles = styleColumns({ grains, isPartial: values.isPartial, isGeneric: values.isGeneric, picked: input.styleChoice });
+    const styleOf = (picked: Assignment | null) => styleColumns({ grains, isPartial: values.isPartial, isGeneric: values.isGeneric, picked });
 
     const duplicate = await findDuplicateMashbill(ownerId, id, values.name, grains);
     if (duplicate) return duplicate;
@@ -885,6 +885,17 @@ const mashbillsConfig: ResourceConfig = {
      * only judged at commit — which is exactly why it is deferrable.
      */
     return db.transaction(async (tx) => {
+      let picked = input.styleChoice ?? null;
+      // An edit that does not mention the style keeps a stored pick. The row is locked first, as the update would.
+      if (id !== null && input.styleChoice === undefined) {
+        const [stored] = await tx
+          .select({ family: mashbills.styleFamily, level: mashbills.styleLevel, picked: mashbills.stylePicked })
+          .from(mashbills)
+          .where(and(eq(mashbills.id, id), eq(mashbills.ownerId, ownerId)))
+          .for("update");
+        if (stored?.picked) picked = readAssignment(stored.family, stored.level);
+      }
+      const styles = styleOf(picked);
       const [row] =
         id === null
           ? await tx.insert(mashbills).values({ ...values, ...styles, ownerId }).returning({ id: mashbills.id })

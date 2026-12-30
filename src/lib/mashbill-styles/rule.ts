@@ -54,7 +54,8 @@ function classifyKnownGrains(grains: readonly { grain: string; percent: number }
 
 export function classifyMashbill(input: { grains: readonly GrainShare[]; isPartial: boolean }): Assignment {
   const grains = input.grains
-    .map(({ grain, percent }) => ({ grain, percent: Number(percent) }))
+    // Round as the database stores them (numeric(5,2)), so the saved row and the stored shares classify alike.
+    .map(({ grain, percent }) => ({ grain, percent: roundShare(Number(percent)) }))
     .filter(({ grain, percent }) => grain.trim() !== "" && Number.isFinite(percent) && percent > 0);
   if (grains.length === 0) return UNKNOWN;
   if (!input.isPartial) return classifyKnownGrains(grains);

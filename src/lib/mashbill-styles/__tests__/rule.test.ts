@@ -97,3 +97,9 @@ it("stores a pick over the rule, and unknown for a Generic with no pick", () => 
     styleFamily: "unknown", styleLevel: null, stylePicked: false,
   });
 });
+
+it("classifies the shares as the database stores them, to 2 decimals", () => {
+  // Raw, rye 16.008 less barley 11.01 reads as 5 (medium); stored, it is 16.00 less 11.01, 4.99.
+  const grains = [["Corn", 72.982], ["Rye", 8.004], ["Malted Rye", 8.004], ["Malted Barley", 11.01]] as [string, number][];
+  expect(part(...grains).style).toBe("traditional-rye");
+});

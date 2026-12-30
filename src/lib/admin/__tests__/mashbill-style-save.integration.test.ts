@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
+import { styleColumns } from "@/lib/mashbill-styles/rule";
 import { brands, categories, expressions, mashbillGrains, mashbills, users } from "@/db/schema";
 
 vi.mock("server-only", () => ({}));
@@ -24,12 +25,19 @@ describe.skipIf(!url)("saving a mashbill stores its family and style", () => {
   const r70 = rye(["Corn", 70], ["Rye", 20], ["Malted Barley", 10]);
   const r80 = rye(["Corn", 80], ["Rye", 8], ["Malted Barley", 12]);
   const r74 = rye(["Corn", 74], ["Rye", 14], ["Malted Barley", 12]);
+  const r68 = rye(["Corn", 68], ["Rye", 20], ["Malted Barley", 12]);
+  const r66 = rye(["Corn", 66], ["Rye", 22], ["Malted Barley", 12]);
+  const r64 = rye(["Corn", 64], ["Rye", 24], ["Malted Barley", 12]);
+  const r62 = rye(["Corn", 62], ["Rye", 26], ["Malted Barley", 12]);
   const r76 = rye(["Corn", 76], ["Rye", 12], ["Malted Barley", 12]);
   const name = () => `ms-save-${Date.now()}-${++serial}`;
   const fields = async (id: number) => {
     const [row] = await db.select().from(mashbills).where(eq(mashbills.id, id));
     return { styleFamily: row!.styleFamily, styleLevel: row!.styleLevel, stylePicked: row!.stylePicked };
   };
+  const grainsOf = async (id: number) =>
+    (await db.select({ grain: mashbillGrains.grain, percent: mashbillGrains.percent }).from(mashbillGrains).where(eq(mashbillGrains.mashbillId, id)).orderBy(mashbillGrains.position))
+      .map((g) => `${g.grain} ${Number(g.percent)}`);
   const saved = async (raw: Record<string, string>, id: number | null = null, as = owner) => {
     const result = await save({ name: "", notes: "", ...raw }, id, as);
     if (!result.ok) throw new Error(`save failed: ${JSON.stringify(result)}`);
@@ -71,6 +79,7 @@ describe.skipIf(!url)("saving a mashbill stores its family and style", () => {
     expect(await fields(id)).toEqual({ styleFamily: "rye-recipe-bourbon", styleLevel: "traditional-rye", stylePicked: false });
     await saved({ grains: r72 }, id);
     expect(await fields(id)).toEqual({ styleFamily: "rye-recipe-bourbon", styleLevel: "medium-rye", stylePicked: false });
+    expect(await grainsOf(id)).toEqual(["Corn 72", "Rye 18", "Malted Barley 10"]);
     expect(await fields(theirs)).toEqual({ styleFamily: "wheated-bourbon", styleLevel: "high-wheat", stylePicked: true });
   });
 
@@ -93,8 +102,45 @@ describe.skipIf(!url)("saving a mashbill stores its family and style", () => {
   it("saves a Generic with no choice as Unknown, even when the form still carried grains", async () => {
     const id = await saved({ isGeneric: "on", name: name(), grains: r78 });
     expect(await fields(id)).toEqual({ styleFamily: "unknown", styleLevel: null, stylePicked: false });
+    expect(await grainsOf(id)).toEqual([]);
+    // A recipe saved first, then turned into a Generic, loses its grains.
+    const turned = await saved({ grains: r76 });
+    await saved({ isGeneric: "on", name: name(), grains: r76 }, turned);
+    expect(await grainsOf(turned)).toEqual([]);
     const picked = await saved({ isGeneric: "on", name: name(), grains: "[]", styleChoice: "rye-whiskey/high-rye-whiskey" });
     expect(await fields(picked)).toEqual({ styleFamily: "rye-whiskey", styleLevel: "high-rye-whiskey", stylePicked: true });
+  });
+
+  it("keeps a pick when an edit does not mention the style, and Automatic only when it says so", async () => {
+    const id = await saved({ grains: r66, styleChoice: "wheated-bourbon" });
+    await saved({ grains: r68 }, id);
+    expect(await fields(id)).toEqual({ styleFamily: "wheated-bourbon", styleLevel: null, stylePicked: true });
+    expect(await grainsOf(id)).toEqual(["Corn 68", "Rye 20", "Malted Barley 12"]);
+    await saved({ grains: r68, styleChoice: "" }, id);
+    expect(await fields(id)).toEqual({ styleFamily: "rye-recipe-bourbon", styleLevel: "medium-rye", stylePicked: false });
+    // Omitting it on an unpicked row leaves the rule in charge.
+    await saved({ grains: r64 }, id);
+    expect(await fields(id)).toEqual({ styleFamily: "rye-recipe-bourbon", styleLevel: "medium-rye", stylePicked: false });
+  });
+
+  it("classifies the shares as they are stored", async () => {
+    const odd = rye(["Corn", 72.982], ["Rye", 8.004], ["Malted Rye", 8.004], ["Malted Barley", 11.01]);
+    const id = await saved({ grains: odd });
+    const [row] = await db.select().from(mashbills).where(eq(mashbills.id, id));
+    const stored = await db.select({ grain: mashbillGrains.grain, percent: mashbillGrains.percent }).from(mashbillGrains).where(eq(mashbillGrains.mashbillId, id)).orderBy(mashbillGrains.position);
+    expect({ styleFamily: row!.styleFamily, styleLevel: row!.styleLevel, stylePicked: row!.stylePicked })
+      .toEqual(styleColumns({ grains: stored, isPartial: false, isGeneric: false, picked: null }));
+    expect(row!.styleLevel).toBe("traditional-rye");
+  });
+
+  it("refuses to save over another account's mashbill, and leaves it alone", async () => {
+    const theirs = await saved({ grains: r66, styleChoice: "wheated-bourbon/high-wheat" }, null, other);
+    const before = { fields: await fields(theirs), grains: await grainsOf(theirs) };
+    const result = await save({ name: "", notes: "", grains: r62, styleChoice: "" }, theirs, owner);
+    expect(result.ok).toBe(false);
+    const omitted = await save({ name: "", notes: "", grains: r62 }, theirs, owner);
+    expect(omitted.ok).toBe(false);
+    expect({ fields: await fields(theirs), grains: await grainsOf(theirs) }).toEqual(before);
   });
 
   it("lists the label and the choice", async () => {

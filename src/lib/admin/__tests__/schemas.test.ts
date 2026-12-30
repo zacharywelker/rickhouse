@@ -11,11 +11,12 @@ const mashbill = (grains: Array<[string, string]> = [], over: Record<string, str
 });
 
 describe("mashbillSchema", () => {
-  it("reads the style choice: absent and blank are automatic, a listed pair is an assignment, anything else fails", () => {
+  it("reads the style choice: absent is undefined, blank is automatic (null), a listed pair is an assignment, anything else fails", () => {
     const grains: Array<[string, string]> = [["Corn", "100"]];
     const choice = (over: Record<string, string> = {}) => mashbillSchema.safeParse(mashbill(grains, over));
     const absent = choice();
-    expect(absent.success && absent.data.styleChoice).toBeNull();
+    expect(absent.success).toBe(true);
+    expect(absent.success && absent.data.styleChoice).toBeUndefined();
     const blank = choice({ styleChoice: "" });
     expect(blank.success && blank.data.styleChoice).toBeNull();
     const picked = choice({ styleChoice: "wheated-bourbon/medium-wheat" });
