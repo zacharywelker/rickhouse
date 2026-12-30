@@ -13,6 +13,7 @@ import {
   RICH_NAMES,
   seedRichField,
   seedTournamentField,
+  setHighRyeStyle,
 } from "./support/tournament-field";
 
 const stamp = () => Math.random().toString(36).slice(2, 8);
@@ -260,7 +261,7 @@ test("the Flights link is in the bar at half-screen width and in the menu below 
 });
 
 // ---- The feedback round: facts in the draft, flights of six, remove a bottle, smart titles, drag and drop. ----
-// The "Rh" field is 13 bottles. At flights of 4 (in proof order): High rye bourbons, Wheated bourbons, Wine-finished ryes and a lone single malt.
+// The "Rh" field is 13 bottles. At flights of 4 (in proof order): High rye bourbons, Medium wheat bourbons, High-rye, wine-finished ryes and a lone single malt.
 
 const rich = (name: string) => `${RICH_BRAND} ${name}`;
 const rows = (flight: Locator) => flight.getByRole("listitem");
@@ -291,7 +292,7 @@ async function dragOnto(page: Page, source: Locator, target: Locator): Promise<v
 test("a draft shows proof, mashbill with its category, age, distillery and finish, and names each flight from what its bottles share", async ({ page }) => {
   await richDraft(page);
 
-  await expect(await titles(page)).toEqual(["High rye bourbons", "Wheated bourbons", "Wine-finished ryes", expect.any(String)]);
+  await expect(await titles(page)).toEqual(["High rye bourbons", "Medium wheat bourbons", "High-rye, wine-finished ryes", expect.any(String)]);
   // The band is the subtitle of every flight, not its name.
   await expect(flights(page).nth(0)).toContainText("90 to 93 proof");
   await expect(flights(page).nth(1)).toContainText("100 to 103 proof");
@@ -334,6 +335,17 @@ test("flights of six can be made and played, with glass letters up to F", async 
   const result = page.getByRole("status", { name: "Result" });
   await expect(result.getByRole("listitem")).toHaveCount(6);
   await expect(result.getByRole("listitem").first()).toContainText(RICH_BRAND);
+});
+
+test("a flight is named by the style stored on its mashbill, not by its grains", async ({ page }) => {
+  // 60/28/12 is High rye by its grains; a hand pick of High wheat is what the flight must follow.
+  await setHighRyeStyle({ family: "wheated-bourbon", style: "high-wheat" });
+  try {
+    await richDraft(page);
+    expect((await titles(page))[0]).toBe("High wheat bourbons");
+  } finally {
+    await setHighRyeStyle(null);
+  }
 });
 
 test("a bottle can be removed from a draft: its flight shrinks, the others stay, an emptied flight goes", async ({ page }) => {
@@ -384,7 +396,7 @@ test("a bottle is dragged to another flight, and onto another bottle to swap", a
 
 test("flights are reordered by dragging and by the move buttons", async ({ page }) => {
   await richDraft(page);
-  const order = ["High rye bourbons", "Wheated bourbons", "Wine-finished ryes"];
+  const order = ["High rye bourbons", "Medium wheat bourbons", "High-rye, wine-finished ryes"];
   expect((await titles(page)).slice(0, 3)).toEqual(order);
   await expect(page.getByRole("button", { name: "Move flight 1 up" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Move flight 4 down" })).toBeDisabled();

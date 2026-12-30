@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { groupAtRandom, groupIntoHeats, heatBand } from "../grouping";
+import type { Assignment } from "@/lib/mashbill-styles/catalog";
 import { DEFAULT_GROUP_ORDER, isGroupOrder, type Entrant, type MashbillInput } from "../types";
 
-const generic = (style: string): MashbillInput => ({ kind: "generic", style });
+const STYLES: Record<string, Assignment> = {
+  "High Rye": { family: "rye-recipe-bourbon", style: "high-rye" },
+  "Low Rye": { family: "rye-recipe-bourbon", style: "traditional-rye" },
+  Wheated: { family: "wheated-bourbon", style: null },
+};
+const generic = (style: string): MashbillInput => ({ kind: "generic", style, assigned: STYLES[style]! });
 const entrant = (id: number, name: string, over: Partial<Entrant> = {}): Entrant => ({
   id, name, proof: null, mashbill: null, distilleries: [], ageYears: null, finishes: [], category: null, ...over,
 });
@@ -20,7 +26,7 @@ describe("isGroupOrder", () => {
 
 describe("groupIntoHeats: the bottled-in-bond example", () => {
   // Ten at 100 proof (4 high rye, 3 rye whiskey, 3 wheated) plus two high ryes at 101 and 102. Heats of 4.
-  const rye = (n: number) => entrant(4 + n, `R${n}`, { proof: 100, mashbill: { kind: "recipe", name: null, grains: [{ grain: "Rye", percent: 51 }, { grain: "Corn", percent: 39 }, { grain: "Malted Barley", percent: 10 }] } });
+  const rye = (n: number) => entrant(4 + n, `R${n}`, { proof: 100, mashbill: { kind: "recipe", name: null, assigned: { family: "rye-whiskey", style: "barely-legal-rye" }, grains: [{ grain: "Rye", percent: 51 }, { grain: "Corn", percent: 39 }, { grain: "Malted Barley", percent: 10 }] } });
   const field: Entrant[] = [
     ...[1, 2, 3, 4].map((n) => entrant(n, `H${n}`, { proof: 100, mashbill: generic("High Rye") })),
     ...[1, 2, 3].map(rye),

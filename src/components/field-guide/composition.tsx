@@ -10,6 +10,7 @@ import type {
 } from "@/lib/expressions/queries";
 import { ingredientHref } from "@/lib/expressions/ingredient-rules";
 import { ingredientColor, orderGrains, sumGrains } from "@/lib/mashbills";
+import { assignmentLabel } from "@/lib/mashbill-styles/catalog";
 import {
   mashbillHoverKey,
   type ShelfBottle,
@@ -223,6 +224,9 @@ export function GrainRecipe({ mashbill }: { mashbill: LinkedMashbill }) {
             —
           </Link>
         </p>
+      ) : null}
+      {mashbill.assigned && mashbill.assigned.family !== "unknown" ? (
+        <p className="fg-muted">{assignmentLabel(mashbill.assigned)}</p>
       ) : null}
     </div>
   );

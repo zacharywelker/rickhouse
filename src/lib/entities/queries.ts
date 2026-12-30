@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
+import { readAssignment } from "@/lib/mashbill-styles/catalog";
 import {
   brands,
   companies,
@@ -160,6 +161,8 @@ export async function getMashbill(id: number, ownerId: number) {
       name: mashbills.name,
       isSecret: mashbills.isSecret,
       isGeneric: mashbills.isGeneric,
+      styleFamily: mashbills.styleFamily,
+      styleLevel: mashbills.styleLevel,
       recipe: sql<string | null>`(
         select string_agg(g.grain || ':' || g.percent, '|' order by g.position)
           from ${mashbillGrains} g where g.mashbill_id = ${mashbills}.id
@@ -171,7 +174,8 @@ export async function getMashbill(id: number, ownerId: number) {
     .limit(1);
   if (!row) return null;
   const recipe = describeRecipe(row.recipe);
-  return { ...row, recipe, title: mashbillTitle(row, recipe) };
+  const { styleFamily, styleLevel, ...rest } = row;
+  return { ...rest, recipe, title: mashbillTitle(row, recipe), assigned: readAssignment(styleFamily, styleLevel) };
 }
 
 /** Every grain split this mashbill is used in; check ownership with getMashbill first. */

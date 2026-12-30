@@ -1,3 +1,4 @@
+import { FAMILIES, type Assignment, type StyleKey } from "../mashbill-styles/catalog";
 import type { MashbillInput } from "./types";
 
 /** A sort key part: numbers and strings, compared left to right. Every index holds one type across all keys. */
@@ -20,20 +21,32 @@ const normalize = (text: string): string => text.trim().toLowerCase().replace(/\
 export function grainFamily(name: string): string {
   const n = normalize(name);
   if (/\bcorn\b/.test(n)) return "corn";
-  if (n.includes("wheat")) return "wheat";
-  if (n.includes("rye")) return "rye";
+  if (/\bwheat\b/.test(n)) return "wheat";
+  if (/\brye\b/.test(n)) return "rye";
   if (n.includes("barley") || n === "malt") return "malt";
   return n;
 }
 
-/** Where a generic style sits when it names no grains: its typical flavoring grain and share. Judgment calls; tune here. */
-const GENERIC: Record<string, { family: string; share: number } | "four grain"> = {
-  "low rye": { family: "rye", share: 12 },
-  "high rye": { family: "rye", share: 27 },
-  wheated: { family: "wheat", share: 15 },
-  "high wheat": { family: "wheat", share: 30 },
-  "four grain": "four grain",
+type Typical = { family: string; share: number } | "four grain";
+
+/** Where a stored style sits when there are no grains to read: its typical flavoring grain and share. Judgment calls; tune here. */
+const TYPICAL: Partial<Record<StyleKey, Typical>> = {
+  "traditional-rye": { family: "rye", share: 12 },
+  "medium-rye": { family: "rye", share: 18 },
+  "high-rye": { family: "rye", share: 30 },
+  "traditional-wheat": { family: "wheat", share: 15 },
+  "medium-wheat": { family: "wheat", share: 20 },
+  "high-wheat": { family: "wheat", share: 40 },
+  "barely-legal-rye": { family: "rye", share: 53 },
+  "standard-rye": { family: "rye", share: 70 },
+  "high-rye-whiskey": { family: "rye", share: 95 },
 };
+
+function typicalOf({ family, style }: Assignment): Typical | null {
+  if (family === "four-grain-bourbon") return "four grain";
+  if (family === "wheated-bourbon" && style === null) return { family: "wheat", share: 15 };
+  return (style !== null ? TYPICAL[style] : undefined) ?? null;
+}
 
 /** A recipe's share per grain family, summed over its grains (a grain whose percent is not a number is dropped). */
 function familyShares(grains: readonly { grain: string; percent: number }[]): Map<string, number> {
@@ -46,50 +59,39 @@ function familyShares(grains: readonly { grain: string; percent: number }[]): Ma
   return shares;
 }
 
-/** A rye share at or above this is a high rye; at or below `LOW_RYE_MAX` a low rye; in between has no name. */
-export const HIGH_RYE_MIN = 20;
-export const LOW_RYE_MAX = 12;
-/** A recipe is complete when its listed grain shares total at least this much (rounding and trace grains allowed). */
-const RECIPE_MIN_TOTAL = 90;
-
-/** A recipe's corn family share must be at least this for "Low rye" or "Wheated" (a bourbon concept). */
-const CORN_MAJORITY = 51;
-
-export type MashbillClass = "High rye" | "Low rye" | "Wheated";
+const FAMILY_WORD: Partial<Record<Assignment["family"], string>> = {
+  "wheated-bourbon": "Wheated",
+  "four-grain-bourbon": "Four grain",
+  "uncommon-grain-bourbon": "Uncommon grain",
+};
 
 /**
- * The name a bourbon-style mashbill goes by, for flight titles: "High rye" (rye share of 20 or more), "Wheated" (wheat is
- * the flavoring grain: at least 10 points and no rye flavoring), "Low rye" (rye share of 12 or less); both of the last two need a corn majority of 51 to 99 in a recipe; a recipe totalling under
- * 90 leaves a fifth or more unaccounted for (it could be rye), so it has no class, except that a listed rye share of 20
- * or more is certain and still reads "High rye"; null for anything
- * else (13 to 19 rye, a blend, a recipe with no grains, an incomplete recipe, an unknown style). A generic style maps by its name.
+ * The word a flight's title takes from its mashbills' stored styles, or null. Null when any mashbill is missing, a
+ * blend or Unknown. A style shared by all is named; else a family shared by all is named when it has a word of its own
+ * (wheated, four grain, uncommon grain). A rye category already says rye, and a Rye-recipe Bourbon style does not apply to it.
  */
-export function mashbillClass(mashbill: MashbillInput | null): MashbillClass | null {
-  if (mashbill === null || mashbill.kind === "blend") return null;
-  let rye: number;
-  let wheat: number;
-  // Low rye and Wheated are bourbon concepts: a recipe needs a corn majority (and some other grain) to carry either.
-  let bourbonLike = true;
-  if (mashbill.kind === "generic") {
-    const style = normalize(mashbill.style);
-    const typical = Object.hasOwn(GENERIC, style) ? GENERIC[style]! : undefined;
-    if (typical === undefined || typical === "four grain") return null;
-    rye = typical.family === "rye" ? typical.share : 0;
-    wheat = typical.family === "wheat" ? typical.share : 0;
-  } else {
-    const shares = familyShares(mashbill.grains);
-    rye = shares.get("rye") ?? 0;
-    // An incomplete recipe's missing share could be rye: only a listed rye of 20+ is certain; anything else is unknown.
-    if ([...shares.values()].reduce((a, b) => a + b, 0) < RECIPE_MIN_TOTAL) return rye >= HIGH_RYE_MIN ? "High rye" : null;
-    wheat = shares.get("wheat") ?? 0;
-    const corn = shares.get("corn") ?? 0;
-    bourbonLike = corn >= CORN_MAJORITY && corn < 100;
+export function flightStyleWord(mashbills: readonly (MashbillInput | null)[], category: string | null): string | null {
+  const assigned = mashbills.map((m) => (m === null || m.kind === "blend" ? null : m.assigned));
+  const first = assigned[0];
+  if (!first || assigned.some((a) => a === null)) return null;
+  const all = assigned as Assignment[];
+  const ryeCategory = category !== null && /rye/i.test(category);
+  if (first.style !== null && all.every((a) => a.style === first.style)) {
+    if (first.family === "rye-recipe-bourbon") return ryeCategory ? null : styleName(first);
+    if (first.family === "rye-whiskey") {
+      // "rye" in the category says it; else the style says it. Only with no category does "whiskey" have to be said.
+      const base = { "barely-legal-rye": "Barely legal", "standard-rye": "Standard", "high-rye-whiskey": "High-rye" }[first.style as string];
+      if (base === undefined) return null;
+      if (ryeCategory) return base;
+      return base === "High-rye" ? (category === null ? "High-rye whiskey" : base) : `${base} rye`;
+    }
+    return styleName(first);
   }
-  if (rye >= HIGH_RYE_MIN) return "High rye";
-  if (!bourbonLike) return null;
-  if (wheat >= FLAVORING_MIN && rye < FLAVORING_MIN) return "Wheated";
-  if (rye <= LOW_RYE_MAX) return "Low rye";
-  return null;
+  return all.every((a) => a.family === first.family) ? FAMILY_WORD[first.family] ?? null : null;
+}
+
+function styleName({ family, style }: Assignment): string | null {
+  return FAMILIES.find((f) => f.key === family)?.styles.find((s) => s.key === style)?.name ?? null;
 }
 
 // Class kinds, in sort order.
@@ -108,26 +110,18 @@ export function mashbillKey(mashbill: MashbillInput | null): { band: Comparable;
   if (mashbill === null) return null;
   if (mashbill.kind === "blend") return { band: [BLEND], exact: [BLEND] };
 
-  if (mashbill.kind === "generic") {
-    const style = normalize(mashbill.style);
-    if (!Object.hasOwn(GENERIC, style)) return null;
-    const typical = GENERIC[style]!;
+  // Real grains decide whenever the recipe is complete, even when a hand pick disagrees with them.
+  const grains = mashbill.kind === "recipe" && !mashbill.partial ? mashbill.grains.filter((g) => Number.isFinite(g.percent)) : [];
+  if (grains.length === 0) {
+    // A generic, partial or grainless mashbill is placed by the typical shares of its stored style.
+    const typical = typicalOf(mashbill.assigned);
+    if (typical === null) return null;
     if (typical === "four grain") {
       const unknown = [MANY, "2rye+wheat", UNKNOWN, UNKNOWN, UNKNOWN];
       return { band: unknown, exact: unknown };
     }
     return { band: [ONE, typical.family, band(typical.share), UNKNOWN], exact: [ONE, typical.family, typical.share, UNKNOWN] };
   }
-
-  // A disclosed fragment cannot safely determine the style of the whole recipe.
-  if (mashbill.partial) return null;
-
-  // A recipe with no grains says nothing to compare.
-  if (mashbill.grains.length === 0) return null;
-
-  // A grain whose percent is not a finite number says nothing; drop it rather than let a NaN break the sort.
-  const grains = mashbill.grains.filter((g) => Number.isFinite(g.percent));
-  if (grains.length === 0) return null;
 
   const shares = familyShares(grains);
   const corn = shares.get("corn") ?? 0;

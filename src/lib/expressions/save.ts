@@ -3,6 +3,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { categories, expressionDistilleries, expressionFinishMashbills, expressionFinishes, expressionIngredients, expressionMashbills, expressions, ingredients, mashbillGrains, mashbills, type IngredientKind } from "@/db/schema";
 import { resolveSlug } from "@/lib/slug";
+import { styleColumns } from "@/lib/mashbill-styles/rule";
 import { attachCola, colaLookupEnabled, refreshCola } from "@/lib/cola/store";
 import { writableFields } from "./fields";
 import { fieldGroupForCategory } from "./queries";
@@ -332,7 +333,7 @@ async function singleMaltMashbillId(tx: Tx, ownerId: number): Promise<number> {
     .limit(1);
   if (known) return known.id;
 
-  const [mashbill] = await tx.insert(mashbills).values({ ownerId }).returning({ id: mashbills.id });
+  const [mashbill] = await tx.insert(mashbills).values({ ownerId, ...styleColumns({ grains: [{ grain: "Malted Barley", percent: "100" }], isPartial: false, isGeneric: false, picked: null }) }).returning({ id: mashbills.id });
   await tx.insert(mashbillGrains).values({ mashbillId: mashbill!.id, grain: "Malted Barley", percent: "100", position: 0 });
   return mashbill!.id;
 }

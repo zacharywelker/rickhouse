@@ -1,9 +1,10 @@
+import type { Assignment } from "@/lib/mashbill-styles/catalog";
 import type { Entrant, MashbillInput } from "./types";
 
 /** One of a label's mashbills as the database gives it: grain shares arrive as numeric strings. */
 export type MashbillRow = {
   name: string | null;
-  style?: string | null;
+  assigned: Assignment;
   isGeneric: boolean;
   isPartial?: boolean;
   isSecret: boolean;
@@ -86,11 +87,11 @@ function mashbillInput(rows: MashbillRow[], fieldGroup: string | null): Mashbill
   if (fieldGroup !== "whiskey" || rows.length === 0) return null;
   if (rows.length > 1) return { kind: "blend" };
   const row = rows[0]!;
-  if (row.isGeneric) return { kind: "generic", style: row.name ?? "" };
-  if (row.style) return { kind: "generic", style: row.style };
+  if (row.isGeneric) return { kind: "generic", style: row.name ?? "", assigned: row.assigned };
   return {
     kind: "recipe",
     name: row.isSecret ? row.name : null,
+    assigned: row.assigned,
     ...(row.isPartial ? { partial: true } : {}),
     grains: row.grains.flatMap((g) => {
       const percent = toNumber(g.percent);

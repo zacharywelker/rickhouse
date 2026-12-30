@@ -127,6 +127,16 @@ describe("field guide reading components", () => {
     expect(unknown.querySelector('a[href="/mashbills/1"]')!.textContent).toBe("—");
     expect(unknown.querySelector('a[href="/mashbills/1"]')!.getAttribute("aria-label")).toBe("Mashbill not recorded");
   });
+  it("shows the stored style as one quiet line, and nothing when it is unknown or missing", () => {
+    const base = links.mashbills[0]!;
+    const style = (mashbill: typeof base) =>
+      [...parse(renderToStaticMarkup(<GrainRecipe mashbill={mashbill} />)).querySelectorAll("p.fg-muted")].map((p) => p.textContent);
+    expect(style({ ...base, assigned: { family: "rye-recipe-bourbon", style: "medium-rye" } })).toEqual(["Rye-recipe Bourbon · Medium rye"]);
+    expect(style({ ...base, isGeneric: true, assigned: { family: "wheated-bourbon", style: null } })).toEqual(["Wheated Bourbon"]);
+    expect(style({ ...base, isSecret: true, assigned: { family: "corn", style: null } })).toEqual(["Secret recipe", "Corn"]);
+    expect(style({ ...base, assigned: { family: "unknown", style: null } })).toEqual([]);
+    expect(style(base)).toEqual([]);
+  });
   it("marks inferred recipes with a stripe and one quiet note, never visible words", () => {
     const base = links.mashbills[0]!;
     const visible = (html: string) =>

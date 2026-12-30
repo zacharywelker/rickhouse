@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, asc as sqlAsc, desc, desc as sqlDesc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import type { TabBottle } from "@/lib/bottles/tab-title";
+import { readAssignment, type Assignment } from "@/lib/mashbill-styles/catalog";
 import { describeMashbill, mashbillTitle } from "@/lib/mashbills";
 import { shareText } from "./links";
 import { categoryKinds, type CategoryKind, type LabelDates } from "./rules";
@@ -65,6 +66,7 @@ export type LinkedMashbill = LinkedEntity & {
   isSecret?: boolean;
   isGeneric?: boolean;
   isPartial?: boolean;
+  assigned?: Assignment;
   distilleryId?: number | null;
   attribution?: string;
   attributionSlug?: string | null;
@@ -103,6 +105,8 @@ export async function expressionLinks(expressionId: number): Promise<{
         isSecret: mashbills.isSecret,
         isGeneric: mashbills.isGeneric,
         isPartial: mashbills.isPartial,
+        styleFamily: mashbills.styleFamily,
+        styleLevel: mashbills.styleLevel,
         amount: expressionMashbills.sharePct,
         // Which distillery's recipe this is, as picked on this label — a
         // mashbill has no distillery of its own (issue #13). Surfaced on a
@@ -170,6 +174,7 @@ export async function expressionLinks(expressionId: number): Promise<{
       isSecret: row.isSecret,
       isGeneric: row.isGeneric,
       isPartial: row.isPartial,
+      assigned: readAssignment(row.styleFamily, row.styleLevel),
       distilleryId: solo ? solo.id : blended ? row.distilleryId : null,
       ...(solo
         ? { attribution: solo.name, attributionSlug: solo.slug }

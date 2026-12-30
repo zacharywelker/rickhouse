@@ -10,6 +10,7 @@ import { z } from "zod";
 import { DISTILLERY_DISCLOSURES, FIELD_GROUPS, FINISH_TYPES, INGREDIENT_KINDS, SCOTCH_REGIONS } from "@/db/schema";
 import { FAMILIES } from "@/lib/expressions/ingredient-rules";
 import { normalizeGrainName } from "@/lib/mashbills";
+import { parseChoice } from "@/lib/mashbill-styles/catalog";
 
 const trimmed = z.string().trim();
 
@@ -127,9 +128,23 @@ export const mashbillSchema = z
     isSecret: checkbox,
     isGeneric: checkbox,
     isPartial: checkbox,
-    // The reference name of a secret mashbill or the style of a generic one; ignored otherwise.
+    // The reference name of a secret mashbill or the name of a generic one ("High Rye"); ignored otherwise.
     name: optionalText(120),
     notes: optionalText(),
+    // "family" or "family/style". Blank is Automatic (null); absent is undefined, which keeps a stored pick on edit.
+    styleChoice: z
+      .string()
+      .trim()
+      .nullish()
+      .transform((raw, ctx) => {
+        if (raw === undefined || raw === null) return undefined;
+        const choice = parseChoice(raw);
+        if (choice === undefined) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Choose a style from the list." });
+          return z.NEVER;
+        }
+        return choice;
+      }),
     // The editor serialises its rows into one hidden field.
     grains: z
       .string()
@@ -163,7 +178,7 @@ export const mashbillSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["isGeneric"],
-        message: "A mashbill is a secret recipe or a generic style, not both.",
+        message: "A mashbill is secret or generic, not both.",
       });
       return;
     }
@@ -178,7 +193,7 @@ export const mashbillSchema = z
     // form still carried are dropped on save.
     if (value.isGeneric) {
       if (value.name === null) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["name"], message: "Name the style, such as High Rye." });
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["name"], message: "Give it a name, such as High Rye." });
       }
       return;
     }

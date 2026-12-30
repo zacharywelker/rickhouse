@@ -1,13 +1,16 @@
+import type { Assignment } from "@/lib/mashbill-styles/catalog";
+
 /** One grain of a recipe: its name as typed, and its share in percent. */
 export type Grain = { grain: string; percent: number };
 
 /**
  * What the grouping knows about a label's mashbill. A recipe has grains (and a name when it is a secret one, such as
- * "Buffalo Trace High Rye"); a generic style ("High Rye") has none; a label with several mashbills is a blend.
+ * "Buffalo Trace High Rye"); a generic style ("High Rye") has none; a label with several mashbills is a blend. Both
+ * carry the style stored on the mashbill (`assigned`), which names the flight and stands in for grains it lacks.
  */
 export type MashbillInput =
-  | { kind: "recipe"; grains: Grain[]; name: string | null; partial?: boolean }
-  | { kind: "generic"; style: string }
+  | { kind: "recipe"; grains: Grain[]; name: string | null; partial?: boolean; assigned: Assignment }
+  | { kind: "generic"; style: string; assigned: Assignment }
   | { kind: "blend" };
 
 /** The five things flights can be matched on. */

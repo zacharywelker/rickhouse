@@ -9,7 +9,7 @@ const fields: Record<DuplicateKind, string[]> = {
   companies: ["city", "state", "country", "notes"],
   finishes: ["finishType", "notes"],
   ingredients: ["family"],
-  mashbills: ["style"],
+  mashbills: ["styleChoice"],
   cooperages: ["city", "state", "country", "notes"],
   stores: ["city", "state", "country", "url", "notes"],
   tags: ["color"],
@@ -49,6 +49,33 @@ describe("planAdoption", () => {
       offered ? [{ field: "finishType", label: "Finish type", value: removedType }] : [],
     );
   });
+  describe("a mashbill's picked style", () => {
+    const picked = (family: string, level: string | null) => ({ styleFamily: family, styleLevel: level, stylePicked: true });
+    const auto = { styleFamily: "rye-recipe-bourbon", styleLevel: "high-rye", stylePicked: false };
+    const high = picked("rye-recipe-bourbon", "high-rye");
+    const medium = picked("rye-recipe-bourbon", "medium-rye");
+
+    it("offers nothing when the removed mashbill was not picked", () => {
+      expect(planAdoption("mashbills", {}, auto)).toEqual([]);
+      expect(planAdoption("mashbills", high, auto)).toEqual([]);
+    });
+    it("offers a removed pick, ticked, when the survivor is Automatic", () => {
+      expect(planAdoption("mashbills", auto, high)).toEqual([
+        { field: "styleChoice", label: "Style", value: "rye-recipe-bourbon/high-rye", display: "Rye-recipe Bourbon · High rye" },
+      ]);
+    });
+    it("offers a different pick unticked, showing the survivor's", () => {
+      expect(planAdoption("mashbills", medium, high)).toEqual([
+        { field: "styleChoice", label: "Style", value: "rye-recipe-bourbon/high-rye", display: "Rye-recipe Bourbon · High rye", current: "Rye-recipe Bourbon · Medium rye", defaultOn: false },
+      ]);
+    });
+    it("offers nothing when both picked the same", () => {
+      expect(planAdoption("mashbills", high, { ...high })).toEqual([]);
+    });
+    it("offers a family-only pick", () => {
+      expect(planAdoption("mashbills", auto, picked("wheated-bourbon", null))[0]).toMatchObject({ value: "wheated-bourbon", display: "Wheated Bourbon" });
+    });
+  });
   it("never offers identity, ownership or unlisted fields", () => {
     const removed = { id: 9, ownerId: 1, slug: "name", name: "Name", bogus: "bad" };
     for (const kind of DUPLICATE_KINDS) expect(planAdoption(kind, {}, removed)).toEqual([]);
@@ -58,6 +85,7 @@ describe("planAdoption", () => {
       expect(ADOPTABLE[kind].map(({ field }) => field)).toEqual(fields[kind]);
       for (const { field, label } of ADOPTABLE[kind]) {
         expect(label.trim().length).toBeGreaterThan(0);
+        if (field === "styleChoice") continue; // derived from the style columns; tested above
         const survivor = field === "finishType" ? { finishType: "other" } : {};
         const value = field === "companyId" || field === "founded" ? 42 : "value";
         expect(planAdoption(kind, survivor, { [field]: value })).toEqual([{ field, label, value }]);

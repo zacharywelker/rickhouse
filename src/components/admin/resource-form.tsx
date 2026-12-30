@@ -10,6 +10,8 @@ import { saveResourceAction } from "@/app/(app)/admin/actions";
 import { IDLE_RESULT, type ActionResult, type AdminRow, type FieldSpec, type Option } from "@/lib/admin/types";
 import { Field, initialFieldValues, type FieldValue } from "@/components/forms/field";
 import { GrainEditor, parseGrainRows, type GrainRow } from "./grain-editor";
+import { MashbillStyleSelect } from "./mashbill-style-select";
+import { Label } from "@/components/ui/label";
 import { INGREDIENT_KIND_LABELS } from "@/lib/expressions/ingredient-rules";
 import type { IngredientKind } from "@/db/schema";
 
@@ -52,10 +54,15 @@ export function ResourceForm({
   }, [saved, createdId, onSaved]);
 
   const fieldErrors = !state.ok && state.fieldErrors ? state.fieldErrors : {};
-  const set = (name: string, value: FieldValue) => setValues((prev) => ({ ...prev, [name]: value }));
+  const set = (name: string, value: FieldValue) => {
+    setValues((prev) => ({ ...prev, [name]: value }));
+    // Turning Generic off must not keep a style picked for the generic one.
+    if (name === "isGeneric" && value !== true) setStyleChoice("");
+  };
 
   // Mashbill grains are a list, not a field — they ride along in one hidden
   // input the editor maintains.
+  const [styleChoice, setStyleChoice] = React.useState(() => String(row?.values?.styleChoice ?? ""));
   const [grains, setGrains] = React.useState<GrainRow[]>(() => parseGrainRows(row?.values?.grains));
 
   return (
@@ -74,6 +81,20 @@ export function ResourceForm({
         {/* A generic mashbill is a style with no recipe, so it has no grains to edit. */}
         {resourceKey === "mashbills" && values.isGeneric !== true ? (
           <GrainEditor rows={grains} onChange={setGrains} error={fieldErrors.grains} isPartial={values.isPartial === true} />
+        ) : null}
+        {resourceKey === "mashbills" ? (
+          <div className="col-span-full flex flex-col gap-2">
+            <Label htmlFor="mashbills-style">Style</Label>
+            <input type="hidden" name="styleChoice" value={styleChoice} />
+            <MashbillStyleSelect
+              id="mashbills-style"
+              value={styleChoice}
+              onChange={setStyleChoice}
+              isGeneric={values.isGeneric === true}
+              isPartial={values.isPartial === true}
+              grains={grains}
+            />
+          </div>
         ) : null}
         {fields
           .filter((field) => !field.showWhenAny || field.showWhenAny.some((name) => values[name] === true))
