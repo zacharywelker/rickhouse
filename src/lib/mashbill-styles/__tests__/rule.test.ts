@@ -89,6 +89,15 @@ it("also tries the missing share on an uncommon grain already listed", () => {
   // 3 more millet makes 11 millet: Uncommon Grain Bourbon, while the six standard grains all give Medium rye.
   expect(part(["Corn", 70], ["Rye", 15], ["Malted Barley", 4], ["Millet", 8])).toEqual(UNKNOWN);
   expect(part(["Corn", 70], ["Rye", 15], ["Malted Barley", 4], ["Oats", 8])).toEqual(UNKNOWN);
+  // Only the larger of two uncommon grains reaches 10 with the missing 2.
+  expect(part(["Corn", 70], ["Rye", 15], ["Malted Barley", 4], ["Millet", 8], ["Buckwheat", 1])).toEqual(UNKNOWN);
+});
+
+it("classifies a 5,000-row partial recipe without trying each row", () => {
+  const rows = Array.from({ length: 5000 }, (_, i): [string, number] => [`Grain ${i}`, 0.01]);
+  const started = performance.now();
+  expect(part(...rows)).toEqual({ family: "other", style: null }); // no attempt reaches a majority
+  expect(performance.now() - started).toBeLessThan(500); // one try per row would be 25 million passes
 });
 
 it("reads unmalted barley however it is spelled", () => {

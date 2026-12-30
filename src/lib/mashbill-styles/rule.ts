@@ -65,11 +65,16 @@ export function classifyMashbill(input: { grains: readonly GrainShare[]; isParti
   const missing = roundShare(100 - total);
   if (missing <= 1) return classifyKnownGrains(grains);
 
-  // The missing share could be any new grain (Oats stands for any uncommon one) or more of a grain already listed.
-  const [first = UNKNOWN, ...rest] = [
-    ...["Corn", "Rye", "Wheat", "Malted Barley", "Barley", "Oats"].map((grain) => [...grains, { grain, percent: missing }]),
-    ...grains.map((_, i) => grains.map((g, j) => (i === j ? { ...g, percent: g.percent + missing } : g))),
-  ].map(classifyKnownGrains);
+  // The missing share could be any new grain (Oats stands for any uncommon one), or more of the largest uncommon grain listed:
+  // the standard grains are already among the six, and a smaller uncommon grain cannot reach a line the largest does not.
+  const uncommon = new Map<string, number>();
+  for (const { grain, percent } of grains) {
+    const family = grainFamily(grain);
+    if (!["corn", "rye", "wheat", "malt"].includes(family)) uncommon.set(family, (uncommon.get(family) ?? 0) + percent);
+  }
+  const largest = [...uncommon].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const [first = UNKNOWN, ...rest] = [...["Corn", "Rye", "Wheat", "Malted Barley", "Barley", "Oats"], ...(largest ? [largest] : [])]
+    .map((grain) => classifyKnownGrains([...grains, { grain, percent: missing }]));
   if (rest.some(({ family }) => family !== first.family)) return UNKNOWN;
   if (rest.some(({ style }) => style !== first.style)) return { family: first.family, style: null };
   return first;
