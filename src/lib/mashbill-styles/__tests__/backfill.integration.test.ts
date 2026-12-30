@@ -43,7 +43,8 @@ describe.skipIf(!url)("mashbill styles against a real database", () => {
   });
 
   it("gives a new account's Generic mashbills their styles, picked", async () => {
-    const rows = await db.select().from(mashbills).where(eq(mashbills.ownerId, owner));
+    const rows = await db.select().from(mashbills).where(eq(mashbills.ownerId, owner)).orderBy(mashbills.id);
+    expect(rows.filter((r) => r.isGeneric).map((r) => r.name)).toEqual(["High Rye", "Low Rye", "Wheated", "High Wheat", "Four Grain"]);
     const got = Object.fromEntries(rows.filter((r) => r.isGeneric).map((r) => [r.name, [r.styleFamily, r.styleLevel, r.stylePicked]]));
     expect(got).toEqual({
       "High Rye": ["rye-recipe-bourbon", "high-rye", true],

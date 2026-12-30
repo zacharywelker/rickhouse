@@ -153,6 +153,9 @@ test("the Style field shows the automatic result as the recipe is typed", async 
   await dialog.locator('input[type="number"]').nth(1).fill("10");
   await dialog.locator('input[type="number"]').nth(2).fill("18");
   await expect(firstOption(dialog)).toHaveText("Automatic: Rye-recipe Bourbon · Traditional rye");
+  // Styles are named with their family, so High-rye and High rye cannot be mixed up.
+  await expect(style(dialog).getByRole("option", { name: "Rye Whiskey · High-rye", exact: true })).toHaveCount(1);
+  await expect(style(dialog).getByRole("option", { name: "Rye-recipe Bourbon · High rye", exact: true })).toHaveCount(1);
   // A half-typed row (a name with no share) is ignored, not an error.
   await dialog.getByRole("button", { name: "Add an ingredient" }).click();
   await dialog.locator('input[id$="-grain"]').nth(3).fill("Oats");
@@ -178,7 +181,7 @@ test("a style picked by hand is saved and still selected when reopened", async (
   await newLabel(page, "Bourbon");
   const dialog = await openPopup(page);
   await fillRows(dialog, [["Corn", "56"], ["Wheat", "22"], ["Malted Barley", "22"]]);
-  await style(dialog).selectOption({ label: "Medium wheat" });
+  await style(dialog).selectOption({ label: "Wheated Bourbon · Medium wheat" });
   await save(dialog).click();
   await expect(dialog).toBeHidden();
   await page.goto("/admin/mashbills");
@@ -187,5 +190,5 @@ test("a style picked by hand is saved and still selected when reopened", async (
   await page.getByRole("button", { name: "Edit 56% Corn · 22% Wheat · 22% Malted Barley" }).click();
   const edit = page.getByRole("dialog", { name: "Edit mashbill" });
   await expect(style(edit)).toHaveValue("wheated-bourbon/medium-wheat");
-  await expect(style(edit).locator("option:checked")).toHaveText("Medium wheat");
+  await expect(style(edit).locator("option:checked")).toHaveText("Wheated Bourbon · Medium wheat");
 });

@@ -175,7 +175,10 @@ function MashbillDialogBody({ onOpenChange, category, onCreated, edit }: Props) 
             onToggle={() =>
               touch(() => {
                 setSecret(!isSecret);
-                if (!isSecret) setGeneric(false);
+                if (!isSecret && isGeneric) {
+                  setGeneric(false);
+                  setStyleChoice("");
+                }
               })
             }
           />

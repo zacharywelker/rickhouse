@@ -33,13 +33,14 @@ CREATE OR REPLACE FUNCTION "seed_generic_mashbills"(account integer) RETURNS voi
   INSERT INTO mashbills (owner_id, name, is_generic, style_family, style_level, style_picked)
   SELECT account, s.name, true, s.family, s.level, true
     FROM (VALUES
-      ('High Rye', 'rye-recipe-bourbon', 'high-rye'),
-      ('Low Rye', 'rye-recipe-bourbon', 'traditional-rye'),
-      ('Wheated', 'wheated-bourbon', NULL),
-      ('High Wheat', 'wheated-bourbon', 'high-wheat'),
-      ('Four Grain', 'four-grain-bourbon', NULL)
-    ) AS s(name, family, level)
+      (1, 'High Rye', 'rye-recipe-bourbon', 'high-rye'),
+      (2, 'Low Rye', 'rye-recipe-bourbon', 'traditional-rye'),
+      (3, 'Wheated', 'wheated-bourbon', NULL),
+      (4, 'High Wheat', 'wheated-bourbon', 'high-wheat'),
+      (5, 'Four Grain', 'four-grain-bourbon', NULL)
+    ) AS s(position, name, family, level)
    WHERE NOT EXISTS (
      SELECT 1 FROM mashbills m WHERE m.owner_id = account AND (m.is_generic OR m.is_secret) AND m.name = s.name::citext
-   );
+   )
+   ORDER BY s.position;
 $$;

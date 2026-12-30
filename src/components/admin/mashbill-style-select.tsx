@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { FAMILIES, UNKNOWN, assignmentLabel } from "@/lib/mashbill-styles/catalog";
+import { FAMILIES, UNKNOWN, assignmentLabel, readAssignment } from "@/lib/mashbill-styles/catalog";
 import { classifyMashbill } from "@/lib/mashbill-styles/rule";
 
 /**
@@ -48,7 +48,7 @@ export function MashbillStyleSelect({
             <option value={family.key}>{family.name}</option>
             {family.styles.map((style) => (
               <option key={style.key} value={`${family.key}/${style.key}`}>
-                {style.name}
+                {assignmentLabel(readAssignment(family.key, style.key))}
               </option>
             ))}
           </optgroup>
