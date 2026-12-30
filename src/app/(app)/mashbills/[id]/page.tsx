@@ -33,7 +33,7 @@ export default async function MashbillPage({
       actions={<EditEntityButton resource="mashbills" id={mashbillId} />}
       kind="Mashbill"
       name={row.title}
-      meta={row.isGeneric ? [{ label: "Recipe", value: "Generic style" }] : [{ label: "Recipe", value: row.recipe }]}
+      meta={row.isGeneric ? [{ label: "Recipe", value: "Generic" }] : [{ label: "Recipe", value: row.recipe }]}
       notes={row.notes}
       preset={{ [COUNT_FILTER_KEY.mashbills]: [mashbillId] }}
       searchParams={query}

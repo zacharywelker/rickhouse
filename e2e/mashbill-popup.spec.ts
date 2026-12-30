@@ -96,7 +96,7 @@ test("a secret mashbill needs a name but not ingredients", async ({ page }) => {
 test("a generic style hides the ingredients and needs only a name", async ({ page }) => {
   await newLabel(page, "Bourbon");
   const dialog = await openPopup(page);
-  await dialog.getByRole("button", { name: "Generic style" }).click();
+  await dialog.getByRole("button", { name: "Generic", exact: true }).click();
   await expect(dialog.getByRole("button", { name: "Add an ingredient" })).toHaveCount(0);
   await expect(dialog).toContainText("Name the style");
   await dialog.getByLabel("Name").fill("Wheated Special");
@@ -105,13 +105,13 @@ test("a generic style hides the ingredients and needs only a name", async ({ pag
   await expect(page.getByRole("button", { name: "Remove Wheated Special" })).toBeVisible();
 });
 
-test("Secret and Generic style cannot both be on", async ({ page }) => {
+test("Secret and Generic cannot both be on", async ({ page }) => {
   await newLabel(page, "Bourbon");
   const dialog = await openPopup(page);
   await dialog.getByRole("button", { name: "Secret" }).click();
-  await dialog.getByRole("button", { name: "Generic style" }).click();
+  await dialog.getByRole("button", { name: "Generic", exact: true }).click();
   await expect(dialog.getByRole("button", { name: "Secret" })).toHaveAttribute("aria-pressed", "false");
-  await expect(dialog.getByRole("button", { name: "Generic style" })).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.getByRole("button", { name: "Generic", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("a bourbon recipe under 51% corn warns but still saves, and is kept off the label", async ({ page }) => {
@@ -139,4 +139,53 @@ test("a duplicate ingredient and a blank name are named in the footer", async ({
   await fillRows(dialog, [["Corn", "50"], ["corn", "50"]]);
   await expect(dialog).toContainText("is in there twice");
   await expect(save(dialog)).toBeDisabled();
+});
+
+const style = (dialog: Locator) => dialog.getByLabel("Style", { exact: true });
+const firstOption = (dialog: Locator) => style(dialog).locator("option").first();
+
+test("the Style field shows the automatic result as the recipe is typed", async ({ page }) => {
+  await newLabel(page, "Bourbon");
+  const dialog = await openPopup(page);
+  await fillRows(dialog, [["Corn", "72"], ["Rye", "18"], ["Malted Barley", "10"]]);
+  await expect(firstOption(dialog)).toHaveText("Automatic: Rye-recipe Bourbon · Medium rye");
+  await expect(style(dialog)).toHaveValue("");
+  await dialog.locator('input[type="number"]').nth(1).fill("10");
+  await dialog.locator('input[type="number"]').nth(2).fill("18");
+  await expect(firstOption(dialog)).toHaveText("Automatic: Rye-recipe Bourbon · Traditional rye");
+  // A half-typed row (a name with no share) is ignored, not an error.
+  await dialog.getByRole("button", { name: "Add an ingredient" }).click();
+  await dialog.locator('input[id$="-grain"]').nth(3).fill("Oats");
+  await expect(firstOption(dialog)).toHaveText("Automatic: Rye-recipe Bourbon · Traditional rye");
+});
+
+test("with nothing to go on, Automatic says it is unknown and invites a pick", async ({ page }) => {
+  await newLabel(page, "Bourbon");
+  const dialog = await openPopup(page);
+  await dialog.getByRole("button", { name: "Secret" }).click();
+  await expect(firstOption(dialog)).toHaveText("Automatic: Unknown, pick one if you know it");
+});
+
+test("a generic mashbill has Not set instead of Automatic", async ({ page }) => {
+  await newLabel(page, "Bourbon");
+  const dialog = await openPopup(page);
+  await dialog.getByRole("button", { name: "Generic", exact: true }).click();
+  await expect(firstOption(dialog)).toHaveText("Not set");
+  await expect(style(dialog).locator("option", { hasText: /^Automatic/ })).toHaveCount(0);
+});
+
+test("a style picked by hand is saved and still selected when reopened", async ({ page }) => {
+  await newLabel(page, "Bourbon");
+  const dialog = await openPopup(page);
+  await fillRows(dialog, [["Corn", "56"], ["Wheat", "22"], ["Malted Barley", "22"]]);
+  await style(dialog).selectOption({ label: "Medium wheat" });
+  await save(dialog).click();
+  await expect(dialog).toBeHidden();
+  await page.goto("/admin/mashbills");
+  const row = page.locator("tbody tr").filter({ has: page.getByRole("cell", { name: "56% Corn · 22% Wheat · 22% Malted Barley", exact: true }) });
+  await expect(row.getByRole("cell", { name: "Wheated Bourbon · Medium wheat", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Edit 56% Corn · 22% Wheat · 22% Malted Barley" }).click();
+  const edit = page.getByRole("dialog", { name: "Edit mashbill" });
+  await expect(style(edit)).toHaveValue("wheated-bourbon/medium-wheat");
+  await expect(style(edit).locator("option:checked")).toHaveText("Medium wheat");
 });

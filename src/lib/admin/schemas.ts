@@ -178,7 +178,7 @@ export const mashbillSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["isGeneric"],
-        message: "A mashbill is a secret recipe or a generic style, not both.",
+        message: "A mashbill is secret or generic, not both.",
       });
       return;
     }

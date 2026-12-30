@@ -756,7 +756,7 @@ const mashbillsConfig: ResourceConfig = {
   label: "Mashbills",
   singular: "Mashbill",
   description:
-    "Recipes, stored once and reused, so you can ask what else uses the same recipe. Disclosed percentages usually add up to 100; select Partial disclosure when the remaining share is unknown. Any ingredient can go in. A distillery that keeps its recipe secret is entered as an inferred recipe under a reference name. A label that says no more than High Rye or Wheated gets a generic style instead, with no recipe.",
+    "Recipes, stored once and reused, so you can ask what else uses the same recipe. Disclosed percentages usually add up to 100; select Partial disclosure when the remaining share is unknown. Any ingredient can go in. A distillery that keeps its recipe secret is entered as an inferred recipe under a reference name. A label that says no more than High Rye or Wheated gets a Generic mashbill instead, with no recipe.",
   columns: [
     // A mashbill is its recipe; a secret or generic one shows its name instead.
     { key: "name", label: "Recipe" },
@@ -779,8 +779,8 @@ const mashbillsConfig: ResourceConfig = {
     {
       kind: "checkbox",
       name: "isGeneric",
-      label: "Generic style",
-      help: "A style such as High Rye or Wheated, with no recipe.",
+      label: "Generic",
+      help: "A name and a style, such as High Rye or Wheated, with no recipe.",
       span: "half",
     },
     { kind: "checkbox", name: "isPartial", label: "Partial disclosure", help: "Only some grain shares are known. Leave the rest unknown rather than filling to 100%.", span: "half" },
@@ -789,7 +789,7 @@ const mashbillsConfig: ResourceConfig = {
       name: "name",
       label: "Name",
       placeholder: "Buffalo Trace Wheated, High Rye",
-      help: "Shown in place of the recipe. A trailing style such as (Low Rye) is tagged for tournament matching.",
+      help: "Shown in place of the recipe.",
       span: "half",
       showWhenAny: ["isSecret", "isGeneric"],
     },

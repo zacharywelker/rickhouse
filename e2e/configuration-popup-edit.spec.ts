@@ -132,11 +132,14 @@ test("a distillery's popup keeps every field it does not change, and clears the 
 
 test("a mashbill is edited in its popup: a style is renamed, then turned into a recipe that round-trips", async ({ page }) => {
   const dialog = page.getByRole("dialog");
-  await page.goto("/mashbills/1");
+  // The second built-in mashbill: Low Rye comes first.
+  await page.goto("/mashbills/2");
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(dialog.getByRole("heading", { name: "Edit mashbill" })).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Generic style" })).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.getByRole("button", { name: "Generic", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("High Rye");
+  // The built-in style carries its pick.
+  await expect(dialog.getByLabel("Style", { exact: true })).toHaveValue("rye-recipe-bourbon/high-rye");
 
   // Unchanged, it saves as the same style.
   await dialog.getByRole("button", { name: "Save changes" }).click();
@@ -144,7 +147,7 @@ test("a mashbill is edited in its popup: a style is renamed, then turned into a 
 
   // A style becomes a recipe: switch the style off and give it one ingredient.
   await page.getByRole("button", { name: "Edit", exact: true }).click();
-  await dialog.getByRole("button", { name: "Generic style" }).click();
+  await dialog.getByRole("button", { name: "Generic", exact: true }).click();
   await dialog.getByPlaceholder("Corn").first().fill("Corn");
   await dialog.getByPlaceholder("%").first().fill("100");
   await dialog.getByRole("button", { name: "Save changes" }).click();
@@ -153,11 +156,22 @@ test("a mashbill is edited in its popup: a style is renamed, then turned into a 
 
   // Reopened, the recipe is in the editor as it was saved, and an unchanged save keeps it.
   await page.getByRole("button", { name: "Edit", exact: true }).click();
-  await expect(dialog.getByRole("button", { name: "Generic style" })).toHaveAttribute("aria-pressed", "false");
+  await expect(dialog.getByRole("button", { name: "Generic", exact: true })).toHaveAttribute("aria-pressed", "false");
   await expect(dialog.getByPlaceholder("Corn").first()).toHaveValue("Corn");
   await expect(dialog.getByPlaceholder("%").first()).toHaveValue("100");
   await dialog.getByRole("button", { name: "Save changes" }).click();
   await expect(dialog).toBeHidden({ timeout: 20000 });
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(dialog.getByPlaceholder("Corn").first()).toHaveValue("Corn");
+  await page.keyboard.press("Escape");
+
+  // Turning Generic off returned the field to Automatic: the old pick (High Rye) did not stay.
+  await page.goto("/admin/mashbills");
+  const row = page.locator("tbody tr").filter({ has: page.getByRole("cell", { name: "100% Corn", exact: true }) });
+  await expect(row.getByRole("cell", { name: "Corn", exact: true })).toBeVisible();
+  await page.goto("/mashbills/2");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const style = dialog.getByLabel("Style", { exact: true });
+  await expect(style).toHaveValue("");
+  await expect(style.locator("option").first()).toHaveText("Automatic: Corn");
 });
