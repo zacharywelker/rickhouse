@@ -1,5 +1,6 @@
 -- A mashbill's family and style (design: docs/superpowers/specs/2026-12-28-mashbill-styles-design.md). NULL style_family means
--- "not calculated yet" and the backfill in scripts/migrate.ts fills it; the text 'unknown' means calculated and unknown.
+-- "not calculated yet" and the text 'unknown' means calculated and unknown. scripts/migrate.ts recalculates every row with
+-- style_picked = false on each start (src/lib/mashbill-styles/backfill.ts), so it also repairs rows an older release edited.
 -- The old "style" column stays so this release can be rolled back; the next pull request drops it.
 ALTER TABLE "mashbills" ADD COLUMN "style_family" text, ADD COLUMN "style_level" text, ADD COLUMN "style_picked" boolean DEFAULT false NOT NULL;
 --> statement-breakpoint

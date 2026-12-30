@@ -21,7 +21,7 @@ async function main(): Promise<void> {
     await migrate(db, { migrationsFolder: "./drizzle" });
     console.log("migrations applied");
     const styled = await backfillMashbillStyles(db);
-    if (styled > 0) console.log(`calculated the style of ${styled} mashbills`);
+    if (styled > 0) console.log(`recalculated the style of ${styled} mashbills`);
   } finally {
     await sql.end();
   }
