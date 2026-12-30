@@ -103,3 +103,9 @@ it("classifies the shares as the database stores them, to 2 decimals", () => {
   const grains = [["Corn", 72.982], ["Rye", 8.004], ["Malted Rye", 8.004], ["Malted Barley", 11.01]] as [string, number][];
   expect(part(...grains).style).toBe("traditional-rye");
 });
+
+it("rounds half up on the decimal text, as the database does", () => {
+  // 1.255 is 1.25499... in binary, but numeric(5,2) stores 1.26, so rye is 26.74 + 1.26 = 28.00, not 27.99.
+  const grains = [["Corn", 62], ["Rye", 26.744], ["Malted Rye", 1.255], ["Malted Barley", 10]] as [string, number][];
+  expect(part(...grains).style).toBe("high-rye");
+});

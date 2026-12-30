@@ -123,14 +123,16 @@ describe.skipIf(!url)("saving a mashbill stores its family and style", () => {
     expect(await fields(id)).toEqual({ styleFamily: "rye-recipe-bourbon", styleLevel: "medium-rye", stylePicked: false });
   });
 
-  it("classifies the shares as they are stored", async () => {
-    const odd = rye(["Corn", 72.982], ["Rye", 8.004], ["Malted Rye", 8.004], ["Malted Barley", 11.01]);
-    const id = await saved({ grains: odd });
+  it.each([
+    ["rounding 72.982 and 8.004", [["Corn", 72.982], ["Rye", 8.004], ["Malted Rye", 8.004], ["Malted Barley", 11.01]], "traditional-rye"],
+    ["a half that binary floats round down (1.255)", [["Corn", 62], ["Rye", 26.744], ["Malted Rye", 1.255], ["Malted Barley", 10]], "high-rye"],
+  ] as Array<[string, Array<[string, number]>, string]>)("classifies the shares as they are stored: %s", async (_label, shares, level) => {
+    const id = await saved({ grains: rye(...shares) });
     const [row] = await db.select().from(mashbills).where(eq(mashbills.id, id));
     const stored = await db.select({ grain: mashbillGrains.grain, percent: mashbillGrains.percent }).from(mashbillGrains).where(eq(mashbillGrains.mashbillId, id)).orderBy(mashbillGrains.position);
     expect({ styleFamily: row!.styleFamily, styleLevel: row!.styleLevel, stylePicked: row!.stylePicked })
       .toEqual(styleColumns({ grains: stored, isPartial: false, isGeneric: false, picked: null }));
-    expect(row!.styleLevel).toBe("traditional-rye");
+    expect(row!.styleLevel).toBe(level);
   });
 
   it("refuses to save over another account's mashbill, and leaves it alone", async () => {
