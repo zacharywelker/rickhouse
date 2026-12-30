@@ -4,7 +4,8 @@ import { alias } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import { db } from "@/db";
 import { describeMashbill, mashbillTitle, orderGrains, recipeKey } from "@/lib/mashbills";
-import { inferMashbillStyle } from "@/lib/mashbill-style";
+import { assignmentLabel, choiceOf, readAssignment } from "@/lib/mashbill-styles/catalog";
+import { styleColumns } from "@/lib/mashbill-styles/rule";
 import {
   FIELD_GROUPS,
   FINISH_TYPES,
@@ -799,7 +800,9 @@ const mashbillsConfig: ResourceConfig = {
       .select({
         id: mashbills.id,
         name: mashbills.name,
-        style: mashbills.style,
+        styleFamily: mashbills.styleFamily,
+        styleLevel: mashbills.styleLevel,
+        stylePicked: mashbills.stylePicked,
         isSecret: mashbills.isSecret,
         isGeneric: mashbills.isGeneric,
         isPartial: mashbills.isPartial,
@@ -831,11 +834,12 @@ const mashbillsConfig: ResourceConfig = {
 
     return rows.map((r) => {
       const mine = byMashbill.get(r.id) ?? [];
+      const assignment = readAssignment(r.styleFamily, r.styleLevel);
       return {
         id: r.id,
         cells: {
           name: mashbillTitle(r, describeMashbill(mine) || "No recipe"),
-          style: r.style,
+          style: assignmentLabel(assignment),
           secret: r.isSecret,
           generic: r.isGeneric,
           partial: r.isPartial,
@@ -843,7 +847,8 @@ const mashbillsConfig: ResourceConfig = {
         },
         values: {
           name: r.name,
-          style: r.style,
+          // Blank is Automatic: only a hand pick is shown as chosen.
+          styleChoice: r.stylePicked ? choiceOf(assignment) : "",
           isSecret: r.isSecret,
           isGeneric: r.isGeneric,
           isPartial: r.isPartial,
@@ -862,7 +867,6 @@ const mashbillsConfig: ResourceConfig = {
 
     const values = {
       name: input.isSecret || input.isGeneric ? input.name : null,
-      style: inferMashbillStyle(input.name),
       isSecret: input.isSecret,
       isGeneric: input.isGeneric,
       isPartial: input.isPartial && !input.isGeneric,
@@ -870,6 +874,7 @@ const mashbillsConfig: ResourceConfig = {
     };
     // A style has no recipe, whatever the form still carried.
     const grains = input.isGeneric ? [] : input.grains;
+    const styles = styleColumns({ grains, isPartial: values.isPartial, isGeneric: values.isGeneric, picked: input.styleChoice });
 
     const duplicate = await findDuplicateMashbill(ownerId, id, values.name, grains);
     if (duplicate) return duplicate;
@@ -882,10 +887,10 @@ const mashbillsConfig: ResourceConfig = {
     return db.transaction(async (tx) => {
       const [row] =
         id === null
-          ? await tx.insert(mashbills).values({ ...values, ownerId }).returning({ id: mashbills.id })
+          ? await tx.insert(mashbills).values({ ...values, ...styles, ownerId }).returning({ id: mashbills.id })
           : await tx
               .update(mashbills)
-              .set(values)
+              .set({ ...values, ...styles })
               .where(and(eq(mashbills.id, id), eq(mashbills.ownerId, ownerId)))
               .returning({ id: mashbills.id });
       if (!row) return { ok: false, error: "That no longer exists." };

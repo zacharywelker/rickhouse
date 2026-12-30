@@ -10,6 +10,7 @@ import { z } from "zod";
 import { DISTILLERY_DISCLOSURES, FIELD_GROUPS, FINISH_TYPES, INGREDIENT_KINDS, SCOTCH_REGIONS } from "@/db/schema";
 import { FAMILIES } from "@/lib/expressions/ingredient-rules";
 import { normalizeGrainName } from "@/lib/mashbills";
+import { parseChoice } from "@/lib/mashbill-styles/catalog";
 
 const trimmed = z.string().trim();
 
@@ -130,6 +131,15 @@ export const mashbillSchema = z
     // The reference name of a secret mashbill or the style of a generic one; ignored otherwise.
     name: optionalText(120),
     notes: optionalText(),
+    // "family" or "family/style"; blank or absent means the rule decides. The phone API posts without it.
+    styleChoice: blankIfAbsent(trimmed).transform((raw, ctx) => {
+      const choice = parseChoice(raw);
+      if (choice === undefined) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Choose a style from the list." });
+        return z.NEVER;
+      }
+      return choice;
+    }),
     // The editor serialises its rows into one hidden field.
     grains: z
       .string()
