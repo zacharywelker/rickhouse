@@ -152,6 +152,7 @@ test("a mashbill is edited in its popup: a style is renamed, then turned into a 
   await dialog.getByRole("button", { name: "Save changes" }).click();
   await expect(dialog).toBeHidden({ timeout: 20000 });
   await expect(page.getByText("Corn").first()).toBeVisible();
+  await expect(page.locator("dl > div").filter({ has: page.getByText("Style", { exact: true }) }).locator("dd")).toHaveText("Corn");
 
   // Reopened, the recipe is in the editor as it was saved, and an unchanged save keeps it.
   await page.getByRole("button", { name: "Edit", exact: true }).click();

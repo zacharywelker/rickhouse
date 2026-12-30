@@ -192,3 +192,14 @@ test("a style picked by hand is saved and still selected when reopened", async (
   await expect(style(edit)).toHaveValue("wheated-bourbon/medium-wheat");
   await expect(style(edit).locator("option:checked")).toHaveText("Wheated Bourbon · Medium wheat");
 });
+
+test("the stored style shows in the picker hint and on the mashbill page", async ({ page }) => {
+  await newLabel(page, "Bourbon");
+  await page.getByRole("combobox", { name: "Add mashbills" }).click();
+  // A built-in Generic style: its stored family and level, not the old free-text column.
+  await expect(page.locator("[cmdk-item]").filter({ hasText: "High Rye" }).first()).toContainText("Generic · Rye-recipe Bourbon · High rye");
+  await page.goto("/mashbills/1");
+  const fact = page.locator("dl > div").filter({ has: page.getByText("Style", { exact: true }) });
+  await expect(fact.locator("dd")).toHaveText("Rye-recipe Bourbon · High rye");
+  await expect(page.locator("dl > div").filter({ has: page.getByText("Recipe", { exact: true }) }).locator("dd")).toHaveText("Generic");
+});

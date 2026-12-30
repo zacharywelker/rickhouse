@@ -1538,7 +1538,8 @@ async function mashbillOptions(ownerId: number): Promise<Option[]> {
     .select({
       value: mashbills.id,
       name: mashbills.name,
-      style: mashbills.style,
+      styleFamily: mashbills.styleFamily,
+      styleLevel: mashbills.styleLevel,
       isSecret: mashbills.isSecret,
       isGeneric: mashbills.isGeneric,
       // string_agg keeps this one query rather than one per mashbill.
@@ -1555,7 +1556,9 @@ async function mashbillOptions(ownerId: number): Promise<Option[]> {
     const grains = parseRecipe(r.recipe);
     const recipe = describeMashbill(grains);
     const label = mashbillTitle(r, recipe || "No recipe");
-    const hint = [r.isGeneric ? "Generic" : label !== recipe ? recipe : "", !r.isGeneric ? r.style : null].filter(Boolean).join(" · ");
+    const assignment = readAssignment(r.styleFamily, r.styleLevel);
+    const style = assignment.family === "unknown" ? "" : assignmentLabel(assignment);
+    const hint = [r.isGeneric ? "Generic" : label !== recipe ? recipe : "", style].filter(Boolean).join(" · ");
     return { value: r.value, label, grains, ...(hint ? { hint } : {}) };
   });
 }
