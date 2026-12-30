@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { UNKNOWN } from "@/lib/mashbill-styles/catalog";
 import { mashbillKey } from "../grains";
 import { distilleryNames, keyValue, sortEntrants } from "../keys";
 import type { Entrant } from "../types";
@@ -20,7 +21,7 @@ describe("non-finite numbers", () => {
   });
 
   it("drops grains with a non-finite percent, and is null when none remain", () => {
-    const grains = (...g: [string, number][]) => ({ kind: "recipe" as const, name: null, grains: g.map(([grain, percent]) => ({ grain, percent })) });
+    const grains = (...g: [string, number][]) => ({ kind: "recipe" as const, name: null, assigned: UNKNOWN, grains: g.map(([grain, percent]) => ({ grain, percent })) });
     expect(mashbillKey(grains(["Rye", NaN], ["Corn", 75]))).toEqual(mashbillKey(grains(["Corn", 75])));
     expect(mashbillKey(grains(["Rye", NaN]))).toBeNull();
   });

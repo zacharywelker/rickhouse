@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildEntrant, competitorId, entryDisplayName, entryKind, type EntryFacts } from "../entrants";
+import { buildEntrant, competitorId, entryDisplayName, entryKind, type EntryFacts, type MashbillRow } from "../entrants";
+import { UNKNOWN, type Assignment } from "@/lib/mashbill-styles/catalog";
 
 const facts = (over: Partial<EntryFacts> = {}): EntryFacts => ({
   proof: "90.00",
@@ -74,28 +75,38 @@ describe("buildEntrant", () => {
 
   it("reads a recipe, a secret mashbill's name, a generic style, several mashbills and none", () => {
     const grains = [{ grain: "Corn", percent: "75.00" }, { grain: "Rye", percent: "21.00" }, { grain: "Malted Barley", percent: "4.00" }];
-    expect(buildEntrant(1, "x", facts({ mashbills: [{ name: null, isGeneric: false, isSecret: false, grains }] })).mashbill).toEqual({
+    const medium: Assignment = { family: "rye-recipe-bourbon", style: "medium-rye" };
+    const row = (over: Partial<MashbillRow> = {}): MashbillRow => ({ name: null, isGeneric: false, isSecret: false, assigned: medium, grains, ...over });
+    expect(buildEntrant(1, "x", facts({ mashbills: [row()] })).mashbill).toEqual({
       kind: "recipe",
       name: null,
+      assigned: medium,
       grains: [{ grain: "Corn", percent: 75 }, { grain: "Rye", percent: 21 }, { grain: "Malted Barley", percent: 4 }],
     });
-    expect(buildEntrant(1, "x", facts({ mashbills: [{ name: "Buffalo Trace High Rye", isGeneric: false, isSecret: true, grains }] })).mashbill).toMatchObject({
+    expect(buildEntrant(1, "x", facts({ mashbills: [row({ name: "Buffalo Trace High Rye", isSecret: true })] })).mashbill).toMatchObject({
       kind: "recipe",
       name: "Buffalo Trace High Rye",
+      assigned: medium,
     });
-    expect(buildEntrant(1, "x", facts({ mashbills: [{ name: "High Rye", isGeneric: true, isSecret: false, grains: [] }] })).mashbill).toEqual({
+    expect(buildEntrant(1, "x", facts({ mashbills: [row({ name: "High Rye", isGeneric: true, grains: [], assigned: { family: "rye-recipe-bourbon", style: "high-rye" } })] })).mashbill).toEqual({
       kind: "generic",
       style: "High Rye",
+      assigned: { family: "rye-recipe-bourbon", style: "high-rye" },
     });
-    expect(buildEntrant(1, "x", facts({ mashbills: [
-      { name: null, isGeneric: false, isSecret: false, grains },
-      { name: null, isGeneric: false, isSecret: false, grains },
-    ] })).mashbill).toEqual({ kind: "blend" });
+    expect(buildEntrant(1, "x", facts({ mashbills: [row(), row()] })).mashbill).toEqual({ kind: "blend" });
     expect(buildEntrant(1, "x", facts()).mashbill).toBeNull();
+  });
+
+  it("keeps an Unknown assignment on the entrant, and never makes a recipe generic because it has a style", () => {
+    const grains = [{ grain: "Corn", percent: "75.00" }];
+    expect(buildEntrant(1, "x", facts({ mashbills: [{ name: "Secret", isGeneric: false, isSecret: true, assigned: UNKNOWN, grains }] })).mashbill)
+      .toMatchObject({ kind: "recipe", assigned: UNKNOWN });
+    expect(buildEntrant(1, "x", facts({ mashbills: [{ name: "Mystery", isGeneric: true, isSecret: false, assigned: UNKNOWN, grains: [] }] })).mashbill)
+      .toEqual({ kind: "generic", style: "Mystery", assigned: UNKNOWN });
   });
 
   it("has no mashbill for a spirit that is not a whiskey", () => {
     const grains = [{ grain: "Corn", percent: "75.00" }];
-    expect(buildEntrant(1, "x", facts({ fieldGroup: "rum", mashbills: [{ name: null, isGeneric: false, isSecret: false, grains }] })).mashbill).toBeNull();
+    expect(buildEntrant(1, "x", facts({ fieldGroup: "rum", mashbills: [{ name: null, isGeneric: false, isSecret: false, assigned: UNKNOWN, grains }] })).mashbill).toBeNull();
   });
 });

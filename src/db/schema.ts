@@ -189,8 +189,6 @@ export const mashbills = pgTable("mashbills", {
    * as its recipe.
    */
   name: citext("name"),
-  /** Optional style classification, inferred from a trailing style in the name (e.g. "(Low Rye)"). */
-  style: citext("style"),
   /** Family key from src/lib/mashbill-styles/catalog.ts. Null is not calculated yet; "unknown" is calculated and unknown. Recalculated from the grains on every start unless style_picked. */
   styleFamily: text("style_family"),
   /** Style key within the family, or null when the family has no styles. */
