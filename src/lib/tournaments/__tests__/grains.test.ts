@@ -15,6 +15,7 @@ describe("grainFamily", () => {
     expect(grainFamily("Rye")).toBe("rye");
     expect(grainFamily("Malted Rye")).toBe("rye");
     expect(grainFamily("Wheat")).toBe("wheat");
+    expect(grainFamily("Malted Wheat")).toBe("wheat");
     expect(grainFamily("  malted   WHEAT ")).toBe("wheat");
     expect(grainFamily("Malted Barley")).toBe("malt");
     expect(grainFamily("barley")).toBe("malt");
@@ -23,6 +24,7 @@ describe("grainFamily", () => {
 
   it("gives any other grain its own family", () => {
     expect(grainFamily("Oats")).toBe("oats");
+    expect(grainFamily("Buckwheat")).toBe("buckwheat");
     expect(grainFamily("Triticale")).toBe("triticale");
   });
 });

@@ -1,0 +1,95 @@
+import { expect, it } from "vitest";
+import { assignmentLabel, UNKNOWN } from "../catalog";
+import { classifyMashbill, styleColumns } from "../rule";
+
+const at = (...grains: [string, number | string][]) => classifyMashbill({
+  grains: grains.map(([grain, percent]) => ({ grain, percent })),
+  isPartial: false,
+});
+
+const part = (...grains: [string, number][]) => classifyMashbill({
+  grains: grains.map(([grain, percent]) => ({ grain, percent })),
+  isPartial: true,
+});
+
+const recipe = (corn: number, rye: number, wheat: number, barley: number): [string, number][] => [
+  ["Corn", corn], ["Rye", rye], ["Wheat", wheat], ["Malted Barley", barley],
+];
+
+it.each<[string, [string, number][], string]>([
+  ["78/10/0/12", recipe(78, 10, 0, 12), "Rye-recipe Bourbon · Traditional rye"],
+  ["75/13/0/12", recipe(75, 13, 0, 12), "Rye-recipe Bourbon · Traditional rye"],
+  ["77/13/0/10", recipe(77, 13, 0, 10), "Rye-recipe Bourbon · Traditional rye"],
+  ["75/15/0/10", recipe(75, 15, 0, 10), "Rye-recipe Bourbon · Medium rye"],
+  ["72/18/0/10", recipe(72, 18, 0, 10), "Rye-recipe Bourbon · Medium rye"],
+  ["75/21/0/4", recipe(75, 21, 0, 4), "Rye-recipe Bourbon · Medium rye"],
+  ["63/27/0/10", recipe(63, 27, 0, 10), "Rye-recipe Bourbon · Medium rye"],
+  ["60/35/0/5", recipe(60, 35, 0, 5), "Rye-recipe Bourbon · High rye"],
+  ["70/0/16/14", recipe(70, 0, 16, 14), "Wheated Bourbon · Traditional wheat"],
+  ["65/0/20/15", recipe(65, 0, 20, 15), "Wheated Bourbon · Medium wheat"],
+  ["68/0/20/12", recipe(68, 0, 20, 12), "Wheated Bourbon · Medium wheat"],
+  ["74/7/16/3", recipe(74, 7, 16, 3), "Wheated Bourbon · Medium wheat"],
+  ["52/0/35/13", recipe(52, 0, 35, 13), "Wheated Bourbon · High wheat"],
+  ["51/0/45/4", recipe(51, 0, 45, 4), "Wheated Bourbon · High wheat"],
+  ["70/10/10/10", recipe(70, 10, 10, 10), "Four Grain Bourbon"],
+  ["65/3/20/12", recipe(65, 3, 20, 12), "Wheated Bourbon · Medium wheat"],
+  ["39/52/0/9", recipe(39, 52, 0, 9), "Rye Whiskey · Barely legal rye"],
+  ["56% rye, 33% corn, 11% malted barley", recipe(33, 56, 0, 11), "Rye Whiskey · Barely legal rye"],
+  ["75% rye, 25% other grains, each under 51%", recipe(15, 75, 0, 10), "Rye Whiskey · Standard rye"],
+  ["80% rye, 20% malted barley", recipe(0, 80, 0, 20), "Rye Whiskey · High-rye"],
+  ["0/95/0/5", recipe(0, 95, 0, 5), "Rye Whiskey · High-rye"],
+  ["37/0/51/12", recipe(37, 0, 51, 12), "Wheat Whiskey"],
+  ["100% malted barley", [["Malted Barley", 100]], "100% Malt"],
+  ["80% malted barley, 20% quinoa", [["Malted Barley", 80], ["Quinoa", 20]], "Malt Whiskey"],
+  ["50% malted, 50% unmalted barley", [["Malted Barley", 50], ["Unmalted Barley", 50]], "Pot Still"],
+  ["100% oats", [["Oats", 100]], "Other Grain Whiskey"],
+  ["51% corn, 49% millet", [["Corn", 51], ["Millet", 49]], "Uncommon Grain Bourbon"],
+  ["99% corn, 1% malted barley", recipe(99, 0, 0, 1), "Corn"],
+  ["60% corn, 20% buckwheat, 20% malted barley", [["Corn", 60], ["Buckwheat", 20], ["Malted Barley", 20]], "Uncommon Grain Bourbon"],
+])("classifies %s", (_name, grains, expected) => {
+  expect(assignmentLabel(at(...grains))).toBe(expected);
+});
+
+it("puts a share exactly on a line in the higher style, whatever floating point says", () => {
+  expect(at(["Corn", "70.8"], ["Rye", "17.1"], ["Malted Barley", "12.1"]).style).toBe("medium-rye");
+  expect(at(["Corn", 62], ["Rye", 28], ["Malted Barley", 10]).style).toBe("high-rye");
+  expect(at(["Rye", 60], ["Corn", 30], ["Malted Barley", 10]).style).toBe("standard-rye");
+});
+
+it("reads grain names as people type them", () => {
+  expect(at(["Corn", 70], ["Red Winter Wheat", 16], ["Malted Barley", 14]).style).toBe("traditional-wheat");
+  expect(at(["Corn", 60], ["Buckwheat", 20], ["Malted Barley", 20]).family).toBe("uncommon-grain-bourbon");
+  expect(at(["Malted Barley", 50], ["Unmalted Barley", 50]).family).toBe("pot-still");
+  expect(at(["Malted Barley", 50], ["Barley", 50]).family).toBe("pot-still");
+  expect(at(["Malted Rye", 55], ["Corn", 35], ["Malted Barley", 10]).family).toBe("rye-whiskey");
+});
+
+it("lets the larger of rye and wheat decide when both are under 10, a tie being rye", () => {
+  expect(at(["Corn", 78], ["Wheat", 8], ["Rye", 4], ["Malted Barley", 10]).family).toBe("wheated-bourbon");
+  expect(at(["Corn", 78], ["Wheat", 6], ["Rye", 6], ["Malted Barley", 10]).family).toBe("rye-recipe-bourbon");
+});
+
+it("falls to Other when no grain has a majority, and to Unknown with no grains", () => {
+  expect(at(["Corn", 40], ["Rye", 30], ["Malted Barley", 30])).toEqual({ family: "other", style: null });
+  expect(at()).toEqual(UNKNOWN);
+});
+
+it("answers a partial recipe only as far as the missing share cannot change it", () => {
+  expect(part(["Corn", 60], ["Rye", 36])).toEqual({ family: "rye-recipe-bourbon", style: "high-rye" });
+  expect(part(["Rye", 55])).toEqual({ family: "rye-whiskey", style: null });
+  expect(part(["Corn", 75])).toEqual(UNKNOWN);
+  expect(part(["Corn", 75], ["Rye", 15], ["Malted Barley", 9.5]).style).toBe("medium-rye");
+});
+
+it("stores a pick over the rule, and unknown for a Generic with no pick", () => {
+  const grains = [{ grain: "Corn", percent: 78 }, { grain: "Rye", percent: 10 }, { grain: "Malted Barley", percent: 12 }];
+  expect(styleColumns({ grains, isPartial: false, isGeneric: false, picked: null })).toEqual({
+    styleFamily: "rye-recipe-bourbon", styleLevel: "traditional-rye", stylePicked: false,
+  });
+  expect(styleColumns({ grains, isPartial: false, isGeneric: false, picked: { family: "wheated-bourbon", style: null } })).toEqual({
+    styleFamily: "wheated-bourbon", styleLevel: null, stylePicked: true,
+  });
+  expect(styleColumns({ grains: [], isPartial: false, isGeneric: true, picked: null })).toEqual({
+    styleFamily: "unknown", styleLevel: null, stylePicked: false,
+  });
+});

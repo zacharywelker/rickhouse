@@ -20,8 +20,8 @@ const normalize = (text: string): string => text.trim().toLowerCase().replace(/\
 export function grainFamily(name: string): string {
   const n = normalize(name);
   if (/\bcorn\b/.test(n)) return "corn";
-  if (n.includes("wheat")) return "wheat";
-  if (n.includes("rye")) return "rye";
+  if (/\bwheat\b/.test(n)) return "wheat";
+  if (/\brye\b/.test(n)) return "rye";
   if (n.includes("barley") || n === "malt") return "malt";
   return n;
 }
