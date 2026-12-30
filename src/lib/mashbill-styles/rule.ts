@@ -13,7 +13,7 @@ function classifyKnownGrains(grains: readonly { grain: string; percent: number }
   for (const { grain, percent } of grains) {
     const family = grainFamily(grain);
     if (family === "malt") {
-      if (/\bmalt(ed)?\b/i.test(grain)) maltedBarley += percent;
+      if (/\bmalt(ed)?\b/i.test(grain) && !/\bun[- ]?malt/i.test(grain)) maltedBarley += percent;
       else unmaltedBarley += percent;
     } else {
       shares.set(family, (shares.get(family) ?? 0) + percent);
@@ -65,8 +65,11 @@ export function classifyMashbill(input: { grains: readonly GrainShare[]; isParti
   const missing = roundShare(100 - total);
   if (missing <= 1) return classifyKnownGrains(grains);
 
-  const [first = UNKNOWN, ...rest] = ["Corn", "Rye", "Wheat", "Malted Barley", "Barley", "Oats"]
-    .map((grain) => classifyKnownGrains([...grains, { grain, percent: missing }]));
+  // The missing share could be any new grain (Oats stands for any uncommon one) or more of a grain already listed.
+  const [first = UNKNOWN, ...rest] = [
+    ...["Corn", "Rye", "Wheat", "Malted Barley", "Barley", "Oats"].map((grain) => [...grains, { grain, percent: missing }]),
+    ...grains.map((_, i) => grains.map((g, j) => (i === j ? { ...g, percent: g.percent + missing } : g))),
+  ].map(classifyKnownGrains);
   if (rest.some(({ family }) => family !== first.family)) return UNKNOWN;
   if (rest.some(({ style }) => style !== first.style)) return { family: first.family, style: null };
   return first;

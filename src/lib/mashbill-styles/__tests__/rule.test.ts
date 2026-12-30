@@ -85,6 +85,19 @@ it("answers a partial recipe only as far as the missing share cannot change it",
   expect(part(["Corn", 75], ["Rye", 14.6], ["Malted Barley", 9.8]).style).toBe("traditional-rye"); // giving rye the last 0.6 would make it medium
 });
 
+it("also tries the missing share on an uncommon grain already listed", () => {
+  // 3 more millet makes 11 millet: Uncommon Grain Bourbon, while the six standard grains all give Medium rye.
+  expect(part(["Corn", 70], ["Rye", 15], ["Malted Barley", 4], ["Millet", 8])).toEqual(UNKNOWN);
+  expect(part(["Corn", 70], ["Rye", 15], ["Malted Barley", 4], ["Oats", 8])).toEqual(UNKNOWN);
+});
+
+it("reads unmalted barley however it is spelled", () => {
+  for (const name of ["Un-malted Barley", "Un malted barley", "Unmalted Barley"]) {
+    expect(assignmentLabel(at([name, 100]))).toBe("Other Grain Whiskey");
+    expect(assignmentLabel(at(["Malted Barley", 50], [name, 50]))).toBe("Pot Still");
+  }
+});
+
 it("stores a pick over the rule, and unknown for a Generic with no pick", () => {
   const grains = [{ grain: "Corn", percent: 78 }, { grain: "Rye", percent: 10 }, { grain: "Malted Barley", percent: 12 }];
   expect(styleColumns({ grains, isPartial: false, isGeneric: false, picked: null })).toEqual({
