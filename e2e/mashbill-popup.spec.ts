@@ -98,8 +98,10 @@ test("a generic style hides the ingredients and needs only a name", async ({ pag
   const dialog = await openPopup(page);
   await dialog.getByRole("button", { name: "Generic", exact: true }).click();
   await expect(dialog.getByRole("button", { name: "Add an ingredient" })).toHaveCount(0);
-  await expect(dialog).toContainText("Name the style");
+  await expect(dialog).toContainText("Give it a name, such as High Rye.");
   await dialog.getByLabel("Name").fill("Wheated Special");
+  await expect(dialog).toContainText("Pick a style, or it stays Unknown.");
+  await expect(save(dialog)).toBeEnabled();
   await save(dialog).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("button", { name: "Remove Wheated Special" })).toBeVisible();

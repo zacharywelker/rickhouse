@@ -200,11 +200,16 @@ export function mashbillProblems(input: {
   grains: readonly { grain: string; percent: string | number }[];
   /** Lower-case category name ("bourbon", "rye") or null. */
   category: string | null;
+  styleChoice?: string;
 }): Problem[] {
   const problems: Problem[] = [];
   if (input.isGeneric) {
     if (!input.name.trim()) {
-      problems.push({ text: "Name the style, such as High Rye.", blocking: true });
+      problems.push({ text: "Give it a name, such as High Rye.", blocking: true });
+    }
+    // The raw choice from the popup ("" is Automatic); callers that do not pass it get no reminder.
+    if (input.styleChoice === "") {
+      problems.push({ text: "Pick a style, or it stays Unknown.", blocking: false, notice: true });
     }
     return problems;
   }

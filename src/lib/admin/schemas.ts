@@ -128,7 +128,7 @@ export const mashbillSchema = z
     isSecret: checkbox,
     isGeneric: checkbox,
     isPartial: checkbox,
-    // The reference name of a secret mashbill or the style of a generic one; ignored otherwise.
+    // The reference name of a secret mashbill or the name of a generic one ("High Rye"); ignored otherwise.
     name: optionalText(120),
     notes: optionalText(),
     // "family" or "family/style". Blank is Automatic (null); absent is undefined, which keeps a stored pick on edit.
@@ -193,7 +193,7 @@ export const mashbillSchema = z
     // form still carried are dropped on save.
     if (value.isGeneric) {
       if (value.name === null) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["name"], message: "Name the style, such as High Rye." });
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["name"], message: "Give it a name, such as High Rye." });
       }
       return;
     }

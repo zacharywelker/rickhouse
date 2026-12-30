@@ -20,8 +20,13 @@ async function main(): Promise<void> {
     const db = drizzle(sql);
     await migrate(db, { migrationsFolder: "./drizzle" });
     console.log("migrations applied");
-    const styled = await backfillMashbillStyles(db);
-    if (styled > 0) console.log(`recalculated the style of ${styled} mashbills`);
+    // A style problem must not keep the app from starting: log it and carry on. A failed migration still exits 1.
+    try {
+      const styled = await backfillMashbillStyles(db);
+      if (styled > 0) console.log(`recalculated the style of ${styled} mashbills`);
+    } catch (err) {
+      console.error("could not recalculate mashbill styles; the app will start with the styles it has:", err);
+    }
   } finally {
     await sql.end();
   }

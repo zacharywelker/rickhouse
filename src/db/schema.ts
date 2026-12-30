@@ -185,7 +185,7 @@ export const mashbills = pgTable("mashbills", {
     .references((): AnyPgColumn => users.id, { onDelete: "cascade" }),
   /**
    * The reference name of a secret mashbill ("Buffalo Trace Wheated") or the
-   * style of a generic one ("High Rye"); unused otherwise — a mashbill shows
+   * name of a generic one ("High Rye"); unused otherwise — a mashbill shows
    * as its recipe.
    */
   name: citext("name"),

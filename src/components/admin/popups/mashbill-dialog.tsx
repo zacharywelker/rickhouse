@@ -81,7 +81,7 @@ function MashbillDialogBody({ onOpenChange, category, onCreated, edit }: Props) 
   }, []);
 
   const named = isSecret || isGeneric;
-  const problems: Problem[] = mashbillProblems({ isSecret, isGeneric, isPartial, name, grains: rows, category });
+  const problems: Problem[] = mashbillProblems({ isSecret, isGeneric, isPartial, name, grains: rows, category, styleChoice });
   if (serverError) problems.push({ text: serverError, blocking: false, notice: true });
   if (edit && usedBy > 0) {
     problems.push({ text: `Used by ${usedBy} label${usedBy === 1 ? "" : "s"}; changing the recipe changes them all.`, blocking: false, notice: true });
