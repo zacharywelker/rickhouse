@@ -78,7 +78,7 @@ describe("autoLabel", () => {
     const malt = recipe([["Malted Barley", 100]]);
     expect(autoLabel(two({ category: "Scotch", mashbill: malt }))).toBe("Scotches");
     expect(autoLabel(two({ category: "Single Malt", mashbill: malt }))).toBe("Single malts");
-    expect(autoLabel(two({ category: "Corn Whiskey", mashbill: recipe([["Corn", 100]]) }))).not.toMatch(/low rye/i);
+    expect(autoLabel(two({ category: "Corn Whiskey", mashbill: recipe([["Corn", 100]]) }))).toBe("Corn whiskeys");
   });
   it("is exported through grouping too", () => {
     expect(viaGrouping).toBe(autoLabel);
@@ -113,6 +113,14 @@ describe("autoLabel", () => {
   it("names a rye whiskey in mixed categories", () => {
     const rye95 = recipe([["Rye", 95], ["Malted Barley", 5]]);
     expect(autoLabel([e(1, { category: "Bourbon", mashbill: rye95 }), e(2, { category: "Rye", mashbill: rye95 })])).toBe("High-rye whiskey");
+  });
+
+  it("names rye whiskeys by the shared category", () => {
+    const rye95 = recipe([["Rye", 95], ["Malted Barley", 5]]);
+    const standard = recipe([["Rye", 70], ["Corn", 20], ["Malted Barley", 10]]);
+    expect(pair("American Whiskey", rye95)).toBe("High-rye american whiskeys");
+    expect(pair("American Whiskey", standard)).toBe("Standard rye american whiskeys");
+    expect(pair("Rye", standard)).toBe("Standard ryes");
   });
 
   it("gives an Unknown mashbill or several mashbills no style word", () => {
@@ -192,15 +200,16 @@ describe("autoLabel", () => {
     expect(autoLabel([e(1, { category: "Bourbon", mashbill: high }), e(2, { category: "Rye", mashbill: high })])).toBe("High rye");
     expect(autoLabel([e(1, { category: "Bourbon", distilleries: ["MGP"] }), e(2, { category: "Rye", distilleries: ["MGP"] })])).toBe("MGP");
     expect(autoLabel([e(1, { category: "Bourbon", distilleries: ["MGP"], mashbill: high }), e(2, { category: "Rye", distilleries: ["MGP"], mashbill: high })])).toBe("MGP · High rye");
-    const mid = (name: string | null) => unknown(recipe([["Corn", 75], ["Rye", 15], ["Malted Barley", 10]], name));
-    expect(autoLabel(two({ mashbill: mid(null), distilleries: ["MGP"] }))).toBe("MGP · 75/15/10");
+    // Corn 40, Rye 30, Barley 30 is a complete recipe in the Other family, which has no title word.
+    const mid = (name: string | null) => recipe([["Corn", 40], ["Rye", 30], ["Malted Barley", 30]], name);
+    expect(autoLabel(two({ mashbill: mid(null), distilleries: ["MGP"] }))).toBe("MGP · 40/30/30");
     expect(autoLabel(two({ mashbill: mid("Secret Mash") }))).toBe("Secret Mash");
     expect(autoLabel(two({ mashbill: recipe([["Rye", 95], ["Malted Barley", 5]]) }))).toBe("High-rye whiskey");
     expect(autoLabel([e(1, { category: "Bourbon" }), e(2, { category: "Rye" })])).toBe("Mixed");
   });
 
   it("does not say a distillery twice when the mashbill name has it", () => {
-    const bt = unknown(recipe([["Corn", 70], ["Rye", 15], ["Malted Barley", 15]], "Buffalo Trace High Rye"));
+    const bt = recipe([["Corn", 40], ["Rye", 30], ["Malted Barley", 30]], "Buffalo Trace High Rye");
     expect(autoLabel(two({ mashbill: bt, distilleries: ["Buffalo Trace"] }))).toBe("Buffalo Trace High Rye");
   });
 

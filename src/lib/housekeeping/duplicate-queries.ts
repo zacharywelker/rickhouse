@@ -24,7 +24,7 @@ import {
 import { assignmentLabel, readAssignment } from "@/lib/mashbill-styles/catalog";
 import { describeMashbill, mashbillTitle, recipeKey } from "@/lib/mashbills";
 import { formatPlace, HOME_COUNTRY, normalizeLocation } from "@/lib/places";
-import { ADOPTABLE } from "./adoption";
+import { ADOPTABLE, adoptableValue } from "./adoption";
 import { factSideOf, factText, filledCount } from "./label-facts";
 import { duplicateScope, listDismissed, pairKey } from "./dismissals";
 import { DUPLICATE_KINDS, type DuplicateKind } from "./duplicate-kinds";
@@ -247,7 +247,7 @@ const side = (kind: DuplicateKind, item: Loaded): SideView => ({
   name: item.name,
   detail: item.detail,
   uses: item.uses,
-  fields: Object.fromEntries(ADOPTABLE[kind].map(({ field }) => [field, item.row[field] ?? null])),
+  fields: Object.fromEntries(ADOPTABLE[kind].map(({ field }) => [field, adoptableValue(field, item.row) ?? null])),
   ...(kind === "labels" ? { filled: filledCount(factSideOf(item.row)) } : {}),
 });
 

@@ -25,6 +25,7 @@ import {
   stores,
   tags,
 } from "@/db/schema";
+import { parseChoice } from "@/lib/mashbill-styles/catalog";
 import { allowedAdoptions, planAdoption, type Adoptable } from "./adoption";
 import { clearDismissalsFor } from "./dismissals";
 import type { DuplicateKind } from "./duplicate-kinds";
@@ -323,6 +324,12 @@ export async function previewMerge(ownerId: number, kind: DuplicateKind, survivo
   };
 }
 
+function styleColumnsOf(taking: readonly Adoptable[]): { styleFamily: string; styleLevel: string | null; stylePicked: true } | Record<string, never> {
+  const offer = taking.find(({ field }) => field === "styleChoice");
+  const assigned = offer ? parseChoice(String(offer.value)) : null;
+  return assigned ? { styleFamily: assigned.family, styleLevel: assigned.style, stylePicked: true } : {};
+}
+
 export async function mergeReference(
   ownerId: number,
   kind: DuplicateKind,
@@ -369,7 +376,9 @@ export async function mergeReference(
       await tx
         .update(table)
         .set({
-          ...Object.fromEntries(taking.map((offer) => [offer.field, offer.value])),
+          ...Object.fromEntries(taking.filter((offer) => offer.field !== "styleChoice").map((offer) => [offer.field, offer.value])),
+          // A taken style is written whole: family, style and the picked mark, from the value read under the lock.
+          ...styleColumnsOf(taking),
           // A pin belongs to its place text: a merge that copies a city, state or country onto the survivor leaves its old pin pointing at
           // the place it had, so the pin is cleared (the "Pin N places" button can fill it again).
           ...(adoptionMovesPlace(kind, taking.map((offer) => offer.field)) ? { latitude: null, longitude: null } : {}),

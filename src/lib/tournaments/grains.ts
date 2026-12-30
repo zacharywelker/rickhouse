@@ -79,7 +79,11 @@ export function flightStyleWord(mashbills: readonly (MashbillInput | null)[], ca
   if (first.style !== null && all.every((a) => a.style === first.style)) {
     if (first.family === "rye-recipe-bourbon") return ryeCategory ? null : styleName(first);
     if (first.family === "rye-whiskey") {
-      return { "barely-legal-rye": ryeCategory ? "Barely legal" : "Barely legal rye", "standard-rye": ryeCategory ? "Standard" : "Standard rye", "high-rye-whiskey": ryeCategory ? "High-rye" : "High-rye whiskey" }[first.style as string] ?? null;
+      // "rye" in the category says it; else the style says it. Only with no category does "whiskey" have to be said.
+      const base = { "barely-legal-rye": "Barely legal", "standard-rye": "Standard", "high-rye-whiskey": "High-rye" }[first.style as string];
+      if (base === undefined) return null;
+      if (ryeCategory) return base;
+      return base === "High-rye" ? (category === null ? "High-rye whiskey" : base) : `${base} rye`;
     }
     return styleName(first);
   }

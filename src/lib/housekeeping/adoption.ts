@@ -1,3 +1,4 @@
+import { assignmentLabel, choiceOf, readAssignment } from "../mashbill-styles/catalog";
 import type { DuplicateKind } from "./duplicate-kinds";
 
 export type Adoptable = {
@@ -40,7 +41,7 @@ export const ADOPTABLE: Record<DuplicateKind, readonly { field: string; label: s
     { field: "notes", label: "Notes" },
   ],
   ingredients: [{ field: "family", label: "Family" }],
-  mashbills: [{ field: "style", label: "Style" }],
+  mashbills: [{ field: "styleChoice", label: "Style" }],
   cooperages: [
     { field: "city", label: "City" },
     { field: "state", label: "State" },
@@ -59,11 +60,30 @@ export const ADOPTABLE: Record<DuplicateKind, readonly { field: string; label: s
 
 const isEmpty = (value: unknown) => value === null || value === undefined || (typeof value === "string" && value.trim() === "");
 
+/** A field's value on a loaded row. A mashbill's `styleChoice` is its hand pick ("family/style"), empty when Automatic. */
+export function adoptableValue(field: string, row: Record<string, unknown>): unknown {
+  if (field !== "styleChoice") return row[field];
+  return row.stylePicked === true ? choiceOf(readAssignment(row.styleFamily as string | null ?? null, row.styleLevel as string | null ?? null)) : "";
+}
+
+const styleLabel = (choice: unknown): string => {
+  const [family = null, style = null] = String(choice).split("/");
+  return assignmentLabel(readAssignment(family, style));
+};
+
 export function planAdoption(kind: DuplicateKind, survivor: Record<string, unknown>, removed: Record<string, unknown>): Adoptable[] {
   const offered: Adoptable[] = [];
   for (const { field, label } of ADOPTABLE[kind]) {
-    const value = removed[field];
+    const value = adoptableValue(field, removed);
     if (isEmpty(value)) continue;
+    if (field === "styleChoice") {
+      const current = adoptableValue(field, survivor);
+      if (current === value) continue;
+      offered.push(isEmpty(current)
+        ? { field, label, value, display: styleLabel(value) }
+        : { field, label, value, display: styleLabel(value), current: styleLabel(current), defaultOn: false });
+      continue;
+    }
     if (kind === "finishes" && field === "finishType") {
       if (survivor[field] !== "other" || value === "other") continue;
     } else if (!isEmpty(survivor[field])) continue;
