@@ -21,7 +21,9 @@ export async function backfillMashbillStyles(
         styleLevel: mashbills.styleLevel,
       })
       .from(mashbills)
-      .where(eq(mashbills.stylePicked, false));
+      .where(eq(mashbills.stylePicked, false))
+      // A save updates the mashbill row before replacing its grains, so once the rows are locked the grains read below are the same version.
+      .for("update");
     const grainRows = await tx
       .select({ mashbillId: mashbillGrains.mashbillId, grain: mashbillGrains.grain, percent: mashbillGrains.percent })
       .from(mashbillGrains)
