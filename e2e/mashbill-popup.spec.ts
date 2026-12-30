@@ -203,3 +203,51 @@ test("the stored style shows in the picker hint and on the mashbill page", async
   await expect(fact.locator("dd")).toHaveText("Rye-recipe Bourbon · High rye");
   await expect(page.locator("dl > div").filter({ has: page.getByText("Recipe", { exact: true }) }).locator("dd")).toHaveText("Generic");
 });
+
+test("an unstyled Generic mashbill reads Unknown on its page and just Generic in the picker", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/admin/mashbills");
+  await page.getByRole("button", { name: "Add mashbill" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Add mashbill" });
+  await dialog.getByRole("button", { name: "Generic", exact: true }).click();
+  await dialog.getByLabel("Name").fill("Unstyled Mix");
+  await expect(firstOption(dialog)).toHaveText("Not set");
+  await save(dialog).click();
+  await expect(dialog).toBeHidden();
+  const db = sql();
+  let id: number;
+  try {
+    const [row] = await db`SELECT id FROM mashbills WHERE name = 'Unstyled Mix'`;
+    id = row!.id;
+  } finally {
+    await db.end();
+  }
+  await page.goto(`/mashbills/${id}`);
+  const fact = (label: string) => page.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) }).locator("dd");
+  await expect(fact("Style")).toHaveText("Unknown");
+  await expect(fact("Recipe")).toHaveText("Generic");
+  await openNewLabelForm(page);
+  await page.getByRole("combobox", { name: "Category" }).click();
+  await page.locator("[cmdk-input]").fill("Bourbon");
+  await page.locator('[cmdk-item]:not([data-value="__create__"])').filter({ has: page.getByText("Bourbon", { exact: true }) }).first().click();
+  await page.getByRole("combobox", { name: "Add mashbills" }).click();
+  const item = page.locator("[cmdk-item]").filter({ hasText: "Unstyled Mix" });
+  await expect(item).toHaveCount(1);
+  await expect(item.locator("span.ml-auto")).toHaveText("Generic");
+});
+
+test("a hand-picked style reaches the label page and the bottle page as stored, not as worked out", async ({ page }) => {
+  await signIn(page);
+  // The seeded blend's 78/10/12 would work out as Rye-recipe Bourbon · Traditional rye.
+  await page.goto("/mashbills/11");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit mashbill" });
+  await style(dialog).selectOption({ label: "Rye Whiskey · High-rye" });
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(dialog).toBeHidden({ timeout: 20000 });
+  for (const path of ["/expressions/1", "/bottles/1"]) {
+    await page.goto(path);
+    const recipe = page.locator(".fg-recipe").filter({ hasText: "78% Corn" });
+    await expect(recipe.locator("p.fg-muted")).toHaveText("Rye Whiskey · High-rye");
+  }
+});
