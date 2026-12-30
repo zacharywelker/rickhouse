@@ -51,7 +51,10 @@ it.each<[string, [string, number][], string]>([
 });
 
 it("puts a share exactly on a line in the higher style, whatever floating point says", () => {
-  expect(at(["Corn", "70.8"], ["Rye", "17.1"], ["Malted Barley", "12.1"]).style).toBe("medium-rye");
+  // 16.4 - 11.4 is 4.999999999999998 in floating point.
+  expect(at(["Corn", "72.2"], ["Rye", "16.4"], ["Malted Barley", "11.4"]).style).toBe("medium-rye");
+  expect(at(["Corn", "72.2"], ["Wheat", "16.4"], ["Malted Barley", "11.4"]).style).toBe("medium-wheat");
+  expect(at(["Corn", 62], ["Wheat", 28], ["Malted Barley", 10]).style).toBe("high-wheat");
   expect(at(["Corn", 62], ["Rye", 28], ["Malted Barley", 10]).style).toBe("high-rye");
   expect(at(["Rye", 60], ["Corn", 30], ["Malted Barley", 10]).style).toBe("standard-rye");
 });
@@ -79,6 +82,7 @@ it("answers a partial recipe only as far as the missing share cannot change it",
   expect(part(["Rye", 55])).toEqual({ family: "rye-whiskey", style: null });
   expect(part(["Corn", 75])).toEqual(UNKNOWN);
   expect(part(["Corn", 75], ["Rye", 15], ["Malted Barley", 9.5]).style).toBe("medium-rye");
+  expect(part(["Corn", 75], ["Rye", 14.6], ["Malted Barley", 9.8]).style).toBe("traditional-rye"); // giving rye the last 0.6 would make it medium
 });
 
 it("stores a pick over the rule, and unknown for a Generic with no pick", () => {
