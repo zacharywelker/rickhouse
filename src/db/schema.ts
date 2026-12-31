@@ -609,6 +609,8 @@ export const expressionMashbills = pgTable(
     // with exactly one, that distillery is the automatic answer and this
     // stays NULL (issue #13).
     distilleryId: integer("distillery_id").references(() => distilleries.id, { onDelete: "set null" }),
+    /** The owner worked out that this label uses this mashbill; the label does not say so. Independent of Secret, Generic and Partial. */
+    isInferred: boolean("is_inferred").notNull().default(false),
   },
   (t) => [primaryKey({ columns: [t.expressionId, t.mashbillId] })],
 );

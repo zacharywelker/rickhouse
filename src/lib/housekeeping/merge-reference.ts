@@ -247,8 +247,8 @@ const HANDLERS: Record<Exclude<DuplicateKind, "labels">, Handler> = {
     relink: async (tx, _ownerId, survivorId, removedId) => {
       // Same order as finishes: the survivor's row first, colliding pairings out, the rest re-pointed, old rows last.
       await tx.execute(
-        sql`insert into expression_mashbills (expression_id, mashbill_id, position, share_pct, distillery_id)
-            select expression_id, ${survivorId}, position, share_pct, distillery_id from expression_mashbills where mashbill_id = ${removedId}
+        sql`insert into expression_mashbills (expression_id, mashbill_id, position, share_pct, distillery_id, is_inferred)
+            select expression_id, ${survivorId}, position, share_pct, distillery_id, is_inferred from expression_mashbills where mashbill_id = ${removedId}
             on conflict do nothing`,
       );
       await tx.execute(

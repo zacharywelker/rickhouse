@@ -216,7 +216,7 @@ export const linkRowSchema = z
     .refine((n) => n !== 0)
     .nullable()
     .optional(),
-  /** Distilleries only: identified from outside the label, not stated on it. */
+  /** Distilleries and mashbills: identified from outside the label, not stated on it. On a mashbill, left out means keep what is saved. */
   inferred: z.boolean().optional(),
   /** Distilleries only: with a negative id, the place the label names and no distillery. */
   place: undisclosedPlaceSchema.optional(),

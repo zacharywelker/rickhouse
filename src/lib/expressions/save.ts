@@ -104,11 +104,16 @@ export async function replaceLinks(tx: Tx, ownerId: number, expressionId: number
   // Deleting the mashbill and finish links cascades to their pairs, so read them first.
   const kept = await tx.select({ mashbillId: expressionFinishMashbills.mashbillId, finishId: expressionFinishMashbills.finishId, share: expressionFinishMashbills.sharePct })
     .from(expressionFinishMashbills).where(eq(expressionFinishMashbills.expressionId, expressionId)).orderBy(asc(expressionFinishMashbills.position));
+  // Likewise the inferred marks, for a caller (the phone) whose mashbill rows do not carry one.
+  const marks = new Map((await tx.select({ id: expressionMashbills.mashbillId, inferred: expressionMashbills.isInferred })
+    .from(expressionMashbills).where(eq(expressionMashbills.expressionId, expressionId))).map((row) => [row.id, row.inferred]));
   await tx.delete(expressionDistilleries).where(eq(expressionDistilleries.expressionId, expressionId));
   await tx.delete(expressionMashbills).where(eq(expressionMashbills.expressionId, expressionId));
   await tx.delete(expressionFinishes).where(eq(expressionFinishes.expressionId, expressionId));
-  const carried = carryPairs(links, kept);
-  await insertLinks(tx, ownerId, expressionId, carried ?? links, carried !== null);
+  // A mashbill row sent without `inferred` keeps what was saved for it; one the label did not have is Stated.
+  const marked: Links = { ...links, mashbills: links.mashbills.map((row) => (row.inferred === undefined ? { ...row, inferred: marks.get(row.id) ?? false } : row)) };
+  const carried = carryPairs(marked, kept);
+  await insertLinks(tx, ownerId, expressionId, carried ?? marked, carried !== null);
 }
 
 type KeptPair = { mashbillId: number; finishId: number | null; share: string | null };
@@ -188,6 +193,7 @@ export async function insertLinks(tx: Tx, ownerId: number, expressionId: number,
         // Shares are whole percentages (see shareText).
         sharePct: row.amount === null ? null : String(Math.round(row.amount)),
         distilleryId: distilleryIdFor(row),
+        isInferred: row.inferred === true,
       })),
     );
   }

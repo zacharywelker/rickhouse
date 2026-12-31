@@ -41,6 +41,7 @@ const links: Awaited<ReturnType<typeof expressionLinks>> = {
       name: "75% Corn · 21% Rye · 4% Malted Barley",
       slug: null,
       amount: "70",
+      inferred: false,
       recipe: "75% Corn · 21% Rye · 4% Malted Barley",
       distilleryId: 1,
       grains: [
@@ -54,6 +55,7 @@ const links: Awaited<ReturnType<typeof expressionLinks>> = {
       name: "60% Corn",
       slug: null,
       amount: "30",
+      inferred: false,
       recipe: "60% Corn",
       distilleryId: 2,
       grains: [{ grain: "Corn", percent: "60" }],

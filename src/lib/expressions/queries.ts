@@ -46,7 +46,7 @@ export type LinkedEntity = {
   city?: string | null;
   state?: string | null;
   country?: string | null;
-  /** Distilleries only: identified from outside the label. */
+  /** Distilleries and mashbills: worked out by the owner, not stated on the label. */
   inferred?: boolean;
   /** Distilleries only: an "Undisclosed (…)" placeholder. */
   undisclosed?: boolean;
@@ -61,6 +61,7 @@ export type LinkedEntity = {
  * exactly one distillery.
  */
 export type LinkedMashbill = LinkedEntity & {
+  inferred: boolean;
   recipe: string;
   grains?: Array<{ grain: string; percent: string }>;
   isSecret?: boolean;
@@ -108,6 +109,7 @@ export async function expressionLinks(expressionId: number): Promise<{
         styleFamily: mashbills.styleFamily,
         styleLevel: mashbills.styleLevel,
         amount: expressionMashbills.sharePct,
+        inferred: expressionMashbills.isInferred,
         // Which distillery's recipe this is, as picked on this label — a
         // mashbill has no distillery of its own (issue #13). Surfaced on a
         // blend, where "78% corn" means nothing without knowing whose it is
@@ -169,6 +171,7 @@ export async function expressionLinks(expressionId: number): Promise<{
       name: mashbillTitle(row, describeRecipe(row.recipe)),
       slug: null,
       amount: row.amount,
+      inferred: row.inferred,
       recipe: describeRecipe(row.recipe),
       grains: (row.recipe ?? "").split("|").filter(Boolean).map((entry) => { const [grain = "", percent = "0"] = entry.split(":"); return { grain, percent }; }),
       isSecret: row.isSecret,
@@ -412,6 +415,7 @@ async function linksFor(ids: number[]): Promise<Map<number, LabelLinks>> {
         isSecret: mashbills.isSecret,
         isGeneric: mashbills.isGeneric,
         amount: expressionMashbills.sharePct,
+        inferred: expressionMashbills.isInferred,
         distilleryId: expressionMashbills.distilleryId,
         recipe: sql<string | null>`(
           select string_agg(g.grain || ':' || g.percent, '|' order by g.position)
@@ -456,6 +460,7 @@ async function linksFor(ids: number[]): Promise<Map<number, LabelLinks>> {
       id: row.id,
       label: mashbillTitle(row, describeRecipe(row.recipe)),
       amount: amount(row.amount),
+      inferred: row.inferred,
       distilleryId: row.distilleryId,
     });
   }
