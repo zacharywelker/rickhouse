@@ -44,6 +44,9 @@ describe("chip text", () => {
     expect(chipText("Brand", ["A", "B"])).toEqual({ label: "Brand", suffix: "2", active: true });
   });
   it("Incomplete reads any, a kind, or a count", () => {
+    expect(chipText("Mashbill Style", [])).toEqual({ label: "Mashbill Style", suffix: null, active: false });
+    expect(chipText("Mashbill Style", ["Wheated Bourbon"])).toEqual({ label: "Mashbill Style", suffix: "Wheated Bourbon", active: true });
+    expect(chipText("Mashbill Style", ["Wheated Bourbon", "Unknown"])).toEqual({ label: "Mashbill Style", suffix: "2", active: true });
     expect(chipText("Incomplete", [], null)).toEqual({ label: "Incomplete", suffix: null, active: false });
     expect(chipText("Incomplete", [], "any")).toEqual({ label: "Incomplete", suffix: "Any", active: true });
     expect(chipText("Incomplete", ["Photo"], ["photo"])).toEqual({ label: "Incomplete", suffix: "Photo", active: true });

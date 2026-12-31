@@ -13,6 +13,9 @@ import { cn } from "@/lib/utils";
 import { BOTTLE_STATUSES } from "@/db/schema";
 import { DEFAULT_FILTERS, activeFilterCount, isDefaultStatuses, type BottleFilters, type Range } from "@/lib/bottles/filters";
 import type { Option } from "@/lib/admin/types";
+import { StyleChecklist } from "@/components/expressions/style-checklist";
+import type { StyleFacet } from "@/lib/mashbill-styles/filter-query";
+import type { StyleToken } from "@/lib/mashbill-styles/filter";
 import { SEARCH_INPUT_ID } from "@/components/keyboard-shortcuts";
 import { useGridFilters } from "./use-grid-filters";
 import { DetailFilterChips, DetailFilters } from "./detail-filters";
@@ -22,6 +25,7 @@ export type FilterOptions = {
   brands: Option[];
   distilleries: Option[];
   mashbills: Option[];
+  styles: StyleFacet[];
   finishes: Option[];
   stores: Option[];
   tags: Option[];
@@ -93,6 +97,22 @@ function EntityFilter({
             })
           )}
         </ul>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function StyleFilter({ facets, selected, onChange }: { facets: StyleFacet[]; selected: StyleToken[]; onChange: (next: StyleToken[]) => void }) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="outline" size="sm" aria-label="Filter by mashbill style" className={cn(selected.length > 0 && "border-primary/50 text-primary")}>
+          Mashbill Style
+          {selected.length > 0 ? <Badge className="ml-1 border-primary/40 text-primary">{selected.length}</Badge> : null}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-72 p-0">
+        <StyleChecklist facets={facets} selected={selected} onChange={onChange} showCounts={false} />
       </PopoverContent>
     </Popover>
   );
@@ -335,13 +355,15 @@ export function FilterBar({
         </span>
 
         {entities.map((entity) => (
-          <EntityFilter
-            key={entity.key}
-            label={entity.label}
-            options={entity.options}
-            selected={filters[entity.key]}
-            onToggle={(id) => toggleId(entity.key, id)}
-          />
+          <React.Fragment key={entity.key}>
+            <EntityFilter
+              label={entity.label}
+              options={entity.options}
+              selected={filters[entity.key]}
+              onToggle={(id) => toggleId(entity.key, id)}
+            />
+            {entity.key === "mashbillIds" ? <StyleFilter facets={options.styles} selected={filters.styles} onChange={(styles) => apply({ styles })} /> : null}
+          </React.Fragment>
         ))}
 
         <RangeFilter label="Proof" value={filters.proof} onChange={(proof) => apply({ proof })} />

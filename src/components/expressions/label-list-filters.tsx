@@ -3,13 +3,17 @@
 import * as React from "react";
 import type { Route } from "next";
 import { usePathname, useRouter } from "next/navigation";
-import { Check, ChevronDown, Search, X } from "lucide-react";
+import { ChevronDown, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { FAMILY_ORDER, paletteVar, type ListCategory } from "@/lib/expressions/list-category";
 import { chipText } from "@/lib/expressions/list-model";
 import { DEFAULT_LIST_STATE, GAP_KINDS, serialiseListState, type GapKind, type LabelListState, type ListGroup } from "@/lib/expressions/list-types";
+import { CheckRow, Count } from "./check-row";
+import { StyleChecklist } from "./style-checklist";
+import type { StyleFacet } from "@/lib/mashbill-styles/filter-query";
+import { styleTokenLabel } from "@/lib/mashbill-styles/filter";
 import { SEARCH_INPUT_ID } from "@/components/keyboard-shortcuts";
 
 export const GAP_LABELS: Record<GapKind, string> = {
@@ -37,19 +41,6 @@ export function useLabelListState(state: LabelListState) {
   );
   return { apply, pending };
 }
-
-const row = "flex w-full items-center gap-2 px-2 py-2 text-left text-sm hover:bg-muted";
-
-function CheckRow({ checked, onToggle, children }: { checked: boolean; onToggle: () => void; children: React.ReactNode }) {
-  return (
-    <button type="button" role="checkbox" aria-checked={checked} onClick={onToggle} className={row}>
-      <Check aria-hidden className={cn("size-4 shrink-0", checked ? "text-primary opacity-100" : "opacity-0")} />
-      {children}
-    </button>
-  );
-}
-
-const Count = ({ n }: { n: number }) => <span className="ml-auto pl-2 text-xs tabular-nums text-muted-foreground">{n}</span>;
 
 export function CategoryChecklist({ categories, selected, onToggle }: { categories: CategoryFacet[]; selected: number[]; onToggle: (ids: number[]) => void }) {
   return (
@@ -150,9 +141,9 @@ function Chip({ text, onClear, children, width = "w-72" }: { text: ReturnType<ty
 }
 
 export function LabelListFilters({
-  state, categories, brands, gapCounts, gapAny, total,
+  state, categories, brands, styles, gapCounts, gapAny, total,
 }: {
-  state: LabelListState; categories: CategoryFacet[]; brands: BrandFacet[]; gapCounts: Record<GapKind, number>; gapAny: number; total: number;
+  state: LabelListState; categories: CategoryFacet[]; brands: BrandFacet[]; styles: StyleFacet[]; gapCounts: Record<GapKind, number>; gapAny: number; total: number;
 }) {
   const { apply } = useLabelListState(state);
   const [search, setSearch] = React.useState(state.q ?? "");
@@ -165,6 +156,7 @@ export function LabelListFilters({
   const categoryNames = categories.filter((c) => c.ids.some((id) => state.categoryIds.includes(id))).map((c) => c.category.name);
   const toggleCategory = (ids: number[]) => apply({ categoryIds: ids.every((id) => state.categoryIds.includes(id)) ? state.categoryIds.filter((v) => !ids.includes(v)) : [...new Set([...state.categoryIds, ...ids])] });
   const brandNames = brands.filter((b) => state.brandIds.includes(b.id)).map((b) => b.name);
+  const styleNames = state.styles.map(styleTokenLabel);
   const incompleteNames = Array.isArray(state.incomplete) ? state.incomplete.map((k) => GAP_LABELS[k]) : [];
   const filtering = state.q !== null || state.brandIds.length > 0 || state.categoryIds.length > 0 || state.styles.length > 0 || state.incomplete !== null;
 
@@ -195,6 +187,9 @@ export function LabelListFilters({
         </Chip>
         <Chip text={chipText("Brand", brandNames)} onClear={() => apply({ brandIds: [] })}>
           <BrandChecklist brands={brands} selected={state.brandIds} onToggle={(id) => toggle("brandIds", id)} />
+        </Chip>
+        <Chip text={chipText("Mashbill Style", styleNames)} onClear={() => apply({ styles: [] })}>
+          <StyleChecklist facets={styles} selected={state.styles} onChange={(next) => apply({ styles: next })} showCounts />
         </Chip>
         <Chip text={chipText("Incomplete", incompleteNames, state.incomplete)} onClear={() => apply({ incomplete: null })} width="w-80">
           <IncompleteChecklist value={state.incomplete} gapCounts={gapCounts} gapAny={gapAny} onChange={(incomplete) => apply({ incomplete })} />

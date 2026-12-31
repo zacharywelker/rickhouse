@@ -18,6 +18,7 @@ import { requireSession } from "@/lib/auth";
 import { getCurrency } from "@/lib/preferences";
 import { activeFilterCount, parseFilters } from "@/lib/bottles/filters";
 import { queryBottles, summariseBottles } from "@/lib/bottles/grid";
+import { styleFacets } from "@/lib/mashbill-styles/filter-query";
 import { currentGroup } from "@/lib/groups/rail";
 import { smartGroupQuery } from "@/lib/groups/smart";
 import { cn, formatMoney, formatNumeric } from "@/lib/utils";
@@ -40,7 +41,7 @@ export default async function BottlesPage({
   const [user, filters] = await Promise.all([requireSession(), searchParams.then(parseFilters)]);
   const currency = await getCurrency();
 
-  const [{ rows, total, pageCount, page }, summary, categories, brands, distilleries, mashbills, finishes, stores, tags, railGroups] =
+  const [{ rows, total, pageCount, page }, summary, categories, brands, distilleries, mashbills, styles, finishes, stores, tags, railGroups] =
     await Promise.all([
       queryBottles(filters, user.id),
       summariseBottles(filters, user.id),
@@ -48,6 +49,7 @@ export default async function BottlesPage({
       REFERENCE_OPTION_LOADERS.brands(user.id),
       REFERENCE_OPTION_LOADERS.distilleries(user.id),
       REFERENCE_OPTION_LOADERS.mashbills(user.id),
+      styleFacets(user.id),
       REFERENCE_OPTION_LOADERS.finishes(user.id),
       REFERENCE_OPTION_LOADERS.stores(user.id),
       REFERENCE_OPTION_LOADERS.tags(user.id),
@@ -128,7 +130,7 @@ export default async function BottlesPage({
         {formatNumeric(summary.avgProof)} average proof
       </p>
 
-      <FilterBar filters={filters} options={{ categories, brands, distilleries, mashbills, finishes, stores, tags }} columns={COLUMN_LABELS} total={total} />
+      <FilterBar filters={filters} options={{ categories, brands, distilleries, mashbills, styles, finishes, stores, tags }} columns={COLUMN_LABELS} total={total} />
       {filtered ? (
         <div className="-mt-3 flex justify-end">
           <SaveSmartGroup query={smartGroupQuery(filters)} />

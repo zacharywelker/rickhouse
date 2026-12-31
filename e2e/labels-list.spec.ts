@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { MEMBER, signIn } from "./support/auth";
 import { resetDatabase } from "./support/db";
+import { removeStyleLabels, seedStyleLabels } from "./support/style-seed";
 
 /**
  * The Labels list (issue #394): grouping and folding, the jump rail, filters, Incomplete and the vintage panel.
@@ -185,4 +186,82 @@ test("no dash, no Owned wording, and numbers are not clipped", async ({ page }) 
   await expect(page.getByRole("button", { name: /owned/i })).toHaveCount(0);
   const clipped = await page.locator("tbody td.tabular-nums").evaluateAll((cells) => cells.filter((c) => c.scrollWidth > c.clientWidth).length);
   expect(clipped).toBe(0);
+});
+
+// ---- Mashbill Style filter ----
+
+test.describe("Mashbill Style filter", () => {
+  // The first spec in this file counts exactly 120 labels, so these rows are added late and removed after.
+  test.beforeAll(async () => {
+    await seedStyleLabels(MEMBER.username);
+  });
+  test.afterAll(removeStyleLabels);
+
+  const style = (page: Page, name: string) => page.getByRole("checkbox", { name, exact: true });
+  const chip = (page: Page) => page.getByRole("button", { name: "Filter by mashbill style" });
+
+  test("sits between Brand and Incomplete and lists every family with counts of labels", async ({ page }) => {
+    await page.goto("/expressions?q=Sty");
+    const chips = await page.getByRole("group", { name: "Filters" }).getByRole("button").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")));
+    expect(chips).toEqual(["Filter by category", "Filter by brand", "Filter by mashbill style", "Filter by incomplete"]);
+    await chip(page).click();
+    // A blend counts under each of its families once; the family count is every label with that family.
+    await expect(style(page, "Wheated Bourbon")).toHaveText("Wheated Bourbon4");
+    await expect(style(page, "Wheated Bourbon · Traditional wheat")).toHaveText("Traditional wheat2");
+    await expect(style(page, "Wheated Bourbon · Medium wheat")).toHaveText("Medium wheat1");
+    await expect(style(page, "Wheated Bourbon · No style")).toHaveText("No style1");
+    await expect(style(page, "Rye Whiskey")).toHaveText("Rye Whiskey3");
+    await expect(style(page, "Four Grain Bourbon")).toHaveText("Four Grain Bourbon1");
+    await expect(style(page, "Unknown")).toHaveText("Unknown1");
+  });
+
+  test("one pick names itself on the chip, two show a number, Clear empties it", async ({ page }) => {
+    await page.goto("/expressions?q=Sty&group=none");
+    await chip(page).click();
+    await style(page, "Wheated Bourbon").click();
+    await expect(page).toHaveURL(/style=wheated-bourbon(&|$)/);
+    await expect(chip(page)).toHaveText("Mashbill Style · Wheated Bourbon");
+    await expect(rows(page)).toHaveCount(4);
+    await expect(page.getByText("Sty Blend", { exact: true })).toBeVisible();
+
+    await style(page, "Unknown").click();
+    await expect(chip(page)).toHaveText("Mashbill Style · 2");
+    await expect(rows(page)).toHaveCount(5);
+
+    await page.getByRole("dialog", { name: "Mashbill Style filter" }).getByRole("button", { name: "Clear" }).click();
+    await expect(page).not.toHaveURL(/style=/);
+    await expect(chip(page)).toHaveText("Mashbill Style");
+    await expect(rows(page)).toHaveCount(9);
+  });
+
+  test("a style narrows with Category, and Clear Filters clears both", async ({ page }) => {
+    await page.goto("/expressions?q=Sty&group=none");
+    await chip(page).click();
+    await style(page, "Rye Whiskey").click();
+    await expect(rows(page)).toHaveCount(3);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Filter by category" }).click();
+    await page.getByRole("checkbox", { name: /^Rye/ }).first().click();
+    await expect(rows(page)).toHaveCount(2);
+    await expect(page.getByText("Sty Blend", { exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Clear Filters" }).click();
+    await expect(page).not.toHaveURL(/style=|category=/);
+  });
+
+  test("on a phone the list opens inside the screen and scrolls", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/expressions?q=Sty");
+    await chip(page).click();
+    const list = page.getByRole("group", { name: "Mashbill style" });
+    await expect(list).toBeVisible();
+    const box = (await list.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    expect(box.y + box.height).toBeLessThanOrEqual(844);
+    expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    await style(page, "Unknown").scrollIntoViewIfNeeded();
+    const last = (await style(page, "Unknown").boundingBox())!;
+    expect(last.y + last.height).toBeLessThanOrEqual(844);
+  });
 });

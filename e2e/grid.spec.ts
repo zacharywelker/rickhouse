@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openNewLabelForm } from "./support/new-label";
-import { MEMBER, signIn, signOut } from "./support/auth";
+import { ADMIN, MEMBER, signIn, signOut } from "./support/auth";
+import { removeStyleLabels, seedStyleLabels } from "./support/style-seed";
 import { resetDatabase } from "./support/db";
 
 const stamp = () => Math.random().toString(36).slice(2, 8);
@@ -190,4 +191,90 @@ test("another account's real group id shows none of your bottles and no error", 
   await page.goto(`/bottles?group=${theirGroup}`);
   await expect(page.getByRole("heading", { name: "Collection", level: 1 })).toBeVisible();
   await expect(page.getByRole("link", { name: "Double Oak Spirit", exact: true })).toHaveCount(0);
+});
+
+// ---- Mashbill Style filter ----
+
+test.describe("Mashbill Style filter", () => {
+  test.beforeAll(async () => {
+    await seedStyleLabels(ADMIN.username);
+  });
+  test.afterAll(removeStyleLabels);
+
+  const cell = (page: Page, name: string) => page.getByRole("cell", { name, exact: true });
+  const style = (page: Page, name: string) => page.getByRole("checkbox", { name, exact: true });
+  const openStyle = async (page: Page) => {
+    await page.getByRole("button", { name: "Filter by mashbill style" }).click();
+    await expect(style(page, "Wheated Bourbon")).toBeVisible();
+  };
+
+  test("ticking a family narrows the bottles and unticking one style leaves the others", async ({ page }) => {
+    await page.goto("/bottles");
+    await expect(cell(page, "Sty Rye High")).toBeVisible();
+    await openStyle(page);
+    // After Mashbill, with the other filter buttons, and no counts in the list.
+    const names = await page.locator("#filter-row > button, #filter-row > div > button").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")));
+    expect(names.indexOf("Filter by mashbill style")).toBe(names.indexOf("Filter by mashbill") + 1);
+    await expect(style(page, "Wheated Bourbon")).toHaveText("Wheated Bourbon");
+
+    await style(page, "Wheated Bourbon").click();
+    await expect(page).toHaveURL(/style=wheated-bourbon(&|$)/);
+    for (const shown of ["Sty Wheat Trad", "Sty Wheat Med", "Sty Wheat Plain", "Sty Blend"]) await expect(cell(page, shown)).toBeVisible();
+    for (const hidden of ["Sty Rye High", "Sty Ryebourbon", "Sty Four", "Sty Unknown"]) await expect(cell(page, hidden)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Filter by mashbill style" })).toContainText("1");
+    await expect(style(page, "Wheated Bourbon · Medium wheat")).toHaveAttribute("aria-checked", "true");
+
+    await style(page, "Wheated Bourbon · Medium wheat").click();
+    await expect(page).toHaveURL(/style=wheated-bourbon%2Ftraditional-wheat%2Cwheated-bourbon%2Fnone/);
+    await expect(cell(page, "Sty Wheat Med")).toHaveCount(0);
+    for (const shown of ["Sty Wheat Trad", "Sty Wheat Plain", "Sty Blend"]) await expect(cell(page, shown)).toBeVisible();
+    await expect(style(page, "Wheated Bourbon")).toHaveAttribute("aria-checked", "mixed");
+    await expect(style(page, "Wheated Bourbon · Medium wheat")).toHaveAttribute("aria-checked", "false");
+    await expect(style(page, "Wheated Bourbon · No style")).toHaveAttribute("aria-checked", "true");
+
+    // Back restores the view before the untick.
+    await page.goBack();
+    await expect(page).toHaveURL(/style=wheated-bourbon$/);
+    await expect(cell(page, "Sty Wheat Med")).toBeVisible();
+  });
+
+  test("Clear filters clears it, and a smart group saved from it opens on the same bottles", async ({ page }) => {
+    await page.goto("/bottles?style=wheated-bourbon%2Ftraditional-wheat%2Crye-whiskey");
+    for (const shown of ["Sty Wheat Trad", "Sty Rye High", "Sty Rye Barely", "Sty Blend"]) await expect(cell(page, shown)).toBeVisible();
+    for (const hidden of ["Sty Wheat Med", "Sty Wheat Plain", "Sty Ryebourbon", "Sty Four", "Sty Unknown"]) await expect(cell(page, hidden)).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Save as smart group" }).click();
+    await page.getByLabel("Name").fill("Style group");
+    await page.getByRole("button", { name: "Save group" }).click();
+    await expect(page).toHaveURL(/\/groups\/\d+$/);
+    for (const shown of ["Sty Wheat Trad", "Sty Rye High", "Sty Rye Barely", "Sty Blend"]) await expect(page.getByText(shown, { exact: true }).first()).toBeVisible();
+    for (const hidden of ["Sty Wheat Med", "Sty Wheat Plain", "Sty Ryebourbon", "Sty Four", "Sty Unknown"]) await expect(page.getByText(hidden, { exact: true })).toHaveCount(0);
+
+    await page.goto("/bottles?style=unknown");
+    await expect(cell(page, "Sty Unknown")).toBeVisible();
+    await expect(cell(page, "Sty Four")).toHaveCount(0);
+    await page.getByRole("button", { name: /^Clear \d+ filters?$/ }).click();
+    await expect(page).not.toHaveURL(/style=/);
+    await expect(cell(page, "Sty Four")).toBeVisible();
+  });
+
+  test("on a phone the list opens inside the screen and scrolls", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/bottles");
+    await page.getByRole("button", { name: "Filters" }).click();
+    await page.getByRole("button", { name: "Filter by mashbill style" }).click();
+    const list = page.getByRole("group", { name: "Mashbill style" });
+    await expect(list).toBeVisible();
+    const box = (await list.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    expect(box.y + box.height).toBeLessThanOrEqual(844);
+    expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    await style(page, "Unknown").scrollIntoViewIfNeeded();
+    const last = (await style(page, "Unknown").boundingBox())!;
+    expect(last.y + last.height).toBeLessThanOrEqual(844);
+    await style(page, "Unknown").click();
+    await expect(page).toHaveURL(/style=unknown/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
 });

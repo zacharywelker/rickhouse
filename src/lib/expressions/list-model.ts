@@ -33,9 +33,9 @@ export function unfoldFor(s: FoldState, key: string | null): FoldState {
   return key !== null && s[key] ? toggleFold(s, key) : s;
 }
 
-export type ChipText = { label: "Category" | "Brand" | "Incomplete"; suffix: string | null; active: boolean };
+export type ChipText = { label: "Category" | "Brand" | "Mashbill Style" | "Incomplete"; suffix: string | null; active: boolean };
 
-/** "Category · Scotch Whisky" for one, "Category · 2" for several; Incomplete reads "Any", a kind or a count. */
+/** "Category · Scotch Whisky" for one (Mashbill Style reads "Wheated Bourbon · Medium wheat"), "Category · 2" for several; Incomplete reads "Any", a kind or a count. */
 export function chipText(kind: ChipText["label"], names: readonly string[], incomplete?: LabelListState["incomplete"]): ChipText {
   if (kind === "Incomplete") {
     if (incomplete === "any") return { label: kind, suffix: "Any", active: true };
