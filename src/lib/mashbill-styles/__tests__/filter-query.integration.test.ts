@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { eq, inArray, sql } from "drizzle-orm";
+import { eq, inArray, isNull, sql } from "drizzle-orm";
 import { bottles, brands, categories, expressionMashbills, expressions, mashbillGrains, mashbills, users } from "@/db/schema";
 import { DEFAULT_FILTERS } from "@/lib/bottles/filters";
+import { STYLE_TOKEN_ORDER } from "../filter";
 import { DEFAULT_LIST_STATE } from "@/lib/expressions/list-types";
 
 vi.mock("server-only", () => ({}));
@@ -19,6 +20,9 @@ describe.skipIf(!url)("the mashbill style filter against a real database", () =>
   let facets: typeof import("../filter-query").styleFacets;
   let owner: number;
   let stranger: number;
+  let catA = 0;
+  let catB = 0;
+  let theirBottle = 0;
   const userIds: number[] = [];
   const L: Record<string, number> = {};
   const B: Record<string, number> = {};
@@ -44,12 +48,17 @@ describe.skipIf(!url)("the mashbill style filter against a real database", () =>
     return { label: e!.id, bottle: b!.id };
   };
 
-  const bottleIds = async (styles: string[], over: Partial<typeof DEFAULT_FILTERS> = {}) =>
-    (await queryBottles({ ...DEFAULT_FILTERS, pageSize: 100, styles, ...over }, owner)).rows.map((r) => r.id).sort((a, b) => a - b);
-  const want = (...keys: string[]) => keys.map((k) => B[k]!).sort((a, b) => a - b);
-  const labelIds = async (styles: string[]) =>
-    (await queryLabelList({ ...DEFAULT_LIST_STATE, pageSize: 250, group: "none", styles }, owner)).rows.map((r) => r.id).sort((a, b) => a - b);
-  const wantLabels = (...keys: string[]) => keys.map((k) => L[k]!).sort((a, b) => a - b);
+  /** Every pick on both pages: the complete set of ids and the total, never a subset. */
+  const expectBoth = async (styles: string[], keys: string[], over: { categoryIds?: number[]; mashbillIds?: number[] } = {}) => {
+    const bottlePage = await queryBottles({ ...DEFAULT_FILTERS, pageSize: 100, styles, ...over }, owner);
+    expect(bottlePage.rows.map((r) => r.id).sort((x, y) => x - y), `bottles for ${styles}`).toEqual(keys.map((k) => B[k]!).sort((x, y) => x - y));
+    expect(bottlePage.total).toBe(keys.length);
+    const labelPage = await queryLabelList({ ...DEFAULT_LIST_STATE, pageSize: 250, group: "none", styles, categoryIds: over.categoryIds ?? [] }, owner);
+    if (over.mashbillIds === undefined) {
+      expect(labelPage.rows.map((r) => r.id).sort((x, y) => x - y), `labels for ${styles}`).toEqual(keys.map((k) => L[k]!).sort((x, y) => x - y));
+      expect(labelPage.total).toBe(keys.length);
+    }
+  };
 
   beforeAll(async () => {
     process.env.SESSION_SECRET ??= "x".repeat(40);
@@ -63,7 +72,10 @@ describe.skipIf(!url)("the mashbill style filter against a real database", () =>
     owner = await mkUser();
     stranger = await mkUser();
     currentUser.id = owner;
-    const [cat] = await db.select({ id: categories.id }).from(categories).limit(1);
+    // Two separate top-level categories, so a category filter keeps one and drops the other.
+    const tops = await db.select({ id: categories.id }).from(categories).where(isNull(categories.parentId)).limit(2);
+    catA = tops[0]!.id;
+    catB = tops[1]!.id;
     const brandOf = async (ownerId: number) => (await db.insert(brands).values({ ownerId, name: `Zm Brand ${ownerId}`, slug: `zm-brand-${ownerId}-${++seq}` }).returning({ id: brands.id }))[0]!.id;
     const brand = await brandOf(owner);
     const otherBrand = await brandOf(stranger);
@@ -81,8 +93,14 @@ describe.skipIf(!url)("the mashbill style filter against a real database", () =>
     const handPicked = await mkMashbill(owner, "wheated-bourbon", "high-wheat", true, [["corn", "100"]]);
     const corn = await mkMashbill(owner, "corn", null);
 
+    // Stored pairs readAssignment does not accept: all of them count as Unknown.
+    const bogusFamily = await mkMashbill(owner, "zz-not-a-family", null);
+    const bogusStyle = await mkMashbill(owner, "wheated-bourbon", "zz-not-a-style");
+    const styleOnPlainFamily = await mkMashbill(owner, "corn", "high-wheat");
+
+    const inB = new Set(["high", "hand", "corn"]);
     const make = async (key: string, ...ms: number[]) => {
-      const made = await mkLabel(owner, brand, cat!.id, key, ms);
+      const made = await mkLabel(owner, brand, inB.has(key) ? catB : catA, key, ms);
       L[key] = made.label;
       B[key] = made.bottle;
     };
@@ -97,8 +115,12 @@ describe.skipIf(!url)("the mashbill style filter against a real database", () =>
     await make("hand", handPicked);
     await make("twoMedRye", rMed1, rMed2);
     await make("corn", corn);
-    const theirs = await mkLabel(stranger, otherBrand, cat!.id, "theirs", [await mkMashbill(stranger, "wheated-bourbon", "medium-wheat"), await mkMashbill(stranger, "corn", null)]);
+    await make("bogusFamily", bogusFamily);
+    await make("bogusStyle", bogusStyle);
+    await make("cornWithStyle", styleOnPlainFamily);
+    const theirs = await mkLabel(stranger, otherBrand, catA, "theirs", [await mkMashbill(stranger, "wheated-bourbon", "medium-wheat"), await mkMashbill(stranger, "corn", null)]);
     L.theirs = theirs.label;
+    theirBottle = theirs.bottle;
   });
 
   afterAll(async () => {
@@ -107,60 +129,64 @@ describe.skipIf(!url)("the mashbill style filter against a real database", () =>
     await db.delete(users).where(inArray(users.id, userIds));
   });
 
-  it("a family matches its styles and a family-only mashbill", async () => {
-    expect(await bottleIds(["wheated-bourbon"])).toEqual(want("medium", "wheatFamilyOnly", "high", "blend", "hand"));
-    expect(await labelIds(["wheated-bourbon"])).toEqual(wantLabels("medium", "wheatFamilyOnly", "high", "blend", "hand"));
+  it("a family matches its styles and a family-only mashbill, not a stored style it does not have", async () => {
+    await expectBoth(["wheated-bourbon"], ["medium", "wheatFamilyOnly", "high", "blend", "hand"]);
+    await expectBoth(["corn"], ["corn"]);
   });
 
   it("a style matches only itself, not its family-only sibling or other styles", async () => {
-    expect(await bottleIds(["wheated-bourbon/medium-wheat"])).toEqual(want("medium"));
-    expect(await labelIds(["wheated-bourbon/medium-wheat"])).toEqual(wantLabels("medium"));
+    await expectBoth(["wheated-bourbon/medium-wheat"], ["medium"]);
+    await expectBoth(["wheated-bourbon/high-wheat"], ["high", "hand"]);
+  });
+
+  it("none matches the family's mashbills with no style, and only those", async () => {
+    await expectBoth(["wheated-bourbon/none"], ["wheatFamilyOnly"]);
+    await expectBoth(["rye-recipe-bourbon/none"], []);
+  });
+
+  it("unticking one style of a ticked family (the remaining tokens) still finds the unstyled mashbills", async () => {
+    await expectBoth(["wheated-bourbon/traditional-wheat", "wheated-bourbon/high-wheat", "wheated-bourbon/none"], ["wheatFamilyOnly", "high", "hand", "blend"]);
   });
 
   it("two tokens match either", async () => {
-    expect(await bottleIds(["wheated-bourbon/medium-wheat", "rye-recipe-bourbon/high-rye"])).toEqual(want("medium", "rye"));
-    expect(await labelIds(["wheated-bourbon/medium-wheat", "corn"])).toEqual(wantLabels("medium", "corn"));
+    await expectBoth(["wheated-bourbon/medium-wheat", "rye-recipe-bourbon/high-rye"], ["medium", "rye"]);
+    await expectBoth(["wheated-bourbon/medium-wheat", "corn"], ["medium", "corn"]);
   });
 
   it("a blend of a wheated and a rye mashbill comes back once for either family and once for both", async () => {
-    for (const styles of [["wheated-bourbon/traditional-wheat"], ["rye-recipe-bourbon"], ["wheated-bourbon", "rye-recipe-bourbon"]]) {
-      const result = await queryBottles({ ...DEFAULT_FILTERS, pageSize: 100, styles }, owner);
-      expect(result.rows.filter((r) => r.id === B.blend)).toHaveLength(1);
-      expect(result.total).toBe(result.rows.length);
-      const labels = await queryLabelList({ ...DEFAULT_LIST_STATE, pageSize: 250, group: "none", styles }, owner);
-      expect(labels.rows.filter((r) => r.id === L.blend)).toHaveLength(1);
-      expect(labels.total).toBe(labels.rows.length);
-    }
+    await expectBoth(["wheated-bourbon/traditional-wheat"], ["blend"]);
+    await expectBoth(["rye-recipe-bourbon"], ["rye", "blend", "twoMedRye"]);
+    await expectBoth(["wheated-bourbon", "rye-recipe-bourbon"], ["medium", "wheatFamilyOnly", "high", "blend", "hand", "rye", "twoMedRye"]);
   });
 
-  it("unknown matches a linked mashbill that is unknown or not calculated, not a label with no mashbill", async () => {
-    expect(await bottleIds(["unknown"])).toEqual(want("unknown", "notCalculated"));
-    expect(await labelIds(["unknown"])).toEqual(wantLabels("unknown", "notCalculated"));
+  it("unknown matches unknown, not calculated and stored values the catalog does not know, not a label with no mashbill", async () => {
+    await expectBoth(["unknown"], ["unknown", "notCalculated", "bogusFamily", "bogusStyle", "cornWithStyle"]);
   });
 
   it("matches a hand pick by the pick, not by its grains", async () => {
-    expect(await bottleIds(["wheated-bourbon/high-wheat"])).toEqual(want("high", "hand"));
-    expect(await bottleIds(["corn"])).toEqual(want("corn"));
+    await expectBoth(["wheated-bourbon/high-wheat"], ["high", "hand"]);
   });
 
-  it("holds together with the Mashbill filter and the Category filter", async () => {
+  it("holds together with the Mashbill filter and a Category that holds a match and a non-match", async () => {
     const mashbillOfHigh = (await db.select({ id: expressionMashbills.mashbillId }).from(expressionMashbills).where(eq(expressionMashbills.expressionId, L.high!)))[0]!.id;
-    expect(await bottleIds(["wheated-bourbon"], { mashbillIds: [mashbillOfHigh] })).toEqual(want("high"));
-    expect(await bottleIds(["corn"], { mashbillIds: [mashbillOfHigh] })).toEqual([]);
-    const [cat] = await db.select({ id: categories.id }).from(categories).limit(1);
-    expect(await bottleIds(["corn"], { categoryIds: [cat!.id] })).toEqual(want("corn"));
-    expect(await bottleIds(["corn"], { categoryIds: [-1] })).toEqual([]);
-    const listed = await queryLabelList({ ...DEFAULT_LIST_STATE, pageSize: 250, group: "none", styles: ["corn"], categoryIds: [-1] }, owner);
-    expect(listed.rows).toEqual([]);
+    await expectBoth(["wheated-bourbon"], ["high"], { mashbillIds: [mashbillOfHigh] });
+    await expectBoth(["corn"], [], { mashbillIds: [mashbillOfHigh] });
+    // Category A holds medium, wheatFamilyOnly and blend (matches) and rye, unknown ones (non-matches); B holds high and hand.
+    await expectBoth(["wheated-bourbon"], ["medium", "wheatFamilyOnly", "blend"], { categoryIds: [catA] });
+    await expectBoth(["wheated-bourbon"], ["high", "hand"], { categoryIds: [catB] });
+    await expectBoth(["corn"], [], { categoryIds: [catA] });
   });
 
   it("never matches the other account's labels", async () => {
-    expect(await bottleIds(["corn"])).not.toContain(L.theirs);
-    expect((await labelIds(["wheated-bourbon", "corn"])).includes(L.theirs!)).toBe(false);
+    const result = await queryBottles({ ...DEFAULT_FILTERS, pageSize: 100, styles: ["wheated-bourbon", "corn"] }, owner);
+    expect(result.rows.map((r) => r.id)).not.toContain(theirBottle);
+    expect((await queryLabelList({ ...DEFAULT_LIST_STATE, pageSize: 250, group: "none", styles: ["wheated-bourbon", "corn"] }, owner)).rows.map((r) => r.id)).not.toContain(L.theirs);
+    const theirs = await queryBottles({ ...DEFAULT_FILTERS, pageSize: 100, styles: ["wheated-bourbon"] }, stranger);
+    expect(theirs.rows.map((r) => r.id)).toEqual([theirBottle]);
   });
 
   it("an empty selection filters nothing", async () => {
-    expect((await bottleIds([])).length).toBe(Object.keys(B).length);
+    await expectBoth([], Object.keys(B));
   });
 
   it("counts labels once per family and per style, with unknown last", async () => {
@@ -170,34 +196,46 @@ describe.skipIf(!url)("the mashbill style filter against a real database", () =>
     expect(count("wheated-bourbon/medium-wheat")).toBe(1);
     expect(count("wheated-bourbon/high-wheat")).toBe(2);
     expect(count("wheated-bourbon/traditional-wheat")).toBe(1);
+    // The family-only mashbill counts under the family and under none.
+    expect(count("wheated-bourbon/none")).toBe(1);
     // A label with two Medium rye mashbills is counted once; the blend adds one more.
     expect(count("rye-recipe-bourbon")).toBe(3);
     expect(count("rye-recipe-bourbon/medium-rye")).toBe(2);
     expect(count("rye-recipe-bourbon/high-rye")).toBe(1);
+    // No rye mashbill lacks a style, so there is no none row; corn has no styles, so it never has one.
+    expect(count("rye-recipe-bourbon/none")).toBeUndefined();
     expect(count("corn")).toBe(1);
-    expect(count("unknown")).toBe(2);
+    expect(count("corn/none")).toBeUndefined();
+    // Unknown, not calculated, an unknown family, an unknown style and a style on a family without styles all agree with the filter.
+    expect(count("unknown")).toBe(5);
     expect(got.at(-1)!.token).toBe("unknown");
-    // Catalog order: a family comes before its styles, and families before later families.
+    expect(got.map((f) => f.token)).toEqual(STYLE_TOKEN_ORDER.filter((t) => got.some((f) => f.token === t)));
     const tokens = got.map((f) => f.token);
-    expect(tokens.indexOf("wheated-bourbon")).toBeLessThan(tokens.indexOf("wheated-bourbon/medium-wheat"));
-    expect(tokens.indexOf("wheated-bourbon/high-wheat")).toBeLessThan(tokens.indexOf("rye-recipe-bourbon"));
-    expect(tokens.indexOf("rye-recipe-bourbon/high-rye")).toBeLessThan(tokens.indexOf("corn"));
-    // Absent families are absent.
+    expect(tokens.indexOf("wheated-bourbon/high-wheat")).toBeLessThan(tokens.indexOf("wheated-bourbon/none"));
+    expect(tokens.indexOf("wheated-bourbon/none")).toBeLessThan(tokens.indexOf("rye-recipe-bourbon"));
     expect(count("pot-still")).toBeUndefined();
+    // Each row's count is what the filter returns.
+    for (const { token, count: n } of got) {
+      expect((await queryBottles({ ...DEFAULT_FILTERS, pageSize: 100, styles: [token] }, owner)).total, token).toBe(n);
+    }
   });
 
   it("counts the other account's labels only for them", async () => {
     const theirs = await facets(stranger);
     expect(theirs.map((f) => [f.token, f.count])).toEqual([["wheated-bourbon", 1], ["wheated-bourbon/medium-wheat", 1], ["corn", 1]]);
+    expect(theirs.map((f) => f.token)).not.toContain("wheated-bourbon/none");
   });
 
   it("narrows GET /api/v1/bottles with no route change", async () => {
     const { GET } = await import("@/app/api/v1/bottles/route");
     const get = async (query: string) => {
-      const res = await GET(new NextRequest(`https://rickhouse.example.com/api/v1/bottles?pageSize=100&${query}`));
-      return ((await res.json()) as { bottles: Array<{ id: number }> }).bottles.map((b) => b.id).sort((a, b) => a - b);
+      const res = await GET(new NextRequest(`https://rickhouse.example.com/api/v1/bottles?size=100&${query}`));
+      const body = (await res.json()) as { total: number; bottles: Array<{ id: number }> };
+      return { total: body.total, ids: body.bottles.map((b) => b.id).sort((x, y) => x - y) };
     };
-    expect(await get("style=wheated-bourbon/medium-wheat")).toEqual(want("medium"));
-    expect(await get("style=nope")).toHaveLength(Object.keys(B).length);
+    const family = ["medium", "wheatFamilyOnly", "high", "blend", "hand"].map((k) => B[k]!).sort((x, y) => x - y);
+    expect(await get("style=wheated-bourbon")).toEqual({ total: 5, ids: family });
+    expect(await get("style=wheated-bourbon/medium-wheat")).toEqual({ total: 1, ids: [B.medium] });
+    expect((await get("style=nope")).total).toBe(Object.keys(B).length);
   });
 });
