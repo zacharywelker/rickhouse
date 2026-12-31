@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeLinks, linksPayload, shareText } from "../links";
+import { describeLinks, LINK_KINDS, linksPayload, shareText } from "../links";
 import { parseLinks } from "../schema";
 
 describe("inferred distillery links", () => {
@@ -26,6 +26,12 @@ describe("inferred distillery links", () => {
 
   it("makes flipping the flag count as a change", () => {
     expect(linksPayload(rows)).not.toBe(linksPayload([{ ...rows[0]!, inferred: false }, rows[1]!]));
+  });
+});
+
+describe("inferred mashbill links", () => {
+  it("are inferable, like a distillery's", () => {
+    expect(LINK_KINDS.mashbills.inferable).toBe(true);
   });
 });
 

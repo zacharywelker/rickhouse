@@ -28,7 +28,7 @@ export type LinkedRow = {
   hint?: string;
   /** Mashbills only: which of the label's distilleries made this recipe. */
   distilleryId?: number | null;
-  /** Distilleries only: identified from outside the label, not stated on it. */
+  /** Distilleries and mashbills: identified or worked out from outside the label, not stated on it. */
   inferred?: boolean;
   /** Distilleries only: an "Undisclosed (…)" placeholder, which has nothing to infer. */
   undisclosed?: boolean;
@@ -41,6 +41,21 @@ export type LinkedRow = {
   /** Finishes only: the part of the blend that was not finished (id 0). */
   unfinished?: boolean;
 };
+
+/** The Stated / Inferred choice of one row, as the data-sheet table draws it. */
+function SourceChoice({ row, onSet }: { row: LinkedRow; onSet: (inferred: boolean) => void }) {
+  return (
+    <span role="radiogroup" aria-label={`Source of ${row.label}`} className="inline-flex border border-control-edge">
+      {([["Stated", false], ["Inferred", true]] as const).map(([text, inferred]) => (
+        <button
+          key={text} type="button" role="radio" aria-checked={(row.inferred === true) === inferred}
+          onClick={() => onSet(inferred)}
+          className={cn("inline-flex h-[23px] items-center px-[9px] text-[11.5px]", (row.inferred === true) === inferred ? SELECTED_CONTROL : "bg-card")}
+        >{text}</button>
+      ))}
+    </span>
+  );
+}
 
 /**
  * An ordered many-to-many list — the Pursuit reference bottle has three
@@ -113,7 +128,7 @@ export function OrderedPicker({
    * to choose. With none, there is nothing to attribute to yet.
    */
   distilleryChoices?: Array<{ id: number; name: string }>;
-  /** Distilleries only: each row gets an "Inferred" tick, for a source the label never names. */
+  /** Each row can be marked Inferred (a distillery the label never names, a recipe the owner worked out). */
   inferable?: boolean;
   /**
    * Distilleries only: a "Distillery not disclosed" tick under the list, for a
@@ -139,7 +154,7 @@ export function OrderedPicker({
   /** Names offered as one-click buttons under the add box: an existing option of that name is added, else one is created. */
   suggestions?: ReadonlyArray<string>;
   /** The data-sheet look: the list as a table under column headings (the mockup's Distilled by and Mashbill), with a dashed add bar. */
-  table?: { name: string; third: string; add: string; /** Show a "None" chip beside the add bar while the list is empty. */ none?: boolean };
+  table?: { name: string; third: string; /** A fourth column for the source, where the third is taken (the mashbill's Made by). Without it the source shares the third. */ source?: string; add: string; /** Show a "None" chip beside the add bar while the list is empty. */ none?: boolean };
   /** The data-sheet look, without the table: no box and no visible legend or description (the finish list). */
   sheet?: boolean;
 }) {
@@ -169,6 +184,8 @@ export function OrderedPicker({
     next.splice(target, 0, row!);
     onChange(next);
   };
+
+  const setInferred = (row: LinkedRow) => (inferred: boolean) => onChange(value.map((r) => (r.id === row.id ? { ...r, inferred } : r)));
 
   const full = maxRows !== undefined && value.length >= maxRows;
   const [suggesting, setSuggesting] = React.useState(false);
@@ -203,29 +220,33 @@ export function OrderedPicker({
     const placeOpen = undisclosable && (notDisclosed || undisclosedRows.length > 0);
     const th = "border-b border-section-rule pb-0.5 pr-2 text-left text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground";
     const td = "border-b border-border py-[3px] pr-2 align-middle";
+    // Four columns do not fit a phone: there each row becomes a wrapping line, the recipe's name on top, as the cask pairs and the older look's rows already wrap.
+    const wrap = !!table.source;
+    const tdw = cn(td, wrap && "max-sm:border-b-0 max-sm:py-0.5 max-sm:pr-0");
     return (
       <div className="flex min-w-0 flex-col gap-1.5">
         <span className="sr-only">{label}</span>
         {value.length > 0 ? (
-          <table className="w-full border-collapse text-[12.5px]">
-            <thead>
+          <table className={cn("w-full border-collapse text-[12.5px]", wrap && "max-sm:block")}>
+            <thead className={cn(wrap && "max-sm:sr-only")}>
               <tr>
                 <th className={th}>{table.name}</th>
                 {showAmount ? <th className={cn(th, "text-right")}>{amountLabel}</th> : null}
                 {table.third ? <th className={th}>{table.third}</th> : null}
+                {table.source ? <th className={th}>{table.source}</th> : null}
                 <th className={th} />
               </tr>
             </thead>
-            <tbody>
+            <tbody className={cn(wrap && "max-sm:block")}>
               {value.map((row, index) => (
                 <React.Fragment key={row.id}>
-                  <tr>
-                    <td className={td}>
+                  <tr className={cn(wrap && "max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-2 max-sm:border-b max-sm:border-border max-sm:py-1")}>
+                    <td className={cn(td, wrap && "max-sm:w-full max-sm:border-b-0 max-sm:pb-0 max-sm:pr-0")}>
                       {row.label}
                       {row.hint && !row.undisclosed ? <span className="ml-1.5 text-[11px] text-muted-foreground">{row.hint}</span> : null}
                     </td>
                     {showAmount ? (
-                      <td className={cn(td, "whitespace-nowrap text-right")}>
+                      <td className={cn(tdw, "whitespace-nowrap text-right")}>
                         {(amountSuffix !== "%" || value.length >= 2) ? (lockedAmounts?.[row.id] !== undefined ? (
                           <span className="inline-flex items-center gap-1 text-muted-foreground"><span className="border border-dashed border-foreground bg-muted px-1.5 tabular-nums text-foreground">{lockedAmounts[row.id]}{amountSuffix}</span> from finishes</span>
                         ) : (
@@ -240,17 +261,9 @@ export function OrderedPicker({
                         )) : null}
                       </td>
                     ) : null}
-                    {table.third ? <td className={td}>
-                      {inferable && !row.undisclosed ? (
-                        <span role="radiogroup" aria-label={`Source of ${row.label}`} className="inline-flex border border-control-edge">
-                          {([["Stated", false], ["Inferred", true]] as const).map(([text, inferred]) => (
-                            <button
-                              key={text} type="button" role="radio" aria-checked={(row.inferred === true) === inferred}
-                              onClick={() => onChange(value.map((r) => (r.id === row.id ? { ...r, inferred } : r)))}
-                              className={cn("inline-flex h-[23px] items-center px-[9px] text-[11.5px]", (row.inferred === true) === inferred ? SELECTED_CONTROL : "bg-card")}
-                            >{text}</button>
-                          ))}
-                        </span>
+                    {table.third ? <td className={tdw}>
+                      {inferable && !table.source && !row.undisclosed ? (
+                        <SourceChoice row={row} onSet={setInferred(row)} />
                       ) : distilleryChoices && distilleryChoices.length > 1 ? (
                         <label className={cn(CHIP, "h-[23px]")}>
                           <span className="sr-only">Distillery of {row.label}</span>
@@ -265,7 +278,8 @@ export function OrderedPicker({
                         </label>
                       ) : soloDistillery ? <span className="text-[11.5px] text-muted-foreground">from {soloDistillery.name}</span> : null}
                     </td> : null}
-                    <td className={cn(td, "whitespace-nowrap pr-0 text-right text-muted-foreground")}>
+                    {table.source ? <td className={tdw}>{inferable && !row.undisclosed ? <SourceChoice row={row} onSet={setInferred(row)} /> : null}</td> : null}
+                    <td className={cn(tdw, "whitespace-nowrap pr-0 text-right text-muted-foreground", wrap && "max-sm:ml-auto")}>
                       {resource !== null && ["distilleries", "mashbills", "finishes"].includes(resource) ? (
                         <button type="button" aria-label={`Edit ${row.label} details`} title={`Edit ${row.label} details`} onClick={() => setEditing(row)} className="p-1 hover:text-foreground"><Pencil className="size-3.5" /></button>
                       ) : null}
@@ -275,7 +289,7 @@ export function OrderedPicker({
                     </td>
                   </tr>
                   {renderRowExtra ? (
-                    <tr><td colSpan={2 + (showAmount ? 1 : 0) + (table.third ? 1 : 0)} className="pb-1.5 pt-0 text-[11.5px] text-muted-foreground">{renderRowExtra(row)}</td></tr>
+                    <tr><td colSpan={2 + (showAmount ? 1 : 0) + (table.third ? 1 : 0) + (table.source ? 1 : 0)} className="pb-1.5 pt-0 text-[11.5px] text-muted-foreground">{renderRowExtra(row)}</td></tr>
                   ) : null}
                 </React.Fragment>
               ))}
