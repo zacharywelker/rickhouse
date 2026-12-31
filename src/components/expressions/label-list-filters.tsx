@@ -166,7 +166,7 @@ export function LabelListFilters({
   const toggleCategory = (ids: number[]) => apply({ categoryIds: ids.every((id) => state.categoryIds.includes(id)) ? state.categoryIds.filter((v) => !ids.includes(v)) : [...new Set([...state.categoryIds, ...ids])] });
   const brandNames = brands.filter((b) => state.brandIds.includes(b.id)).map((b) => b.name);
   const incompleteNames = Array.isArray(state.incomplete) ? state.incomplete.map((k) => GAP_LABELS[k]) : [];
-  const filtering = state.q !== null || state.brandIds.length > 0 || state.categoryIds.length > 0 || state.incomplete !== null;
+  const filtering = state.q !== null || state.brandIds.length > 0 || state.categoryIds.length > 0 || state.styles.length > 0 || state.incomplete !== null;
 
   return (
     <div className="flex flex-wrap items-center gap-2">

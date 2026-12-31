@@ -77,3 +77,11 @@ describe("railInitiallyOpen", () => {
     expect(railInitiallyOpen(width, stored)).toBe(expected);
   });
 });
+
+describe("currentGroup with a style filter", () => {
+  it("shows a smart group with a style filter as selected, whatever order the styles were picked in", () => {
+    const styled: RailGroup = { id: 9, name: "Wheated", filterQuery: smartGroupQuery({ ...DEFAULT_FILTERS, styles: ["wheated-bourbon", "unknown"] }) };
+    expect(currentGroup({ ...DEFAULT_FILTERS, styles: ["unknown", "wheated-bourbon"] }, [smart, styled])).toBe(styled);
+    expect(currentGroup({ ...DEFAULT_FILTERS, styles: ["wheated-bourbon"] }, [smart, styled])).toBeNull();
+  });
+});

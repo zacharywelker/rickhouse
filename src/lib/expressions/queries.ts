@@ -28,6 +28,7 @@ import {
   tastingNotes,
   type FieldGroup,
 } from "@/db/schema";
+import { styleClause } from "@/lib/mashbill-styles/filter-query";
 import type { LabelFilters } from "@/lib/expressions/filters";
 import { matchingLabelIds } from "@/lib/expressions/label-search";
 import { loadLabelDocs } from "@/lib/expressions/label-search-docs";
@@ -227,7 +228,7 @@ export { LABEL_SORTS, parseLabelSort, type LabelSort } from "@/lib/expressions/f
  * The WHERE clauses shared by the labels list and the Bulk editor: this owner's labels, matched word by word by the same
  * search as add-bottle ("Pursuit Double Oak" finds what it finds there), narrowed by brand and category.
  */
-export async function labelClauses(filters: Pick<LabelFilters, "q" | "brandIds" | "categoryIds">, ownerId: number) {
+export async function labelClauses(filters: Pick<LabelFilters, "q" | "brandIds" | "categoryIds" | "styles">, ownerId: number) {
   const clauses = [eq(expressions.ownerId, ownerId)];
   if (filters.q) {
     const ids = matchingLabelIds(await loadLabelDocs(ownerId), filters.q);
@@ -235,6 +236,8 @@ export async function labelClauses(filters: Pick<LabelFilters, "q" | "brandIds" 
   }
   if (filters.brandIds.length > 0) clauses.push(inArray(expressions.brandId, filters.brandIds));
   if (filters.categoryIds.length > 0) clauses.push(inArray(expressions.categoryId, filters.categoryIds));
+  const style = styleClause(expressions.id, filters.styles ?? []);
+  if (style) clauses.push(style);
   return clauses;
 }
 

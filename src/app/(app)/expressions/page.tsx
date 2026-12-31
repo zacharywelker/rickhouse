@@ -20,7 +20,7 @@ export default async function ExpressionsPage({
   const user = await requireSession();
   const state = parseListState(await searchParams);
   const [list, facets] = await Promise.all([queryLabelList(state, user.id), labelFacets(user.id)]);
-  const filtered = state.q !== null || state.brandIds.length > 0 || state.categoryIds.length > 0 || state.incomplete !== null;
+  const filtered = state.q !== null || state.brandIds.length > 0 || state.categoryIds.length > 0 || state.styles.length > 0 || state.incomplete !== null;
 
   return (
     <div className="flex flex-col gap-6">

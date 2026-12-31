@@ -1,3 +1,4 @@
+import { parseStyleTokens, type StyleToken } from "@/lib/mashbill-styles/filter";
 import { ACQUISITIONS, BOTTLE_STATUSES, type Acquisition, type BottleStatus } from "@/db/schema";
 
 /**
@@ -68,6 +69,8 @@ export type BottleFilters = {
   companyIds: number[];
   cooperageIds: number[];
   mashbillIds: number[];
+  /** Mashbill families and styles ("wheated-bourbon", "wheated-bourbon/medium-wheat", "unknown"), in catalog order. */
+  styles: StyleToken[];
   finishIds: number[];
   ingredientIds: number[];
   storeIds: number[];
@@ -105,6 +108,7 @@ export const DEFAULT_FILTERS: BottleFilters = {
   companyIds: [],
   cooperageIds: [],
   mashbillIds: [],
+  styles: [],
   finishIds: [],
   ingredientIds: [],
   storeIds: [],
@@ -207,6 +211,7 @@ export function parseFilters(params: Params): BottleFilters {
     companyIds: idList(params, "company"),
     cooperageIds: idList(params, "cooperage"),
     mashbillIds: idList(params, "mashbill"),
+    styles: parseStyleTokens(first(params, "style")),
     finishIds: idList(params, "finish"),
     ingredientIds: idList(params, "ingredient"),
     storeIds: idList(params, "store"),
@@ -252,6 +257,9 @@ export function serialiseFilters(filters: BottleFilters): string {
   ids("company", filters.companyIds);
   ids("cooperage", filters.cooperageIds);
   ids("mashbill", filters.mashbillIds);
+  // Re-ordered so the same picks always give the same URL.
+  const styles = parseStyleTokens(filters.styles.join(","));
+  if (styles.length > 0) params.set("style", styles.join(","));
   ids("finish", filters.finishIds);
   ids("ingredient", filters.ingredientIds);
   ids("store", filters.storeIds);
@@ -298,6 +306,7 @@ export function activeFilterCount(filters: BottleFilters): number {
   count += filters.companyIds.length > 0 ? 1 : 0;
   count += filters.cooperageIds.length > 0 ? 1 : 0;
   count += filters.mashbillIds.length > 0 ? 1 : 0;
+  count += filters.styles.length > 0 ? 1 : 0;
   count += filters.finishIds.length > 0 ? 1 : 0;
   count += filters.ingredientIds.length > 0 ? 1 : 0;
   count += filters.storeIds.length > 0 ? 1 : 0;
