@@ -148,7 +148,7 @@ test("the older look ticks Inferred beside Made by, and the sheet opens it the s
   await page.getByRole("combobox", { name: "Add mashbills" }).click();
   await page.locator("[cmdk-input]").fill("78% Corn");
   await page.locator('[cmdk-item]:not([data-value="__create__"])').filter({ hasText: "78% Corn" }).first().click();
-  const tick = page.locator('input[id^="mashbillLinks-inferred-"]');
+  const tick = page.getByRole("group", { name: "Mashbills", exact: true }).getByRole("checkbox", { name: "Inferred", exact: true });
   await expect(page.locator('select[id^="mashbillLinks-distillery-"]')).toBeVisible();
   await expect(tick).not.toBeChecked();
   await page.locator('select[id^="mashbillLinks-distillery-"]').selectOption({ label: "Tennessee Distilling Ltd." });
@@ -179,6 +179,48 @@ test("with two distilleries a mashbill has both the Made by choice and the sourc
   await page.goto(`${url}/edit?look=new`);
   await expect(page.getByLabel(`Distillery of ${RECIPE}`).locator("option:checked")).toHaveText("Tennessee Distilling Ltd.");
   await expect(checked(page, "Inferred")).toHaveAttribute("aria-checked", "true");
+});
+
+test("Stated can be chosen again on a saved label, and it saves", async ({ page }) => {
+  await newBourbon(page, `Mash Back ${Date.now()}`);
+  await addMashbill(page);
+  await checked(page, "Inferred").click();
+  await page.getByRole("button", { name: "Create Label", exact: true }).click();
+  await expect(page).toHaveURL(/\/expressions\/\d+$/);
+  const url = page.url();
+
+  await page.goto(`${url}/edit?look=new`);
+  await expect(checked(page, "Inferred")).toHaveAttribute("aria-checked", "true");
+  await checked(page, "Stated").click();
+  await expect(checked(page, "Stated")).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("button", { name: "Save label", exact: true }).click();
+  await expect(page).toHaveURL(/\/expressions\/\d+$/);
+
+  await page.goto(`${url}/edit?look=new`);
+  await expect(checked(page, "Stated")).toHaveAttribute("aria-checked", "true");
+  await expect(checked(page, "Inferred")).toHaveAttribute("aria-checked", "false");
+});
+
+test("on a phone the mashbill table keeps its table roles", async ({ page }) => {
+  await newBourbon(page, `Mash Roles ${Date.now()}`);
+  await pick(page, "Add distilleries", "Bardstown", "Bardstown Bourbon Company");
+  await addMashbill(page);
+  await page.getByRole("button", { name: "Create Label", exact: true }).click();
+  await expect(page).toHaveURL(/\/expressions\/\d+$/);
+  const url = page.url();
+
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto(`${url}/edit?look=new`);
+  const table = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "Recipe", exact: true }) });
+  await expect(table).toBeVisible();
+  for (const heading of ["Recipe", "Share", "Made by", "Source"]) await expect(table.getByRole("columnheader", { name: heading, exact: true })).toHaveCount(1);
+  await expect(table.getByRole("row", { name: /78% Corn/ })).toHaveCount(1);
+  await expect(table.getByRole("cell").first()).toBeVisible();
+  // The roles are written out, whatever the browser does with a changed display.
+  await expect(table.locator('xpath=self::table[@role="table"]')).toHaveCount(1);
+  await expect(table.locator('thead[role="rowgroup"], tbody[role="rowgroup"]')).toHaveCount(2);
+  await expect(table.locator('tr[role="row"]')).not.toHaveCount(0);
+  await expect(table.locator("td:not([role=cell]), th:not([role=columnheader]), tr:not([role=row])")).toHaveCount(0);
 });
 
 test("removing an inferred mashbill and adding it back starts it as Stated and saves it as Stated", async ({ page }) => {

@@ -222,31 +222,33 @@ export function OrderedPicker({
     const td = "border-b border-border py-[3px] pr-2 align-middle";
     // Four columns do not fit a phone: there each row becomes a wrapping line, the recipe's name on top, as the cask pairs and the older look's rows already wrap.
     const wrap = !!table.source;
+    // Changing a table part's display can make a browser drop its table role, so the wrapping table says them outright.
+    const role = (name: string) => (wrap ? { role: name } : {});
     const tdw = cn(td, wrap && "max-sm:border-b-0 max-sm:py-0.5 max-sm:pr-0");
     return (
       <div className="flex min-w-0 flex-col gap-1.5">
         <span className="sr-only">{label}</span>
         {value.length > 0 ? (
-          <table className={cn("w-full border-collapse text-[12.5px]", wrap && "max-sm:block")}>
-            <thead className={cn(wrap && "max-sm:sr-only")}>
-              <tr>
-                <th className={th}>{table.name}</th>
-                {showAmount ? <th className={cn(th, "text-right")}>{amountLabel}</th> : null}
-                {table.third ? <th className={th}>{table.third}</th> : null}
-                {table.source ? <th className={th}>{table.source}</th> : null}
-                <th className={th} />
+          <table {...role("table")} className={cn("w-full border-collapse text-[12.5px]", wrap && "max-sm:block")}>
+            <thead {...role("rowgroup")} className={cn(wrap && "max-sm:sr-only")}>
+              <tr {...role("row")}>
+                <th {...role("columnheader")} className={th}>{table.name}</th>
+                {showAmount ? <th {...role("columnheader")} className={cn(th, "text-right")}>{amountLabel}</th> : null}
+                {table.third ? <th {...role("columnheader")} className={th}>{table.third}</th> : null}
+                {table.source ? <th {...role("columnheader")} className={th}>{table.source}</th> : null}
+                <th {...role("columnheader")} className={th} />
               </tr>
             </thead>
-            <tbody className={cn(wrap && "max-sm:block")}>
+            <tbody {...role("rowgroup")} className={cn(wrap && "max-sm:block")}>
               {value.map((row, index) => (
                 <React.Fragment key={row.id}>
-                  <tr className={cn(wrap && "max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-2 max-sm:border-b max-sm:border-border max-sm:py-1")}>
-                    <td className={cn(td, wrap && "max-sm:w-full max-sm:border-b-0 max-sm:pb-0 max-sm:pr-0")}>
+                  <tr {...role("row")} className={cn(wrap && "max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-2 max-sm:border-b max-sm:border-border max-sm:py-1")}>
+                    <td {...role("cell")} className={cn(td, wrap && "max-sm:w-full max-sm:border-b-0 max-sm:pb-0 max-sm:pr-0")}>
                       {row.label}
                       {row.hint && !row.undisclosed ? <span className="ml-1.5 text-[11px] text-muted-foreground">{row.hint}</span> : null}
                     </td>
                     {showAmount ? (
-                      <td className={cn(tdw, "whitespace-nowrap text-right")}>
+                      <td {...role("cell")} className={cn(tdw, "whitespace-nowrap text-right")}>
                         {(amountSuffix !== "%" || value.length >= 2) ? (lockedAmounts?.[row.id] !== undefined ? (
                           <span className="inline-flex items-center gap-1 text-muted-foreground"><span className="border border-dashed border-foreground bg-muted px-1.5 tabular-nums text-foreground">{lockedAmounts[row.id]}{amountSuffix}</span> from finishes</span>
                         ) : (
@@ -261,7 +263,7 @@ export function OrderedPicker({
                         )) : null}
                       </td>
                     ) : null}
-                    {table.third ? <td className={tdw}>
+                    {table.third ? <td {...role("cell")} className={tdw}>
                       {inferable && !table.source && !row.undisclosed ? (
                         <SourceChoice row={row} onSet={setInferred(row)} />
                       ) : distilleryChoices && distilleryChoices.length > 1 ? (
@@ -278,8 +280,8 @@ export function OrderedPicker({
                         </label>
                       ) : soloDistillery ? <span className="text-[11.5px] text-muted-foreground">from {soloDistillery.name}</span> : null}
                     </td> : null}
-                    {table.source ? <td className={tdw}>{inferable && !row.undisclosed ? <SourceChoice row={row} onSet={setInferred(row)} /> : null}</td> : null}
-                    <td className={cn(tdw, "whitespace-nowrap pr-0 text-right text-muted-foreground", wrap && "max-sm:ml-auto")}>
+                    {table.source ? <td {...role("cell")} className={tdw}>{inferable && !row.undisclosed ? <SourceChoice row={row} onSet={setInferred(row)} /> : null}</td> : null}
+                    <td {...role("cell")} className={cn(tdw, "whitespace-nowrap pr-0 text-right text-muted-foreground", wrap && "max-sm:ml-auto")}>
                       {resource !== null && ["distilleries", "mashbills", "finishes"].includes(resource) ? (
                         <button type="button" aria-label={`Edit ${row.label} details`} title={`Edit ${row.label} details`} onClick={() => setEditing(row)} className="p-1 hover:text-foreground"><Pencil className="size-3.5" /></button>
                       ) : null}
@@ -289,7 +291,7 @@ export function OrderedPicker({
                     </td>
                   </tr>
                   {renderRowExtra ? (
-                    <tr><td colSpan={2 + (showAmount ? 1 : 0) + (table.third ? 1 : 0) + (table.source ? 1 : 0)} className="pb-1.5 pt-0 text-[11.5px] text-muted-foreground">{renderRowExtra(row)}</td></tr>
+                    <tr {...role("row")}><td {...role("cell")} colSpan={2 + (showAmount ? 1 : 0) + (table.third ? 1 : 0) + (table.source ? 1 : 0)} className="pb-1.5 pt-0 text-[11.5px] text-muted-foreground">{renderRowExtra(row)}</td></tr>
                   ) : null}
                 </React.Fragment>
               ))}
