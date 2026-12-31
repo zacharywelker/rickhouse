@@ -8,39 +8,68 @@ import { CheckRow, Count } from "./check-row";
 const familyOf = (token: StyleToken) => token.split("/")[0]!;
 const isStyle = (token: StyleToken) => token.includes("/");
 
-/** The mashbill families and styles on the account's labels, each style indented under its family. Used by the Collection and the Labels list. */
-export function StyleChecklist({ facets, selected, onChange, showCounts }: { facets: StyleFacet[]; selected: StyleToken[]; onChange: (next: StyleToken[]) => void; showCounts: boolean }) {
-  const picked = parseStyleTokens(selected.join(","));
+/**
+ * The rows, with no state of their own: what is listed (facets and picked tokens only), how each is ticked, and what a click hands over.
+ * A family is ticked only when the family itself is picked; styles picked on their own, even all of them, make it mixed, because a ticked
+ * family must mean every mashbill of the family, including styles added later.
+ */
+export function StyleRows({ facets, picked, onPick, showCounts }: { facets: StyleFacet[]; picked: StyleToken[]; onPick: (next: StyleToken[]) => void; showCounts: boolean }) {
   const counts = new Map(facets.map((f) => [f.token, f.count]));
-  // A picked token stays in the list even when no label has it now, so it can be turned off; its family is shown above it.
-  const shown = new Set([...counts.keys(), ...picked]);
-  for (const token of [...shown]) if (isStyle(token)) shown.add(familyOf(token));
-  const available = STYLE_TOKEN_ORDER.filter((token) => shown.has(token));
+  // A picked token stays listed even when no label has it now, so it can be turned off.
+  const available = STYLE_TOKEN_ORDER.filter((token) => counts.has(token) || picked.includes(token));
   if (available.length === 0) return <p className="px-3 py-6 text-center text-sm text-muted-foreground">No mashbills on your labels yet.</p>;
 
-  const childrenOf = (family: StyleToken) => available.filter((t) => isStyle(t) && familyOf(t) === family);
   const stateOf = (token: StyleToken): boolean | "mixed" => {
-    if (picked.includes(token) || (isStyle(token) && picked.includes(familyOf(token)))) return true;
-    if (isStyle(token)) return false;
-    const children = childrenOf(token);
-    const ticked = children.filter((t) => picked.includes(t)).length;
-    if (children.length > 0 && ticked === children.length) return true;
-    return ticked > 0 ? "mixed" : false;
-  };
-  const toggle = (token: StyleToken) => {
-    // A family whose styles were each ticked on their own is shown ticked, so one click clears all of them.
-    if (!isStyle(token) && stateOf(token) === true && !picked.includes(token)) onChange(picked.filter((t) => familyOf(t) !== token));
-    else onChange(toggleStyleToken(picked, token, available));
+    if (picked.includes(token)) return true;
+    if (isStyle(token)) return picked.includes(familyOf(token));
+    return picked.some((t) => t.startsWith(`${token}/`)) ? "mixed" : false;
   };
 
   return (
     <div role="group" aria-label="Mashbill style" className="max-h-72 overflow-y-auto p-1">
-      {available.map((token) => (
-        <CheckRow key={token} checked={stateOf(token)} onToggle={() => toggle(token)} label={styleTokenLabel(token)} className={isStyle(token) ? "pl-8" : undefined}>
-          <span className="min-w-0 flex-1 truncate">{isStyle(token) ? styleTokenLabel(token).split(" · ")[1] : styleTokenLabel(token)}</span>
-          {showCounts ? <Count n={counts.get(token) ?? 0} /> : null}
-        </CheckRow>
-      ))}
+      {available.map((token) => {
+        // A style sits under its family's row; with no row above it, it stands alone with its whole name.
+        const under = isStyle(token) && available.includes(familyOf(token));
+        const [family, style] = styleTokenLabel(token).split(" · ") as [string, string | undefined];
+        return (
+          <CheckRow key={token} checked={stateOf(token)} onToggle={() => onPick(toggleStyleToken(picked, token, available))} className={under ? "pl-8" : undefined}>
+            <span className="min-w-0 flex-1 truncate">
+              {under ? (
+                <>
+                  <span className="sr-only">{family} · </span>
+                  {style}
+                </>
+              ) : (
+                styleTokenLabel(token)
+              )}
+            </span>
+            {showCounts ? <Count n={counts.get(token) ?? 0} /> : null}
+          </CheckRow>
+        );
+      })}
     </div>
+  );
+}
+
+/**
+ * The mashbill families and styles on the account's labels, for the Collection and the Labels list.
+ * Picks are kept optimistically for as long as the navigation they start is pending, so a second click made before the
+ * page has re-rendered builds on the first instead of on the old URL; afterwards the list follows the URL again (Back, Clear, a failed navigation).
+ */
+export function StyleChecklist({ facets, selected, onChange, showCounts }: { facets: StyleFacet[]; selected: StyleToken[]; onChange: (next: StyleToken[]) => void; showCounts: boolean }) {
+  const [picked, setPicked] = React.useOptimistic(parseStyleTokens(selected.join(",")));
+  const [, startTransition] = React.useTransition();
+  return (
+    <StyleRows
+      facets={facets}
+      picked={picked}
+      showCounts={showCounts}
+      onPick={(next) =>
+        startTransition(() => {
+          setPicked(next);
+          onChange(next);
+        })
+      }
+    />
   );
 }

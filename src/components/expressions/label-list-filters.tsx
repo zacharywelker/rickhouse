@@ -128,7 +128,7 @@ function Chip({ text, onClear, children, width = "w-72" }: { text: ReturnType<ty
           <ChevronDown aria-hidden className="size-3.5" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent role="dialog" aria-label={`${text.label} filter`} className={cn("p-0", width)}>
+      <PopoverContent role="dialog" aria-label={`${text.label} filter`} collisionPadding={16} className={cn("p-0", width)}>
         {children}
         <div className="flex justify-end border-t border-border p-1">
           <Button type="button" variant="ghost" size="sm" onClick={onClear} disabled={!text.active}>

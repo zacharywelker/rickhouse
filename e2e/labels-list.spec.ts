@@ -197,22 +197,31 @@ test.describe("Mashbill Style filter", () => {
   });
   test.afterAll(removeStyleLabels);
 
-  const style = (page: Page, name: string) => page.getByRole("checkbox", { name, exact: true });
+  /** A row is named from its content, so its count is part of the name: "Rye Whiskey · High-rye 2". */
+  const style = (page: Page, name: string, count?: number) => page.getByRole("checkbox", { name: count === undefined ? new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\d+$`) : `${name} ${count}`, exact: count !== undefined });
   const chip = (page: Page) => page.getByRole("button", { name: "Filter by mashbill style" });
+  const popover = (page: Page) => page.locator("[data-slot=popover-content]");
+  const listText = (page: Page) => page.getByRole("group", { name: "Mashbill style" }).getByRole("checkbox").evaluateAll((els) => els.map((el) => el.textContent));
+  /** Every row of the list for the seeded labels, with the hidden family prefix on each style and the count of labels last. */
+  const ALL_ROWS = [
+    "Rye Whiskey3", "Rye Whiskey · Barely legal rye1", "Rye Whiskey · High-rye2",
+    "Four Grain Bourbon1",
+    "Wheated Bourbon4", "Wheated Bourbon · Traditional wheat2", "Wheated Bourbon · Medium wheat1", "Wheated Bourbon · No style1",
+    "Rye-recipe Bourbon1", "Rye-recipe Bourbon · Traditional rye1",
+    "Unknown1",
+  ];
 
-  test("sits between Brand and Incomplete and lists every family with counts of labels", async ({ page }) => {
+  test("sits between Brand and Incomplete and lists every family with counts of labels, each row named with its count", async ({ page }) => {
     await page.goto("/expressions?q=Sty");
     const chips = await page.getByRole("group", { name: "Filters" }).getByRole("button").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")));
     expect(chips).toEqual(["Filter by category", "Filter by brand", "Filter by mashbill style", "Filter by incomplete"]);
     await chip(page).click();
     // A blend counts under each of its families once; the family count is every label with that family.
-    await expect(style(page, "Wheated Bourbon")).toHaveText("Wheated Bourbon4");
-    await expect(style(page, "Wheated Bourbon · Traditional wheat")).toHaveText("Traditional wheat2");
-    await expect(style(page, "Wheated Bourbon · Medium wheat")).toHaveText("Medium wheat1");
-    await expect(style(page, "Wheated Bourbon · No style")).toHaveText("No style1");
-    await expect(style(page, "Rye Whiskey")).toHaveText("Rye Whiskey3");
-    await expect(style(page, "Four Grain Bourbon")).toHaveText("Four Grain Bourbon1");
-    await expect(style(page, "Unknown")).toHaveText("Unknown1");
+    await expect(style(page, "Wheated Bourbon")).toBeVisible();
+    expect(await listText(page)).toEqual(ALL_ROWS);
+    await expect(style(page, "Rye Whiskey · High-rye", 2)).toBeVisible();
+    await expect(style(page, "Wheated Bourbon", 4)).toBeVisible();
+    await expect(style(page, "Wheated Bourbon · No style", 1)).toBeVisible();
   });
 
   test("one pick names itself on the chip, two show a number, Clear empties it", async ({ page }) => {
@@ -234,6 +243,49 @@ test.describe("Mashbill Style filter", () => {
     await expect(rows(page)).toHaveCount(9);
   });
 
+  test("untick and retick a style: the family stays mixed with a dash, the chip counts the picks, one click picks the family", async ({ page }) => {
+    await page.goto("/expressions?q=Sty&group=none");
+    await chip(page).click();
+    await style(page, "Wheated Bourbon").click();
+    await expect(page).toHaveURL(/style=wheated-bourbon(&|$)/);
+    await style(page, "Wheated Bourbon · Medium wheat").click();
+    await expect(page).toHaveURL(/style=wheated-bourbon%2Ftraditional-wheat%2Cwheated-bourbon%2Fnone(&|$)/);
+    await style(page, "Wheated Bourbon · Medium wheat").click();
+    await expect(page).toHaveURL(/style=wheated-bourbon%2Ftraditional-wheat%2Cwheated-bourbon%2Fmedium-wheat%2Cwheated-bourbon%2Fnone(&|$)/);
+    await expect(chip(page)).toHaveText("Mashbill Style · 3");
+    const family = style(page, "Wheated Bourbon");
+    await expect(family).toHaveAttribute("aria-checked", "mixed");
+    await expect(family.locator("svg")).toHaveClass(/lucide-minus/);
+    await expect(family.locator("svg")).toHaveClass(/opacity-100/);
+    for (const name of ["Traditional wheat", "Medium wheat", "No style"]) await expect(style(page, `Wheated Bourbon · ${name}`)).toHaveAttribute("aria-checked", "true");
+    await family.click();
+    await expect(page).toHaveURL(/style=wheated-bourbon(&|$)/);
+    await expect(chip(page)).toHaveText("Mashbill Style · Wheated Bourbon");
+    await expect(family).toHaveAttribute("aria-checked", "true");
+  });
+
+  test("the counts do not shrink when a filter narrows the list, even for a family outside the results", async ({ page }) => {
+    await page.goto("/expressions?q=Sty&group=none");
+    await chip(page).click();
+    await expect(style(page, "Wheated Bourbon")).toBeVisible();
+    const before = await listText(page);
+    expect(before).toEqual(ALL_ROWS);
+    await page.keyboard.press("Escape");
+    // Four labels match; Four Grain, Rye-recipe and Unknown are outside them.
+    await page.goto("/expressions?q=Sty&group=none&style=wheated-bourbon");
+    await expect(rows(page)).toHaveCount(4);
+    await chip(page).click();
+    await expect(style(page, "Wheated Bourbon")).toBeVisible();
+    expect(await listText(page)).toEqual(before);
+    await page.keyboard.press("Escape");
+    // Narrowed by search as well: the counts are still the account's.
+    await page.goto("/expressions?q=Sty+Unknown&group=none");
+    await expect(rows(page)).toHaveCount(1);
+    await chip(page).click();
+    await expect(style(page, "Wheated Bourbon")).toBeVisible();
+    expect(await listText(page)).toEqual(before);
+  });
+
   test("a style narrows with Category, and Clear Filters clears both", async ({ page }) => {
     await page.goto("/expressions?q=Sty&group=none");
     await chip(page).click();
@@ -249,19 +301,65 @@ test.describe("Mashbill Style filter", () => {
     await expect(page).not.toHaveURL(/style=|category=/);
   });
 
-  test("on a phone the list opens inside the screen and scrolls", async ({ page }) => {
+  test("two quick picks while the first navigation is pending both land, and Back and Clear leave the list matching the URL", async ({ page }) => {
+    await page.goto("/expressions?q=Sty&group=none");
+    await chip(page).click();
+    await expect(style(page, "Wheated Bourbon")).toBeVisible();
+    await page.route(/_rsc=/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await route.continue();
+    });
+    await style(page, "Wheated Bourbon").click();
+    await style(page, "Unknown").click();
+    await expect(style(page, "Wheated Bourbon")).toHaveAttribute("aria-checked", "true");
+    await expect(style(page, "Unknown")).toHaveAttribute("aria-checked", "true");
+    await expect(page).toHaveURL(/style=wheated-bourbon%2Cunknown(&|$)/, { timeout: 15_000 });
+    await expect(rows(page)).toHaveCount(5);
+    await expect(chip(page)).toHaveText("Mashbill Style · 2");
+    await expect(style(page, "Wheated Bourbon")).toHaveAttribute("aria-checked", "true");
+    await expect(style(page, "Unknown")).toHaveAttribute("aria-checked", "true");
+
+    await page.goBack();
+    await expect(page).not.toHaveURL(/style=/, { timeout: 15_000 });
+    await expect(style(page, "Wheated Bourbon")).toHaveAttribute("aria-checked", "false");
+    await expect(style(page, "Unknown")).toHaveAttribute("aria-checked", "false");
+    await page.goForward();
+    await expect(page).toHaveURL(/style=wheated-bourbon%2Cunknown(&|$)/, { timeout: 15_000 });
+    await page.getByRole("dialog", { name: "Mashbill Style filter" }).getByRole("button", { name: "Clear" }).click();
+    await expect(page).not.toHaveURL(/style=/, { timeout: 15_000 });
+    await expect(style(page, "Wheated Bourbon")).toHaveAttribute("aria-checked", "false");
+    await expect(style(page, "Unknown")).toHaveAttribute("aria-checked", "false");
+  });
+
+  test("on a phone the whole popover keeps a 16px margin, the list scrolls under the wheel, and a row below the fold can be used", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/expressions?q=Sty");
     await chip(page).click();
     const list = page.getByRole("group", { name: "Mashbill style" });
     await expect(list).toBeVisible();
-    const box = (await list.boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    // The whole popover, Clear footer included.
+    const box = (await popover(page).boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(16);
+    expect(390 - (box.x + box.width)).toBeGreaterThanOrEqual(16);
+    expect(box.y).toBeGreaterThanOrEqual(0);
     expect(box.y + box.height).toBeLessThanOrEqual(844);
-    expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
-    await style(page, "Unknown").scrollIntoViewIfNeeded();
-    const last = (await style(page, "Unknown").boundingBox())!;
-    expect(last.y + last.height).toBeLessThanOrEqual(844);
+    const clear = (await popover(page).getByRole("button", { name: "Clear" }).boundingBox())!;
+    expect(clear.x + clear.width).toBeLessThanOrEqual(390 - 16);
+    expect(clear.y + clear.height).toBeLessThanOrEqual(844);
+
+    const hidden = async () => {
+      const listBox = (await list.boundingBox())!;
+      const row = (await style(page, "Unknown").boundingBox())!;
+      return row.y + row.height > listBox.y + listBox.height;
+    };
+    expect(await hidden()).toBe(true);
+    expect(await list.evaluate((el) => el.scrollTop)).toBe(0);
+    await page.mouse.move(box.x + box.width / 2, box.y + 60);
+    await page.mouse.wheel(0, 400);
+    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    expect(await hidden()).toBe(false);
+    await style(page, "Unknown").click();
+    await expect(page).toHaveURL(/style=unknown/);
+    await expect(chip(page)).toHaveText("Mashbill Style · Unknown");
   });
 });
