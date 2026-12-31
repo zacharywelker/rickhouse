@@ -336,6 +336,7 @@ async function singleMaltMashbillId(tx: Tx, ownerId: number): Promise<number> {
         sql`not exists (select 1 from ${mashbillGrains} other where other.mashbill_id = ${mashbills.id} and other.id <> ${mashbillGrains.id})`,
       ),
     )
+    .orderBy(asc(mashbills.id))
     .limit(1);
   if (known) return known.id;
 
@@ -426,7 +427,9 @@ export function withOnlyMashbill(links: Links, mashbillId: number): Links {
     const share = shares.every((value) => value === null || value === undefined) ? null : Math.min(100, shares.reduce<number>((sum, value) => sum + (value ?? 0), 0));
     return { ...row, mashbills: [{ id: mashbillId, share }] };
   });
-  return { ...links, mashbills: [{ id: mashbillId, amount: null }], finishes };
+  // The label's own mark for this recipe, when the caller sent one; otherwise the key is left out and the saved mark is kept.
+  const inferred = links.mashbills.find((row) => row.id === mashbillId)?.inferred;
+  return { ...links, mashbills: [{ id: mashbillId, amount: null, ...(inferred === undefined ? {} : { inferred }) }], finishes };
 }
 
 export async function writeLabel(

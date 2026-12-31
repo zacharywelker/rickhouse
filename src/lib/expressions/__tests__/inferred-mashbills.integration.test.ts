@@ -19,6 +19,9 @@ describe.skipIf(!url)("a mashbill link's inferred mark, saved against a real dat
 
   beforeAll(async () => {
     m = await connect();
+    // connect() has pointed the app at the test database; check before the first write.
+    const [current] = await m.sql<{ db: string }>(`SELECT current_database() AS db`);
+    expect(current!.db).toContain("test");
     fx = fixtures(m);
     cat = await fx.mkCategories();
     owner = await fx.mkUser();
@@ -29,9 +32,11 @@ describe.skipIf(!url)("a mashbill link's inferred mark, saved against a real dat
     linksPayload = (await import("../links")).linksPayload;
     dbModule = await import("@/db");
   });
+  let madeMalt: number | null = null;
   afterAll(async () => {
     if (m) {
       await fx.cleanup();
+      if (madeMalt !== null) await m.sql(`DELETE FROM categories WHERE id = $1`, madeMalt);
       await m.end();
     }
   });
@@ -123,5 +128,66 @@ describe.skipIf(!url)("a mashbill link's inferred mark, saved against a real dat
     expect(await marksOf(first)).toEqual({ [mine]: false });
     expect(await marksOf(second)).toEqual({ [mine]: true });
     expect(await marksOf(foreign)).toEqual({ [theirs]: true });
+  });
+
+  /** What a label's mashbill links are, in order: ids, shares and marks. */
+  const stateOf = (label: number) =>
+    m.sql<{ mashbill_id: number; share: number | null; is_inferred: boolean }>(`SELECT mashbill_id, share_pct::float AS share, is_inferred FROM expression_mashbills WHERE expression_id = $1 ORDER BY position`, label);
+  const write = (label: number, list: Array<Record<string, unknown>>) =>
+    dbModule.db.transaction((tx) => save.writeLabel(tx, owner, label, { categoryId: cat.whiskey, description: `d ${Math.random()}` }, { distilleries: [], mashbills: rows(list), finishes: [] }));
+
+  describe("writeLabel on an existing label", () => {
+    it("keeps the marks for omitted rows, sets true, clears false, and ids, order and shares come out as sent", async () => {
+      const [a, b] = [await mashbill(), await mashbill()];
+      const label = await labelWith(owner, [[a, true], [b, false]]);
+      await write(label, [{ id: b, amount: 60 }, { id: a, amount: 40 }]);
+      expect(await stateOf(label)).toEqual([{ mashbill_id: b, share: 60, is_inferred: false }, { mashbill_id: a, share: 40, is_inferred: true }]);
+      await write(label, [{ id: b, amount: 60, inferred: true }, { id: a, amount: 40, inferred: false }]);
+      expect(await stateOf(label)).toEqual([{ mashbill_id: b, share: 60, is_inferred: true }, { mashbill_id: a, share: 40, is_inferred: false }]);
+    });
+
+    it("changes nothing when saving exactly linksPayload(loadLinks)", async () => {
+      const [a, b] = [await mashbill(), await mashbill()];
+      const label = await labelWith(owner, [[a, true], [b, false]]);
+      const before = await stateOf(label);
+      await write(label, JSON.parse(linksPayload((await loadLinks(label)).mashbills)));
+      expect(await stateOf(label)).toEqual(before);
+      expect(before.map((r) => [r.mashbill_id, r.is_inferred])).toEqual([[a, true], [b, false]]);
+    });
+  });
+
+  describe("a single malt label, whose recipe is fixed", () => {
+    let malt: number;
+    beforeAll(async () => {
+      const [found] = await m.sql<{ id: number }>(`SELECT id FROM categories WHERE slug = 'american-single-malt'`);
+      if (found) malt = found.id;
+      else {
+        malt = (await m.sql<{ id: number }>(`INSERT INTO categories (name, slug, field_group) VALUES ('American Single Malt', 'american-single-malt', 'whiskey') RETURNING id`))[0]!.id;
+        madeMalt = malt;
+      }
+    });
+    const writeMalt = (label: number, list: Array<Record<string, unknown>>) =>
+      dbModule.db.transaction((tx) => save.writeLabel(tx, owner, label, { categoryId: malt, description: `d ${Math.random()}` }, { distilleries: [], mashbills: rows(list), finishes: [] }));
+
+    const maltLabel = async () => {
+      const label = await fx.mkLabel(owner, malt, `Malt ${Math.random()}`);
+      await writeMalt(label, []);
+      return label;
+    };
+    it("keeps a stored true when the mark is omitted, clears it for false, and keeps true for true", async () => {
+      const label = await maltLabel();
+      const [link] = await stateOf(label);
+      expect(link).toMatchObject({ is_inferred: false });
+      const id = link!.mashbill_id;
+      await m.sql(`UPDATE expression_mashbills SET is_inferred = true WHERE expression_id = $1`, label);
+      await writeMalt(label, [{ id: 999999, amount: 100 }]);
+      expect(await stateOf(label)).toEqual([{ mashbill_id: id, share: null, is_inferred: true }]);
+      await writeMalt(label, [{ id, amount: 100, inferred: false }]);
+      expect((await stateOf(label))[0]).toMatchObject({ mashbill_id: id, is_inferred: false });
+      await writeMalt(label, [{ id, amount: 100, inferred: true }]);
+      expect((await stateOf(label))[0]).toMatchObject({ mashbill_id: id, is_inferred: true });
+      await writeMalt(label, [{ id, amount: 100, inferred: true }]);
+      expect((await stateOf(label))[0]).toMatchObject({ mashbill_id: id, is_inferred: true });
+    });
   });
 });

@@ -3,7 +3,8 @@
 -- Secret, Generic and Partial. Until now a bottle page treated every Secret, Generic and Partial recipe as inferred.
 ALTER TABLE "expression_mashbills" ADD COLUMN "is_inferred" boolean DEFAULT false NOT NULL;
 --> statement-breakpoint
--- Links to a Secret mashbill that has grains were shown as inferred, so they start that way. Generic, Partial and recipe-less Secret links do not.
+-- Links to a Secret mashbill that has grains were shown as inferred, so they start that way, Partial or not (a Secret + Partial recipe
+-- keeps its look). Generic, Partial-only and recipe-less Secret links do not.
 UPDATE "expression_mashbills" em SET "is_inferred" = true
   FROM "mashbills" m
  WHERE m."id" = em."mashbill_id" AND m."is_secret"

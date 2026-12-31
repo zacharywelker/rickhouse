@@ -18,13 +18,14 @@ const statements = (file: string) =>
     .map((part) => part.trim())
     .filter(Boolean);
 
-type Kind = "secret-grains" | "secret-bare" | "generic" | "partial-grains" | "plain";
-const KINDS: Kind[] = ["secret-grains", "secret-bare", "generic", "partial-grains", "plain"];
-const EXPECTED: Record<Kind, boolean> = { "secret-grains": true, "secret-bare": false, generic: false, "partial-grains": false, plain: false };
+type Kind = "secret-grains" | "secret-partial-grains" | "secret-bare" | "generic" | "partial-grains" | "plain";
+const KINDS: Kind[] = ["secret-grains", "secret-partial-grains", "secret-bare", "generic", "partial-grains", "plain"];
+// A Secret recipe with grains is inferred whether or not it is also Partial; nothing else is.
+const EXPECTED: Record<Kind, boolean> = { "secret-grains": true, "secret-partial-grains": true, "secret-bare": false, generic: false, "partial-grains": false, plain: false };
 
 describe.skipIf(!url)("migration 0066 on links as release 0065 left them", () => {
   const dbName = `rickhouse_mashinfer_up_test_${Math.random().toString(36).slice(2, 8)}`;
-  const folder = mkdtempSync(join(tmpdir(), "mashinfer-migrations-"));
+  let folder: string | null = null;
   let admin: ReturnType<typeof postgres>;
   let sql: ReturnType<typeof postgres>;
   const accounts: number[] = [];
@@ -36,6 +37,7 @@ describe.skipIf(!url)("migration 0066 on links as release 0065 left them", () =>
 
   beforeAll(async () => {
     // Every migration up to and including 0065, by a copy of the folder whose journal stops there.
+    folder = mkdtempSync(join(tmpdir(), "mashinfer-migrations-"));
     cpSync("./drizzle", folder, { recursive: true });
     const journalFile = join(folder, "meta", "_journal.json");
     const journal = JSON.parse(readFileSync(journalFile, "utf8")) as { entries: { idx: number }[] };
@@ -49,6 +51,9 @@ describe.skipIf(!url)("migration 0066 on links as release 0065 left them", () =>
     const own = new URL(url!);
     own.pathname = `/${dbName}`;
     sql = postgres(own.toString(), { max: 1, onnotice: () => {} });
+    // The first write is below this: only the database this test just made.
+    expect((await sql<{ db: string }[]>`SELECT current_database() AS db`)[0]!.db).toBe(dbName);
+    expect(dbName).toContain("test");
     await sql.unsafe("CREATE EXTENSION IF NOT EXISTS citext");
     await migrate(drizzle(sql), { migrationsFolder: folder });
     expect(await column("expression_mashbills.is_inferred")).toHaveLength(0);
@@ -63,10 +68,10 @@ describe.skipIf(!url)("migration 0066 on links as release 0065 left them", () =>
       for (const kind of KINDS) {
         const [mb] = await sql<{ id: number }[]>`
           INSERT INTO mashbills (owner_id, name, style, is_secret, is_generic, is_partial, style_family, style_level, style_picked)
-          VALUES (${owner}, ${`${kind} ${n}`}, ${kind === "generic" ? "High Rye" : null}, ${kind.startsWith("secret")}, ${kind === "generic"}, ${kind.startsWith("partial")},
+          VALUES (${owner}, ${`${kind} ${n}`}, ${kind === "generic" ? "High Rye" : null}, ${kind.startsWith("secret")}, ${kind === "generic"}, ${kind.includes("partial")},
                   ${kind === "plain" ? "rye-recipe-bourbon" : "unknown"}, ${kind === "plain" ? "medium-rye" : null}, ${kind === "generic"}) RETURNING id`;
         // One statement: the 100% check runs at commit. A partial recipe may fall short of 100.
-        const grains: [string, number][] = kind === "partial-grains" ? [["Corn", 60]] : kind === "plain" ? [["Corn", 75], ["Rye", 21], ["Malted Barley", 4]] : kind === "secret-grains" ? [["Corn", 78], ["Rye", 10], ["Malted Barley", 12]] : [];
+        const grains: [string, number][] = kind === "partial-grains" || kind === "secret-partial-grains" ? [["Corn", 60]] : kind === "plain" ? [["Corn", 75], ["Rye", 21], ["Malted Barley", 4]] : kind === "secret-grains" ? [["Corn", 78], ["Rye", 10], ["Malted Barley", 12]] : [];
         if (grains.length > 0) await sql`INSERT INTO mashbill_grains ${sql(grains.map(([grain, percent], position) => ({ mashbill_id: mb!.id, grain, percent, position })))}`;
         const [label] = await sql<{ id: number }[]>`INSERT INTO expressions (brand_id, category_id, name, slug, owner_id) VALUES (${brand!.id}, ${category!.id}, ${`${kind} label ${n}`}, ${`${kind}-${n}`}, ${owner}) RETURNING id`;
         await sql`INSERT INTO expression_mashbills (expression_id, mashbill_id, share_pct) VALUES (${label!.id}, ${mb!.id}, 100)`;
@@ -83,7 +88,7 @@ describe.skipIf(!url)("migration 0066 on links as release 0065 left them", () =>
       await admin.unsafe(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
       await admin.end();
     }
-    rmSync(folder, { recursive: true, force: true });
+    if (folder) rmSync(folder, { recursive: true, force: true });
   });
 
   it("marks a link to a Secret mashbill with grains as inferred, and no other kind, in both accounts", async () => {
@@ -114,9 +119,18 @@ describe.skipIf(!url)("migration 0066 on links as release 0065 left them", () =>
     const [user] = await sql<{ id: number }[]>`INSERT INTO users (name, email, username) VALUES ('c', 'c@example.test', 'inf-c') RETURNING id`;
     const generics = await sql<{ name: string }[]>`SELECT name::text AS name FROM mashbills WHERE owner_id = ${user!.id} AND is_generic ORDER BY name`;
     expect(generics.map((g) => g.name)).toEqual(["Four Grain", "High Rye", "High Wheat", "Low Rye", "Wheated"]);
-    // And the migration applies again over it.
-    for (const statement of statements("./drizzle/0066_inferred_mashbills.sql")) await sql.unsafe(statement);
+    // Forget that 0066 ran, as the undo script's header says, and upgrade again through Drizzle with the full folder.
+    const forget = readFileSync("./drizzle/rollback/0066_inferred_mashbills_down.sql", "utf8").match(/^--\s+(DELETE FROM drizzle\.__drizzle_migrations WHERE created_at = 1798690000000;)$/m);
+    expect(forget).not.toBeNull();
+    expect(await sql.unsafe(forget![1]!)).toHaveLength(0);
+    await migrate(drizzle(sql), { migrationsFolder: "./drizzle" });
     expect(await column("expression_mashbills.is_inferred")).toHaveLength(1);
     expect(await column("mashbills.style")).toHaveLength(0);
+    for (const owner of accounts) {
+      for (const kind of KINDS) {
+        const [row] = await sql<{ is_inferred: boolean }[]>`SELECT is_inferred FROM expression_mashbills WHERE expression_id = ${labels.get(`${owner}:${kind}`)!}`;
+        expect({ kind, inferred: row!.is_inferred }).toEqual({ kind, inferred: EXPECTED[kind] });
+      }
+    }
   });
 });
