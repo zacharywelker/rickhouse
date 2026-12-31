@@ -1,4 +1,6 @@
 import postgres from "postgres";
+import type { Assignment } from "../../src/lib/mashbill-styles/catalog";
+import { styleColumns } from "../../src/lib/mashbill-styles/rule";
 
 /** Eight labels with a bottle each, at proofs 90 to 125. Their names are unlikely to occur anywhere else on a page. */
 export const FIELD_WORDS = ["Quillon", "Brevard", "Tamsin", "Corbett", "Marlow", "Ostrava", "Penhall", "Ravenel"] as const;
@@ -67,14 +69,33 @@ export const RICH_NAMES = {
 export const RICH_DISTILLERIES = ["Ardmore Works", "Brightwater Works"] as const;
 export const RICH_FINISH = "Port Pipe";
 
+const HIGH_RYE_GRAINS: [string, number][] = [["Corn", 60], ["Rye", 28], ["Malted Barley", 12]];
+
+/**
+ * Stores a hand pick (or null for Automatic, worked out again from the grains) on the recipe of the first high rye bottle,
+ * as the popup would. Flights read the stored style, so the next draft is named by it.
+ */
+export async function setHighRyeStyle(picked: Assignment | null): Promise<void> {
+  assertThrowawayDatabase();
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1, onnotice: () => {}, transform: { column: { to: postgres.fromCamel } } });
+  try {
+    const style = styleColumns({ grains: HIGH_RYE_GRAINS.map(([grain, percent]) => ({ grain, percent })), isPartial: false, isGeneric: false, picked });
+    await sql`UPDATE mashbills SET ${sql(style)} WHERE id = (
+      SELECT em.mashbill_id FROM expression_mashbills em JOIN expressions e ON e.id = em.expression_id WHERE e.slug = 'rh-e2e-0')`;
+  } finally {
+    await sql.end();
+  }
+}
+
 /**
  * Seeds the "Rh" field. At flights of 4 (proof order) it makes three titled flights and a lone bottle:
- * High rye bourbons (90-93 proof), Wheated bourbons (100-103), Wine-finished ryes (110-113) and a single malt (120).
+ * High rye bourbons (90-93 proof), Medium wheat bourbons (100-103), High-rye, wine-finished ryes (110-113) and a single malt (120).
  * At flights of 6 it makes 6, 6 and a lone bottle. Run after `seedTournamentField()`; refuses anything but a throwaway database.
  */
 export async function seedRichField(): Promise<void> {
   assertThrowawayDatabase();
-  const sql = postgres(process.env.DATABASE_URL!, { max: 1, onnotice: () => {} });
+  // fromCamel turns the camelCase keys styleColumns returns into column names.
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1, onnotice: () => {}, transform: { column: { to: postgres.fromCamel } } });
   try {
     const [owner] = await sql<{ id: number }[]>`SELECT id FROM users WHERE username = 'admin'`;
     const category = async (name: string) => (await sql<{ id: number }[]>`SELECT id FROM categories WHERE name = ${name} LIMIT 1`)[0]?.id;
@@ -88,12 +109,13 @@ export async function seedRichField(): Promise<void> {
     }
     const [port] = await sql<{ id: number }[]>`INSERT INTO finishes (name, slug, owner_id) VALUES (${RICH_FINISH}, 'rh-e2e-port', ${owner.id}) RETURNING id`;
     const recipe = async (grains: [string, number][]) => {
-      const [m] = await sql<{ id: number }[]>`INSERT INTO mashbills (owner_id) VALUES (${owner.id}) RETURNING id`;
+      const style = styleColumns({ grains: grains.map(([grain, percent]) => ({ grain, percent })), isPartial: false, isGeneric: false, picked: null });
+      const [m] = await sql<{ id: number }[]>`INSERT INTO mashbills ${sql({ ownerId: owner.id, ...style })} RETURNING id`;
       // One statement: the 100% check runs at commit, so the grains must arrive together.
       await sql`INSERT INTO mashbill_grains ${sql(grains.map(([grain, percent], position) => ({ mashbill_id: m!.id, grain, percent, position })))}`;
       return m!.id;
     };
-    const highRye = await recipe([["Corn", 60], ["Rye", 28], ["Malted Barley", 12]]);
+    const highRye = await recipe(HIGH_RYE_GRAINS);
     const wheated = await recipe([["Corn", 70], ["Wheat", 18], ["Malted Barley", 12]]);
     const ryeBill = await recipe([["Rye", 95], ["Malted Barley", 5]]);
 

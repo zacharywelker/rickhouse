@@ -41,6 +41,7 @@ const links: Awaited<ReturnType<typeof expressionLinks>> = {
       name: "75% Corn · 21% Rye · 4% Malted Barley",
       slug: null,
       amount: "70",
+      inferred: false,
       recipe: "75% Corn · 21% Rye · 4% Malted Barley",
       distilleryId: 1,
       grains: [
@@ -54,6 +55,7 @@ const links: Awaited<ReturnType<typeof expressionLinks>> = {
       name: "60% Corn",
       slug: null,
       amount: "30",
+      inferred: false,
       recipe: "60% Corn",
       distilleryId: 2,
       grains: [{ grain: "Corn", percent: "60" }],
@@ -127,21 +129,51 @@ describe("field guide reading components", () => {
     expect(unknown.querySelector('a[href="/mashbills/1"]')!.textContent).toBe("—");
     expect(unknown.querySelector('a[href="/mashbills/1"]')!.getAttribute("aria-label")).toBe("Mashbill not recorded");
   });
-  it("marks inferred recipes with a stripe and one quiet note, never visible words", () => {
+  it("shows the stored style as one quiet line, and nothing when it is unknown or missing", () => {
     const base = links.mashbills[0]!;
+    const style = (mashbill: typeof base) =>
+      [...parse(renderToStaticMarkup(<GrainRecipe mashbill={mashbill} />)).querySelectorAll("p.fg-muted")].map((p) => p.textContent);
+    expect(style({ ...base, assigned: { family: "rye-recipe-bourbon", style: "medium-rye" } })).toEqual(["Rye-recipe Bourbon · Medium rye"]);
+    expect(style({ ...base, isGeneric: true, assigned: { family: "wheated-bourbon", style: null } })).toEqual(["Wheated Bourbon"]);
+    expect(style({ ...base, isSecret: true, assigned: { family: "corn", style: null } })).toEqual(["Secret recipe", "Corn"]);
+    expect(style({ ...base, assigned: { family: "unknown", style: null } })).toEqual([]);
+    expect(style(base)).toEqual([]);
+  });
+  it("stripes a recipe only when the label marks it inferred, with one quiet note and no visible word", () => {
+    const base = links.mashbills[0]!;
+    const note = "Mashbill identified from outside the label";
     const visible = (html: string) =>
       html.replace(/<span id="[^"]*" role="note"[^>]*>.*?<\/span>/g, "").replace(/ data-note="[^"]*"/g, "").replace(/ class="[^"]*"/g, "");
+    const html = renderToStaticMarkup(<GrainRecipe mashbill={{ ...base, inferred: true }} />);
+    const root = parse(html);
+    expect(root.querySelectorAll(".fg-grain-bar.fg-inferred")).toHaveLength(1);
+    expect(root.querySelectorAll('[role="note"]').map((n) => n.textContent)).toEqual([note]);
+    expect(root.querySelectorAll('.fg-note[tabindex="0"]')).toHaveLength(1);
+    expect(visible(html).toLowerCase()).not.toContain("inferred");
+    // Secret, Generic and Partial say nothing about how the recipe was found out.
     for (const flag of [{ isSecret: true }, { isGeneric: true }, { isPartial: true }]) {
-      const html = renderToStaticMarkup(<GrainRecipe mashbill={{ ...base, ...flag }} />);
-      const root = parse(html);
-      expect(root.querySelectorAll(".fg-grain-bar.fg-inferred").length).toBe(1);
-      expect(root.querySelectorAll('[role="note"]')).toHaveLength(1);
-      expect(root.querySelectorAll('.fg-note[tabindex="0"]')).toHaveLength(1);
-      expect(visible(html).toLowerCase()).not.toContain("inferred");
+      const plain = renderToStaticMarkup(<GrainRecipe mashbill={{ ...base, ...flag, inferred: false }} />);
+      expect(plain).not.toContain("fg-inferred");
+      expect(plain).not.toContain('role="note"');
     }
-    const plain = renderToStaticMarkup(<GrainRecipe mashbill={base} />);
-    expect(plain).not.toContain("fg-inferred");
-    expect(plain).not.toContain("role=\"note\"");
+  });
+  it("shows an inferred mashbill without grains as one quiet Inferred line carrying the note, after the style", () => {
+    const base = { ...links.mashbills[0]!, grains: [], isGeneric: true, inferred: true, assigned: { family: "wheated-bourbon" as const, style: null } };
+    const root = parse(renderToStaticMarkup(<GrainRecipe mashbill={base} />));
+    expect(root.querySelectorAll(".fg-grain-bar")).toHaveLength(0);
+    const lines = root.querySelectorAll("p.fg-muted");
+    expect(lines.map((p) => p.textContent.replace("Mashbill identified from outside the label", ""))).toEqual(["Wheated Bourbon", "Inferred"]);
+    expect(lines[1]!.querySelectorAll('[role="note"]').map((n) => n.textContent)).toEqual(["Mashbill identified from outside the label"]);
+    expect(lines[1]!.querySelectorAll('.fg-note[tabindex="0"]')).toHaveLength(1);
+    // A Secret with no proportions: its line says so, and "Inferred" follows only when the label marks it.
+    const secret = { ...base, isGeneric: false, isSecret: true, assigned: undefined };
+    for (const inferred of [true, false]) {
+      const lines = parse(renderToStaticMarkup(<GrainRecipe mashbill={{ ...secret, inferred }} />)).querySelectorAll("p.fg-muted").map((p) => p.textContent.replace("Mashbill identified from outside the label", ""));
+      expect(lines).toEqual(inferred ? ["Secret recipe · proportions undisclosed", "Inferred"] : ["Secret recipe · proportions undisclosed"]);
+    }
+    // Stated, the same recipe has no such line.
+    const stated = parse(renderToStaticMarkup(<GrainRecipe mashbill={{ ...base, inferred: false }} />));
+    expect(stated.textContent).not.toContain("Inferred");
   });
   it("keeps finish pairs on their component and never assigns label age to components", () => {
     const root = parse(

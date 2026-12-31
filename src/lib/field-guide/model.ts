@@ -83,12 +83,7 @@ export function shelfMatches(
       : b.isBottledInBond === true;
   });
 }
-/** A recipe not stated outright on the label: secret, generic or only partly disclosed. */
-export function isInferredRecipe(m: { isSecret?: boolean; isGeneric?: boolean; isPartial?: boolean }): boolean {
-  return Boolean(m.isSecret || m.isGeneric || m.isPartial);
-}
-
-/** Highlight equal disclosed recipes across components; an inferred or partial recipe only matches its own record. */
+/** Highlight equal disclosed recipes across components; a secret, generic or partial recipe only matches its own record. */
 export function mashbillHoverKey(m: {
   id: number;
   isSecret?: boolean;

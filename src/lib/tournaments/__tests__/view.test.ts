@@ -10,7 +10,7 @@ const tournament = (over: Partial<TournamentRow> = {}): TournamentRow => ({
 const names = ["Buffalo Trace", "Eagle Rare", "Weller 12", "Blanton's", "Booker's", "Elijah Craig"];
 const entries: EntryRow[] = names.map((displayName, i) => ({ id: i + 1, displayName, status: "active", bottleId: i + 1, expressionId: i + 1, seed: i }));
 const entrants = new Map<number, Entrant>(
-  entries.map((e, i) => [e.id, { id: e.id, name: e.displayName, proof: 90 + i * 2, mashbill: { kind: "generic", style: "High Rye" }, distilleries: ["Buffalo Trace"], ageYears: null, finishes: ["Tawny Port", "Madeira"], category: "Bourbon" }]),
+  entries.map((e, i) => [e.id, { id: e.id, name: e.displayName, proof: 90 + i * 2, mashbill: { kind: "generic", style: "High Rye", assigned: { family: "rye-recipe-bourbon", style: "high-rye" } }, distilleries: ["Buffalo Trace"], ageYears: null, finishes: ["Tawny Port", "Madeira"], category: "Bourbon" }]),
 );
 const input = (t: TournamentRow, heats: HeatRow[], heatEntries: HeatEntryRow[]) => buildView({ tournament: t, entries, heats, heatEntries, entrants });
 

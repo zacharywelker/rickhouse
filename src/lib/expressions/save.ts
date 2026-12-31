@@ -3,6 +3,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { categories, expressionDistilleries, expressionFinishMashbills, expressionFinishes, expressionIngredients, expressionMashbills, expressions, ingredients, mashbillGrains, mashbills, type IngredientKind } from "@/db/schema";
 import { resolveSlug } from "@/lib/slug";
+import { styleColumns } from "@/lib/mashbill-styles/rule";
 import { attachCola, colaLookupEnabled, refreshCola } from "@/lib/cola/store";
 import { writableFields } from "./fields";
 import { fieldGroupForCategory } from "./queries";
@@ -103,11 +104,16 @@ export async function replaceLinks(tx: Tx, ownerId: number, expressionId: number
   // Deleting the mashbill and finish links cascades to their pairs, so read them first.
   const kept = await tx.select({ mashbillId: expressionFinishMashbills.mashbillId, finishId: expressionFinishMashbills.finishId, share: expressionFinishMashbills.sharePct })
     .from(expressionFinishMashbills).where(eq(expressionFinishMashbills.expressionId, expressionId)).orderBy(asc(expressionFinishMashbills.position));
+  // Likewise the inferred marks, for a caller (the phone) whose mashbill rows do not carry one.
+  const marks = new Map((await tx.select({ id: expressionMashbills.mashbillId, inferred: expressionMashbills.isInferred })
+    .from(expressionMashbills).where(eq(expressionMashbills.expressionId, expressionId))).map((row) => [row.id, row.inferred]));
   await tx.delete(expressionDistilleries).where(eq(expressionDistilleries.expressionId, expressionId));
   await tx.delete(expressionMashbills).where(eq(expressionMashbills.expressionId, expressionId));
   await tx.delete(expressionFinishes).where(eq(expressionFinishes.expressionId, expressionId));
-  const carried = carryPairs(links, kept);
-  await insertLinks(tx, ownerId, expressionId, carried ?? links, carried !== null);
+  // A mashbill row sent without `inferred` keeps what was saved for it; one the label did not have is Stated.
+  const marked: Links = { ...links, mashbills: links.mashbills.map((row) => (row.inferred === undefined ? { ...row, inferred: marks.get(row.id) ?? false } : row)) };
+  const carried = carryPairs(marked, kept);
+  await insertLinks(tx, ownerId, expressionId, carried ?? marked, carried !== null);
 }
 
 type KeptPair = { mashbillId: number; finishId: number | null; share: string | null };
@@ -187,6 +193,7 @@ export async function insertLinks(tx: Tx, ownerId: number, expressionId: number,
         // Shares are whole percentages (see shareText).
         sharePct: row.amount === null ? null : String(Math.round(row.amount)),
         distilleryId: distilleryIdFor(row),
+        isInferred: row.inferred === true,
       })),
     );
   }
@@ -329,10 +336,11 @@ async function singleMaltMashbillId(tx: Tx, ownerId: number): Promise<number> {
         sql`not exists (select 1 from ${mashbillGrains} other where other.mashbill_id = ${mashbills.id} and other.id <> ${mashbillGrains.id})`,
       ),
     )
+    .orderBy(asc(mashbills.id))
     .limit(1);
   if (known) return known.id;
 
-  const [mashbill] = await tx.insert(mashbills).values({ ownerId }).returning({ id: mashbills.id });
+  const [mashbill] = await tx.insert(mashbills).values({ ownerId, ...styleColumns({ grains: [{ grain: "Malted Barley", percent: "100" }], isPartial: false, isGeneric: false, picked: null }) }).returning({ id: mashbills.id });
   await tx.insert(mashbillGrains).values({ mashbillId: mashbill!.id, grain: "Malted Barley", percent: "100", position: 0 });
   return mashbill!.id;
 }
@@ -419,7 +427,9 @@ export function withOnlyMashbill(links: Links, mashbillId: number): Links {
     const share = shares.every((value) => value === null || value === undefined) ? null : Math.min(100, shares.reduce<number>((sum, value) => sum + (value ?? 0), 0));
     return { ...row, mashbills: [{ id: mashbillId, share }] };
   });
-  return { ...links, mashbills: [{ id: mashbillId, amount: null }], finishes };
+  // The label's own mark for this recipe, when the caller sent one; otherwise the key is left out and the saved mark is kept.
+  const inferred = links.mashbills.find((row) => row.id === mashbillId)?.inferred;
+  return { ...links, mashbills: [{ id: mashbillId, amount: null, ...(inferred === undefined ? {} : { inferred }) }], finishes };
 }
 
 export async function writeLabel(

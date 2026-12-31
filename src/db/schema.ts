@@ -185,13 +185,17 @@ export const mashbills = pgTable("mashbills", {
     .references((): AnyPgColumn => users.id, { onDelete: "cascade" }),
   /**
    * The reference name of a secret mashbill ("Buffalo Trace Wheated") or the
-   * style of a generic one ("High Rye"); unused otherwise — a mashbill shows
+   * name of a generic one ("High Rye"); unused otherwise — a mashbill shows
    * as its recipe.
    */
   name: citext("name"),
-  /** Optional style classification, inferred from a trailing style in the name (e.g. "(Low Rye)"). */
-  style: citext("style"),
-  /** The distillery keeps the recipe secret; the recipe here is inferred and `name` is what shows. */
+  /** Family key from src/lib/mashbill-styles/catalog.ts. Null is not calculated yet; "unknown" is calculated and unknown. Recalculated from the grains on every start unless style_picked. */
+  styleFamily: text("style_family"),
+  /** Style key within the family, or null when the family has no styles. */
+  styleLevel: text("style_level"),
+  /** A person chose the family and style, so the grains do not recalculate them. */
+  stylePicked: boolean("style_picked").notNull().default(false),
+  /** The distillery keeps the recipe secret; any recipe here is an estimate and `name` is what shows. */
   isSecret: boolean("is_secret").notNull().default(false),
   /**
    * A style rather than a recipe ("High Rye", "Wheated"), for a label that
@@ -605,6 +609,8 @@ export const expressionMashbills = pgTable(
     // with exactly one, that distillery is the automatic answer and this
     // stays NULL (issue #13).
     distilleryId: integer("distillery_id").references(() => distilleries.id, { onDelete: "set null" }),
+    /** The owner worked out that this label uses this mashbill; the label does not say so. Independent of Secret, Generic and Partial. */
+    isInferred: boolean("is_inferred").notNull().default(false),
   },
   (t) => [primaryKey({ columns: [t.expressionId, t.mashbillId] })],
 );

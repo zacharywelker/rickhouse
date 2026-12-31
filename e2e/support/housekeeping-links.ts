@@ -106,6 +106,22 @@ export async function distilleryLinks(brandName: string, labelName: string): Pro
   }
 }
 
+/** A label's mashbill links in order, with whether each is marked inferred. */
+export async function mashbillLinks(brandName: string, labelName: string): Promise<Array<{ name: string; inferred: boolean }>> {
+  const sql = connect();
+  try {
+    return await sql<{ name: string; inferred: boolean }[]>`
+      SELECT m.name, em.is_inferred AS inferred FROM expression_mashbills em
+      JOIN mashbills m ON m.id = em.mashbill_id
+      JOIN expressions e ON e.id = em.expression_id
+      JOIN brands b ON b.id = e.brand_id
+      WHERE b.name = ${brandName} AND e.name = ${labelName} AND e.owner_id = (SELECT id FROM users WHERE username = 'admin')
+      ORDER BY em.position`;
+  } finally {
+    await sql.end();
+  }
+}
+
 /** How many mashbills a label of the admin's has. */
 export async function mashbillCount(brandName: string, labelName: string): Promise<number> {
   const sql = connect();

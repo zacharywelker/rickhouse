@@ -70,6 +70,11 @@ describe("what a save sends for the lists", () => {
     expect((body.finishes as Array<Record<string, unknown>>)[0]).toMatchObject({ id: 20, share: "60", mashbills: [{ id: 10, share: "60" }] });
     expect((body.finishes as Array<Record<string, unknown>>)[1]).toMatchObject({ unfinished: true });
   });
+  it("carries a mashbill's inferred mark, and its clearing, when that is the only thing edited", () => {
+    const sent = (inferred: boolean) => linksBody({ mashbills: JSON.stringify([d(10, "Rye", { distilleryId: 1, inferred })]) }, loaded, base).mashbills;
+    expect(sent(true)).toEqual([expect.objectContaining({ id: 10, distilleryId: 1, inferred: true })]);
+    expect(sent(false)).toEqual([expect.objectContaining({ id: 10, inferred: false })]);
+  });
   it("sends the ingredients alone when only they were edited, with their kind and whether chosen by hand", () => {
     const body = linksBody({ ingredients: JSON.stringify([{ name: "Vanilla", family: null, kind: "flavor", isManual: true }]) }, loaded, base);
     expect(body).toEqual({ ingredients: [{ name: "Vanilla", family: null, kind: "flavor", isManual: true }] });

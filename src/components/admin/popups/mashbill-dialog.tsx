@@ -3,6 +3,7 @@
 import * as React from "react";
 import { createdOptionAction, saveEntityEditAction, saveResourceAction } from "@/app/(app)/admin/actions";
 import { GrainEditor, type GrainRow } from "@/components/admin/grain-editor";
+import { MashbillStyleSelect } from "@/components/admin/mashbill-style-select";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { editFormData } from "@/lib/admin/popup-edit";
@@ -41,14 +42,14 @@ function loadedGrains(raw: unknown): GrainRow[] {
 
 /** One line under the toggles, saying what the switched-on state means. */
 function kindHint(secret: boolean, generic: boolean, partial: boolean): string {
-  if (generic) return "A style such as High Rye: a name and no recipe.";
-  if (secret) return "A secret recipe. Give it a reference name; its ingredients can stay empty until you infer them.";
+  if (generic) return "No recipe, just a name and a style.";
+  if (secret) return "A secret recipe. Give it a reference name; its ingredients can stay empty until you have an estimate.";
   if (partial) return "Only some grains are published. The shares may add up to less than 100%.";
   return "A recipe with its grains and shares. Switch one on if it is secret, only a style, or partly known.";
 }
 
 /**
- * Add mashbill: secret, generic style and partial disclosure as toggle chips, the name only where it is needed, and
+ * Add mashbill: secret, Generic and partial disclosure as toggle chips, the name only where it is needed, and
  * the ingredients as rows with a running total. Everything that is wrong is in the footer. Opened from the mashbill
  * picker's "Add a new mashbill".
  */
@@ -63,6 +64,7 @@ function MashbillDialogBody({ onOpenChange, category, onCreated, edit }: Props) 
   const [isPartial, setPartial] = React.useState(loaded?.isPartial === true);
   const [name, setName] = React.useState(typeof loaded?.name === "string" ? loaded.name : "");
   const [rows, setRows] = React.useState<GrainRow[]>(() => loadedGrains(loaded?.grains));
+  const [styleChoice, setStyleChoice] = React.useState(typeof loaded?.styleChoice === "string" ? loaded.styleChoice : "");
   const [notes, setNotes] = React.useState(typeof loaded?.notes === "string" ? loaded.notes : "");
   const [showNotes, setShowNotes] = React.useState(notes !== "");
   const storedName = typeof loaded?.name === "string" ? loaded.name : null;
@@ -79,7 +81,7 @@ function MashbillDialogBody({ onOpenChange, category, onCreated, edit }: Props) 
   }, []);
 
   const named = isSecret || isGeneric;
-  const problems: Problem[] = mashbillProblems({ isSecret, isGeneric, isPartial, name, grains: rows, category });
+  const problems: Problem[] = mashbillProblems({ isSecret, isGeneric, isPartial, name, grains: rows, category, styleChoice });
   if (serverError) problems.push({ text: serverError, blocking: false, notice: true });
   if (edit && usedBy > 0) {
     problems.push({ text: `Used by ${usedBy} label${usedBy === 1 ? "" : "s"}; changing the recipe changes them all.`, blocking: false, notice: true });
@@ -103,6 +105,7 @@ function MashbillDialogBody({ onOpenChange, category, onCreated, edit }: Props) 
           isGeneric,
           isPartial,
           name: named ? tidyName(name, storedName) : "",
+          styleChoice,
           notes: notes.trim(),
           grains: JSON.stringify(grains),
         });
@@ -120,6 +123,7 @@ function MashbillDialogBody({ onOpenChange, category, onCreated, edit }: Props) 
       if (isGeneric) form.set("isGeneric", "on");
       if (isPartial) form.set("isPartial", "on");
       if (named && name.trim() !== "") form.set("name", titleCase(name));
+      form.set("styleChoice", styleChoice);
       if (notes.trim() !== "") form.set("notes", notes.trim());
       // A style has no recipe; empty rows are not ingredients.
       const grains = isGeneric ? [] : rows.filter((row) => row.grain.trim() !== "" || row.percent.trim() !== "");
@@ -171,16 +175,21 @@ function MashbillDialogBody({ onOpenChange, category, onCreated, edit }: Props) 
             onToggle={() =>
               touch(() => {
                 setSecret(!isSecret);
-                if (!isSecret) setGeneric(false);
+                if (!isSecret && isGeneric) {
+                  setGeneric(false);
+                  setStyleChoice("");
+                }
               })
             }
           />
           <Toggle
-            label="Generic style"
+            label="Generic"
             on={isGeneric}
             onToggle={() =>
               touch(() => {
                 setGeneric(!isGeneric);
+                // A pick made for one kind of mashbill does not carry over to the other.
+                if (isGeneric) setStyleChoice("");
                 if (!isGeneric) setSecret(false);
               })
             }
@@ -206,6 +215,16 @@ function MashbillDialogBody({ onOpenChange, category, onCreated, edit }: Props) 
           <GrainEditor rows={rows} onChange={(next) => touch(() => setRows(next))} isPartial={isPartial} inPopup />
         </Row>
       )}
+      <Row label="Style" htmlFor="mashbill-style">
+        <MashbillStyleSelect
+          id="mashbill-style"
+          value={styleChoice}
+          onChange={(next) => touch(() => setStyleChoice(next))}
+          isGeneric={isGeneric}
+          isPartial={isPartial}
+          grains={rows}
+        />
+      </Row>
       <Row label="More">
         {showNotes ? (
           <Textarea aria-label="Notes" value={notes} onChange={(event) => touch(() => setNotes(event.target.value))} />

@@ -105,7 +105,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     // What the edit sends back: ids and shares, in order. Names alone cannot be saved.
     links: {
       distilleries: links.distilleries.map((d) => ({ id: d.id, name: d.name, amount: d.amount === null ? null : Number(d.amount), inferred: d.inferred === true })),
-      mashbills: links.mashbills.map((m) => ({ id: m.id, name: m.name, amount: m.amount === null ? null : Number(m.amount), distilleryId: m.distilleryId ?? null })),
+      mashbills: links.mashbills.map((m) => ({ id: m.id, name: m.name, amount: m.amount === null ? null : Number(m.amount), distilleryId: m.distilleryId ?? null, inferred: m.inferred })),
       finishes: links.finishes.map((f) => ({
         id: f.id, name: f.name, amount: f.amount === null ? null : Number(f.amount),
         share: f.share === null ? null : Math.round(Number(f.share)),

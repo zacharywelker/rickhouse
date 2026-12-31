@@ -1,4 +1,4 @@
-import { mashbillClass, mashbillDisplay } from "./grains";
+import { flightStyleWord, mashbillDisplay } from "./grains";
 import { distilleryNames } from "./keys";
 import { pluralizeCategory } from "./pluralize-category";
 import type { Entrant } from "./types";
@@ -21,7 +21,7 @@ const sentenceCase = (text: string): string => text.charAt(0).toUpperCase() + te
 
 /**
  * A flight's automatic title from what its bottles share: an optional distillery in front (`Buffalo Trace · `), then
- * qualifiers (mashbill class, finish), then the category plural: "High rye, wine-finished bourbons". A lone bottle (a
+ * qualifiers (mashbill style, finish), then the category plural: "High rye, wine-finished bourbons". A lone bottle (a
  * bye) is named the same way in the singular. Without a shared category the qualifiers stand alone, else the shared
  * mashbill name, else the distillery, else "Mixed". Null for an empty flight. The proof band is not part of the title.
  */
@@ -34,10 +34,7 @@ export function autoLabel(heat: readonly Entrant[]): string | null {
     }),
   );
   const category = shared(heat.map((e) => e.category));
-  const classes = heat.map((e) => mashbillClass(e.mashbill));
-  let klass = classes.every((c) => c !== null && c === classes[0]) ? classes[0]! : null;
-  // A rye whiskey is rye by definition: only "Wheated" still says something.
-  if (category !== null && /rye/i.test(category) && klass !== "Wheated") klass = null;
+  const klass = flightStyleWord(heat.map((e) => e.mashbill), category);
   const finished = heat.every((e) => e.finishes.some((f) => f.trim() !== ""));
   const finish = !finished ? null : heat.every((e) => e.finishes.some(isWineFinish)) ? "Wine-finished" : "Finished";
 

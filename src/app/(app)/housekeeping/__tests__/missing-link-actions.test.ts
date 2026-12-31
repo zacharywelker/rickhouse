@@ -93,7 +93,7 @@ beforeEach(() => {
 
 type Body = {
   distilleries: { id: number; inferred: boolean }[];
-  mashbills: { id: number; distilleryId: number | null }[];
+  mashbills: { id: number; distilleryId: number | null; inferred: boolean }[];
   finishes: { id: number }[];
 };
 const bodyOfCall = (n = 0) => patchLabelRow.mock.calls[n]![2] as Body;
@@ -200,6 +200,8 @@ describe("acceptSuggestionAction", () => {
     const body = bodyOfCall();
     expect(body.mashbills.map((row) => row.id)).toEqual([21]);
     expect(body.mashbills[0]!.distilleryId).toBeNull();
+    // As for a distillery, a suggestion is something worked out, not stated on the label.
+    expect(body.mashbills[0]!.inferred).toBe(true);
     expect(body.distilleries.map((row) => row.id)).toEqual([5]);
     expect(body.finishes.map((row) => row.id)).toEqual([3]);
   });
@@ -424,6 +426,15 @@ describe("saveLinkChoiceAction rebuilds the rows it saves", () => {
     expect(rows).toEqual([
       { id: 21, amount: "30", distilleryId: 5, inferred: false },
       { id: 22, amount: "", distilleryId: null, inferred: false },
+    ]);
+  });
+
+  it("keeps a mashbill row's Inferred mark", async () => {
+    selectRows = [{ id: 21 }, { id: 22 }];
+    await choose({ field: "mashbill", rows: [{ id: 21, inferred: true, amount: "50" }, { id: 22, inferred: false, amount: "50" }] });
+    expect(saved("mashbills")).toEqual([
+      { id: 21, amount: "50", distilleryId: null, inferred: true },
+      { id: 22, amount: "50", distilleryId: null, inferred: false },
     ]);
   });
 

@@ -10,10 +10,10 @@ import type {
 } from "@/lib/expressions/queries";
 import { ingredientHref } from "@/lib/expressions/ingredient-rules";
 import { ingredientColor, orderGrains, sumGrains } from "@/lib/mashbills";
+import { assignmentLabel } from "@/lib/mashbill-styles/catalog";
 import {
   mashbillHoverKey,
   type ShelfBottle,
-  isInferredRecipe,
 } from "@/lib/field-guide/model";
 import type { CompareBottle, CompareTarget } from "@/lib/field-guide/compare";
 import {
@@ -146,10 +146,12 @@ export function GuideOrigins({ links }: Pick<Props, "links">) {
   );
 }
 
+const MASHBILL_NOTE = "Mashbill identified from outside the label";
+
 export function GrainRecipe({ mashbill }: { mashbill: LinkedMashbill }) {
   const grains = orderGrains(mashbill.grains ?? []);
   const total = sumGrains(grains);
-  const inferred = isInferredRecipe(mashbill);
+  const { inferred } = mashbill;
   const bar = (
     <div
       className={inferred ? "fg-grain-bar fg-inferred" : "fg-grain-bar"}
@@ -190,7 +192,7 @@ export function GrainRecipe({ mashbill }: { mashbill: LinkedMashbill }) {
       {grains.length > 0 ? (
         <>
           {inferred ? (
-            <TapNote note="Not stated outright; inferred from what is known">{bar}</TapNote>
+            <TapNote note={MASHBILL_NOTE}>{bar}</TapNote>
           ) : (
             bar
           )}
@@ -222,6 +224,14 @@ export function GrainRecipe({ mashbill }: { mashbill: LinkedMashbill }) {
           >
             —
           </Link>
+        </p>
+      ) : null}
+      {mashbill.assigned && mashbill.assigned.family !== "unknown" ? (
+        <p className="fg-muted">{assignmentLabel(mashbill.assigned)}</p>
+      ) : null}
+      {inferred && grains.length === 0 ? (
+        <p className="fg-muted">
+          <TapNote note={MASHBILL_NOTE}>Inferred</TapNote>
         </p>
       ) : null}
     </div>

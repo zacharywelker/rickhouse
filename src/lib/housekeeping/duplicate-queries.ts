@@ -21,13 +21,20 @@ import {
   stores,
   tags,
 } from "@/db/schema";
+import { assignmentLabel, readAssignment } from "@/lib/mashbill-styles/catalog";
 import { describeMashbill, mashbillTitle, recipeKey } from "@/lib/mashbills";
 import { formatPlace, HOME_COUNTRY, normalizeLocation } from "@/lib/places";
-import { ADOPTABLE } from "./adoption";
+import { ADOPTABLE, adoptableValue } from "./adoption";
 import { factSideOf, factText, filledCount } from "./label-facts";
 import { duplicateScope, listDismissed, pairKey } from "./dismissals";
 import { DUPLICATE_KINDS, type DuplicateKind } from "./duplicate-kinds";
 import { findMashbillPairs, findNamePairs, type Pair } from "./pair-detection";
+
+/** The mashbill's stored style as text, or empty when it has none. */
+const storedStyleLabel = (row: { styleFamily: string | null; styleLevel: string | null }): string => {
+  const assigned = readAssignment(row.styleFamily, row.styleLevel);
+  return assigned.family === "unknown" ? "" : assignmentLabel(assigned);
+};
 
 /** One side of a likely pair, as the page shows it. */
 export type SideView = {
@@ -181,7 +188,7 @@ async function load(ownerId: number, kind: DuplicateKind): Promise<Loaded[]> {
         if (!grains || grains.length === 0) return [];
         const recipe = describeMashbill(grains);
         const title = mashbillTitle(row, recipe);
-        return [{ id: row.id, name: title, key: recipeKey(grains), detail: title === recipe ? (row.style ?? "") : recipe, uses: uses.get(row.id) ?? 0, row: { ...row } }];
+        return [{ id: row.id, name: title, key: recipeKey(grains), detail: title === recipe ? storedStyleLabel(row) : recipe, uses: uses.get(row.id) ?? 0, row: { ...row } }];
       });
     }
     case "cooperages": {
@@ -240,7 +247,7 @@ const side = (kind: DuplicateKind, item: Loaded): SideView => ({
   name: item.name,
   detail: item.detail,
   uses: item.uses,
-  fields: Object.fromEntries(ADOPTABLE[kind].map(({ field }) => [field, item.row[field] ?? null])),
+  fields: Object.fromEntries(ADOPTABLE[kind].map(({ field }) => [field, adoptableValue(field, item.row) ?? null])),
   ...(kind === "labels" ? { filled: filledCount(factSideOf(item.row)) } : {}),
 });
 

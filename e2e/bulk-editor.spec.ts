@@ -1641,6 +1641,34 @@ test("a label's distilleries open in the form's own picker, save as they are cha
   await expect(cell(page, 3, distillery)).toContainText("Tennessee Distilling Ltd., Bardstown Bourbon Company");
 });
 
+test("a mashbill's Inferred tick alone is a change: it saves, and is ticked after a reload", async ({ page }) => {
+  await bothSwitch(page, "Bottles").click();
+  // The column may already be on, from the browser's remembered choices; the picker's box toggles.
+  const headers = await sheet(page).locator("thead tr:last-child th").allTextContents();
+  if (!headers.some((name) => name.trim() === "Mashbill")) await showColumns(page, "Mashbill");
+  const mashbill = await col(page, "Mashbill");
+  const ticks = popover(page).getByRole("group", { name: "Mashbills", exact: true }).getByRole("checkbox", { name: "Inferred", exact: true });
+  // Give the label a mashbill first, and let that settle, so the tick is the only thing that changes.
+  await select(page, 3, mashbill);
+  await page.keyboard.press("Enter");
+  await expect(popover(page)).toBeVisible();
+  if ((await ticks.count()) === 0) await addTo(page, "Add mashbills", "78% Corn");
+  await expect(ticks.first()).not.toBeChecked();
+  await page.keyboard.press("Escape");
+  await reloaded(page);
+
+  await select(page, 3, mashbill);
+  await page.keyboard.press("Enter");
+  await expect(ticks.first()).not.toBeChecked();
+  await ticks.first().check();
+  await page.keyboard.press("Escape");
+  await reloaded(page);
+
+  await select(page, 3, mashbill);
+  await page.keyboard.press("Enter");
+  await expect(ticks.first()).toBeChecked();
+});
+
 test("a label's finishes open in the form's own picker, and Delete does not empty a list", async ({ page }) => {
   await bothSwitch(page, "Bottles").click();
   const finish = await col(page, "Finish");

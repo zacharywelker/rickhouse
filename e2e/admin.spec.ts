@@ -79,7 +79,7 @@ test("the mashbill editor totals the grains live and blocks a bad sum", async ({
   ).toBeVisible();
 });
 
-test("a secret mashbill shows its reference name instead of the inferred recipe", async ({ page }) => {
+test("a secret mashbill shows its reference name instead of the estimated recipe", async ({ page }) => {
   const name = `Wheated ${stamp()}`;
   const dialog = page.getByRole("dialog");
   await page.goto("/admin/mashbills");
@@ -103,7 +103,7 @@ test("every account starts with generic styles, and can add its own with no reci
 
   const name = `Bottled Oddity ${stamp()}`;
   await page.getByRole("button", { name: "Add mashbill" }).first().click();
-  await dialog.getByRole("button", { name: "Generic style" }).click();
+  await dialog.getByRole("button", { name: "Generic", exact: true }).click();
   // A style has no recipe, so there are no grains to enter.
   await expect(dialog.getByRole("button", { name: "Add an ingredient" })).toHaveCount(0);
   await dialog.getByLabel("Name", { exact: true }).fill(name);
@@ -138,7 +138,7 @@ test("the same mashbill cannot be added twice", async ({ page }) => {
 
   // A generic style that is already there, in another case.
   await page.getByRole("button", { name: "Add mashbill" }).first().click();
-  await dialog.getByRole("button", { name: "Generic style" }).click();
+  await dialog.getByRole("button", { name: "Generic", exact: true }).click();
   await dialog.getByLabel("Name", { exact: true }).fill("high rye");
   await saveMashbill(dialog).click();
   await expect(dialog.getByText("There is already a mashbill called high rye").first()).toBeVisible();

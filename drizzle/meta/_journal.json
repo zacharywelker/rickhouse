@@ -456,6 +456,20 @@
       "when": 1794227400000,
       "tag": "0064_place_coordinates",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1798520000000,
+      "tag": "0065_mashbill_styles",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1798690000000,
+      "tag": "0066_inferred_mashbills",
+      "breakpoints": true
     }
   ]
 }

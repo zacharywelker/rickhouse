@@ -474,6 +474,80 @@ describe.skipIf(!url)("merging reference rows against a real database", () => {
       expect(moved(summary, "labels")).toBe(2);
     });
 
+    it("merges mashbills: a label that moves keeps its inferred mark, and one that already had the survivor keeps the survivor's own", async () => {
+      const survivor = await mashbill(RECIPE);
+      const removed = await mashbill(RECIPE);
+      const b = await brand();
+      const [moves, movesPlain, bothSurvivorMarked, bothRemovedMarked] = [await label(b.id), await label(b.id), await label(b.id), await label(b.id)];
+      await db.insert(expressionMashbills).values([
+        { expressionId: moves.id, mashbillId: removed.id, isInferred: true },
+        { expressionId: movesPlain.id, mashbillId: removed.id, isInferred: false },
+        { expressionId: bothSurvivorMarked.id, mashbillId: survivor.id, position: 0, isInferred: true },
+        { expressionId: bothSurvivorMarked.id, mashbillId: removed.id, position: 1, isInferred: false },
+        { expressionId: bothRemovedMarked.id, mashbillId: survivor.id, position: 0, isInferred: false },
+        { expressionId: bothRemovedMarked.id, mashbillId: removed.id, position: 1, isInferred: true },
+      ]);
+
+      await m.mergeReference(owner, "mashbills", survivor.id, removed.id, []);
+
+      const links = await db.select().from(expressionMashbills).where(inArray(expressionMashbills.expressionId, [moves.id, movesPlain.id, bothSurvivorMarked.id, bothRemovedMarked.id]));
+      expect(links.map((row) => `${row.expressionId}:${row.mashbillId}:${row.isInferred}`).sort()).toEqual(
+        [
+          `${moves.id}:${survivor.id}:true`,
+          `${movesPlain.id}:${survivor.id}:false`,
+          `${bothSurvivorMarked.id}:${survivor.id}:true`,
+          `${bothRemovedMarked.id}:${survivor.id}:false`,
+        ].sort(),
+      );
+    });
+
+    describe("a picked style", () => {
+      const RYE = [["corn", "75"], ["rye", "13"], ["malted barley", "12"]] as Array<[string, string]>;
+      const setStyle = (id: number, family: string, level: string | null, picked: boolean) =>
+        db.update(mashbills).set({ styleFamily: family, styleLevel: level, stylePicked: picked }).where(eq(mashbills.id, id));
+      const read = async (id: number) => (await db.select({ f: mashbills.styleFamily, l: mashbills.styleLevel, p: mashbills.stylePicked }).from(mashbills).where(eq(mashbills.id, id)))[0];
+
+      it("moves a removed pick to an Automatic survivor, with its family, style and picked mark", async () => {
+        const survivor = await mashbill(RYE);
+        const removed = await mashbill(RYE);
+        await setStyle(survivor.id, "rye-recipe-bourbon", "traditional-rye", false);
+        await setStyle(removed.id, "rye-recipe-bourbon", "high-rye", true);
+        const preview = await m.previewMerge(owner, "mashbills", survivor.id, removed.id);
+        expect(preview.adoptable).toEqual([expect.objectContaining({ field: "styleChoice", label: "Style" })]);
+        expect(preview.adoptable[0]!.defaultOn).not.toBe(false);
+        const summary = await m.mergeReference(owner, "mashbills", survivor.id, removed.id, ["styleChoice"]);
+        expect(summary.adopted).toEqual(["styleChoice"]);
+        expect(await read(survivor.id)).toEqual({ f: "rye-recipe-bourbon", l: "high-rye", p: true });
+      });
+
+      it("leaves the survivor alone when the offer is not taken", async () => {
+        const survivor = await mashbill(RYE);
+        const removed = await mashbill(RYE);
+        await setStyle(survivor.id, "rye-recipe-bourbon", "traditional-rye", false);
+        await setStyle(removed.id, "rye-recipe-bourbon", "high-rye", true);
+        await m.mergeReference(owner, "mashbills", survivor.id, removed.id, []);
+        expect(await read(survivor.id)).toEqual({ f: "rye-recipe-bourbon", l: "traditional-rye", p: false });
+      });
+
+      it("offers a conflicting pick unticked, with the survivor's style, and keeps the survivor by default", async () => {
+        const survivor = await mashbill(RYE);
+        const removed = await mashbill(RYE);
+        await setStyle(survivor.id, "rye-recipe-bourbon", "medium-rye", true);
+        await setStyle(removed.id, "rye-recipe-bourbon", "high-rye", true);
+        const preview = await m.previewMerge(owner, "mashbills", survivor.id, removed.id);
+        expect(preview.adoptable).toEqual([expect.objectContaining({ field: "styleChoice", defaultOn: false, current: "Rye-recipe Bourbon · Medium rye" })]);
+        await m.mergeReference(owner, "mashbills", survivor.id, removed.id, []);
+        expect(await read(survivor.id)).toEqual({ f: "rye-recipe-bourbon", l: "medium-rye", p: true });
+      });
+
+      it("offers nothing for an Automatic style", async () => {
+        const survivor = await mashbill(RYE);
+        const removed = await mashbill(RYE);
+        await setStyle(removed.id, "rye-recipe-bourbon", "high-rye", false);
+        expect((await m.previewMerge(owner, "mashbills", survivor.id, removed.id)).adoptable).toEqual([]);
+      });
+    });
+
     it("merges mashbills with the same recipe: labels, pairings and the survivor's own row on a label with both", async () => {
       const survivor = await mashbill(RECIPE);
       const removed = await mashbill([["corn", "75"], ["rye", "13"], ["malted barley", "12"]]);

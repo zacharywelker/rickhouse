@@ -702,3 +702,38 @@ test("bottle switcher collapses identical sealed bottles into one Sealed × n it
   await expect(switcher.getByText("Sealed × 3")).toBeVisible();
   await expect(switcher.locator('a[aria-current="page"]')).toHaveCount(1);
 });
+
+test("marking the seeded blend's 78/10/12 inferred stripes only that bar, on the label and on the bottle page", async ({ page }) => {
+  const recipe = "78% Corn · 10% Rye · 12% Malted Barley";
+  const bars = (path: string) => page.goto(path).then(() => page.locator(".fg-recipe .fg-grain-bar"));
+  for (const path of ["/expressions/1", "/bottles/1"]) {
+    const all = await bars(path);
+    await expect(all).toHaveCount(3);
+    await expect(page.locator(".fg-grain-bar.fg-inferred")).toHaveCount(0);
+  }
+  await page.goto("/expressions/1/edit?look=new");
+  await page.getByRole("radiogroup", { name: `Source of ${recipe}` }).getByRole("radio", { name: "Inferred", exact: true }).click();
+  await page.getByRole("button", { name: "Save label", exact: true }).click();
+  await expect(page).toHaveURL(/\/expressions\/1$/);
+  for (const path of ["/expressions/1", "/bottles/1"]) {
+    const all = await bars(path);
+    await expect(all).toHaveCount(3);
+    const striped = page.locator(".fg-grain-bar.fg-inferred");
+    await expect(striped).toHaveCount(1);
+    await expect(page.locator(".fg-recipe").filter({ hasText: "78% Corn" }).locator(".fg-grain-bar.fg-inferred")).toHaveCount(1);
+    // The stripe is really drawn: a gradient on each segment of that bar, none on the other recipes' bars.
+    const image = (bar: ReturnType<typeof page.locator>) => bar.locator("> span").evaluateAll((spans) => spans.map((s) => getComputedStyle(s).backgroundImage));
+    const stripedImages = await image(striped);
+    expect(stripedImages).toHaveLength(3);
+    expect(stripedImages.every((v) => v.includes("gradient"))).toBe(true);
+    const plain = page.locator(".fg-grain-bar:not(.fg-inferred)");
+    await expect(plain).toHaveCount(2);
+    for (const bar of await plain.all()) expect((await image(bar)).every((v) => v === "none")).toBe(true);
+    // The note opens from the keyboard and is then visible.
+    const note = page.locator('[role="note"]', { hasText: "Mashbill identified from outside the label" });
+    await expect(note).toBeHidden();
+    await page.keyboard.press("Tab");
+    await striped.locator("xpath=ancestor::*[contains(@class,'fg-note')][1]").focus();
+    await expect(note).toBeVisible();
+  }
+});

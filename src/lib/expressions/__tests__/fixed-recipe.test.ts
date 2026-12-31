@@ -22,4 +22,15 @@ describe("withOnlyMashbill", () => {
     expect(out.finishes[1]).toMatchObject({ mashbills: [{ id: 77, share: null }] });
     expect(out.finishes[2]).toEqual({ id: 11, amount: "" });
   });
+
+  it("carries the submitted mark of the row with the fixed recipe's id, and leaves the key out otherwise", async () => {
+    const { withOnlyMashbill } = await import("../save");
+    const of = (mashbills: unknown[]) => withOnlyMashbill({ distilleries: [], mashbills, finishes: [] } as never, 77).mashbills;
+    expect(of([{ id: 77, amount: null, inferred: true }])).toEqual([{ id: 77, amount: null, inferred: true }]);
+    expect(of([{ id: 77, amount: null, inferred: false }])).toEqual([{ id: 77, amount: null, inferred: false }]);
+    expect(of([{ id: 77, amount: null }])).toEqual([{ id: 77, amount: null }]);
+    // A mark on some other recipe is not this recipe's.
+    expect(of([{ id: 5, amount: null, inferred: true }])).toEqual([{ id: 77, amount: null }]);
+    expect(of([])).toEqual([{ id: 77, amount: null }]);
+  });
 });

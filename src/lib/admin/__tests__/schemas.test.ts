@@ -11,6 +11,24 @@ const mashbill = (grains: Array<[string, string]> = [], over: Record<string, str
 });
 
 describe("mashbillSchema", () => {
+  it("reads the style choice: absent is undefined, blank is automatic (null), a listed pair is an assignment, anything else fails", () => {
+    const grains: Array<[string, string]> = [["Corn", "100"]];
+    const choice = (over: Record<string, string> = {}) => mashbillSchema.safeParse(mashbill(grains, over));
+    const absent = choice();
+    expect(absent.success).toBe(true);
+    expect(absent.success && absent.data.styleChoice).toBeUndefined();
+    const blank = choice({ styleChoice: "" });
+    expect(blank.success && blank.data.styleChoice).toBeNull();
+    const picked = choice({ styleChoice: "wheated-bourbon/medium-wheat" });
+    expect(picked.success && picked.data.styleChoice).toEqual({ family: "wheated-bourbon", style: "medium-wheat" });
+    const bad = choice({ styleChoice: "nope" });
+    expect(bad.success).toBe(false);
+    if (!bad.success) {
+      expect(bad.error.issues[0]?.path).toEqual(["styleChoice"]);
+      expect(bad.error.issues[0]?.message).toBe("Choose a style from the list.");
+    }
+  });
+
   it("accepts the Pursuit reference recipe", () => {
     const parsed = mashbillSchema.safeParse(
       mashbill([["Corn", "78"], ["Rye", "10"], ["Malted Barley", "12"]]),

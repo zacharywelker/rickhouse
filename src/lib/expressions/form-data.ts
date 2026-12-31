@@ -64,6 +64,7 @@ export async function loadLinks(expressionId: number) {
       id: row.id,
       label: row.name,
       amount: shareText(row.amount),
+      inferred: row.inferred,
       // Which of the label's distilleries made this recipe (issue #13); the
       // picker preselects this once there is more than one to choose from.
       distilleryId: row.distilleryId ?? null,

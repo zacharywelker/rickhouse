@@ -4,7 +4,8 @@ import { alias } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import { db } from "@/db";
 import { describeMashbill, mashbillTitle, orderGrains, recipeKey } from "@/lib/mashbills";
-import { inferMashbillStyle } from "@/lib/mashbill-style";
+import { assignmentLabel, choiceOf, readAssignment, type Assignment } from "@/lib/mashbill-styles/catalog";
+import { styleColumns } from "@/lib/mashbill-styles/rule";
 import {
   FIELD_GROUPS,
   FINISH_TYPES,
@@ -755,7 +756,7 @@ const mashbillsConfig: ResourceConfig = {
   label: "Mashbills",
   singular: "Mashbill",
   description:
-    "Recipes, stored once and reused, so you can ask what else uses the same recipe. Disclosed percentages usually add up to 100; select Partial disclosure when the remaining share is unknown. Any ingredient can go in. A distillery that keeps its recipe secret is entered as an inferred recipe under a reference name. A label that says no more than High Rye or Wheated gets a generic style instead, with no recipe.",
+    "Recipes, stored once and reused, so you can ask what else uses the same recipe. Disclosed percentages usually add up to 100; select Partial disclosure when the remaining share is unknown. Any ingredient can go in. A distillery that keeps its recipe secret is entered under a reference name, with an estimated recipe if you have one. A label that says no more than High Rye or Wheated gets a Generic mashbill instead, with no recipe.",
   columns: [
     // A mashbill is its recipe; a secret or generic one shows its name instead.
     { key: "name", label: "Recipe" },
@@ -772,14 +773,14 @@ const mashbillsConfig: ResourceConfig = {
       kind: "checkbox",
       name: "isSecret",
       label: "Secret mashbill",
-      help: "The distillery does not publish it, so the recipe below is inferred.",
+      help: "The distillery does not publish it. Any recipe below is an estimate.",
       span: "half",
     },
     {
       kind: "checkbox",
       name: "isGeneric",
-      label: "Generic style",
-      help: "A style such as High Rye or Wheated, with no recipe.",
+      label: "Generic",
+      help: "A name and a style, such as High Rye or Wheated, with no recipe.",
       span: "half",
     },
     { kind: "checkbox", name: "isPartial", label: "Partial disclosure", help: "Only some grain shares are known. Leave the rest unknown rather than filling to 100%.", span: "half" },
@@ -788,7 +789,7 @@ const mashbillsConfig: ResourceConfig = {
       name: "name",
       label: "Name",
       placeholder: "Buffalo Trace Wheated, High Rye",
-      help: "Shown in place of the recipe. A trailing style such as (Low Rye) is tagged for tournament matching.",
+      help: "Shown in place of the recipe.",
       span: "half",
       showWhenAny: ["isSecret", "isGeneric"],
     },
@@ -799,7 +800,9 @@ const mashbillsConfig: ResourceConfig = {
       .select({
         id: mashbills.id,
         name: mashbills.name,
-        style: mashbills.style,
+        styleFamily: mashbills.styleFamily,
+        styleLevel: mashbills.styleLevel,
+        stylePicked: mashbills.stylePicked,
         isSecret: mashbills.isSecret,
         isGeneric: mashbills.isGeneric,
         isPartial: mashbills.isPartial,
@@ -831,11 +834,12 @@ const mashbillsConfig: ResourceConfig = {
 
     return rows.map((r) => {
       const mine = byMashbill.get(r.id) ?? [];
+      const assignment = readAssignment(r.styleFamily, r.styleLevel);
       return {
         id: r.id,
         cells: {
           name: mashbillTitle(r, describeMashbill(mine) || "No recipe"),
-          style: r.style,
+          style: assignmentLabel(assignment),
           secret: r.isSecret,
           generic: r.isGeneric,
           partial: r.isPartial,
@@ -843,7 +847,8 @@ const mashbillsConfig: ResourceConfig = {
         },
         values: {
           name: r.name,
-          style: r.style,
+          // Blank is Automatic: only a hand pick is shown as chosen.
+          styleChoice: r.stylePicked ? choiceOf(assignment) : "",
           isSecret: r.isSecret,
           isGeneric: r.isGeneric,
           isPartial: r.isPartial,
@@ -862,7 +867,6 @@ const mashbillsConfig: ResourceConfig = {
 
     const values = {
       name: input.isSecret || input.isGeneric ? input.name : null,
-      style: inferMashbillStyle(input.name),
       isSecret: input.isSecret,
       isGeneric: input.isGeneric,
       isPartial: input.isPartial && !input.isGeneric,
@@ -870,6 +874,7 @@ const mashbillsConfig: ResourceConfig = {
     };
     // A style has no recipe, whatever the form still carried.
     const grains = input.isGeneric ? [] : input.grains;
+    const styleOf = (picked: Assignment | null) => styleColumns({ grains, isPartial: values.isPartial, isGeneric: values.isGeneric, picked });
 
     const duplicate = await findDuplicateMashbill(ownerId, id, values.name, grains);
     if (duplicate) return duplicate;
@@ -880,12 +885,23 @@ const mashbillsConfig: ResourceConfig = {
      * only judged at commit — which is exactly why it is deferrable.
      */
     return db.transaction(async (tx) => {
+      let picked = input.styleChoice ?? null;
+      // An edit that does not mention the style keeps a stored pick. The row is locked first, as the update would.
+      if (id !== null && input.styleChoice === undefined) {
+        const [stored] = await tx
+          .select({ family: mashbills.styleFamily, level: mashbills.styleLevel, picked: mashbills.stylePicked })
+          .from(mashbills)
+          .where(and(eq(mashbills.id, id), eq(mashbills.ownerId, ownerId)))
+          .for("update");
+        if (stored?.picked) picked = readAssignment(stored.family, stored.level);
+      }
+      const styles = styleOf(picked);
       const [row] =
         id === null
-          ? await tx.insert(mashbills).values({ ...values, ownerId }).returning({ id: mashbills.id })
+          ? await tx.insert(mashbills).values({ ...values, ...styles, ownerId }).returning({ id: mashbills.id })
           : await tx
               .update(mashbills)
-              .set(values)
+              .set({ ...values, ...styles })
               .where(and(eq(mashbills.id, id), eq(mashbills.ownerId, ownerId)))
               .returning({ id: mashbills.id });
       if (!row) return { ok: false, error: "That no longer exists." };
@@ -1522,7 +1538,8 @@ async function mashbillOptions(ownerId: number): Promise<Option[]> {
     .select({
       value: mashbills.id,
       name: mashbills.name,
-      style: mashbills.style,
+      styleFamily: mashbills.styleFamily,
+      styleLevel: mashbills.styleLevel,
       isSecret: mashbills.isSecret,
       isGeneric: mashbills.isGeneric,
       // string_agg keeps this one query rather than one per mashbill.
@@ -1539,7 +1556,9 @@ async function mashbillOptions(ownerId: number): Promise<Option[]> {
     const grains = parseRecipe(r.recipe);
     const recipe = describeMashbill(grains);
     const label = mashbillTitle(r, recipe || "No recipe");
-    const hint = [r.isGeneric ? "Generic" : label !== recipe ? recipe : "", !r.isGeneric ? r.style : null].filter(Boolean).join(" · ");
+    const assignment = readAssignment(r.styleFamily, r.styleLevel);
+    const style = assignment.family === "unknown" ? "" : assignmentLabel(assignment);
+    const hint = [r.isGeneric ? "Generic" : label !== recipe ? recipe : "", style].filter(Boolean).join(" · ");
     return { value: r.value, label, grains, ...(hint ? { hint } : {}) };
   });
 }

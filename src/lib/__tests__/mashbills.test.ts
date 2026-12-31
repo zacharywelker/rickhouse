@@ -108,7 +108,7 @@ describe("mashbillTitle", () => {
     expect(mashbillTitle({ isSecret: true, name: " " }, "70% Corn")).toBe("70% Corn");
   });
 
-  it("is the style for a generic mashbill, which has no recipe", () => {
+  it("is the name for a generic mashbill, which has no recipe", () => {
     expect(mashbillTitle({ isSecret: false, isGeneric: true, name: "High Rye" }, "")).toBe("High Rye");
   });
 });
@@ -243,10 +243,19 @@ describe("mashbillProblems", () => {
     ]);
   });
 
-  it("requires only a style name for an unnamed generic", () => {
+  it("requires only a name for an unnamed generic", () => {
     expect(check({ isGeneric: true, isSecret: true, name: "  " })).toEqual([
-      { text: "Name the style, such as High Rye.", blocking: true },
+      { text: "Give it a name, such as High Rye.", blocking: true },
     ]);
+  });
+
+  it("reminds a generic with no style chosen that it stays Unknown, without blocking", () => {
+    expect(check({ isGeneric: true, name: "High Rye", styleChoice: "" })).toEqual([
+      { text: "Pick a style, or it stays Unknown.", blocking: false, notice: true },
+    ]);
+    expect(check({ isGeneric: true, name: "High Rye", styleChoice: "rye-recipe-bourbon/high-rye" })).toEqual([]);
+    expect(check({ isGeneric: true, name: "High Rye" })).toEqual([]);
+    expect(check({ isGeneric: false, grains: recipe(75, 13, 12), category: "bourbon", styleChoice: "" })).toEqual([]);
   });
 
   it("ignores invalid grains for a named generic", () => {

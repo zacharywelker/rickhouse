@@ -65,7 +65,7 @@ export async function acceptSuggestionAction(input: { field: string; id: number;
       if (field === "distillery") {
         lists.distilleries = (chosen.distilleryIds ?? []).map((distilleryId): LinkedRow => ({ id: distilleryId, label: "", amount: "", inferred: true }));
       } else {
-        lists.mashbills = (chosen.mashbillIds ?? []).map((mashbillId): LinkedRow => ({ id: mashbillId, label: "", amount: "", distilleryId: null }));
+        lists.mashbills = (chosen.mashbillIds ?? []).map((mashbillId): LinkedRow => ({ id: mashbillId, label: "", amount: "", distilleryId: null, inferred: true }));
       }
       return save(user.id, id, lists, input.name);
     });
@@ -123,7 +123,7 @@ const placeField = (value: unknown): string | null => (typeof value === "string"
 
 /**
  * The rows to save, rebuilt from checked values only: never the client's objects. A row is its id (the account's own), its share, and
- * for a distillery whether it was inferred, or an undisclosed place typed into the picker (a negative id; the save makes the account's
+ * whether it was inferred, or (a distillery) an undisclosed place typed into the picker (a negative id; the save makes the account's
  * placeholder for it). A mashbill's `distilleryId` (which of the label's distilleries made it) is kept only when it is one of the
  * label's own distilleries, so a row cannot point at another account's. Anything else a row carries is dropped. Null: a row that
  * is not one of these.
@@ -150,7 +150,7 @@ function cleanRows(field: Field, rows: unknown[], owned: ReadonlySet<number>, la
     if (seen.has(id)) continue;
     seen.add(id);
     const distilleryId = typeof row.distilleryId === "number" && labelDistilleries.has(row.distilleryId) ? row.distilleryId : null;
-    out.push(field === "distillery" ? { id, label: "", amount: shareOf(row.amount), inferred: row.inferred === true } : { id, label: "", amount: shareOf(row.amount), distilleryId });
+    out.push({ id, label: "", amount: shareOf(row.amount), inferred: row.inferred === true, ...(field === "distillery" ? {} : { distilleryId }) });
   }
   return out.length > 0 ? out : null;
 }

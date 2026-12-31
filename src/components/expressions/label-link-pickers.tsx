@@ -72,7 +72,6 @@ export function IngredientPickers({ fieldGroup, kind, links, onLinksChange, pisc
         <IngredientPicker sheet={sheet} sheetLabel kind="botanical" categoryKind={kind} value={chosen} hiddenName={null} onChange={only("botanical")} />
         <IngredientPicker sheet={sheet} sheetLabel kind="gin_base" categoryKind={kind} value={chosen} hiddenName={null} onChange={only("gin_base")} />
         <input type="hidden" name="ingredientLinks" value={JSON.stringify(chosen)} />
-        <input type="hidden" name="mashbillLinks" value={serializeLinks(links.mashbills)} />
       </>
     );
   }
@@ -138,8 +137,7 @@ export function IngredientPickers({ fieldGroup, kind, links, onLinksChange, pisc
 }
 
 export function MashbillPicker({ fieldGroup, kind, singleMalt, categoryName, mashbillCategory, options, links, onLinksChange, matchesOption, onOptionCreated, renderRowExtra, sheet = false }: Common & PickerExtras & { sheet?: boolean; singleMalt: boolean; categoryName: string | undefined; /** "bourbon" or "rye" when the label is one, for the popup's recipe warning. */ mashbillCategory?: string | null; options: Option[]; matchesOption?: (option: Option) => boolean }) {
-  if (fieldGroup === "gin") return null;
-  if (fieldGroup === "rum" || fieldGroup === "agave" || fieldGroup === "brandy" || fieldGroup === "vodka" || fieldGroup === "amaro" || fieldGroup === "liqueur" || (fieldGroup === "other" && (kind === "absinthe" || kind === "akvavit" || kind === "shochu"))) {
+  if (fieldGroup === "gin" || fieldGroup === "rum" || fieldGroup === "agave" || fieldGroup === "brandy" || fieldGroup === "vodka" || fieldGroup === "amaro" || fieldGroup === "liqueur" || (fieldGroup === "other" && (kind === "absinthe" || kind === "akvavit" || kind === "shochu"))) {
     // Older mashbill links remain stored while the relevant spirit uses ingredients.
     return <input type="hidden" name="mashbillLinks" value={serializeLinks(links.mashbills)} />;
   }
@@ -170,7 +168,7 @@ export function MashbillPicker({ fieldGroup, kind, singleMalt, categoryName, mas
       <OrderedPicker
         name="mashbillLinks"
         label="Mashbills"
-        description="One per contributing recipe. A blend of three has three. With more than one distillery above, say which one made each."
+        description="One per contributing recipe. A blend of three has three. With more than one distillery above, say which one made each. Mark one Inferred when the label does not say and you worked it out elsewhere."
         resource={null}
         emptyHint="No mashbills yet — add a new one from here."
         {...(mashbillCategory ? { detailCategory: mashbillCategory } : {})}
@@ -181,7 +179,8 @@ export function MashbillPicker({ fieldGroup, kind, singleMalt, categoryName, mas
         amountLabel="Share"
         amountSuffix="%"
         amountMax={100}
-        {...(sheet ? { table: { name: "Recipe", third: "Made by", add: "+ Add mashbill" } } : {})}
+        {...(sheet ? { table: { name: "Recipe", third: "Made by", source: "Source", add: "+ Add mashbill" } } : {})}
+        inferable
         value={links.mashbills}
         onChange={(rows) => onLinksChange({ ...links, mashbills: rows })}
         distilleryChoices={links.distilleries.map((d) => ({ id: d.id, name: d.label }))}
@@ -220,8 +219,7 @@ export function FinishPickers({ kind, shown, options, links, onLinksChange, barr
 
 /** Whether the mashbill picker draws anything for this spirit (it keeps only a hidden field for the rest): the data-sheet look uses it to leave out an empty row. */
 export function mashbillShown(fieldGroup: FieldGroup, kind: CategoryKind | null): boolean {
-  if (fieldGroup === "gin") return false;
-  if (fieldGroup === "rum" || fieldGroup === "agave" || fieldGroup === "brandy" || fieldGroup === "vodka" || fieldGroup === "amaro" || fieldGroup === "liqueur" || (fieldGroup === "other" && (kind === "absinthe" || kind === "akvavit" || kind === "shochu"))) return false;
+  if (fieldGroup === "gin" || fieldGroup === "rum" || fieldGroup === "agave" || fieldGroup === "brandy" || fieldGroup === "vodka" || fieldGroup === "amaro" || fieldGroup === "liqueur" || (fieldGroup === "other" && (kind === "absinthe" || kind === "akvavit" || kind === "shochu"))) return false;
   return true;
 }
 

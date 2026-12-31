@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  isInferredRecipe,
   mashbillHoverKey,
   opinionScope,
   shelfMatches,
@@ -125,14 +124,5 @@ describe("shelf connections", () => {
     expect(shelfMatches([bottle], { kind: "bond" })).toEqual([]);
     const bonded = { ...bottle, isBottledInBond: true };
     expect(shelfMatches([bonded], { kind: "bond" })).toEqual([bonded]);
-  });
-});
-
-describe("isInferredRecipe", () => {
-  it("is true for any of secret, generic or partial", () => {
-    expect(isInferredRecipe({})).toBe(false);
-    expect(isInferredRecipe({ isSecret: true })).toBe(true);
-    expect(isInferredRecipe({ isGeneric: true })).toBe(true);
-    expect(isInferredRecipe({ isPartial: true })).toBe(true);
   });
 });

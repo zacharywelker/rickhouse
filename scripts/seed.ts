@@ -13,6 +13,7 @@ import { and, eq, sql } from "drizzle-orm";
 import postgres from "postgres";
 import * as schema from "../src/db/schema";
 import { CATEGORY_TREE } from "../src/lib/categories/tree";
+import { styleColumns } from "../src/lib/mashbill-styles/rule";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is not set");
@@ -111,13 +112,21 @@ async function seedPursuitExample(db: Db, ownerId: number): Promise<void> {
   const tdlId = await distilleryId("tennessee-distilling");
   const fldId = await distilleryId("finger-lakes-distilling");
 
+  // Grains are rows since M7, so a recipe can carry any grain at all.
+  const recipes: Record<string, Array<[string, string]>> = {
+    "BBC 78/10/12": [["Corn", "78"], ["Rye", "10"], ["Malted Barley", "12"]],
+    "TDL 80/10/10": [["Corn", "80"], ["Rye", "10"], ["Malted Barley", "10"]],
+    "FLD 70/20/10": [["Corn", "70"], ["Wheat", "20"], ["Malted Barley", "10"]],
+  };
+  const styled = (name: string) => ({
+    ownerId,
+    name,
+    ...styleColumns({ grains: recipes[name]!.map(([grain, percent]) => ({ grain, percent })), isPartial: false, isGeneric: false, picked: null }),
+  });
+
   const mashbillRows = await db
     .insert(mashbills)
-    .values([
-      { ownerId, name: "BBC 78/10/12" },
-      { ownerId, name: "TDL 80/10/10" },
-      { ownerId, name: "FLD 70/20/10" },
-    ])
+    .values(["BBC 78/10/12", "TDL 80/10/10", "FLD 70/20/10"].map(styled))
     .returning({ id: mashbills.id, name: mashbills.name });
 
   // Which distillery made each recipe — a property of this blend, not of the
@@ -128,12 +137,6 @@ async function seedPursuitExample(db: Db, ownerId: number): Promise<void> {
     "FLD 70/20/10": fldId,
   };
 
-  // Grains are rows since M7, so a recipe can carry any grain at all.
-  const recipes: Record<string, Array<[string, string]>> = {
-    "BBC 78/10/12": [["Corn", "78"], ["Rye", "10"], ["Malted Barley", "12"]],
-    "TDL 80/10/10": [["Corn", "80"], ["Rye", "10"], ["Malted Barley", "10"]],
-    "FLD 70/20/10": [["Corn", "70"], ["Wheat", "20"], ["Malted Barley", "10"]],
-  };
   await db.insert(mashbillGrains).values(
     mashbillRows.flatMap((m) =>
       (recipes[m.name ?? ""] ?? []).map(([grain, percent], position) => ({
