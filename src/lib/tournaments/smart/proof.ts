@@ -1,6 +1,6 @@
 import type { ResolvedProof, SmartBottle } from "./types";
 
-const NAMED_PROOF = /(\d{2,3}(?:\.\d+)?)\s*proof/i;
+const NAMED_PROOF = /\b(\d{2,3}(?:\.\d+)?)\s*proof\b/i;
 const STRONG = /cask strength|barrel proof|barrel strength|full proof/i;
 
 export function resolveProof(
@@ -8,9 +8,11 @@ export function resolveProof(
   siblingProofs: readonly number[],
 ): ResolvedProof {
   const m = NAMED_PROOF.exec(b.name);
-  const named = m ? Number(m[1]) : null;
+  const n = m ? Number(m[1]) : NaN;
+  const named = Number.isFinite(n) && n >= 60 && n <= 200 ? n : null;
   const rec = b.proof;
-  const trusted = rec !== null && Number.isFinite(rec) && rec >= 60 && rec <= 200;
+  const trusted =
+    rec !== null && Number.isFinite(rec) && rec >= 60 && rec <= 200;
 
   if (trusted && (named === null || Math.abs(rec - named) <= 1)) {
     return { value: rec, kind: "recorded", note: null };
@@ -22,21 +24,38 @@ export function resolveProof(
       note: `Recorded as ${rec ?? "nothing"}; the name says ${named} proof, so ${named} is used.`,
     };
   }
+  const ignored =
+    rec !== null && !trusted
+      ? `Recorded proof ${rec} looks wrong and was ignored. `
+      : "";
   if (STRONG.test(b.name)) {
-    return { value: 118, kind: "estimated", note: "No proof on file; estimated from the name (cask strength)." };
+    return {
+      value: 118,
+      kind: "estimated",
+      note: `${ignored}No proof on file; estimated from the name (cask strength).`,
+    };
   }
   if (b.bonded) {
-    return { value: 100, kind: "estimated", note: "No proof on file; bottled in bond is 100." };
+    return {
+      value: 100,
+      kind: "estimated",
+      note: `${ignored}No proof on file; bottled in bond is 100.`,
+    };
   }
-  if (siblingProofs.length >= 2) {
-    const s = [...siblingProofs].sort((x, y) => x - y);
+  const sib = siblingProofs.filter(Number.isFinite);
+  if (sib.length >= 2) {
+    const s = [...sib].sort((x, y) => x - y);
     return {
       value: s[Math.floor((s.length - 1) / 2)] ?? null,
       kind: "estimated",
-      note: "No proof on file; estimated from other bottles of the brand.",
+      note: `${ignored}No proof on file; estimated from other bottles of the brand.`,
     };
   }
-  return { value: null, kind: "unknown", note: "No proof on file and no clue to estimate from." };
+  return {
+    value: null,
+    kind: "unknown",
+    note: `${ignored}No proof on file and no clue to estimate from.`,
+  };
 }
 
 export function resolveAll(
