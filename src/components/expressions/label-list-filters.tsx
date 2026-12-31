@@ -128,9 +128,10 @@ function Chip({ text, onClear, children, width = "w-72" }: { text: ReturnType<ty
           <ChevronDown aria-hidden className="size-3.5" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent role="dialog" aria-label={`${text.label} filter`} collisionPadding={16} className={cn("p-0", width)}>
-        {children}
-        <div className="flex justify-end border-t border-border p-1">
+      <PopoverContent role="dialog" aria-label={`${text.label} filter`} collisionPadding={16} className={cn("flex max-h-[var(--radix-popover-content-available-height)] max-w-[calc(100vw-2rem)] flex-col p-0", width)}>
+        {/* On a short or narrow screen the list scrolls and the Clear row stays in view. */}
+        <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+        <div className="flex shrink-0 justify-end border-t border-border p-1">
           <Button type="button" variant="ghost" size="sm" onClick={onClear} disabled={!text.active}>
             Clear
           </Button>

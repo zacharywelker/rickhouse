@@ -362,4 +362,44 @@ test.describe("Mashbill Style filter", () => {
     await expect(page).toHaveURL(/style=unknown/);
     await expect(chip(page)).toHaveText("Mashbill Style · Unknown");
   });
+
+  test("a failed data request falls back to a full page load, and the ticks then agree with the URL and keep working", async ({ page }) => {
+    await page.goto("/expressions?q=Sty&group=none");
+    await chip(page).click();
+    await expect(style(page, "Wheated Bourbon")).toBeVisible();
+    // The router's data request fails; the document request is let through.
+    await page.route(/_rsc=/, (route) => route.abort());
+    await style(page, "Wheated Bourbon").click();
+    await expect(page).toHaveURL(/style=wheated-bourbon(&|$)/);
+    await expect(chip(page)).toHaveText("Mashbill Style · Wheated Bourbon");
+    await expect(rows(page)).toHaveCount(4);
+    await chip(page).click();
+    await expect(style(page, "Wheated Bourbon")).toHaveAttribute("aria-checked", "true");
+    await expect(style(page, "Unknown")).toHaveAttribute("aria-checked", "false");
+    // A further click works once the router can fetch again.
+    await page.unroute(/_rsc=/);
+    await style(page, "Unknown").click();
+    await expect(page).toHaveURL(/style=wheated-bourbon%2Cunknown(&|$)/);
+    await expect(chip(page)).toHaveText("Mashbill Style · 2");
+    await expect(style(page, "Wheated Bourbon")).toHaveAttribute("aria-checked", "true");
+    await expect(style(page, "Unknown")).toHaveAttribute("aria-checked", "true");
+  });
+
+  test("on a 320px phone the Incomplete and Mashbill Style popovers both stay inside the screen, Clear included", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto("/expressions?q=Sty");
+    for (const name of ["Filter by incomplete", "Filter by mashbill style"]) {
+      await page.getByRole("button", { name }).click();
+      await expect(popover(page)).toBeVisible();
+      const box = (await popover(page).boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(16);
+      expect(320 - (box.x + box.width)).toBeGreaterThanOrEqual(16);
+      expect(box.y + box.height).toBeLessThanOrEqual(700);
+      const clear = (await popover(page).getByRole("button", { name: "Clear" }).boundingBox())!;
+      expect(clear.x).toBeGreaterThanOrEqual(0);
+      expect(clear.x + clear.width).toBeLessThanOrEqual(320 - 16);
+      await page.keyboard.press("Escape");
+      await expect(popover(page)).toHaveCount(0);
+    }
+  });
 });
