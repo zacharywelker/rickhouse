@@ -723,7 +723,9 @@ test("marking the seeded blend's 78/10/12 inferred stripes only that bar, on the
     await expect(page.locator(".fg-recipe").filter({ hasText: "78% Corn" }).locator(".fg-grain-bar.fg-inferred")).toHaveCount(1);
     // The stripe is really drawn: a gradient on each segment of that bar, none on the other recipes' bars.
     const image = (bar: ReturnType<typeof page.locator>) => bar.locator("> span").evaluateAll((spans) => spans.map((s) => getComputedStyle(s).backgroundImage));
-    expect((await image(striped)).every((v) => v.includes("gradient"))).toBe(true);
+    const stripedImages = await image(striped);
+    expect(stripedImages).toHaveLength(3);
+    expect(stripedImages.every((v) => v.includes("gradient"))).toBe(true);
     const plain = page.locator(".fg-grain-bar:not(.fg-inferred)");
     await expect(plain).toHaveCount(2);
     for (const bar of await plain.all()) expect((await image(bar)).every((v) => v === "none")).toBe(true);
