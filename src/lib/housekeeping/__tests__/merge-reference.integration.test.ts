@@ -474,6 +474,33 @@ describe.skipIf(!url)("merging reference rows against a real database", () => {
       expect(moved(summary, "labels")).toBe(2);
     });
 
+    it("merges mashbills: a label that moves keeps its inferred mark, and one that already had the survivor keeps the survivor's own", async () => {
+      const survivor = await mashbill(RECIPE);
+      const removed = await mashbill(RECIPE);
+      const b = await brand();
+      const [moves, movesPlain, bothSurvivorMarked, bothRemovedMarked] = [await label(b.id), await label(b.id), await label(b.id), await label(b.id)];
+      await db.insert(expressionMashbills).values([
+        { expressionId: moves.id, mashbillId: removed.id, isInferred: true },
+        { expressionId: movesPlain.id, mashbillId: removed.id, isInferred: false },
+        { expressionId: bothSurvivorMarked.id, mashbillId: survivor.id, position: 0, isInferred: true },
+        { expressionId: bothSurvivorMarked.id, mashbillId: removed.id, position: 1, isInferred: false },
+        { expressionId: bothRemovedMarked.id, mashbillId: survivor.id, position: 0, isInferred: false },
+        { expressionId: bothRemovedMarked.id, mashbillId: removed.id, position: 1, isInferred: true },
+      ]);
+
+      await m.mergeReference(owner, "mashbills", survivor.id, removed.id, []);
+
+      const links = await db.select().from(expressionMashbills).where(inArray(expressionMashbills.expressionId, [moves.id, movesPlain.id, bothSurvivorMarked.id, bothRemovedMarked.id]));
+      expect(links.map((row) => `${row.expressionId}:${row.mashbillId}:${row.isInferred}`).sort()).toEqual(
+        [
+          `${moves.id}:${survivor.id}:true`,
+          `${movesPlain.id}:${survivor.id}:false`,
+          `${bothSurvivorMarked.id}:${survivor.id}:true`,
+          `${bothRemovedMarked.id}:${survivor.id}:false`,
+        ].sort(),
+      );
+    });
+
     describe("a picked style", () => {
       const RYE = [["corn", "75"], ["rye", "13"], ["malted barley", "12"]] as Array<[string, string]>;
       const setStyle = (id: number, family: string, level: string | null, picked: boolean) =>

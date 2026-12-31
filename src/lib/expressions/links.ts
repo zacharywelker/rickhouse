@@ -11,7 +11,7 @@ export const LINK_KINDS: Record<
     label: string;
     description: string;
     resource: ReferenceResource | null;
-    /** Each row can be marked as identified from outside the label. */
+    /** Each row can be marked as identified or worked out from outside the label. */
     inferable?: boolean;
     /** A "Distillery not disclosed" tick for a label that names only a place. */
     undisclosable?: boolean;
@@ -39,6 +39,7 @@ export const LINK_KINDS: Record<
     label: "Mashbills",
     description: "One per contributing recipe. With more than one distillery, say which one made each.",
     resource: null,
+    inferable: true,
     emptyHint: "No mashbills yet — add a new one from here.",
     amountLabel: "Share",
     amountSuffix: "%",

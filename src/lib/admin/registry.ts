@@ -756,7 +756,7 @@ const mashbillsConfig: ResourceConfig = {
   label: "Mashbills",
   singular: "Mashbill",
   description:
-    "Recipes, stored once and reused, so you can ask what else uses the same recipe. Disclosed percentages usually add up to 100; select Partial disclosure when the remaining share is unknown. Any ingredient can go in. A distillery that keeps its recipe secret is entered as an inferred recipe under a reference name. A label that says no more than High Rye or Wheated gets a Generic mashbill instead, with no recipe.",
+    "Recipes, stored once and reused, so you can ask what else uses the same recipe. Disclosed percentages usually add up to 100; select Partial disclosure when the remaining share is unknown. Any ingredient can go in. A distillery that keeps its recipe secret is entered under a reference name, with an estimated recipe if you have one. A label that says no more than High Rye or Wheated gets a Generic mashbill instead, with no recipe.",
   columns: [
     // A mashbill is its recipe; a secret or generic one shows its name instead.
     { key: "name", label: "Recipe" },
@@ -773,7 +773,7 @@ const mashbillsConfig: ResourceConfig = {
       kind: "checkbox",
       name: "isSecret",
       label: "Secret mashbill",
-      help: "The distillery does not publish it, so the recipe below is inferred.",
+      help: "The distillery does not publish it. Any recipe below is an estimate.",
       span: "half",
     },
     {

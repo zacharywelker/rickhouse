@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./support/auth";
 import { resetDatabase } from "./support/db";
-import { distilleryLinks, leftBlankLinks, mashbillCount, seedLinksField } from "./support/housekeeping-links";
+import { distilleryLinks, leftBlankLinks, mashbillCount, mashbillLinks, seedLinksField } from "./support/housekeeping-links";
 import { assertThrowawayDatabase } from "./support/tournament-field";
 
 test.beforeAll(async () => {
@@ -72,6 +72,8 @@ test("accepting the mashbill suggestion keeps the distillery the label already h
   await target.getByRole("button", { name: "Accept" }).click();
   await expect(notice(page, /Saved “Ml Pair Target Linked”/)).toBeVisible();
   expect(await mashbillCount("Ml Pair", "Target Linked")).toBe(1);
+  // An accepted suggestion is a worked-out link, like the distillery's.
+  expect((await mashbillLinks("Ml Pair", "Target Linked")).map((link) => link.inferred)).toEqual([true]);
   expect(await distilleryLinks("Ml Pair", "Target Linked")).toEqual([{ name: "Ml Dist A", inferred: false }]);
 });
 
@@ -118,4 +120,19 @@ test("the Labels tab has Mashbill and Distillery pills, and keeps the other sect
   await expect(page).toHaveURL(/mf=distillery/);
   await expect(page).toHaveURL(/tab=vintages/);
   await expect(page).toHaveURL(/dup=stores/);
+});
+
+test("Choose another adds a mashbill, and ticking Inferred saves the mark", async ({ page }) => {
+  await page.goto(MASH);
+  const target = row(page, "Ml Sourced Target", "mashbill");
+  await target.getByRole("button", { name: "Choose another" }).click();
+  await target.getByRole("combobox", { name: "Add mashbills" }).click();
+  await page.locator("[cmdk-input]").fill("75% Corn");
+  await page.locator('[cmdk-item]:not([data-value="__create__"])').filter({ hasText: "75% Corn" }).first().click();
+  const tick = target.getByRole("group", { name: "Mashbills", exact: true }).getByRole("checkbox", { name: "Inferred", exact: true });
+  await expect(tick).not.toBeChecked();
+  await tick.check();
+  await target.getByRole("button", { name: "Save mashbill" }).click();
+  await expect(notice(page, /Saved “Ml Sourced Target”/)).toBeVisible();
+  expect((await mashbillLinks("Ml Sourced", "Target")).map((link) => link.inferred)).toEqual([true]);
 });

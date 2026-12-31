@@ -146,8 +146,8 @@ export function GrainEditor({
         <Label htmlFor={`${id}-0-grain`} className={inPopup ? "sr-only" : undefined}>Ingredients</Label>
         {empty ? (
           <p className="text-sm text-muted-foreground">
-            No ingredients yet. A secret mashbill can stay empty until you have inferred its recipe; a Generic
-            mashbill has no recipe at all.
+            No ingredients yet. A secret mashbill can stay empty until you have an estimate; a Generic mashbill
+            has no recipe at all.
           </p>
         ) : null}
         {rows.map((row, index) => (

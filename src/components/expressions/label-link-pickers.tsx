@@ -170,7 +170,7 @@ export function MashbillPicker({ fieldGroup, kind, singleMalt, categoryName, mas
       <OrderedPicker
         name="mashbillLinks"
         label="Mashbills"
-        description="One per contributing recipe. A blend of three has three. With more than one distillery above, say which one made each."
+        description="One per contributing recipe. A blend of three has three. With more than one distillery above, say which one made each. Mark one Inferred when the label does not say and you worked it out elsewhere."
         resource={null}
         emptyHint="No mashbills yet — add a new one from here."
         {...(mashbillCategory ? { detailCategory: mashbillCategory } : {})}
@@ -181,7 +181,8 @@ export function MashbillPicker({ fieldGroup, kind, singleMalt, categoryName, mas
         amountLabel="Share"
         amountSuffix="%"
         amountMax={100}
-        {...(sheet ? { table: { name: "Recipe", third: "Made by", add: "+ Add mashbill" } } : {})}
+        {...(sheet ? { table: { name: "Recipe", third: "Made by", source: "Source", add: "+ Add mashbill" } } : {})}
+        inferable
         value={links.mashbills}
         onChange={(rows) => onLinksChange({ ...links, mashbills: rows })}
         distilleryChoices={links.distilleries.map((d) => ({ id: d.id, name: d.label }))}

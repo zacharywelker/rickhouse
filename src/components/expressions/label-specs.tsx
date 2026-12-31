@@ -77,7 +77,7 @@ export function Mashbills({
         {items.map((item) => (
           <li key={item.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm">
             <Link href={`/mashbills/${item.id}` as Route} className="font-medium hover:text-accent">
-              {/* A generic style, or a secret one not yet inferred, has no recipe to show. */}
+              {/* A generic style, or a secret one not yet estimated, has no recipe to show. */}
               {item.recipe || item.name}
             </Link>
             {item.isPartial ? <span className="text-xs text-muted-foreground">partial disclosure</span> : null}

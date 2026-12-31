@@ -195,7 +195,7 @@ export const mashbills = pgTable("mashbills", {
   styleLevel: text("style_level"),
   /** A person chose the family and style, so the grains do not recalculate them. */
   stylePicked: boolean("style_picked").notNull().default(false),
-  /** The distillery keeps the recipe secret; the recipe here is inferred and `name` is what shows. */
+  /** The distillery keeps the recipe secret; any recipe here is an estimate and `name` is what shows. */
   isSecret: boolean("is_secret").notNull().default(false),
   /**
    * A style rather than a recipe ("High Rye", "Wheated"), for a label that
@@ -609,6 +609,8 @@ export const expressionMashbills = pgTable(
     // with exactly one, that distillery is the automatic answer and this
     // stays NULL (issue #13).
     distilleryId: integer("distillery_id").references(() => distilleries.id, { onDelete: "set null" }),
+    /** The owner worked out that this label uses this mashbill; the label does not say so. Independent of Secret, Generic and Partial. */
+    isInferred: boolean("is_inferred").notNull().default(false),
   },
   (t) => [primaryKey({ columns: [t.expressionId, t.mashbillId] })],
 );

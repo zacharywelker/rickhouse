@@ -20,7 +20,7 @@ const OPEN_EVENT = "missing-link-panel-open";
 
 /**
  * A label with no mashbill, or no distillery. When the brand's other labels agree, the row says so and Accept links their value
- * (as an inferred distillery link); where they do not, or too few have one, it says that and offers only the label form's own
+ * (as an inferred distillery or mashbill link); where they do not, or too few have one, it says that and offers only the label form's own
  * picker. Nothing is saved without a click. A saved row leaves the list when the page refreshes, so what happened is reported in
  * the section's notice list, where it survives that.
  */
