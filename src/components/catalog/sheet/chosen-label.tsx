@@ -9,6 +9,16 @@ import { formatSize } from "@/lib/expressions/sizes";
 import { formatNumeric } from "@/lib/utils";
 import type { CatalogLabel } from "@/lib/expressions/catalog";
 
+function MashbillNames({ mashbills }: { mashbills: CatalogLabel["mashbills"] }) {
+  return (
+    <>
+      {mashbills.map((m, i) => (
+        <React.Fragment key={`${m.name}-${i}`}>{i > 0 ? "; " : null}{m.inferred ? <Inferred>{m.name}</Inferred> : m.name}</React.Fragment>
+      ))}
+    </>
+  );
+}
+
 /** A chosen label, read back so you can see it is the right one before going on. */
 export function ChosenLabel({
   label,
@@ -60,7 +70,7 @@ export function ChosenLabel({
             </span>
           </SheetRow>
         ) : null}
-        {!editing && label.mashbills.length > 0 ? <SheetRow label="Mashbill"><span className="text-[12px]">{label.mashbills.join("; ")}</span></SheetRow> : null}
+        {!editing && label.mashbills.length > 0 ? <SheetRow label="Mashbill"><span className="text-[12px]"><MashbillNames mashbills={label.mashbills} /></span></SheetRow> : null}
         {!editing && label.finishes.length > 0 ? <SheetRow label="Finish"><span className="text-[12px]">{label.finishes.join(", ")}</span></SheetRow> : null}
         {summaryOnly ? null : <p className="py-[7px] text-[12px] text-muted-foreground">
           {editing
@@ -110,7 +120,7 @@ export function ChosenLabel({
           {label.mashbills.length > 0 ? (
             <div>
               <dt className="text-xs uppercase tracking-wide text-muted-foreground">Mashbills</dt>
-              <dd>{label.mashbills.join("; ")}</dd>
+              <dd><MashbillNames mashbills={label.mashbills} /></dd>
             </div>
           ) : null}
           {label.finishes.length > 0 ? (

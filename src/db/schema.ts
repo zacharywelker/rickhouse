@@ -195,7 +195,7 @@ export const mashbills = pgTable("mashbills", {
   styleLevel: text("style_level"),
   /** A person chose the family and style, so the grains do not recalculate them. */
   stylePicked: boolean("style_picked").notNull().default(false),
-  /** The distillery keeps the recipe secret; the recipe here is inferred and `name` is what shows. */
+  /** The distillery keeps the recipe secret; any recipe here is an estimate and `name` is what shows. */
   isSecret: boolean("is_secret").notNull().default(false),
   /**
    * A style rather than a recipe ("High Rye", "Wheated"), for a label that

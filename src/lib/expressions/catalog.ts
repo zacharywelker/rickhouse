@@ -19,7 +19,7 @@ export type CatalogLabel = {
   sizeMl: number;
   bottles: number;
   distilleries: Array<{ name: string; inferred: boolean }>;
-  mashbills: string[];
+  mashbills: Array<{ name: string; inferred: boolean }>;
   finishes: string[];
   /** The label row, for the label's fields when it is edited from the page. */
   values: Record<string, string | number | boolean | null>;
@@ -56,7 +56,7 @@ export async function loadCatalogLabel(id: number, ownerId: number): Promise<Cat
     bottles: bottleCount,
     distilleries: linked.distilleries.map((d) => ({ name: d.name, inferred: d.inferred === true })),
     // A generic style has no recipe; its name is all there is.
-    mashbills: linked.mashbills.map((m) => m.recipe || m.name),
+    mashbills: linked.mashbills.map((m) => ({ name: m.recipe || m.name, inferred: m.inferred })),
     finishes: linked.finishes.map((f) => f.name),
     values,
     links,

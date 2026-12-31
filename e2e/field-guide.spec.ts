@@ -702,3 +702,25 @@ test("bottle switcher collapses identical sealed bottles into one Sealed × n it
   await expect(switcher.getByText("Sealed × 3")).toBeVisible();
   await expect(switcher.locator('a[aria-current="page"]')).toHaveCount(1);
 });
+
+test("marking the seeded blend's 78/10/12 inferred stripes only that bar, on the label and on the bottle page", async ({ page }) => {
+  const recipe = "78% Corn · 10% Rye · 12% Malted Barley";
+  const bars = (path: string) => page.goto(path).then(() => page.locator(".fg-recipe .fg-grain-bar"));
+  for (const path of ["/expressions/1", "/bottles/1"]) {
+    const all = await bars(path);
+    await expect(all).toHaveCount(3);
+    await expect(page.locator(".fg-grain-bar.fg-inferred")).toHaveCount(0);
+  }
+  await page.goto("/expressions/1/edit?look=new");
+  await page.getByRole("radiogroup", { name: `Source of ${recipe}` }).getByRole("radio", { name: "Inferred", exact: true }).click();
+  await page.getByRole("button", { name: "Save label", exact: true }).click();
+  await expect(page).toHaveURL(/\/expressions\/1$/);
+  for (const path of ["/expressions/1", "/bottles/1"]) {
+    const all = await bars(path);
+    await expect(all).toHaveCount(3);
+    const striped = page.locator(".fg-grain-bar.fg-inferred");
+    await expect(striped).toHaveCount(1);
+    await expect(page.locator(".fg-recipe").filter({ hasText: "78% Corn" }).locator(".fg-grain-bar.fg-inferred")).toHaveCount(1);
+    await expect(page.locator('[role="note"]', { hasText: "Mashbill identified from outside the label" })).toHaveCount(1);
+  }
+});

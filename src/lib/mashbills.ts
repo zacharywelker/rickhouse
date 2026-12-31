@@ -77,7 +77,7 @@ export function describeMashbill(grains: readonly Grain[]): string {
 
 /**
  * What a mashbill is called. The recipe, unless the distillery keeps it secret:
- * then the recipe is only inferred, and the reference name ("Buffalo Trace
+ * then any recipe is only an estimate, and the reference name ("Buffalo Trace
  * Wheated") stands in for it. A generic mashbill ("High Rye") is a style with
  * no recipe at all, so its name is all there is.
  */

@@ -79,7 +79,7 @@ test("the mashbill editor totals the grains live and blocks a bad sum", async ({
   ).toBeVisible();
 });
 
-test("a secret mashbill shows its reference name instead of the inferred recipe", async ({ page }) => {
+test("a secret mashbill shows its reference name instead of the estimated recipe", async ({ page }) => {
   const name = `Wheated ${stamp()}`;
   const dialog = page.getByRole("dialog");
   await page.goto("/admin/mashbills");

@@ -43,7 +43,7 @@ function loadedGrains(raw: unknown): GrainRow[] {
 /** One line under the toggles, saying what the switched-on state means. */
 function kindHint(secret: boolean, generic: boolean, partial: boolean): string {
   if (generic) return "No recipe, just a name and a style.";
-  if (secret) return "A secret recipe. Give it a reference name; its ingredients can stay empty until you infer them.";
+  if (secret) return "A secret recipe. Give it a reference name; its ingredients can stay empty until you have an estimate.";
   if (partial) return "Only some grains are published. The shares may add up to less than 100%.";
   return "A recipe with its grains and shares. Switch one on if it is secret, only a style, or partly known.";
 }

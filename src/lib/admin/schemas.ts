@@ -198,7 +198,7 @@ export const mashbillSchema = z
       return;
     }
     // A mashbill is presented as its recipe, so a public one needs one. A
-    // secret one can be just its reference name until a recipe is inferred.
+    // secret one can be just its reference name until there is an estimate.
     if (!value.isSecret && value.grains.length === 0) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["grains"], message: "Add at least one ingredient." });
       return;
@@ -218,7 +218,7 @@ export const mashbillSchema = z
       seen.add(key);
     }
 
-    // A secret mashbill may have no inferred recipe yet. Anything else has to
+    // A secret mashbill may have no estimated recipe yet. Anything else has to
     // add up, with the same slack the database trigger allows for rounded
     // published bills.
     if (value.grains.length === 0) return;
