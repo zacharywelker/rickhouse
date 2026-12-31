@@ -128,7 +128,7 @@ export function OrderedPicker({
    * to choose. With none, there is nothing to attribute to yet.
    */
   distilleryChoices?: Array<{ id: number; name: string }>;
-  /** Each row can be marked Inferred (a distillery the label never names, a recipe the owner worked out). */
+  /** Each row can be marked Inferred (a distillery the label never names, or a mashbill it does not state and the owner found elsewhere). */
   inferable?: boolean;
   /**
    * Distilleries only: a "Distillery not disclosed" tick under the list, for a

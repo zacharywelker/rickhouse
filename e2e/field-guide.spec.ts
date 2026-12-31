@@ -721,6 +721,17 @@ test("marking the seeded blend's 78/10/12 inferred stripes only that bar, on the
     const striped = page.locator(".fg-grain-bar.fg-inferred");
     await expect(striped).toHaveCount(1);
     await expect(page.locator(".fg-recipe").filter({ hasText: "78% Corn" }).locator(".fg-grain-bar.fg-inferred")).toHaveCount(1);
-    await expect(page.locator('[role="note"]', { hasText: "Mashbill identified from outside the label" })).toHaveCount(1);
+    // The stripe is really drawn: a gradient on each segment of that bar, none on the other recipes' bars.
+    const image = (bar: ReturnType<typeof page.locator>) => bar.locator("> span").evaluateAll((spans) => spans.map((s) => getComputedStyle(s).backgroundImage));
+    expect((await image(striped)).every((v) => v.includes("gradient"))).toBe(true);
+    const plain = page.locator(".fg-grain-bar:not(.fg-inferred)");
+    await expect(plain).toHaveCount(2);
+    for (const bar of await plain.all()) expect((await image(bar)).every((v) => v === "none")).toBe(true);
+    // The note opens from the keyboard and is then visible.
+    const note = page.locator('[role="note"]', { hasText: "Mashbill identified from outside the label" });
+    await expect(note).toBeHidden();
+    await page.keyboard.press("Tab");
+    await striped.locator("xpath=ancestor::*[contains(@class,'fg-note')][1]").focus();
+    await expect(note).toBeVisible();
   }
 });

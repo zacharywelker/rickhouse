@@ -170,7 +170,7 @@ export function MashbillPicker({ fieldGroup, kind, singleMalt, categoryName, mas
       <OrderedPicker
         name="mashbillLinks"
         label="Mashbills"
-        description="One per contributing recipe. A blend of three has three. With more than one distillery above, say which one made each. Mark one Inferred when you worked out the recipe yourself."
+        description="One per contributing recipe. A blend of three has three. With more than one distillery above, say which one made each. Mark one Inferred when the label does not say and you worked it out elsewhere."
         resource={null}
         emptyHint="No mashbills yet — add a new one from here."
         {...(mashbillCategory ? { detailCategory: mashbillCategory } : {})}

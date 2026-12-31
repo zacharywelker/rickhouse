@@ -20,7 +20,7 @@ const statements = (file: string) =>
 
 type Kind = "secret-grains" | "secret-partial-grains" | "secret-bare" | "generic" | "partial-grains" | "plain";
 const KINDS: Kind[] = ["secret-grains", "secret-partial-grains", "secret-bare", "generic", "partial-grains", "plain"];
-// A Secret recipe with grains is inferred whether or not it is also Partial; nothing else is.
+// The label's link to a Secret mashbill with grains is marked inferred whether or not it is also Partial; no other link is.
 const EXPECTED: Record<Kind, boolean> = { "secret-grains": true, "secret-partial-grains": true, "secret-bare": false, generic: false, "partial-grains": false, plain: false };
 
 describe.skipIf(!url)("migration 0066 on links as release 0065 left them", () => {

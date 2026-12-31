@@ -165,6 +165,12 @@ describe("field guide reading components", () => {
     expect(lines.map((p) => p.textContent.replace("Mashbill identified from outside the label", ""))).toEqual(["Wheated Bourbon", "Inferred"]);
     expect(lines[1]!.querySelectorAll('[role="note"]').map((n) => n.textContent)).toEqual(["Mashbill identified from outside the label"]);
     expect(lines[1]!.querySelectorAll('.fg-note[tabindex="0"]')).toHaveLength(1);
+    // A Secret with no proportions: its line says so, and "Inferred" follows only when the label marks it.
+    const secret = { ...base, isGeneric: false, isSecret: true, assigned: undefined };
+    for (const inferred of [true, false]) {
+      const lines = parse(renderToStaticMarkup(<GrainRecipe mashbill={{ ...secret, inferred }} />)).querySelectorAll("p.fg-muted").map((p) => p.textContent.replace("Mashbill identified from outside the label", ""));
+      expect(lines).toEqual(inferred ? ["Secret recipe · proportions undisclosed", "Inferred"] : ["Secret recipe · proportions undisclosed"]);
+    }
     // Stated, the same recipe has no such line.
     const stated = parse(renderToStaticMarkup(<GrainRecipe mashbill={{ ...base, inferred: false }} />));
     expect(stated.textContent).not.toContain("Inferred");

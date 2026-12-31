@@ -55,8 +55,8 @@ export async function loadCatalogLabel(id: number, ownerId: number): Promise<Cat
     sizeMl: e.sizeMl,
     bottles: bottleCount,
     distilleries: linked.distilleries.map((d) => ({ name: d.name, inferred: d.inferred === true })),
-    // A generic style has no recipe; its name is all there is.
-    mashbills: linked.mashbills.map((m) => ({ name: m.recipe || m.name, inferred: m.inferred })),
+    // `name` is the recipe for a public mashbill and the reference name for a Secret or Generic one.
+    mashbills: linked.mashbills.map((m) => ({ name: m.name, inferred: m.inferred })),
     finishes: linked.finishes.map((f) => f.name),
     values,
     links,
