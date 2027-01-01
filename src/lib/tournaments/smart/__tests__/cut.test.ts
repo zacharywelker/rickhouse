@@ -219,4 +219,25 @@ describe("cutIntoFlights identical expressions", () => {
     const fl = idsOf(cut(bs, 4));
     expect(fl.find((f) => f.includes(1))).not.toContain(2);
   });
+
+  it("does not leave both identical bottles out together", () => {
+    // 11 bottles, 3 left out; without the term the cheapest left-outs include both copies (bottles 2 and 4).
+    const proofs = [110, 80, 115, 85, 80, 90, 85, 105, 115, 115, 105];
+    const bs = proofs.map((p, i) => bottle(i + 1, p, i === 1 || i === 3 ? { expressionKey: "twin" } : {}));
+    const fl = idsOf(cut(bs, 4));
+    expect(fl.find((f) => f.includes(2))).not.toContain(4);
+  });
+});
+
+describe("cutIntoFlights left-outs", () => {
+  it("chooses left-outs whose own proof spread is small, not the two extremes", () => {
+    const proofs = [95, 95, 105, 105, 85, 85, 100, 80, 90, 110];
+    const bs = proofs.map((p, i) => bottle(i + 1, p));
+    const fl = cut(bs, 4).map((f) => f.map((b) => b.proof as number).sort((a, b) => a - b));
+    fl.sort((a, b) => (a[0] as number) - (b[0] as number));
+    expect(fl).toEqual([
+      [80, 85, 85, 90, 95],
+      [95, 100, 105, 105, 110],
+    ]);
+  });
 });

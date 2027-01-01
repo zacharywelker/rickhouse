@@ -8,7 +8,10 @@ const MAX_FLIGHT = 6;
 const MAX_PASSES = 60;
 const EPS = 1e-9;
 
-const TWIN_PENALTY = 10; // same as the identical-expression penalty in pairCost
+const MAX_TWIN_GROUPS = 4; // ponytail: later twin groups in one realm are not kept apart by the left-out choice
+// Identical expressions are kept apart whenever another choice exists: far above any proof spread
+// (pairCost adds only the soft +10, which proof spread could outvote).
+const TWIN_PENALTY = 1000;
 
 /** Penalty for identical expressions that would share the flight srt[from..from+size). */
 function twinPenalty(srt: readonly SmartBottle[], from: number, size: number): number {
@@ -30,7 +33,11 @@ const differentOther = (a: SmartBottle, b: SmartBottle) =>
 
 /** The part of the leftover cost that is not pair cost: spirit distance and a finished-flag nudge. */
 export function leftoverExtra(a: SmartBottle, b: SmartBottle): number {
-  return 3 * (differentOther(a, b) ? 3 : affinity(a.spiritGroup, b.spiritGroup)) + (a.finished !== b.finished ? 2 : 0);
+  return (
+    3 * (differentOther(a, b) ? 3 : affinity(a.spiritGroup, b.spiritGroup)) +
+    (a.finished !== b.finished ? 2 : 0) +
+    (twins(a, b) ? TWIN_PENALTY : 0)
+  );
 }
 
 /**
@@ -128,36 +135,58 @@ export function cutIntoFlights(
     // A skipped set also pays its own proof spread when it completes, so the left-outs
     // (which are later seated or pooled together) are close in proof, not the two extremes.
     const W = len + 1;
-    const at = (j: number, first: number) => j * W + first;
-    const f = Array.from({ length: len + 1 }, () => Array<number>((r + 1) * W).fill(INF));
+    // Identical expressions that are both skipped would be pooled together, so the second
+    // skipped twin pays the repel penalty. `mask` records which twin groups already have a
+    // skipped member (first MAX_TWIN_GROUPS groups only; later groups are not tracked).
+    const groupBit = new Map<string, number>();
+    {
+      const count = new Map<string, number>();
+      for (const x of srt) if (x.expressionKey !== null) count.set(x.expressionKey, (count.get(x.expressionKey) ?? 0) + 1);
+      for (const x of srt) {
+        const k = x.expressionKey;
+        if (k !== null && (count.get(k) ?? 0) > 1 && !groupBit.has(k) && groupBit.size < MAX_TWIN_GROUPS) groupBit.set(k, groupBit.size);
+      }
+    }
+    const M = 1 << groupBit.size;
+    const bitOf = srt.map((x) => (x.expressionKey !== null ? (groupBit.get(x.expressionKey) ?? -1) : -1));
+    const at = (j: number, first: number, mask: number) => (j * W + first) * M + mask;
+    const f = Array.from({ length: len + 1 }, () => Array<number>((r + 1) * W * M).fill(INF));
     const ch = Array.from({ length: len + 1 }, () =>
-      Array<["s" | "f", number, number, number] | null>((r + 1) * W).fill(null),
+      Array<["s" | "f", number, number, number, number] | null>((r + 1) * W * M).fill(null),
     );
-    (f[0] as number[])[at(0, len)] = 0;
+    (f[0] as number[])[at(0, len, 0)] = 0;
     for (let i = 0; i <= len; i++) {
       for (let j = 0; j <= r; j++) {
         for (let first = 0; first <= len; first++) {
-          const cur = (f[i] as number[])[at(j, first)] as number;
-          if (cur >= INF) continue;
-          if (i < len && j < r) {
-            const nf = j === 0 ? i : first;
-            let c = cur;
-            const lo = pv(srt[nf] as SmartBottle);
-            const hi = pv(srt[i] as SmartBottle);
-            if (withProof && j + 1 === r && lo !== null && hi !== null) c += hi - lo;
-            if (c < ((f[i + 1] as number[])[at(j + 1, nf)] as number)) {
-              (f[i + 1] as number[])[at(j + 1, nf)] = c;
-              (ch[i + 1] as unknown[])[at(j + 1, nf)] = ["s", i, j, first];
+          for (let mask = 0; mask < M; mask++) {
+            const cur = (f[i] as number[])[at(j, first, mask)] as number;
+            if (cur >= INF) continue;
+            if (i < len && j < r) {
+              const nf = j === 0 ? i : first;
+              const bit = bitOf[i] as number;
+              let c = cur;
+              let nm = mask;
+              if (bit >= 0) {
+                if (mask & (1 << bit)) c += TWIN_PENALTY;
+                nm = mask | (1 << bit);
+              }
+              const lo = pv(srt[nf] as SmartBottle);
+              const hi = pv(srt[i] as SmartBottle);
+              if (withProof && j + 1 === r && lo !== null && hi !== null) c += hi - lo;
+              if (c < ((f[i + 1] as number[])[at(j + 1, nf, nm)] as number)) {
+                (f[i + 1] as number[])[at(j + 1, nf, nm)] = c;
+                (ch[i + 1] as unknown[])[at(j + 1, nf, nm)] = ["s", i, j, first, mask];
+              }
             }
-          }
-          if (i + size <= len) {
-            const lo = pv(srt[i] as SmartBottle);
-            const hi = pv(srt[i + size - 1] as SmartBottle);
-            // a null proof counts as zero spread only because callers pass known-proof bottles when withProof is true
-            const c = cur + (withProof && lo !== null && hi !== null ? hi - lo : 0) + twinPenalty(srt, i, size);
-            if (c < ((f[i + size] as number[])[at(j, first)] as number)) {
-              (f[i + size] as number[])[at(j, first)] = c;
-              (ch[i + size] as unknown[])[at(j, first)] = ["f", i, j, first];
+            if (i + size <= len) {
+              const lo = pv(srt[i] as SmartBottle);
+              const hi = pv(srt[i + size - 1] as SmartBottle);
+              // a null proof counts as zero spread only because callers pass known-proof bottles when withProof is true
+              const c = cur + (withProof && lo !== null && hi !== null ? hi - lo : 0) + twinPenalty(srt, i, size);
+              if (c < ((f[i + size] as number[])[at(j, first, mask)] as number)) {
+                (f[i + size] as number[])[at(j, first, mask)] = c;
+                (ch[i + size] as unknown[])[at(j, first, mask)] = ["f", i, j, first, mask];
+              }
             }
           }
         }
@@ -165,30 +194,31 @@ export function cutIntoFlights(
     }
     let i = len;
     let j = r;
-    let bestFirst = len;
+    let first = len;
+    let mask = 0;
     let bv = INF;
-    for (let first = 0; first <= len; first++) {
-      const v = (f[len] as number[])[at(r, first)] as number;
-      if (v < bv) {
-        bv = v;
-        bestFirst = first;
+    for (let fi = 0; fi <= len; fi++) {
+      for (let mk = 0; mk < M; mk++) {
+        const v = (f[len] as number[])[at(r, fi, mk)] as number;
+        if (v < bv) {
+          bv = v;
+          first = fi;
+          mask = mk;
+        }
       }
     }
-    let first = bestFirst;
     const fl: SmartBottle[][] = [];
     const left: SmartBottle[] = [];
     while (i > 0) {
-      const [t, pi, pj, pfirst] = (ch[i] as Array<["s" | "f", number, number, number]>)[at(j, first)] as [
-        "s" | "f",
-        number,
-        number,
-        number,
-      ];
+      const [t, pi, pj, pfirst, pmask] = (ch[i] as Array<["s" | "f", number, number, number, number]>)[
+        at(j, first, mask)
+      ] as ["s" | "f", number, number, number, number];
       if (t === "s") left.push(srt[pi] as SmartBottle);
       else fl.push(srt.slice(pi, i));
       i = pi;
       j = pj;
       first = pfirst;
+      mask = pmask;
     }
     return { fl: fl.reverse(), left };
   };
