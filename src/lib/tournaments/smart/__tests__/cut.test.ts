@@ -207,3 +207,16 @@ describe("cutIntoFlights invariants", () => {
     expect(fl.flat()).toHaveLength(field.length);
   });
 });
+
+describe("cutIntoFlights identical expressions", () => {
+  it("leaves one of two identical bottles out of the cut flight they would share", () => {
+    const twin = { expressionKey: "twin" };
+    const bs = [
+      bottle(1, 80, twin),
+      bottle(2, 80, twin),
+      ...[100, 101, 102, 103, 104, 105, 106].map((p, i) => bottle(3 + i, p)),
+    ];
+    const fl = idsOf(cut(bs, 4));
+    expect(fl.find((f) => f.includes(1))).not.toContain(2);
+  });
+});
