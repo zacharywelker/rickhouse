@@ -37,19 +37,19 @@ export function cutIntoFlights(
   const index = new Map<number, number>();
   bottles.forEach((b, i) => index.set(b.id, i));
   const n = bottles.length;
-  const cache = new Map<number, number>();
+  const cache = new Float64Array(n * n).fill(Number.NaN);
   const pc = (a: SmartBottle, b: SmartBottle): number => {
     const i = index.get(a.id) as number;
     const j = index.get(b.id) as number;
     const key = i < j ? i * n + j : j * n + i;
-    let v = cache.get(key);
-    if (v === undefined) {
+    let v = cache[key] as number;
+    if (Number.isNaN(v)) {
       const pa = withProof ? pv(a) : null;
       const pb = withProof ? pv(b) : null;
       // ids decide the argument order so the result never depends on it
       const [lo, hi] = a.id < b.id ? [a, b] : [b, a];
       v = pairCost(lo, hi, s, pa !== null && pb !== null ? Math.abs(pa - pb) : null);
-      cache.set(key, v);
+      cache[key] = v;
     }
     return v;
   };
