@@ -241,3 +241,36 @@ describe("cutIntoFlights left-outs", () => {
     ]);
   });
 });
+
+describe("cutIntoFlights twins do not depend on realm size", () => {
+  const twinField = (n: number, twinProofs: [number, number]) => {
+    // n bottles 10 proof apart (a swap costs more than the soft +10) with two identical expressions
+    const bs = Array.from({ length: n }, (_, i) => bottle(i + 1, 80 + 10 * i));
+    bs.forEach((b, i) => {
+      if (b.proof === twinProofs[0] || b.proof === twinProofs[1]) bs[i] = { ...b, expressionKey: "twin" };
+    });
+    return bs;
+  };
+  const twinIds = (bs: SmartBottle[]) => bs.filter((b) => b.expressionKey === "twin").map((b) => b.id);
+  const apart = (bs: SmartBottle[]) => {
+    const [a, b] = twinIds(bs) as [number, number];
+    return !idsOf(cut(bs, 4)).some((f) => f.includes(a) && f.includes(b));
+  };
+
+  it("keeps neighbouring twins apart in 16 bottles (no left-out step)", () => {
+    expect(apart(twinField(16, [160, 170]))).toBe(true);
+  });
+  it("keeps neighbouring twins apart in 17 bottles", () => {
+    expect(apart(twinField(17, [160, 170]))).toBe(true);
+  });
+  it("does not distort eight identical bottles: two flights of 4 in proof order", () => {
+    const bs = Array.from({ length: 8 }, (_, i) => bottle(i + 1, 90 + i, { expressionKey: "same" }));
+    const fl = cut(bs, 4).map((f) => f.map((b) => b.id).sort((a, b) => a - b));
+    fl.sort((a, b) => (a[0] as number) - (b[0] as number));
+    expect(fl).toEqual([[1, 2, 3, 4], [5, 6, 7, 8]]);
+  });
+  it("puts no two of three identical bottles in one flight among 12 bottles", () => {
+    const bs = Array.from({ length: 12 }, (_, i) => bottle(i + 1, 90 + i, i < 3 ? { expressionKey: "same" } : {}));
+    for (const f of idsOf(cut(bs, 4))) expect(f.filter((id) => id <= 3).length).toBeLessThanOrEqual(1);
+  });
+});

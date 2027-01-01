@@ -89,7 +89,9 @@ export function cutIntoFlights(
   const pf = (a: SmartBottle, b: SmartBottle): number => pc(a, b) + leftoverExtra(a, b);
 
   // Best single swap between two flights, repeated; mutates the given flights.
-  const climb = (fl: SmartBottle[][], g: (a: SmartBottle, b: SmartBottle) => number) => {
+  const climb = (fl: SmartBottle[][], g0: (a: SmartBottle, b: SmartBottle) => number) => {
+    // identical expressions sharing a flight cost the full penalty here too, whatever the realm size
+    const g = (a: SmartBottle, b: SmartBottle) => g0(a, b) + (twins(a, b) ? TWIN_PENALTY : 0);
     for (let pass = 0; pass < MAX_PASSES; pass++) {
       let bestD = -EPS;
       let best: [number, number, number, number] | null = null;
