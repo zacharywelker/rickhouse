@@ -31,8 +31,9 @@ describe("LabelListFilters", () => {
     expect(render({ categoryIds: [1, 2] })).toMatch(/ · 2</);
   });
 
-  it("names the Mashbill Style picks on its chip: the style with its family for one, a number for several", () => {
-    expect(render({ styles: ["wheated-bourbon/medium-wheat"] })).toMatch(/Mashbill Style[^<]*<span[^>]*> · Wheated Bourbon · Medium wheat<\/span>/);
+  it("names the Mashbill Style picks on its chip: the style's own name for one (the whole name is read out), a number for several", () => {
+    expect(render({ styles: ["wheated-bourbon/medium-wheat"] })).toMatch(/Mashbill Style[^<]*<span[^>]*> · Medium wheat<\/span>/);
+    expect(render({ styles: ["wheated-bourbon/medium-wheat"] })).toContain("Selected: Wheated Bourbon · Medium wheat");
     expect(render({ styles: ["wheated-bourbon"] })).toMatch(/Mashbill Style[^<]*<span[^>]*> · Wheated Bourbon<\/span>/);
     expect(render({ styles: ["wheated-bourbon", "unknown"] })).toMatch(/Mashbill Style[^<]*<span[^>]*> · 2<\/span>/);
   });

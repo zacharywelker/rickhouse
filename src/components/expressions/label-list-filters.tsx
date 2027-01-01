@@ -197,7 +197,8 @@ export function LabelListFilters({
         <Chip text={chipText("Brand", brandNames)} picked={brandNames} onClear={() => apply({ brandIds: [] })}>
           <BrandChecklist brands={brands} selected={state.brandIds} onToggle={(id) => toggle("brandIds", id)} />
         </Chip>
-        <Chip text={chipText("Mashbill Style", styleNames)} picked={styleNames} onClear={() => apply({ styles: [] })}>
+        {/* The chip is narrow, so it shows the style without its family; the description keeps both. */}
+        <Chip text={chipText("Mashbill Style", styleNames.map((name) => name.split(" · ").at(-1)!))} picked={styleNames} onClear={() => apply({ styles: [] })}>
           <StyleChecklist facets={styles} selected={state.styles} onChange={(next) => apply({ styles: next })} showCounts />
         </Chip>
         <Chip text={chipText("Incomplete", incompleteNames, state.incomplete)} picked={state.incomplete === "any" ? ["Any Missing Detail"] : incompleteNames} onClear={() => apply({ incomplete: null })} width="w-80">
