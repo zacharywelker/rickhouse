@@ -1,6 +1,6 @@
 import { pairCost } from "./pair";
 import { affinity, realmKeys } from "./realm";
-import { evenSizes } from "./sizes";
+import { evenSizes, flightCountFor } from "./sizes";
 import type { SmartSettings } from "./settings";
 import type { ResolvedProof, SmartBottle } from "./types";
 
@@ -53,13 +53,13 @@ export function cutIntoFlights(
     }
     return v;
   };
-  const sameOther = (a: SmartBottle, b: SmartBottle) =>
+  const differentOther = (a: SmartBottle, b: SmartBottle) =>
     a.spiritGroup === "other" &&
     b.spiritGroup === "other" &&
     (a.category ?? "").trim().toLowerCase() !== (b.category ?? "").trim().toLowerCase();
   // leftover cost: pair cost, spirit distance, and a nudge when finished flags differ
   const pf = (a: SmartBottle, b: SmartBottle): number =>
-    pc(a, b) + 3 * (sameOther(a, b) ? 3 : affinity(a.spiritGroup, b.spiritGroup)) + (a.finished !== b.finished ? 2 : 0);
+    pc(a, b) + 3 * (differentOther(a, b) ? 3 : affinity(a.spiritGroup, b.spiritGroup)) + (a.finished !== b.finished ? 2 : 0);
 
   // Best single swap between two flights, repeated; mutates the given flights.
   const climb = (fl: SmartBottle[][], g: (a: SmartBottle, b: SmartBottle) => number) => {
@@ -118,6 +118,7 @@ export function cutIntoFlights(
         if (i + size <= len) {
           const lo = pv(srt[i] as SmartBottle);
           const hi = pv(srt[i + size - 1] as SmartBottle);
+          // a null proof counts as zero spread only because callers pass known-proof bottles when withProof is true
           const c = cur + (withProof && lo !== null && hi !== null ? hi - lo : 0);
           if (c < ((f[i + size] as number[])[j] as number)) {
             (f[i + size] as number[])[j] = c;
@@ -151,6 +152,7 @@ export function cutIntoFlights(
   }
   const out: SmartBottle[][] = [];
   let left: SmartBottle[] = [];
+  let lastStart = 0; // index in `out` where the last realm's flights begin
   for (const k of [...realms.keys()].sort()) {
     const v = (realms.get(k) as SmartBottle[]).slice().sort(cmp);
     if (v.length < size) {
@@ -159,6 +161,7 @@ export function cutIntoFlights(
     }
     const r = fullAndLeft(v);
     climb(r.fl, pc);
+    lastStart = out.length;
     out.push(...r.fl);
     left.push(...r.left);
   }
@@ -186,6 +189,34 @@ export function cutIntoFlights(
     }
     left = rest;
     if (left.length === 0) return out;
+  }
+  // One or two bottles never form a flight of their own when flights exist:
+  // pool them with the last realm's last flights (fewest that leave sizes within
+  // one of each other, else all of that realm) and cut the pool evenly again.
+  if (left.length < 3 && left.length < size && out.length > 0) {
+    const cand = out.length - lastStart;
+    let m = cand;
+    for (let t = 1; t <= cand; t++) {
+      const total = left.length + out.slice(out.length - t).reduce((a, f) => a + f.length, 0);
+      const sizes = [
+        ...evenSizes(total, flightCountFor(total, size)),
+        ...out.slice(lastStart, out.length - t).map((f) => f.length),
+      ];
+      if (Math.max(...sizes) - Math.min(...sizes) <= 1) {
+        m = t;
+        break;
+      }
+    }
+    const pool = [...out.splice(out.length - m).flat(), ...left].sort(cmp);
+    const fl: SmartBottle[][] = [];
+    let at = 0;
+    for (const sz of evenSizes(pool.length, flightCountFor(pool.length, size))) {
+      fl.push(pool.slice(at, at + sz));
+      at += sz;
+    }
+    climb(fl, pf);
+    out.push(...fl);
+    return out;
   }
   const L = left.length;
   const kL = Math.floor(L / size);

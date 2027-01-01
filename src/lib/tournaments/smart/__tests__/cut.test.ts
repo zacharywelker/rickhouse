@@ -40,8 +40,18 @@ describe("cutIntoFlights sizes", () => {
     [11, 4, [4, 4, 3]],
     [7, 3, [4, 3]],
     [12, 6, [6, 6]],
-    [13, 6, [6, 6, 1]],
     [7, 2, [3, 2, 2]],
+    [8, 5, [5, 3]],
+    [6, 4, [3, 3]],
+    [7, 5, [4, 3]],
+    [7, 6, [4, 3]],
+    [8, 6, [4, 4]],
+    [13, 6, [5, 4, 4]],
+    [14, 6, [5, 5, 4]],
+    [19, 6, [5, 5, 5, 4]],
+    [20, 6, [5, 5, 5, 5]],
+    [25, 6, [5, 5, 5, 5, 5]],
+    [26, 6, [6, 5, 5, 5, 5]],
   ])("%i bottles at size %i", (n, size, want) => {
     const fl = cut(flat100(n), size);
     expect(sizesOf(fl)).toEqual(want);
@@ -63,6 +73,52 @@ describe("cutIntoFlights sizes", () => {
     const fl = cut(flat100(14), 6);
     expect(fl.every((f) => f.length <= 6)).toBe(true);
     expect(fl.flat()).toHaveLength(14);
+  });
+});
+
+describe("cutIntoFlights leftovers", () => {
+  it("single realm: no flight of 1 or 2 (unless asked for), sizes within 2", () => {
+    const bad: string[] = [];
+    for (let n = 2; n <= 45; n++) {
+      for (let size = 2; size <= 6; size++) {
+        const fl = cut(flat100(n), size);
+        const z = sizesOf(fl);
+        const ok =
+          fl.flat().length === n &&
+          new Set(fl.flat().map((b) => b.id)).size === n &&
+          z[0]! <= 6 &&
+          z[z.length - 1]! >= (size === 2 || n === 2 ? 2 : 3) &&
+          z[0]! - z[z.length - 1]! <= 2;
+        if (!ok) bad.push(`${n}@${size}: ${z.join(",")}`);
+      }
+    }
+    // Known, reported exceptions: 5@3 is 3,2 (no even split of 5 exists without a
+    // flight of 2), and n = 3 mod 6 at size 6 keeps the 3 left over as its own
+    // flight as ruled (6,...,6,3 spreads by 3).
+    expect(bad).toEqual([
+      "5@3: 3,2",
+      "9@6: 6,3",
+      "15@6: 6,6,3",
+      "21@6: 6,6,6,3",
+      "27@6: 6,6,6,6,3",
+      "33@6: 6,6,6,6,6,3",
+      "39@6: 6,6,6,6,6,6,3",
+      "45@6: 6,6,6,6,6,6,6,3",
+    ]);
+  });
+
+  it("other-category leftovers are not treated as alike", () => {
+    const o = (id: number, name: string, category: string) =>
+      bottle(id, 100, { name, spiritGroup: "other", category });
+    // by name, the first cut puts one of each category in both flights
+    const bs = [
+      o(1, "a", "Rum"), o(2, "b", "Gin"), o(3, "c", "Vodka"), o(4, "d", "Brandy"),
+      o(5, "e", "Rum"), o(6, "f", "Gin"), o(7, "g", "Vodka"), o(8, "h", "Brandy"),
+    ];
+    const fl = cut(bs, 4);
+    expect(fl).toHaveLength(2);
+    for (const f of fl) expect(new Set(f.map((b) => b.category)).size).toBe(2);
+    expect(idsOf(cut(bs, 4))).toEqual(idsOf(fl));
   });
 });
 
