@@ -235,3 +235,32 @@ describe("the group filter", () => {
     expect(serialiseFilters(DEFAULT_FILTERS)).not.toContain("group");
   });
 });
+
+describe("the mashbill style filter", () => {
+  it("round-trips through the URL under `style`", () => {
+    const styles = ["wheated-bourbon", "rye-recipe-bourbon/high-rye", "unknown"];
+    const query = serialiseFilters({ ...DEFAULT_FILTERS, styles });
+    expect(new URLSearchParams(query).get("style")).toBe(styles.join(","));
+    expect(parse(query).styles).toEqual(styles);
+  });
+
+  it("leaves a plain view's URL clean", () => {
+    expect(serialiseFilters(DEFAULT_FILTERS)).not.toContain("style");
+    expect(DEFAULT_FILTERS.styles).toEqual([]);
+  });
+
+  it("serialises the same picks the same way whatever order they were made in", () => {
+    const one = serialiseFilters({ ...DEFAULT_FILTERS, styles: ["unknown", "corn"] });
+    const two = serialiseFilters({ ...DEFAULT_FILTERS, styles: ["corn", "unknown"] });
+    expect(one).toBe(two);
+  });
+
+  it("ignores an unknown token in an old or hand-edited link", () => {
+    expect(parse("style=nope,corn").styles).toEqual(["corn"]);
+    expect(parse("style=nope").styles).toEqual([]);
+  });
+
+  it("counts as one active filter however many are picked", () => {
+    expect(activeFilterCount({ ...DEFAULT_FILTERS, styles: ["corn", "unknown", "wheated-bourbon"] })).toBe(1);
+  });
+});

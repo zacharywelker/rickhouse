@@ -7,6 +7,7 @@ import { LabelListRail } from "@/components/expressions/label-list-rail";
 import { LabelListTable } from "@/components/expressions/label-list-table";
 import { labelFacets, queryLabelList } from "@/lib/expressions/list-queries";
 import { parseListState } from "@/lib/expressions/list-types";
+import { styleFacets } from "@/lib/mashbill-styles/filter-query";
 import { requireSession } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Labels" };
@@ -19,8 +20,8 @@ export default async function ExpressionsPage({
 }) {
   const user = await requireSession();
   const state = parseListState(await searchParams);
-  const [list, facets] = await Promise.all([queryLabelList(state, user.id), labelFacets(user.id)]);
-  const filtered = state.q !== null || state.brandIds.length > 0 || state.categoryIds.length > 0 || state.incomplete !== null;
+  const [list, facets, styles] = await Promise.all([queryLabelList(state, user.id), labelFacets(user.id), styleFacets(user.id)]);
+  const filtered = state.q !== null || state.brandIds.length > 0 || state.categoryIds.length > 0 || state.styles.length > 0 || state.incomplete !== null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -39,7 +40,7 @@ export default async function ExpressionsPage({
         </div>
       </div>
 
-      <LabelListFilters state={state} categories={facets.categories} brands={facets.brands} gapCounts={list.gapCounts} gapAny={list.gapAny} total={list.total} />
+      <LabelListFilters state={state} categories={facets.categories} brands={facets.brands} styles={styles} gapCounts={list.gapCounts} gapAny={list.gapAny} total={list.total} />
 
       {list.rows.length === 0 ? (
         <div className="border border-dashed border-border p-10 text-center">

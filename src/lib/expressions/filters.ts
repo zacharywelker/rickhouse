@@ -4,6 +4,7 @@
  * back button behaves. Pure: no database, no React — parse in, search string
  * out.
  */
+import type { StyleToken } from "@/lib/mashbill-styles/filter";
 import { DEFAULT_LABEL_COLUMNS, LABEL_COLUMN_IDS, normaliseLabelColumns } from "./columns";
 
 export const LABEL_SORTS = ["brand", "name", "category", "proof", "age", "msrp", "bottles"] as const;
@@ -16,6 +17,8 @@ export type LabelFilters = {
   q: string | null;
   brandIds: number[];
   categoryIds: number[];
+  /** Mashbill family and style tokens. Optional so the bulk editor and other callers need not name it. */
+  styles?: StyleToken[];
   sort: LabelSort;
   desc: boolean;
   page: number;

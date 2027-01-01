@@ -9,8 +9,8 @@ describe("label list state in the URL", () => {
   });
 
   it("parses every parameter exactly", () => {
-    expect(parseListState({ group: "none", sort: "proof", dir: "desc", size: "100", page: "3", inc: "photo,fact", category: "1,2", brand: "5", q: "weller" })).toEqual({
-      q: "weller", brandIds: [5], categoryIds: [1, 2], incomplete: ["photo", "fact"], sort: "proof", desc: true, page: 3, pageSize: 100, group: "none",
+    expect(parseListState({ group: "none", sort: "proof", dir: "desc", size: "100", page: "3", inc: "photo,fact", category: "1,2", brand: "5", q: "weller", style: "corn" })).toEqual({
+      q: "weller", brandIds: [5], categoryIds: [1, 2], styles: ["corn"], incomplete: ["photo", "fact"], sort: "proof", desc: true, page: 3, pageSize: 100, group: "none",
     });
   });
 
@@ -35,9 +35,18 @@ describe("label list state in the URL", () => {
   });
 
   it("round-trips a full state and omits defaults", () => {
-    const state = { q: "old", brandIds: [3, 4], categoryIds: [9], incomplete: ["msrp", "age"] as const, sort: "msrp" as const, desc: true, page: 2, pageSize: 250, group: "category" as const };
+    const state = { q: "old", brandIds: [3, 4], categoryIds: [9], styles: ["wheated-bourbon", "unknown"], incomplete: ["msrp", "age"] as const, sort: "msrp" as const, desc: true, page: 2, pageSize: 250, group: "category" as const };
     const qs = serialiseListState({ ...state, incomplete: [...state.incomplete] });
     expect(parseListState(Object.fromEntries(new URLSearchParams(qs)))).toEqual({ ...state, incomplete: [...state.incomplete] });
     expect(serialiseListState({ ...DEFAULT_LIST_STATE, q: "x" })).toBe("q=x");
+  });
+});
+
+describe("label list style filter in the URL", () => {
+  it("round-trips under `style`, in catalog order, and leaves a plain view clean", () => {
+    expect(serialiseListState(DEFAULT_LIST_STATE)).not.toContain("style");
+    expect(serialiseListState({ ...DEFAULT_LIST_STATE, styles: ["unknown", "corn"] })).toBe(serialiseListState({ ...DEFAULT_LIST_STATE, styles: ["corn", "unknown"] }));
+    expect(parseListState({ style: "unknown,rye-recipe-bourbon/high-rye,nope" }).styles).toEqual(["rye-recipe-bourbon/high-rye", "unknown"]);
+    expect(parseListState({}).styles).toEqual([]);
   });
 });

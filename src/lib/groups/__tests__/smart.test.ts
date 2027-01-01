@@ -38,3 +38,15 @@ describe("smart group queries", () => {
     });
   });
 });
+
+describe("smart groups and the mashbill style filter", () => {
+  it("keeps the style filter and reopens the same filters", () => {
+    const filters = { ...DEFAULT_FILTERS, styles: ["wheated-bourbon/medium-wheat", "unknown"] };
+    const query = smartGroupQuery(filters);
+    expect(smartGroupFilters(query).styles).toEqual(filters.styles);
+  });
+
+  it("stores the same query whatever order the styles were picked in", () => {
+    expect(smartGroupQuery({ ...DEFAULT_FILTERS, styles: ["unknown", "corn"] })).toBe(smartGroupQuery({ ...DEFAULT_FILTERS, styles: ["corn", "unknown"] }));
+  });
+});

@@ -1,3 +1,4 @@
+import { parseStyleTokens, type StyleToken } from "@/lib/mashbill-styles/filter";
 import { PAGE_SIZES, first, idList } from "./filters";
 import type { ListCategory, PaletteKey } from "./list-category";
 import type { ListDetails } from "./list-details";
@@ -12,14 +13,14 @@ export type ListSort = "brand" | "name" | "category" | "details" | "proof" | "ms
 export const LIST_SORTS: readonly ListSort[] = ["brand", "name", "category", "details", "proof", "msrp", "bottles"];
 
 export type LabelListState = {
-  q: string | null; brandIds: number[]; categoryIds: number[]; incomplete: "any" | GapKind[] | null;
+  q: string | null; brandIds: number[]; categoryIds: number[]; styles: StyleToken[]; incomplete: "any" | GapKind[] | null;
   sort: ListSort; desc: boolean; page: number; pageSize: number; group: ListGroup;
 };
 
 export const DEFAULT_PAGE_SIZE = 50;
 /** Brand grouping with sort "brand" orders labels by name inside each brand. */
 export const DEFAULT_LIST_STATE: LabelListState = {
-  q: null, brandIds: [], categoryIds: [], incomplete: null, sort: "brand", desc: false, page: 1, pageSize: DEFAULT_PAGE_SIZE, group: "brand",
+  q: null, brandIds: [], categoryIds: [], styles: [], incomplete: null, sort: "brand", desc: false, page: 1, pageSize: DEFAULT_PAGE_SIZE, group: "brand",
 };
 
 type Params = Record<string, string | string[] | undefined>;
@@ -41,6 +42,7 @@ export function parseListState(params: Params): LabelListState {
     q: first(params, "q"),
     brandIds: idList(params, "brand"),
     categoryIds: idList(params, "category"),
+    styles: parseStyleTokens(first(params, "style")),
     incomplete: parseIncomplete(first(params, "inc")),
     sort,
     desc: first(params, "dir") === "desc",
@@ -56,6 +58,8 @@ export function serialiseListState(state: LabelListState): string {
   if (state.q) params.set("q", state.q);
   if (state.brandIds.length > 0) params.set("brand", state.brandIds.join(","));
   if (state.categoryIds.length > 0) params.set("category", state.categoryIds.join(","));
+  const styles = parseStyleTokens(state.styles.join(","));
+  if (styles.length > 0) params.set("style", styles.join(","));
   if (state.incomplete !== null) params.set("inc", state.incomplete === "any" ? "any" : state.incomplete.join(","));
   if (state.group !== DEFAULT_LIST_STATE.group) params.set("group", state.group);
   if (state.sort !== DEFAULT_LIST_STATE.sort) params.set("sort", state.sort);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FILTERS } from "@/lib/bottles/filters";
+import { swapIdInFilterQuery } from "@/lib/housekeeping/group-filter";
 import { smartGroupQuery } from "../smart";
 import { currentGroup, groupHref, RAIL_MIN_WIDTH, railInitiallyOpen, type RailGroup } from "../rail";
 
@@ -75,5 +76,36 @@ describe("railInitiallyOpen", () => {
     [1400, "nonsense", true],
   ])("at width %i with stored %s returns %s", (width, stored, expected) => {
     expect(railInitiallyOpen(width, stored)).toBe(expected);
+  });
+});
+
+describe("currentGroup with a style filter", () => {
+  it("shows a smart group with a style filter as selected, whatever order the styles were picked in", () => {
+    const styled: RailGroup = { id: 9, name: "Wheated", filterQuery: smartGroupQuery({ ...DEFAULT_FILTERS, styles: ["wheated-bourbon", "unknown"] }) };
+    expect(currentGroup({ ...DEFAULT_FILTERS, styles: ["unknown", "wheated-bourbon"] }, [smart, styled])).toBe(styled);
+    expect(currentGroup({ ...DEFAULT_FILTERS, styles: ["wheated-bourbon"] }, [smart, styled])).toBeNull();
+  });
+});
+
+describe("currentGroup after a merge rewrote the stored query", () => {
+  // swapIdInFilterQuery stores literal commas ("style=a/x,a/y"); the page's own query encodes them (%2C, %2F).
+  const stored = smartGroupQuery({ ...DEFAULT_FILTERS, mashbillIds: [5], styles: ["wheated-bourbon/medium-wheat", "rye-whiskey/high-rye-whiskey"] });
+  const merged = swapIdInFilterQuery(stored, "mashbill", 5, 9)!;
+  const group: RailGroup = { id: 11, name: "Merged", filterQuery: merged };
+  const shown = { ...DEFAULT_FILTERS, mashbillIds: [9], styles: ["rye-whiskey/high-rye-whiskey", "wheated-bourbon/medium-wheat"] };
+
+  it("really holds a differently written query", () => {
+    expect(merged).toContain(",");
+    expect(merged).not.toBe(smartGroupQuery(shown));
+  });
+
+  it("still shows the group as selected", () => {
+    expect(currentGroup(shown, [smart, group])).toBe(group);
+    expect(currentGroup({ ...shown, mashbillIds: [5] }, [group])).toBeNull();
+  });
+
+  it("never matches a stored query that means no filters", () => {
+    expect(currentGroup(DEFAULT_FILTERS, [{ ...smart, filterQuery: "page=3&size=100" }])).toBeNull();
+    expect(currentGroup(filters, [{ ...smart, filterQuery: "page=3&size=100" }])).toBeNull();
   });
 });

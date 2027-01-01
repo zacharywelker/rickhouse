@@ -12,13 +12,16 @@ const scotch = { id: 1, ids: [1], category: listCategory({ name: "Scotch", slug:
 const bourbon = { id: 2, ids: [2], category: listCategory({ name: "Bourbon", slug: "bourbon", parentSlug: "american-whiskey", parentName: "American Whiskey" }), count: 30 };
 const rum = { id: 3, ids: [3], category: listCategory({ name: "Rum", slug: "rum", parentSlug: null, parentName: null }), count: 5 };
 const gapCounts = { photo: 4, msrp: 3, proof: 2, age: 1, mashbill: 6, distillery: 7, fact: 8 };
+const styles = [{ token: "wheated-bourbon", count: 14 }, { token: "wheated-bourbon/medium-wheat", count: 7 }, { token: "unknown", count: 9 }];
 const render = (over = {}) =>
-  renderToStaticMarkup(<LabelListFilters state={{ ...DEFAULT_LIST_STATE, ...over }} categories={[scotch, bourbon, rum]} brands={[{ id: 9, name: "Zq", count: 3 }]} gapCounts={gapCounts} gapAny={20} total={47} />);
+  renderToStaticMarkup(<LabelListFilters state={{ ...DEFAULT_LIST_STATE, ...over }} categories={[scotch, bourbon, rum]} brands={[{ id: 9, name: "Zq", count: 3 }]} gapCounts={gapCounts} gapAny={20} total={47} styles={styles} />);
 
 describe("LabelListFilters", () => {
-  it("has exactly three filter chips and no Owned control", () => {
+  it("has exactly four filter chips, in order, and no Owned control", () => {
     const html = render();
-    expect(html.match(/aria-label="Filter by (category|brand|incomplete)"/g)).toHaveLength(3);
+    expect(html.match(/aria-label="Filter by (category|brand|mashbill style|incomplete)"/g)).toEqual([
+      'aria-label="Filter by category"', 'aria-label="Filter by brand"', 'aria-label="Filter by mashbill style"', 'aria-label="Filter by incomplete"',
+    ]);
     expect(html).not.toMatch(/owned/i);
   });
 
@@ -26,6 +29,13 @@ describe("LabelListFilters", () => {
     expect(render({ categoryIds: [1] })).toContain("Category");
     expect(render({ categoryIds: [1] })).toMatch(/Category[^<]*<span[^>]*> · Scotch<\/span>/);
     expect(render({ categoryIds: [1, 2] })).toMatch(/ · 2</);
+  });
+
+  it("names the Mashbill Style picks on its chip: the style's own name for one (the whole name is read out), a number for several", () => {
+    expect(render({ styles: ["wheated-bourbon/medium-wheat"] })).toMatch(/Mashbill Style[^<]*<span[^>]*> · Medium wheat<\/span>/);
+    expect(render({ styles: ["wheated-bourbon/medium-wheat"] })).toContain("Selected: Wheated Bourbon · Medium wheat");
+    expect(render({ styles: ["wheated-bourbon"] })).toMatch(/Mashbill Style[^<]*<span[^>]*> · Wheated Bourbon<\/span>/);
+    expect(render({ styles: ["wheated-bourbon", "unknown"] })).toMatch(/Mashbill Style[^<]*<span[^>]*> · 2<\/span>/);
   });
 
   it("offers Group as Brand, Category, None, with the current one pressed, and no Collapse All", () => {

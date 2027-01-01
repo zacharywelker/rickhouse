@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, getViewSelectedFields, gte, ilike, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { bottleList } from "@/db/schema";
+import { styleClause } from "@/lib/mashbill-styles/filter-query";
 import type { BottleFilters, SortKey } from "./filters";
 
 /** An open state is recorded three ways by older imports and newer actions. */
@@ -143,6 +144,8 @@ function buildWhere(filters: BottleFilters, ownerId: number): SQL | undefined {
          AND em.mashbill_id IN (${sql.join(filters.mashbillIds.map((id) => sql`${id}`), sql`, `)})
     )`);
   }
+  const style = styleClause(bottleList.expressionId, filters.styles);
+  if (style) clauses.push(style);
   if (filters.finishIds.length > 0) {
     clauses.push(sql`EXISTS (
       SELECT 1 FROM expression_finishes ef
