@@ -16,7 +16,7 @@ describe("bottlesToMove", () => {
       ),
     ).toBe(0);
   });
-  it("is 1 when one bottle swaps between two flights of four", () => {
+  it("counts 2 when one bottle swaps places between two flights, 1 when it simply moves", () => {
     expect(
       bottlesToMove(
         [
@@ -41,6 +41,15 @@ describe("bottlesToMove", () => {
         ],
       ),
     ).toBe(1);
+  });
+  it("handles the engine having more flights than the owner", () => {
+    expect(bottlesToMove([[1, 2], [3, 4], [5, 6]], [[1, 2, 3, 4], [5, 6]])).toBe(2);
+  });
+  it("handles the engine having fewer flights than the owner", () => {
+    expect(bottlesToMove([[1, 2, 3, 4]], [[1, 2], [3, 4], [5]])).toBe(3);
+  });
+  it("counts a bottle missing from the engine's flights as a move", () => {
+    expect(bottlesToMove([[1, 2, 3]], [[1, 2, 3, 4]])).toBe(1);
   });
   it("never reuses one of my flights for two of the owner's", () => {
     expect(

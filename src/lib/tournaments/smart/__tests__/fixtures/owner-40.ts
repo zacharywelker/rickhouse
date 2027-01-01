@@ -1,6 +1,7 @@
 import type { SmartBottle } from "../../types";
 
 // Generated from the owner's hand-built table (bottle number = id).
+// Finished rule: finished is true when finishTokens is non-empty or the name matches the finish pattern.
 // Brand rule: the leading brand of the name as the owner would say it; the distillery column when none fits.
 export const OWNER_40: SmartBottle[] = [
   {
@@ -460,7 +461,7 @@ export const OWNER_40: SmartBottle[] = [
     category: "Bourbon",
     brand: "Doc Swinson's",
     expressionKey: "doc swinson's exploratory cask: pineau",
-    finished: false,
+    finished: true,
     finishTokens: ["pineau"],
     distilleries: ["Ross & Squibb"],
     mashbill: null,
@@ -508,8 +509,8 @@ export const OWNER_40: SmartBottle[] = [
     category: "Bourbon",
     brand: "Barrell Craft Spirits",
     expressionKey: "barrell craft spirits vantage",
-    finished: false,
-    finishTokens: [],
+    finished: true,
+    finishTokens: ["french oak", "mizunara", "toasted oak"],
     distilleries: [],
     mashbill: null,
     bonded: false,

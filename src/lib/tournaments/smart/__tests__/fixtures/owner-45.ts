@@ -1,6 +1,7 @@
 import type { SmartBottle } from "../../types";
 
 // Generated from the owner's hand-built table (bottle number = id).
+// Finished rule: finished is true when finishTokens is non-empty or the name matches the finish pattern.
 // Brand rule: the leading brand of the name as the owner would say it; the distillery column when none fits.
 export const OWNER_45: SmartBottle[] = [
   {
