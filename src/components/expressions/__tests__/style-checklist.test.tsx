@@ -33,8 +33,8 @@ function rows(p: Props) {
       hasAriaLabel: /aria-label=/.test(attrs!),
       checked: /aria-checked="([^"]*)"/.exec(attrs!)?.[1],
       icon: /lucide-minus[^"]*opacity-100/.test(inner!) ? "minus" : /lucide-check[^"]*opacity-100/.test(inner!) ? "tick" : "blank",
-      name: withoutCount.replace(/<[^>]*>/g, ""),
-      seen: withoutCount.replace(/<span class="sr-only">.*?<\/span>/g, "").replace(/<[^>]*>/g, ""),
+      name: withoutCount.split(/<[^>]*>/).join(""),
+      seen: withoutCount.replace(/<span class="sr-only">.*?<\/span>/g, "").split(/<[^>]*>/).join(""),
       count,
       indented: /\bpl-8\b/.test(attrs!),
     };
