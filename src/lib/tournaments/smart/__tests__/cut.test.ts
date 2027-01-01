@@ -1,0 +1,153 @@
+import { describe, expect, it } from "vitest";
+import { cutIntoFlights } from "../cut";
+import { DEFAULT_SMART_SETTINGS } from "../settings";
+import type { ResolvedProof, SmartBottle } from "../types";
+
+const S = DEFAULT_SMART_SETTINGS;
+const bottle = (id: number, proof: number | null, o: Partial<SmartBottle> = {}): SmartBottle => ({
+  id,
+  name: `B${String(id).padStart(3, "0")}`,
+  spiritGroup: "bourbon",
+  category: "Bourbon",
+  brand: null,
+  expressionKey: null,
+  finished: false,
+  finishTokens: [],
+  distilleries: [],
+  mashbill: null,
+  bonded: false,
+  trueAge: null,
+  msrp: null,
+  proof,
+  ...o,
+});
+const proofsOf = (bs: SmartBottle[]) =>
+  new Map<number, ResolvedProof>(
+    bs.map((b) => [b.id, { value: b.proof, kind: b.proof === null ? "unknown" : "recorded", note: null }]),
+  );
+const cut = (bs: SmartBottle[], size: number, s = S, withProof = true) =>
+  cutIntoFlights(bs, size, s, proofsOf(bs), withProof);
+const flat100 = (n: number, start = 1) => Array.from({ length: n }, (_, i) => bottle(start + i, 100));
+const sizesOf = (fl: SmartBottle[][]) => fl.map((f) => f.length).sort((a, b) => b - a);
+const idsOf = (fl: SmartBottle[][]) => fl.map((f) => f.map((b) => b.id).sort((a, b) => a - b));
+
+describe("cutIntoFlights sizes", () => {
+  it.each([
+    [8, 4, [4, 4]],
+    [9, 4, [5, 4]],
+    [10, 4, [5, 5]],
+    [41, 4, [5, ...Array(9).fill(4)]],
+    [11, 4, [4, 4, 3]],
+    [7, 3, [4, 3]],
+    [12, 6, [6, 6]],
+    [13, 6, [6, 6, 1]],
+    [7, 2, [3, 2, 2]],
+  ])("%i bottles at size %i", (n, size, want) => {
+    const fl = cut(flat100(n), size);
+    expect(sizesOf(fl)).toEqual(want);
+    expect(fl.every((f) => f.length <= 6)).toBe(true);
+  });
+
+  it("a realm of exactly size bottles is one flight", () => {
+    expect(sizesOf(cut(flat100(4), 4))).toEqual([4]);
+  });
+
+  it("220 bottles regroup quickly", () => {
+    const big = Array.from({ length: 220 }, (_, i) => bottle(i + 1, 80 + ((i * 37) % 60), { brand: `br${i % 9}` }));
+    const t0 = performance.now();
+    cut(big, 4);
+    expect(performance.now() - t0).toBeLessThan(1000);
+  });
+
+  it("size 6 never seats a seventh", () => {
+    const fl = cut(flat100(14), 6);
+    expect(fl.every((f) => f.length <= 6)).toBe(true);
+    expect(fl.flat()).toHaveLength(14);
+  });
+});
+
+describe("cutIntoFlights grouping", () => {
+  it("keeps proof neighbours together", () => {
+    const bs = [90, 120, 91, 121, 92, 122, 93, 123].map((p, i) => bottle(i + 1, p));
+    const got = cut(bs, 4).map((f) => f.map((b) => b.proof).sort());
+    expect(got.sort((a, b) => (a[0] as number) - (b[0] as number))).toEqual([
+      [90, 91, 92, 93],
+      [120, 121, 122, 123],
+    ]);
+  });
+
+  it("a strong theme crosses a proof gap", () => {
+    const mk = (brand: number) => {
+      const bs = [
+        bottle(1, 100, { name: "A", brand: "X" }),
+        bottle(2, 108, { name: "Z", brand: "X" }),
+        ...flat100(14, 10),
+      ];
+      const fl = cut(bs, 4, { ...S, brand });
+      return fl.some((f) => f.some((b) => b.id === 1) && f.some((b) => b.id === 2));
+    };
+    expect(mk(10)).toBe(true);
+    expect(mk(0)).toBe(false);
+  });
+
+  it("keeps two copies of one expression apart when it can", () => {
+    const bs = flat100(8).map((b) => (b.id <= 2 ? { ...b, expressionKey: "e" } : b));
+    const fl = idsOf(cut(bs, 4));
+    expect(fl.some((f) => f.includes(1) && f.includes(2))).toBe(false);
+  });
+
+  it("realms keep types apart", () => {
+    const ryes = [1, 2, 3, 4].map((i) => bottle(i, 100, { spiritGroup: "rye", category: "Rye" }));
+    const fl = idsOf(cut([...ryes, ...flat100(4, 5)], 4));
+    expect(fl.sort()).toEqual([[1, 2, 3, 4], [5, 6, 7, 8]]);
+  });
+
+  it("small realms go to leftovers and nothing is lost", () => {
+    const malts = [5, 6].map((i) => bottle(i, 100, { spiritGroup: "malt", category: "Malt" }));
+    const fl = cut([...flat100(4), ...malts], 4);
+    const ids = fl.flat().map((b) => b.id).sort();
+    expect(ids).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(fl.every((f) => f.length <= 6)).toBe(true);
+  });
+
+  it("differently-categorised 'other' spirits do not share a flight by accident", () => {
+    const o = (id: number, category: string) => bottle(id, 100, { spiritGroup: "other", category });
+    const fl = cut([o(1, "Rum"), o(2, "Rum"), o(3, "Gin"), o(4, "Gin")], 2);
+    expect(idsOf(fl).sort()).toEqual([[1, 2], [3, 4]]);
+  });
+});
+
+describe("cutIntoFlights invariants", () => {
+  const field = Array.from({ length: 67 }, (_, i) =>
+    bottle(i + 1, 80 + ((i * 37) % 60), {
+      spiritGroup: (["bourbon", "rye", "malt", "other"] as const)[i % 4],
+      category: ["Bourbon", "Rye", "Malt", "Rum"][i % 4] as string,
+      brand: `br${i % 7}`,
+      finished: i % 5 === 0,
+    }),
+  );
+
+  it("never loses or repeats a bottle", () => {
+    for (const size of [2, 3, 4, 5, 6]) {
+      const fl = cut(field, size);
+      expect(fl.flat().map((b) => b.id).sort((a, b) => a - b)).toEqual(field.map((b) => b.id));
+      expect(fl.every((f) => f.length >= 1 && f.length <= 6)).toBe(true);
+    }
+  });
+
+  it("input order does not matter and input is not mutated", () => {
+    const copy = field.slice();
+    const a = idsOf(cut(field, 4));
+    expect(field).toEqual(copy);
+    expect(field.map((b) => b.id)).toEqual(copy.map((b) => b.id));
+    const shuffled = field.map((_, i) => field[(i * 29 + 5) % field.length] as SmartBottle);
+    expect(new Set(shuffled.map((b) => b.id)).size).toBe(field.length);
+    const b = idsOf(cut(shuffled, 4));
+    expect(b).toEqual(a);
+  });
+
+  it("works without proof leading", () => {
+    const fl = cut(field, 4, S, false);
+    expect(fl.flat()).toHaveLength(field.length);
+  });
+});
