@@ -8,6 +8,16 @@ const MAX_FLIGHT = 6;
 const MAX_PASSES = 60;
 const EPS = 1e-9;
 
+const differentOther = (a: SmartBottle, b: SmartBottle) =>
+  a.spiritGroup === "other" &&
+  b.spiritGroup === "other" &&
+  (a.category ?? "").trim().toLowerCase() !== (b.category ?? "").trim().toLowerCase();
+
+/** The part of the leftover cost that is not pair cost: spirit distance and a finished-flag nudge. */
+export function leftoverExtra(a: SmartBottle, b: SmartBottle): number {
+  return 3 * (differentOther(a, b) ? 3 : affinity(a.spiritGroup, b.spiritGroup)) + (a.finished !== b.finished ? 2 : 0);
+}
+
 /**
  * Cuts one field of bottles into flights of about `size`: by realm, proof-ordered,
  * improved by swaps, with leftovers seated or pooled. Pure and order independent.
@@ -53,13 +63,8 @@ export function cutIntoFlights(
     }
     return v;
   };
-  const differentOther = (a: SmartBottle, b: SmartBottle) =>
-    a.spiritGroup === "other" &&
-    b.spiritGroup === "other" &&
-    (a.category ?? "").trim().toLowerCase() !== (b.category ?? "").trim().toLowerCase();
-  // leftover cost: pair cost, spirit distance, and a nudge when finished flags differ
-  const pf = (a: SmartBottle, b: SmartBottle): number =>
-    pc(a, b) + 3 * (differentOther(a, b) ? 3 : affinity(a.spiritGroup, b.spiritGroup)) + (a.finished !== b.finished ? 2 : 0);
+  // leftover cost: pair cost plus spirit distance and finished nudge
+  const pf = (a: SmartBottle, b: SmartBottle): number => pc(a, b) + leftoverExtra(a, b);
 
   // Best single swap between two flights, repeated; mutates the given flights.
   const climb = (fl: SmartBottle[][], g: (a: SmartBottle, b: SmartBottle) => number) => {
