@@ -23,6 +23,7 @@ describe.skipIf(!url)("the mashbill style filter against a real database", () =>
   let catA = 0;
   let catB = 0;
   let theirBottle = 0;
+  let ownerBrand = 0;
   const userIds: number[] = [];
   const L: Record<string, number> = {};
   const B: Record<string, number> = {};
@@ -46,6 +47,11 @@ describe.skipIf(!url)("the mashbill style filter against a real database", () =>
     if (mashbillIds.length > 0) await db.insert(expressionMashbills).values(mashbillIds.map((mashbillId, position) => ({ expressionId: e!.id, mashbillId, position })));
     const [b] = await db.insert(bottles).values({ ownerId, expressionId: e!.id }).returning({ id: bottles.id });
     return { label: e!.id, bottle: b!.id };
+  };
+
+  const drop = async (labelIds: number[]) => {
+    await db.delete(bottles).where(inArray(bottles.expressionId, labelIds));
+    await db.delete(expressions).where(inArray(expressions.id, labelIds));
   };
 
   /** Every pick on both pages: the complete set of ids and the total, never a subset. */
@@ -78,6 +84,7 @@ describe.skipIf(!url)("the mashbill style filter against a real database", () =>
     catB = tops[1]!.id;
     const brandOf = async (ownerId: number) => (await db.insert(brands).values({ ownerId, name: `Zm Brand ${ownerId}`, slug: `zm-brand-${ownerId}-${++seq}` }).returning({ id: brands.id }))[0]!.id;
     const brand = await brandOf(owner);
+    ownerBrand = brand;
     const otherBrand = await brandOf(stranger);
 
     const wMedium = await mkMashbill(owner, "wheated-bourbon", "medium-wheat");
@@ -217,6 +224,50 @@ describe.skipIf(!url)("the mashbill style filter against a real database", () =>
     // Each row's count is what the filter returns.
     for (const { token, count: n } of got) {
       expect((await queryBottles({ ...DEFAULT_FILTERS, pageSize: 100, styles: [token] }, owner)).total, token).toBe(n);
+    }
+  });
+
+  it("a label whose only matching mashbill link is marked inferred matches on both pages and is counted", async () => {
+    const m = await mkMashbill(owner, "four-grain-bourbon", null);
+    const made = await mkLabel(owner, ownerBrand, catA, "inferredOnly", [m]);
+    try {
+      await db.update(expressionMashbills).set({ isInferred: true }).where(eq(expressionMashbills.mashbillId, m));
+      const bottlePage = await queryBottles({ ...DEFAULT_FILTERS, pageSize: 100, styles: ["four-grain-bourbon"] }, owner);
+      expect(bottlePage.rows.map((r) => r.id)).toEqual([made.bottle]);
+      expect(bottlePage.total).toBe(1);
+      const labelPage = await queryLabelList({ ...DEFAULT_LIST_STATE, pageSize: 250, group: "none", styles: ["four-grain-bourbon"] }, owner);
+      expect(labelPage.rows.map((r) => r.id)).toEqual([made.label]);
+      expect(labelPage.total).toBe(1);
+      expect((await facets(owner)).find((f) => f.token === "four-grain-bourbon")?.count).toBe(1);
+    } finally {
+      await drop([made.label]);
+    }
+  });
+
+  it("a label with no bottles and labels with two each: exact ids and totals on both pages, and the counts are of labels", async () => {
+    const style = "rye-whiskey/high-rye-whiskey";
+    const made: Array<{ label: number; bottle: number }> = [];
+    try {
+      for (const key of ["noBottles", "twoBottlesA", "twoBottlesB"]) {
+        made.push(await mkLabel(owner, ownerBrand, catA, key, [await mkMashbill(owner, "rye-whiskey", "high-rye-whiskey")]));
+      }
+      const [none, twoA, twoB] = made as [(typeof made)[number], (typeof made)[number], (typeof made)[number]];
+      await db.delete(bottles).where(eq(bottles.id, none.bottle));
+      const extra = await db.insert(bottles).values([twoA, twoB].map((l) => ({ ownerId: owner, expressionId: l.label }))).returning({ id: bottles.id });
+      const bottleIds = [twoA.bottle, twoB.bottle, ...extra.map((b) => b.id)].sort((x, y) => x - y);
+
+      const bottlePage = await queryBottles({ ...DEFAULT_FILTERS, pageSize: 100, styles: [style] }, owner);
+      expect(bottlePage.rows.map((r) => r.id).sort((x, y) => x - y)).toEqual(bottleIds);
+      expect(bottlePage.total).toBe(4);
+      const labelPage = await queryLabelList({ ...DEFAULT_LIST_STATE, pageSize: 250, group: "none", styles: [style] }, owner);
+      expect(labelPage.rows.map((r) => r.id).sort((x, y) => x - y)).toEqual(made.map((m) => m.label).sort((x, y) => x - y));
+      expect(labelPage.total).toBe(3);
+      // Three labels, four bottles: the count is of labels.
+      const got = await facets(owner);
+      expect(got.find((f) => f.token === style)?.count).toBe(3);
+      expect(got.find((f) => f.token === "rye-whiskey")?.count).toBe(3);
+    } finally {
+      await drop(made.map((m) => m.label));
     }
   });
 

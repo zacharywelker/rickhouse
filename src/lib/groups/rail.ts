@@ -1,5 +1,5 @@
 import type { BottleFilters } from "@/lib/bottles/filters";
-import { smartGroupQuery } from "@/lib/groups/smart";
+import { smartGroupFilters, smartGroupQuery } from "@/lib/groups/smart";
 
 export type RailGroup = { id: number; name: string; filterQuery: string | null };
 
@@ -14,7 +14,8 @@ export function currentGroup(filters: BottleFilters, groups: RailGroup[]): RailG
   if (filters.groupId !== null) return groups.find((group) => group.filterQuery === null && group.id === filters.groupId) ?? null;
   const query = smartGroupQuery(filters);
   if (query === "") return null;
-  return groups.find((group) => group.filterQuery !== null && group.filterQuery === query) ?? null;
+  // A merge rewrites a stored query with literal commas; compare both sides written the way the Collection writes them.
+  return groups.find((group) => group.filterQuery !== null && smartGroupQuery(smartGroupFilters(group.filterQuery)) === query) ?? null;
 }
 
 export const RAIL_MIN_WIDTH = 1100;

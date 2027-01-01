@@ -16,6 +16,8 @@ import type { Option } from "@/lib/admin/types";
 import { StyleChecklist } from "@/components/expressions/style-checklist";
 import type { StyleFacet } from "@/lib/mashbill-styles/filter-query";
 import type { StyleToken } from "@/lib/mashbill-styles/filter";
+import { PickedDescription } from "@/components/picked-description";
+import { styleTokenLabel } from "@/lib/mashbill-styles/filter";
 import { SEARCH_INPUT_ID } from "@/components/keyboard-shortcuts";
 import { useGridFilters } from "./use-grid-filters";
 import { DetailFilterChips, DetailFilters } from "./detail-filters";
@@ -47,6 +49,8 @@ function EntityFilter({
   const [query, setQuery] = React.useState("");
   const needle = query.trim().toLowerCase();
   const shown = needle === "" ? options : options.filter((o) => o.label.toLowerCase().includes(needle));
+  const describedBy = React.useId();
+  const picked = options.filter((o) => selected.includes(o.value)).map((o) => o.label);
 
   return (
     <Popover>
@@ -55,12 +59,14 @@ function EntityFilter({
           variant="outline"
           size="sm"
           aria-label={`Filter by ${label.toLowerCase()}`}
+          aria-describedby={picked.length > 0 ? describedBy : undefined}
           className={cn(selected.length > 0 && "border-primary/50 text-primary")}
         >
           {label}
           {selected.length > 0 ? <Badge className="ml-1 border-primary/40 text-primary">{selected.length}</Badge> : null}
         </Button>
       </PopoverTrigger>
+      <PickedDescription id={describedBy} picked={picked} />
       <PopoverContent className="w-72 p-0">
         <div className="flex items-center gap-2 border-b border-border px-3">
           <Search className="size-4 shrink-0 text-muted-foreground" />
@@ -103,15 +109,18 @@ function EntityFilter({
 }
 
 function StyleFilter({ facets, selected, onChange }: { facets: StyleFacet[]; selected: StyleToken[]; onChange: (next: StyleToken[]) => void }) {
+  const describedBy = React.useId();
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" aria-label="Filter by mashbill style" className={cn(selected.length > 0 && "border-primary/50 text-primary")}>
+        <Button variant="outline" size="sm" aria-label="Filter by mashbill style" aria-describedby={selected.length > 0 ? describedBy : undefined} className={cn(selected.length > 0 && "border-primary/50 text-primary")}>
           Mashbill Style
           {selected.length > 0 ? <Badge className="ml-1 border-primary/40 text-primary">{selected.length}</Badge> : null}
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-72 p-0">
+      <PickedDescription id={describedBy} picked={selected.map(styleTokenLabel)} />
+      {/* The list is the one scrolling box; on a short screen the popover shrinks to the space left. */}
+      <PopoverContent className="flex max-h-[var(--radix-popover-content-available-height)] w-72 flex-col p-0" collisionPadding={16}>
         <StyleChecklist facets={facets} selected={selected} onChange={onChange} showCounts={false} />
       </PopoverContent>
     </Popover>
@@ -192,30 +201,37 @@ export function FilterBar({
   columns: Array<{ id: string; label: string }>;
   total: number;
 }) {
-  const { apply, toggleId } = useGridFilters(filters);
+  const { apply, toggleId, current } = useGridFilters(filters);
   const currencySymbol = useCurrencySymbol();
-  const [search, setSearch] = React.useState(filters.q ?? "");
+  const [search, setSearch] = React.useState(current.q ?? "");
   // Eleven filter buttons push the first bottle off a phone screen, so below
   // `sm` they live behind a disclosure. Open it if filters are already on:
   // a narrowed list with no visible reason why is the worse failure.
   const [filtersOpen, setFiltersOpen] = React.useState(false);
-  const active = activeFilterCount(filters);
+  const active = activeFilterCount(current);
 
-  // Back/forward or a cleared filter changes `q` under the box; follow it.
-  const [prevQ, setPrevQ] = React.useState(filters.q);
-  if (filters.q !== prevQ) {
-    setPrevQ(filters.q);
-    setSearch(filters.q ?? "");
+  // Back/forward or a cleared filter changes `q` under the box; follow it, but leave the box alone when it already says the same
+  // (a trailing space someone is typing is not a difference).
+  const [prevQ, setPrevQ] = React.useState(current.q);
+  if (current.q !== prevQ) {
+    setPrevQ(current.q);
+    setSearch((typed) => (typed.trim() === (current.q ?? "") ? typed : (current.q ?? "")));
   }
 
   // Search the collection as the user types; keep a short debounce so a
-  // multiword query does not navigate once per keystroke.
+  // multiword query does not navigate once per keystroke. Only typing (or a new
+  // apply, which carries the latest filters) starts the timer: the q it compares
+  // with is read from a ref, so a pick elsewhere never resends the search.
+  const latestQ = React.useRef(current.q);
+  React.useEffect(() => {
+    latestQ.current = current.q;
+  });
   React.useEffect(() => {
     const query = search.trim();
-    if (query === (filters.q ?? "")) return;
+    if (query === (latestQ.current ?? "")) return;
     const timeout = window.setTimeout(() => apply({ q: query || null }), 250);
     return () => window.clearTimeout(timeout);
-  }, [search, filters.q, apply]);
+  }, [search, apply]);
 
   // Escape closes the mobile filter panel, like every other dismissable
   // surface here. Radix handles its own popovers; this disclosure is ours.
@@ -267,11 +283,11 @@ export function FilterBar({
         <div className="flex items-center gap-1 border border-border p-0.5">
           <Button
             type="button"
-            variant={filters.view === "table" ? "default" : "ghost"}
+            variant={current.view === "table" ? "default" : "ghost"}
             size="sm"
             onClick={() => apply({ view: "table" })}
-            aria-pressed={filters.view === "table"}
-            className={filters.view === "table" ? SELECTED_CONTROL : undefined}
+            aria-pressed={current.view === "table"}
+            className={current.view === "table" ? SELECTED_CONTROL : undefined}
             title="Table view"
           >
             <Rows3 className="size-4 sm:hidden" aria-hidden="true" />
@@ -279,11 +295,11 @@ export function FilterBar({
           </Button>
           <Button
             type="button"
-            variant={filters.view === "gallery" ? "default" : "ghost"}
+            variant={current.view === "gallery" ? "default" : "ghost"}
             size="sm"
             onClick={() => apply({ view: "gallery" })}
-            aria-pressed={filters.view === "gallery"}
-            className={filters.view === "gallery" ? SELECTED_CONTROL : undefined}
+            aria-pressed={current.view === "gallery"}
+            className={current.view === "gallery" ? SELECTED_CONTROL : undefined}
             title="Gallery view"
           >
             <LayoutGrid className="size-4 sm:hidden" aria-hidden="true" />
@@ -291,7 +307,7 @@ export function FilterBar({
           </Button>
         </div>
 
-        {filters.view === "table" ? (
+        {current.view === "table" ? (
           <Popover>
             <PopoverTrigger asChild>
               {/* Hidden on phones: it tunes the table, and the phone shows cards. */}
@@ -302,7 +318,7 @@ export function FilterBar({
             <PopoverContent className="w-56 p-2">
               <ul className="flex flex-col">
                 {columns.map((column) => {
-                  const hidden = filters.hidden.includes(column.id);
+                  const hidden = current.hidden.includes(column.id);
                   return (
                     <li key={column.id} className="flex items-center gap-2 px-2 py-1.5 hover:bg-muted">
                       <Checkbox
@@ -311,8 +327,8 @@ export function FilterBar({
                         onCheckedChange={() =>
                           apply({
                             hidden: hidden
-                              ? filters.hidden.filter((id) => id !== column.id)
-                              : [...filters.hidden, column.id],
+                              ? current.hidden.filter((id) => id !== column.id)
+                              : [...current.hidden, column.id],
                           })
                         }
                       />
@@ -359,16 +375,16 @@ export function FilterBar({
             <EntityFilter
               label={entity.label}
               options={entity.options}
-              selected={filters[entity.key]}
+              selected={current[entity.key]}
               onToggle={(id) => toggleId(entity.key, id)}
             />
-            {entity.key === "mashbillIds" ? <StyleFilter facets={options.styles} selected={filters.styles} onChange={(styles) => apply({ styles })} /> : null}
+            {entity.key === "mashbillIds" ? <StyleFilter facets={options.styles} selected={current.styles} onChange={(styles) => apply({ styles })} /> : null}
           </React.Fragment>
         ))}
 
-        <RangeFilter label="Proof" value={filters.proof} onChange={(proof) => apply({ proof })} />
-        <RangeFilter label="Age" suffix="yr" value={filters.age} onChange={(age) => apply({ age })} />
-        <RangeFilter label="Price" suffix={currencySymbol} value={filters.price} onChange={(price) => apply({ price })} />
+        <RangeFilter label="Proof" value={current.proof} onChange={(proof) => apply({ proof })} />
+        <RangeFilter label="Age" suffix="yr" value={current.age} onChange={(age) => apply({ age })} />
+        <RangeFilter label="Price" suffix={currencySymbol} value={current.price} onChange={(price) => apply({ price })} />
 
         <Popover>
           <PopoverTrigger asChild>
@@ -376,12 +392,12 @@ export function FilterBar({
               variant="outline"
               size="sm"
               aria-label="Filter by status"
-              className={cn(!isDefaultStatuses(filters.statuses) && "border-primary/50 text-primary")}
+              className={cn(!isDefaultStatuses(current.statuses) && "border-primary/50 text-primary")}
             >
               Status
-              {!isDefaultStatuses(filters.statuses) ? (
+              {!isDefaultStatuses(current.statuses) ? (
                 <Badge className="ml-1 border-primary/40 text-primary">
-                  {filters.statuses.length > 0 ? filters.statuses.length : "All"}
+                  {current.statuses.length > 0 ? current.statuses.length : "All"}
                 </Badge>
               ) : null}
             </Button>
@@ -390,15 +406,15 @@ export function FilterBar({
             <ul className="flex flex-col">
               {BOTTLE_STATUSES.map((status) => {
                 // An empty list is every status, so every box reads as ticked.
-                const current = filters.statuses.length > 0 ? filters.statuses : [...BOTTLE_STATUSES];
-                const on = current.includes(status);
+                const shown = current.statuses.length > 0 ? current.statuses : [...BOTTLE_STATUSES];
+                const on = shown.includes(status);
                 return (
                   <li key={status} className="flex items-center gap-2 px-2 py-1.5 hover:bg-muted">
                     <Checkbox
                       id={`status-${status}`}
                       checked={on}
                       onCheckedChange={() => {
-                        const next = on ? current.filter((s) => s !== status) : [...current, status];
+                        const next = on ? shown.filter((s) => s !== status) : [...shown, status];
                         apply({ statuses: next.length === BOTTLE_STATUSES.length ? [] : next });
                       }}
                     />
@@ -430,9 +446,9 @@ export function FilterBar({
           type="button"
           variant="outline"
           size="sm"
-          aria-pressed={filters.open === "open"}
-          onClick={() => apply({ open: filters.open === "open" ? "any" : "open" })}
-          className={cn(filters.open === "open" && "border-primary/50 text-primary")}
+          aria-pressed={current.open === "open"}
+          onClick={() => apply({ open: current.open === "open" ? "any" : "open" })}
+          className={cn(current.open === "open" && "border-primary/50 text-primary")}
         >
           Open only
         </Button>
@@ -440,14 +456,14 @@ export function FilterBar({
           type="button"
           variant="outline"
           size="sm"
-          aria-pressed={filters.favorite}
-          onClick={() => apply({ favorite: !filters.favorite })}
-          className={cn(filters.favorite && "border-primary/50 text-primary")}
+          aria-pressed={current.favorite}
+          onClick={() => apply({ favorite: !current.favorite })}
+          className={cn(current.favorite && "border-primary/50 text-primary")}
         >
           Favorites
         </Button>
 
-        <DetailFilters filters={filters} apply={apply} />
+        <DetailFilters filters={current} apply={apply} />
 
         {active > 0 ? (
           <Button
@@ -458,11 +474,11 @@ export function FilterBar({
               apply({
                 ...DEFAULT_FILTERS,
                 // Clearing filters is not the same as resetting the view.
-                sort: filters.sort,
-                desc: filters.desc,
-                view: filters.view,
-                hidden: filters.hidden,
-                pageSize: filters.pageSize,
+                sort: current.sort,
+                desc: current.desc,
+                view: current.view,
+                hidden: current.hidden,
+                pageSize: current.pageSize,
               })
             }
           >
@@ -476,7 +492,7 @@ export function FilterBar({
         </span>
       </div>
 
-      <DetailFilterChips filters={filters} apply={apply} />
+      <DetailFilterChips filters={current} apply={apply} />
     </div>
   );
 }

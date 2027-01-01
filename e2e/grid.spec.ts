@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openNewLabelForm } from "./support/new-label";
 import { ADMIN, MEMBER, signIn, signOut } from "./support/auth";
-import { removeStyleLabels, seedStyleLabels } from "./support/style-seed";
+import { removeBulkStyleLabels, removeStyleLabels, seedBulkStyleLabels, seedStyleLabels } from "./support/style-seed";
 import { resetDatabase } from "./support/db";
 
 const stamp = () => Math.random().toString(36).slice(2, 8);
@@ -313,6 +313,101 @@ test.describe("Mashbill Style filter", () => {
     await openStyle(page);
     await expect(style(page, "Wheated Bourbon")).toHaveAttribute("aria-checked", "false");
     await expect(style(page, "Rye Whiskey")).toHaveAttribute("aria-checked", "false");
+  });
+
+  test("a style and then a Category picked before the first navigation commits are both kept, in the URL and ticked", async ({ page }) => {
+    await page.goto("/bottles");
+    await openStyle(page);
+    await page.route(/_rsc=/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      await route.continue();
+    });
+    await style(page, "Rye Whiskey").click();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Filter by category" }).click();
+    await page.getByRole("button", { name: /^American Whiskey/ }).first().click();
+    await expect(page.getByRole("button", { name: /^American Whiskey/ }).first()).toHaveAttribute("aria-pressed", "true");
+    await expect(page).toHaveURL(/(?=.*style=rye-whiskey)(?=.*category=\d+)/, { timeout: 20_000 });
+    await page.unroute(/_rsc=/);
+    await page.keyboard.press("Escape");
+    await expect(cell(page, "Sty Rye High")).toBeVisible();
+    await expect(cell(page, "Sty Four")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Filter by category" })).toContainText("1");
+    await openStyle(page);
+    await expect(style(page, "Rye Whiskey")).toHaveAttribute("aria-checked", "true");
+  });
+
+  test("a search typed right after a style pick keeps the style, keeps what was typed, and is sent once", async ({ page }) => {
+    await page.goto("/bottles");
+    await openStyle(page);
+    let searches = 0;
+    await page.route(/_rsc=/, async (route) => {
+      if (/[?&]q=/.test(route.request().url())) searches += 1;
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await route.continue();
+    });
+    await style(page, "Rye Whiskey").click();
+    await page.keyboard.press("Escape");
+    const box = page.getByRole("textbox", { name: "Search bottles" });
+    await box.fill("Sty Rye ");
+    await expect(page).toHaveURL(/(?=.*style=rye-whiskey)(?=.*q=Sty\+Rye)/, { timeout: 20_000 });
+    await expect(box).toHaveValue("Sty Rye ");
+    await page.waitForTimeout(1500);
+    await expect(cell(page, "Sty Rye High")).toBeVisible();
+    expect(searches).toBe(1);
+  });
+
+  test.describe("with more matching bottles than a page", () => {
+    test.beforeAll(async () => {
+      await seedBulkStyleLabels(ADMIN.username);
+    });
+    test.afterAll(removeBulkStyleLabels);
+
+    test("picking a style from page two goes to page one, and the pager keeps the style", async ({ page }) => {
+      await page.goto("/bottles?size=25&page=2");
+      await expect(page.getByText(/^26–50 of \d+$/)).toBeVisible();
+      await openStyle(page);
+      await style(page, "Four Grain Bourbon").click();
+      await expect(page).toHaveURL(/style=four-grain-bourbon/);
+      await expect(page).not.toHaveURL(/page=/);
+      await expect(page.getByText("1–25 of 61")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Next page" }).click();
+      await expect(page).toHaveURL(/(?=.*style=four-grain-bourbon)(?=.*page=2)/);
+      await expect(page.getByText("26–50 of 61")).toBeVisible();
+      await page.getByRole("button", { name: "Next page" }).click();
+      await expect(page.getByText("51–61 of 61")).toBeVisible();
+      await expect(page).toHaveURL(/style=four-grain-bourbon/);
+    });
+  });
+
+  test("on short and narrow screens the Mashbill Style popover fits the space left and has one scrolling box", async ({ page }) => {
+    for (const [width, height] of [[800, 400], [800, 300], [390, 844], [320, 700]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto("/bottles");
+      if (width < 640) await page.getByRole("button", { name: "Filters" }).click();
+      await trigger(page).click();
+      await expect(popover(page)).toBeVisible();
+      const box = (await popover(page).boundingBox())!;
+      expect(box.x, `${width}x${height}`).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, `${width}x${height}`).toBeLessThanOrEqual(width);
+      expect(box.y, `${width}x${height}`).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height, `${width}x${height}`).toBeLessThanOrEqual(height);
+      const boxes = await popover(page).evaluate((root) =>
+        [root, ...root.querySelectorAll("*")].filter((el) => ["auto", "scroll"].includes(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1).length,
+      );
+      expect(boxes, `${width}x${height}`).toBeLessThanOrEqual(1);
+      if (height <= 400) expect(boxes).toBe(1);
+      await page.keyboard.press("Escape");
+    }
+  });
+
+  test("the closed Mashbill Style button keeps its name and reads the picks out as its description", async ({ page }) => {
+    await page.goto("/bottles?style=rye-whiskey%2Cunknown");
+    await expect(trigger(page)).toHaveAccessibleName("Filter by mashbill style");
+    await expect(trigger(page)).toHaveAccessibleDescription("Selected: Rye Whiskey, Unknown");
+    await page.goto("/bottles");
+    await expect(trigger(page)).toHaveAccessibleDescription("");
   });
 
   test("on a phone the whole list stays inside the screen, scrolls under the wheel, and a row below the fold can be used", async ({ page }) => {

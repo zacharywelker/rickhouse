@@ -1,7 +1,6 @@
 "use client";
 
-import * as React from "react";
-import { STYLE_TOKEN_ORDER, parseStyleTokens, styleTokenLabel, toggleStyleToken, type StyleToken } from "@/lib/mashbill-styles/filter";
+import { STYLE_TOKEN_ORDER, styleTokenLabel, toggleStyleToken, type StyleToken } from "@/lib/mashbill-styles/filter";
 import type { StyleFacet } from "@/lib/mashbill-styles/filter-query";
 import { CheckRow, Count } from "./check-row";
 
@@ -26,7 +25,7 @@ export function StyleRows({ facets, picked, onPick, showCounts }: { facets: Styl
   };
 
   return (
-    <div role="group" aria-label="Mashbill style" className="max-h-72 overflow-y-auto p-1">
+    <div role="group" aria-label="Mashbill style" className="max-h-72 min-h-0 flex-1 overflow-y-auto p-1">
       {available.map((token) => {
         // A style sits under its family's row; with no row above it, it stands alone with its whole name.
         const under = isStyle(token) && available.includes(familyOf(token));
@@ -52,24 +51,9 @@ export function StyleRows({ facets, picked, onPick, showCounts }: { facets: Styl
 }
 
 /**
- * The mashbill families and styles on the account's labels, for the Collection and the Labels list.
- * Picks are kept optimistically for as long as the navigation they start is pending, so a second click made before the
- * page has re-rendered builds on the first instead of on the old URL; afterwards the list follows the URL again (Back, Clear, a failed navigation).
+ * The mashbill families and styles on the account's labels, for the Collection and the Labels list. The picks come from the
+ * page's filter hook, which keeps them optimistically while a navigation is pending, so this list has no state of its own.
  */
 export function StyleChecklist({ facets, selected, onChange, showCounts }: { facets: StyleFacet[]; selected: StyleToken[]; onChange: (next: StyleToken[]) => void; showCounts: boolean }) {
-  const [picked, setPicked] = React.useOptimistic(parseStyleTokens(selected.join(",")));
-  const [, startTransition] = React.useTransition();
-  return (
-    <StyleRows
-      facets={facets}
-      picked={picked}
-      showCounts={showCounts}
-      onPick={(next) =>
-        startTransition(() => {
-          setPicked(next);
-          onChange(next);
-        })
-      }
-    />
-  );
+  return <StyleRows facets={facets} picked={selected} onPick={onChange} showCounts={showCounts} />;
 }

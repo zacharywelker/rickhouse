@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { MEMBER, signIn } from "./support/auth";
 import { resetDatabase } from "./support/db";
-import { removeStyleLabels, seedStyleLabels } from "./support/style-seed";
+import { removeBulkStyleLabels, removeStyleLabels, seedBulkStyleLabels, seedStyleLabels } from "./support/style-seed";
 
 /**
  * The Labels list (issue #394): grouping and folding, the jump rail, filters, Incomplete and the vintage panel.
@@ -329,6 +329,98 @@ test.describe("Mashbill Style filter", () => {
     await expect(page).not.toHaveURL(/style=/, { timeout: 15_000 });
     await expect(style(page, "Wheated Bourbon")).toHaveAttribute("aria-checked", "false");
     await expect(style(page, "Unknown")).toHaveAttribute("aria-checked", "false");
+  });
+
+  test("a style and then a Category picked before the first navigation commits are both kept, in the URL and ticked", async ({ page }) => {
+    await page.goto("/expressions?q=Sty&group=none");
+    await chip(page).click();
+    await expect(style(page, "Wheated Bourbon")).toBeVisible();
+    await page.route(/_rsc=/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      await route.continue();
+    });
+    await style(page, "Rye Whiskey").click();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Filter by category" }).click();
+    const category = page.getByRole("dialog", { name: "Category filter" }).getByRole("checkbox", { name: /^Rye/ }).first();
+    await category.click();
+    await expect(category).toHaveAttribute("aria-checked", "true");
+    await expect(page).toHaveURL(/(?=.*style=rye-whiskey)(?=.*category=\d+)/, { timeout: 20_000 });
+    await page.unroute(/_rsc=/);
+    await expect(rows(page)).toHaveCount(2);
+    await expect(category).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("Escape");
+    await chip(page).click();
+    await expect(style(page, "Rye Whiskey")).toHaveAttribute("aria-checked", "true");
+  });
+
+  test.describe("with more matching labels than a page", () => {
+    test.beforeAll(async () => {
+      await seedBulkStyleLabels(MEMBER.username);
+    });
+    test.afterAll(removeBulkStyleLabels);
+
+    test("picking a style from page two goes to page one, the pager keeps it, and a rail jump to another page keeps it and lands on matching rows", async ({ page }) => {
+      await page.goto("/expressions?size=25&page=2");
+      await expect(page.getByText(/^Showing 26–50 of \d+ labels$/)).toBeVisible();
+      await chip(page).click();
+      await style(page, "Four Grain Bourbon").click();
+      await expect(page).toHaveURL(/style=four-grain-bourbon/);
+      await expect(page).not.toHaveURL(/page=/);
+      await expect(page.getByText("Showing 1–25 of 61 labels")).toBeVisible();
+      await page.keyboard.press("Escape");
+
+      const pages = page.getByRole("navigation", { name: "Pages" });
+      await pages.getByRole("link", { name: "Next", exact: true }).click();
+      await expect(page).toHaveURL(/(?=.*style=four-grain-bourbon)(?=.*page=2)/);
+      await expect(page.getByText("Showing 26–50 of 61 labels")).toBeVisible();
+
+      await page.goto("/expressions?size=25&style=four-grain-bourbon");
+      await expect(page.getByText("Showing 1–25 of 61 labels")).toBeVisible();
+      // S (Stylewood) is the last brand with a matching label: page 3, one row.
+      await page.getByRole("navigation", { name: "Jump by Brand" }).getByRole("link", { name: "S", exact: true }).click();
+      await expect(page).toHaveURL(/(?=.*style=four-grain-bourbon)(?=.*page=3)/);
+      await expect(page.getByText("Showing 51–61 of 61 labels")).toBeVisible();
+      await expect(rows(page)).toHaveCount(11);
+      await expect(page.getByText("Sty Four", { exact: true })).toBeVisible();
+      await expect(page.getByText("Sty Unknown", { exact: true })).toHaveCount(0);
+    });
+  });
+
+  test("each popover fits short and narrow screens with one scrolling box and Clear in view", async ({ page }) => {
+    for (const [width, height] of [[800, 400], [390, 844], [320, 700]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto("/expressions?q=Sty");
+      for (const name of ["Filter by category", "Filter by brand", "Filter by mashbill style", "Filter by incomplete"]) {
+        const where = `${name} at ${width}x${height}`;
+        await page.getByRole("button", { name }).click();
+        await expect(popover(page)).toBeVisible();
+        const box = (await popover(page).boundingBox())!;
+        expect(box.x, where).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width, where).toBeLessThanOrEqual(width);
+        expect(box.y, where).toBeGreaterThanOrEqual(0);
+        expect(box.y + box.height, where).toBeLessThanOrEqual(height);
+        const clear = (await popover(page).getByRole("button", { name: "Clear" }).boundingBox())!;
+        expect(clear.y + clear.height, where).toBeLessThanOrEqual(height);
+        const boxes = await popover(page).evaluate((root) =>
+          [root, ...root.querySelectorAll("*")].filter((el) => ["auto", "scroll"].includes(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1).length,
+        );
+        expect(boxes, where).toBeLessThanOrEqual(1);
+        if (height === 400 && name !== "Filter by brand") expect(boxes, where).toBe(1);
+        await page.keyboard.press("Escape");
+        await expect(popover(page)).toHaveCount(0);
+      }
+    }
+  });
+
+  test("the closed chips keep their names and read the picks out as their description", async ({ page }) => {
+    await page.goto("/expressions?q=Sty&style=rye-whiskey%2Cunknown");
+    await expect(chip(page)).toHaveAccessibleName("Filter by mashbill style");
+    await expect(chip(page)).toHaveAccessibleDescription("Selected: Rye Whiskey, Unknown");
+    await expect(page.getByRole("button", { name: "Filter by category" })).toHaveAccessibleDescription("");
+    await page.goto("/expressions?q=Sty&inc=any");
+    await expect(page.getByRole("button", { name: "Filter by incomplete" })).toHaveAccessibleDescription("Selected: Any Missing Detail");
+    await expect(page.getByRole("button", { name: "Filter by incomplete" })).toHaveAccessibleName("Filter by incomplete");
   });
 
   test("on a phone the whole popover keeps a 16px margin, the list scrolls under the wheel, and a row below the fold can be used", async ({ page }) => {
