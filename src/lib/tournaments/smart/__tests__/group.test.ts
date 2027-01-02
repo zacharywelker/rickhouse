@@ -95,6 +95,27 @@ describe("smartGroup", () => {
     it("leaves all-unknown fields alone", () => {
       expect(sz(0, 8, 4)).toEqual([4, 4]);
     });
+    it("pools only the last realm's flights, leaving other realms untouched", () => {
+      const mk = (start: number, spiritGroup: SpiritGroup, category: string) =>
+        Array.from({ length: 6 }, (_, i) => bottle(start + i, 90 + i, { spiritGroup, category }));
+      const bs = [...mk(1, "bourbon", "Bourbon"), ...mk(11, "rye", "Rye"), ...mk(21, "malt", "Malt"), bottle(100, null)];
+      const { flights } = run(bs, 6);
+      const idsF = flights.map((f) => f.ids.slice().sort((a, b) => a - b));
+      // whichever realm is last is pooled (4,3); the other two stay whole
+      const whole = [[1, 2, 3, 4, 5, 6], [11, 12, 13, 14, 15, 16], [21, 22, 23, 24, 25, 26]];
+      expect(whole.filter((w) => idsF.some((f) => f.join() === w.join()))).toHaveLength(2);
+      expect(idsF.map((f) => f.length).sort((a, b) => b - a)).toEqual([6, 6, 4, 3]);
+      expect(flights.flatMap((f) => f.ids).sort((a, b) => a - b)).toEqual([...bs.map((b) => b.id)].sort((a, b) => a - b));
+      expect(flights).toHaveLength(4);
+    });
+    it("sends a pooled flight of unknowns only after every known flight (size 2)", () => {
+      const rye = (id: number, proof: number) => bottle(id, proof, { name: `B${id}`, spiritGroup: "rye", category: "Rye" });
+      const rum = (id: number) => bottle(id, null, { name: `B${id}`, spiritGroup: "other", category: "Rum" });
+      const bs = [rye(1, 88), rye(2, 88), rye(3, 90.5), rye(4, 89.5), rye(5, 88), rum(10), rum(11)];
+      const { flights } = smartGroup(bs, 2, { ...S, mgrp: true });
+      expect(flights.flatMap((f) => f.ids).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 10, 11]);
+      expect(flights[flights.length - 1]?.ids.sort((a, b) => a - b)).toEqual([10, 11]);
+    });
     it("keeps a group of exactly 3 unknown as its own flight at size 6", () => {
       expect(sz(6, 3, 6)).toEqual([6, 3]);
     });

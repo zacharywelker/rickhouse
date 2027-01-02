@@ -31,7 +31,8 @@ export function smartGroup(
 
   const known = bottles.filter((b) => pv(b) !== null);
   let unknown = bottles.filter((b) => pv(b) === null);
-  const knownFlights = cutIntoFlights(known, size, settings, proofs, true);
+  const cutInfo = { lastStart: 0 };
+  const knownFlights = cutIntoFlights(known, size, settings, proofs, true, cutInfo);
   let unknownFlights: SmartBottle[][] = [];
 
   const tools = unknown.length > 0 && knownFlights.length > 0 ? flightTools(bottles, settings, proofs, true) : null;
@@ -56,8 +57,14 @@ export function smartGroup(
   if (tools && needsPool(unknown.length, size)) {
     // Too few unseated unknowns for a flight of their own: pool them with the last known flights, as
     // cut.ts does for leftovers. A pooled flight mixing known and unknown counts as a known-proof
-    // flight and is ordered by the mean of its known proofs.
-    poolTail(knownFlights, 0, unknown.sort(tools.cmp), size, tools);
+    // flight and is ordered by the mean of its known proofs. Only the last realm's flights are touched.
+    poolTail(knownFlights, cutInfo.lastStart, unknown.sort(tools.cmp), size, tools);
+    // a pooled flight of unknowns only (no mean proof) goes with the unknown flights
+    for (let i = knownFlights.length - 1; i >= 0; i--) {
+      if ((knownFlights[i] as SmartBottle[]).every((b) => pv(b) === null)) {
+        unknownFlights.push(...knownFlights.splice(i, 1));
+      }
+    }
   } else if (unknown.length > 0) {
     unknownFlights = cutIntoFlights(unknown, size, settings, proofs, false);
   }

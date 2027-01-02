@@ -296,6 +296,10 @@ describe("cutIntoFlights work caps", () => {
     const fl = cut(bs, 6);
     expect(performance.now() - t0).toBeLessThan(4000); // order-of-magnitude guard, about 1 s measured
     expect(fl.flat()).toHaveLength(220);
+    for (const f of fl) {
+      const keys = f.map((b) => b.expressionKey).filter((k) => k !== null);
+      expect(new Set(keys).size).toBe(keys.length);
+    }
   });
 
   it("a realm large enough to hit the swap budget is still deterministic", () => {
