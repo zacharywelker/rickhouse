@@ -1,4 +1,4 @@
-const MAX_FLIGHT = 6;
+export const MAX_FLIGHT = 6;
 const EPS = 1e-9;
 
 /**

@@ -74,6 +74,32 @@ describe("smartGroup", () => {
     expect(sizes(bs)).toEqual([5, 5]);
   });
 
+  describe("a few unknown-proof bottles never form a flight of 1 or 2", () => {
+    const known = (n: number) => Array.from({ length: n }, (_, i) => bottle(i + 1, 90 + i));
+    const unk = (n: number) => Array.from({ length: n }, (_, i) => bottle(100 + i, null));
+    const sz = (k: number, u: number, size: number) => sizes([...known(k), ...unk(u)], size).sort((a, b) => b - a);
+    it.each([
+      [6, 1, 6, [4, 3]],
+      [5, 1, 4, [3, 3]],
+      [12, 1, 6, [5, 4, 4]],
+      // 9+2@4: one seated, the last pooled with both flights (three flights of 4,4,3)
+      [9, 2, 4, [4, 4, 3]],
+      [18, 1, 6, [5, 5, 5, 4]],
+    ])("%i known + %i unknown at size %i", (k, u, size, want) => {
+      expect(sz(k, u, size)).toEqual(want);
+    });
+    it("keeps every bottle once and puts the pooled flight among the known ones", () => {
+      const { flights } = run([...known(6), ...unk(1)], 6);
+      expect(flights.flatMap((f) => f.ids).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 100]);
+    });
+    it("leaves all-unknown fields alone", () => {
+      expect(sz(0, 8, 4)).toEqual([4, 4]);
+    });
+    it("keeps a group of exactly 3 unknown as its own flight at size 6", () => {
+      expect(sz(6, 3, 6)).toEqual([6, 3]);
+    });
+  });
+
   it("cuts estimated proofs as known", () => {
     const bs = [
       ...[115, 118, 120, 125].map((p, i) => bottle(i + 1, p)),

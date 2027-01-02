@@ -1,10 +1,8 @@
-import { cutIntoFlights, leftoverExtra } from "./cut";
-import { pairCost } from "./pair";
+import { cutIntoFlights, flightTools, needsPool, poolTail, seatingCost } from "./cut";
 import { resolveAll } from "./proof";
 import type { SmartSettings } from "./settings";
+import { MAX_FLIGHT } from "./sizes";
 import type { ResolvedProof, SmartBottle, SmartFlight } from "./types";
-
-const MAX_FLIGHT = 6;
 
 /**
  * Groups a field into flights of about `size`. Bottles with a resolved proof
@@ -36,18 +34,15 @@ export function smartGroup(
   const knownFlights = cutIntoFlights(known, size, settings, proofs, true);
   let unknownFlights: SmartBottle[][] = [];
 
-  if (unknown.length > 0 && unknown.length < 3 && knownFlights.length > 0) {
+  const tools = unknown.length > 0 && knownFlights.length > 0 ? flightTools(bottles, settings, proofs, true) : null;
+  if (tools && unknown.length < 3) {
     const rest: SmartBottle[] = [];
     for (const b of [...unknown].sort(byName)) {
       let best: SmartBottle[] | null = null;
       let bc = Infinity;
       for (const f of knownFlights) {
         if (f.length > size || f.length >= MAX_FLIGHT) continue;
-        const c =
-          f.reduce((sum, x) => {
-            const [p, q] = b.id < x.id ? [b, x] : [x, b];
-            return sum + pairCost(p, q, settings, null) + leftoverExtra(b, x);
-          }, 0) / f.length;
+        const c = seatingCost(b, f, tools.pc);
         if (c < bc - 1e-9) {
           bc = c;
           best = f;
@@ -58,7 +53,14 @@ export function smartGroup(
     }
     unknown = rest;
   }
-  if (unknown.length > 0) unknownFlights = cutIntoFlights(unknown, size, settings, proofs, false);
+  if (tools && needsPool(unknown.length, size)) {
+    // Too few unseated unknowns for a flight of their own: pool them with the last known flights, as
+    // cut.ts does for leftovers. A pooled flight mixing known and unknown counts as a known-proof
+    // flight and is ordered by the mean of its known proofs.
+    poolTail(knownFlights, 0, unknown.sort(tools.cmp), size, tools);
+  } else if (unknown.length > 0) {
+    unknownFlights = cutIntoFlights(unknown, size, settings, proofs, false);
+  }
 
   const mean = (f: SmartBottle[]) => {
     const v = f.map(pv).filter((x): x is number => x !== null);

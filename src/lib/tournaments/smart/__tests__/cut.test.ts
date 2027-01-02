@@ -52,6 +52,10 @@ describe("cutIntoFlights sizes", () => {
     [20, 6, [5, 5, 5, 5]],
     [25, 6, [5, 5, 5, 5, 5]],
     [26, 6, [6, 5, 5, 5, 5]],
+    [9, 6, [6, 3]],
+    [10, 6, [5, 5]],
+    [16, 6, [6, 5, 5]],
+    [22, 6, [6, 6, 5, 5]],
   ])("%i bottles at size %i", (n, size, want) => {
     const fl = cut(flat100(n), size);
     expect(sizesOf(fl)).toEqual(want);
@@ -77,7 +81,7 @@ describe("cutIntoFlights sizes", () => {
 });
 
 describe("cutIntoFlights leftovers", () => {
-  it("single realm: no flight of 1 or 2 (unless asked for), sizes within 2", () => {
+  it("single realm: no flight of 1 or 2 (unless asked for), sizes within 1", () => {
     const bad: string[] = [];
     for (let n = 2; n <= 45; n++) {
       for (let size = 2; size <= 6; size++) {
@@ -88,16 +92,18 @@ describe("cutIntoFlights leftovers", () => {
           new Set(fl.flat().map((b) => b.id)).size === n &&
           z[0]! <= 6 &&
           z[z.length - 1]! >= (size === 2 || n === 2 ? 2 : 3) &&
-          z[0]! - z[z.length - 1]! <= 2;
+          z[0]! - z[z.length - 1]! <= 1;
         if (!ok) bad.push(`${n}@${size}: ${z.join(",")}`);
       }
     }
-    // Known, reported exceptions: 5@3 is 3,2 (no even split of 5 exists without a
-    // flight of 2), and n = 3 mod 6 at size 6 keeps the 3 left over as its own
-    // flight as ruled (6,...,6,3 spreads by 3).
+    // The only allowed exceptions are the owner's flight-of-3 rule: a remainder of exactly 3
+    // at size 5 or 6 stays its own flight (8@5 is 5,3, 13@5 is 5,5,3; n = 3 mod 6 at size 6 is 6,...,6,3),
+    // plus 5@3 (3,2: no even split of 5 without a flight of 2).
     expect(bad).toEqual([
       "5@3: 3,2",
+      "8@5: 5,3",
       "9@6: 6,3",
+      "13@5: 5,5,3",
       "15@6: 6,6,3",
       "21@6: 6,6,6,3",
       "27@6: 6,6,6,6,3",
