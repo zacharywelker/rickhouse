@@ -3,7 +3,10 @@ import type { MashbillInput } from "../types";
 import type { SmartSettings } from "./settings";
 import type { SmartBottle } from "./types";
 
-const diff = (a: number, b: number): number => (a === b ? 0 : Math.abs(a - b));
+// An unknown share is an infinite sentinel in the key: it carries no information, so a position where
+// either side is unknown is skipped. Two sentinels are equal.
+const diff = (a: number, b: number): number =>
+  a === b || !Number.isFinite(a) || !Number.isFinite(b) ? 0 : Math.abs(a - b);
 
 /** 1 when two mashbills sit in the same band, 0.5 one band apart, else 0. */
 export function mashbillCloseness(a: MashbillInput | null, b: MashbillInput | null): 0 | 0.5 | 1 {

@@ -60,6 +60,31 @@ describe("mashbillCloseness", () => {
   });
 });
 
+describe("mashbillCloseness with an unknown share", () => {
+  const generic = (style: string, family: "rye-recipe-bourbon" | "wheated-bourbon" = "rye-recipe-bourbon"): MashbillInput => ({
+    kind: "generic",
+    style,
+    assigned: { family, style: style.toLowerCase().replace(" ", "-") as never },
+  });
+  it("a generic High rye matches a complete recipe in the same rye band", () => {
+    expect(mashbillCloseness(generic("High rye"), recipe([["Corn", 60], ["Rye", 30], ["Malted Barley", 10]]))).toBe(1);
+    expect(pairCost(bottle({ mashbill: generic("High rye") }), bottle({ id: 2, mashbill: recipe([["Corn", 60], ["Rye", 30], ["Malted Barley", 10]]) }), S, 0)).toBe(-S.mash);
+  });
+  it("is 0.5 when the known rye bands are one apart", () => {
+    expect(mashbillCloseness(generic("High rye"), recipe([["Corn", 55], ["Rye", 35], ["Malted Barley", 10]]))).toBe(0.5);
+  });
+  it("is still 0 across classes", () => {
+    expect(mashbillCloseness(generic("High rye"), recipe([["Corn", 60], ["Wheat", 30], ["Malted Barley", 10]]))).toBe(0);
+  });
+  it("two generics of one style are equal", () => {
+    expect(mashbillCloseness(generic("High rye"), generic("High rye"))).toBe(1);
+  });
+  it("a four-grain generic (all shares unknown) matches any four-grain recipe of the same class", () => {
+    // pinned: with every share unknown nothing is left to compare, so the class match alone gives 1
+    expect(mashbillCloseness(fourGrain(), recipe([["Corn", 60], ["Rye", 15], ["Wheat", 15], ["Malted Barley", 10]]))).toBe(1);
+  });
+});
+
 describe("pairCost", () => {
   it("is the proof gap when nothing is shared", () => {
     expect(pairCost(bottle(), bottle({ id: 2 }), S, 6)).toBe(6);
