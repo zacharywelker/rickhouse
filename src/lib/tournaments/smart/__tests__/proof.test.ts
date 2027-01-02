@@ -182,3 +182,19 @@ describe("resolveAll", () => {
     expect(out.get(3)?.kind).toBe("unknown");
   });
 });
+
+describe("sibling proofs keep the 60-200 trust window", () => {
+  const est = (sibs: number[]) => resolveProof(b({ name: "Plain" }), sibs);
+  it("ignores siblings outside the window", () => {
+    expect(est([40, 45, 50])).toMatchObject({ value: null, kind: "unknown" });
+  });
+  it("takes the lower middle of the valid ones when at least 2 remain", () => {
+    expect(est([40, 45, 90, 100])).toMatchObject({ value: 90, kind: "estimated" });
+  });
+  it("needs two valid siblings", () => {
+    expect(est([59.9, 200.1, 100])).toMatchObject({ value: null, kind: "unknown" });
+  });
+  it("counts 60 and 200 as valid", () => {
+    expect(est([60, 200])).toMatchObject({ value: 60, kind: "estimated" });
+  });
+});

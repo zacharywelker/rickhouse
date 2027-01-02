@@ -3,16 +3,18 @@ import type { ResolvedProof, SmartBottle } from "./types";
 const NAMED_PROOF = /\b(\d{2,3}(?:\.\d+)?)\s*proof\b/i;
 const STRONG = /cask strength|barrel proof|barrel strength|full proof/i;
 
+/** A proof worth trusting, whether recorded, named or taken from a sibling. */
+const inWindow = (n: number): boolean => Number.isFinite(n) && n >= 60 && n <= 200;
+
 export function resolveProof(
   b: Pick<SmartBottle, "name" | "proof" | "bonded" | "brand">,
   siblingProofs: readonly number[],
 ): ResolvedProof {
   const m = NAMED_PROOF.exec(b.name);
   const n = m ? Number(m[1]) : NaN;
-  const named = Number.isFinite(n) && n >= 60 && n <= 200 ? n : null;
+  const named = inWindow(n) ? n : null;
   const rec = b.proof;
-  const trusted =
-    rec !== null && Number.isFinite(rec) && rec >= 60 && rec <= 200;
+  const trusted = rec !== null && inWindow(rec);
 
   if (trusted && (named === null || Math.abs(rec - named) <= 1)) {
     return { value: rec, kind: "recorded", note: null };
@@ -42,7 +44,7 @@ export function resolveProof(
       note: `${ignored}No proof on file; bottled in bond is 100.`,
     };
   }
-  const sib = siblingProofs.filter(Number.isFinite);
+  const sib = siblingProofs.filter(inWindow);
   if (sib.length >= 2) {
     const s = [...sib].sort((x, y) => x - y);
     return {
