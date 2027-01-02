@@ -280,3 +280,29 @@ describe("cutIntoFlights twins do not depend on realm size", () => {
     for (const f of idsOf(cut(bs, 4))) expect(f.filter((id) => id <= 3).length).toBeLessThanOrEqual(1);
   });
 });
+
+describe("cutIntoFlights work caps", () => {
+  const realm = (n: number, twinEvery: number) =>
+    Array.from({ length: n }, (_, i) =>
+      bottle(i + 1, 80 + ((i * 37) % 60), {
+        brand: `br${i % 9}`,
+        expressionKey: twinEvery > 0 && i % twinEvery === 1 ? `t${Math.floor(i / (2 * twinEvery))}` : null,
+      }),
+    );
+
+  it("220 bottles with about 10% twins at size 6 stay far from a blow-up", () => {
+    const bs = realm(220, 10);
+    const t0 = performance.now();
+    const fl = cut(bs, 6);
+    expect(performance.now() - t0).toBeLessThan(4000); // order-of-magnitude guard, about 1 s measured
+    expect(fl.flat()).toHaveLength(220);
+  });
+
+  it("a realm large enough to hit the swap budget is still deterministic", () => {
+    const bs = realm(300, 0);
+    const a = idsOf(cut(bs, 4));
+    expect(idsOf(cut(bs, 4))).toEqual(a);
+    expect(idsOf(cut([...bs].reverse(), 4))).toEqual(a);
+    expect(a.flat()).toHaveLength(300);
+  });
+});

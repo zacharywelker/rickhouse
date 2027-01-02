@@ -5,6 +5,12 @@ import type { SmartSettings } from "./settings";
 import type { ResolvedProof, SmartBottle } from "./types";
 
 const MAX_PASSES = 60;
+// Work cap per climb call, in candidate swap evaluations (never time, so results stay deterministic).
+// Measured: 220 bottles in one realm use up to 1.43M (60 passes at size 4), so 2M leaves every realistic
+// field untouched; a 500-bottle realm at size 6 would need 7.4M and is cut off near 2M (about 2 s).
+// Largest twin-mask DP table (states) built for one realm; about 100 MB at this size.
+const MAX_DP_STATES = 3_000_000;
+const CLIMB_BUDGET = 2_000_000;
 const EPS = 1e-9;
 
 const MAX_TWIN_GROUPS = 4; // ponytail: later twin groups in one realm are not kept apart by the left-out choice
@@ -86,15 +92,20 @@ export function flightTools(
 
   // Best single swap between two flights, repeated; mutates the given flights.
   const climb = (fl: SmartBottle[][], g0: (a: SmartBottle, b: SmartBottle) => number) => {
+    let evals = 0;
+    let stop = false;
     // identical expressions sharing a flight cost the full penalty here too, whatever the realm size
     const g = (a: SmartBottle, b: SmartBottle) => g0(a, b) + (twins(a, b) ? TWIN_PENALTY : 0);
-    for (let pass = 0; pass < MAX_PASSES; pass++) {
+    for (let pass = 0; pass < MAX_PASSES && !stop; pass++) {
       let bestD = -EPS;
       let best: [number, number, number, number] | null = null;
-      for (let i = 0; i < fl.length; i++) {
+      for (let i = 0; i < fl.length && !stop; i++) {
         const fi = fl[i] as SmartBottle[];
-        for (let j = i + 1; j < fl.length; j++) {
+        for (let j = i + 1; j < fl.length && !stop; j++) {
           const fj = fl[j] as SmartBottle[];
+          // deterministic work cap: counts candidate swaps, never time; an improvement already found is kept
+          evals += fi.length * fj.length;
+          if (evals > CLIMB_BUDGET) stop = true;
           for (let a = 0; a < fi.length; a++) {
             const x = fi[a] as SmartBottle;
             for (let b = 0; b < fj.length; b++) {
@@ -110,7 +121,9 @@ export function flightTools(
           }
         }
       }
-      if (!best) return;
+      if (!best) {
+            return;
+      }
       const [i, j, a, b] = best;
       const fi = fl[i] as SmartBottle[];
       const fj = fl[j] as SmartBottle[];
@@ -222,6 +235,9 @@ export function cutIntoFlights(
         if (k !== null && (count.get(k) ?? 0) > 1 && !groupBit.has(k) && groupBit.size < MAX_TWIN_GROUPS) groupBit.set(k, groupBit.size);
       }
     }
+    // Memory bound: the table holds (len+1) x (r+1) x (len+1) x 2^groups states. Past the limit the twin
+    // mask is dropped (twins are then kept apart by the climb, which charges the full penalty).
+    if ((len + 1) * (r + 1) * W * (1 << groupBit.size) > MAX_DP_STATES) groupBit.clear();
     const M = 1 << groupBit.size;
     const bitOf = srt.map((x) => (x.expressionKey !== null ? (groupBit.get(x.expressionKey) ?? -1) : -1));
     const at = (j: number, first: number, mask: number) => (j * W + first) * M + mask;
