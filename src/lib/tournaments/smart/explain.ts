@@ -37,11 +37,17 @@ function top(bs: readonly SmartBottle[], get: (b: SmartBottle) => string | null 
 }
 
 function realmPhrase(bs: readonly SmartBottle[]): string {
-  const groups = new Map<SpiritGroup, SmartBottle[]>();
-  for (const b of bs) groups.set(b.spiritGroup, [...(groups.get(b.spiritGroup) ?? []), b]);
+  // `other` bottles split by category, as realmKeys does; a missing category is its own bucket
+  const groups = new Map<string, SmartBottle[]>();
+  for (const b of bs) {
+    const k = b.spiritGroup === "other" ? `other:${(b.category ?? "").trim().toLowerCase()}` : b.spiritGroup;
+    groups.set(k, [...(groups.get(k) ?? []), b]);
+  }
   if (groups.size > 1) {
-    const list = [...groups].sort((a, b) => b[1].length - a[1].length);
-    return `Mixed: ${list.map(([g, m]) => `${m.length} ${noun(g, m, m.length)}`).join(", ")}`;
+    const list = [...groups.values()]
+      .map((m) => ({ n: m.length, word: noun((m[0] as SmartBottle).spiritGroup, m, m.length) }))
+      .sort((a, b) => b.n - a.n || (a.word < b.word ? -1 : a.word > b.word ? 1 : 0));
+    return `Mixed: ${list.map((x) => `${x.n} ${x.word}`).join(", ")}`;
   }
   const first = bs[0]!;
   const word = flightStyleWord(bs.map((b) => b.mashbill), first.category);

@@ -35,6 +35,14 @@ describe("explainFlight why", () => {
     const bs = [bottle(1), bottle(2), bottle(3), bottle(4, { spiritGroup: "rye", category: "Rye" })];
     expect(explainFlight(bs, proofs(rec(90), rec(90), rec(90), rec(90))).why).toBe("Mixed: 3 bourbons, 1 rye");
   });
+  it("tells apart the categories of other spirits", () => {
+    const other = (id: number, category: string | null) => bottle(id, { spiritGroup: "other", category });
+    const p = proofs(rec(90), rec(90), rec(90), rec(90));
+    expect(explainFlight([other(1, "Rum"), other(2, "Rum"), other(3, "Gin"), other(4, "Gin")], p).why).toBe("Mixed: 2 gins, 2 rums");
+    expect(explainFlight([other(1, "Rum"), other(2, " rum "), other(3, "Rum"), other(4, "Rum")], p).why).toBe("Rums");
+    expect(explainFlight([bottle(1), bottle(2), bottle(3), other(4, "Rum")], p).why).toBe("Mixed: 3 bourbons, 1 rum");
+    expect(explainFlight([other(1, null), other(2, null), other(3, "Rum"), other(4, "Rum")], p).why).toBe("Mixed: 2 bottles, 2 rums");
+  });
   it("prefixes unknown proof and names the realm", () => {
     const bs = [bottle(1), bottle(2)];
     expect(explainFlight(bs, proofs(unk, unk)).why).toBe("Proof unknown · Bourbons");
